@@ -38,6 +38,7 @@ def parse_args(argv=None):
     p.add_argument('--workdir', default=None, help='Supervised mode: the clone (\\\\wsl.localhost\\<distro>\\... on Windows, a Linux path in WSL/Linux)')
     p.add_argument('--budget', type=float, default=None, help='Optional explicit SDK cap in USD; omitted by default')
     p.add_argument('--autocontinue', type=lambda v: float('inf') if v == 'unlimited' else int(v), default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times, 1..100000, or unlimited) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
+    p.add_argument('--readiness', action='store_true', help='Supervised mode: print the read-only environment readiness and resume state of --workdir, then exit (no API call, nothing installed or downloaded)')
     p.add_argument('--no-progress-turns', type=int, default=None, help='Supervised --autocontinue: stop after N consecutive turns (2..200, default 8; recovery turns included) without a git-visible change in the workdir')
     p.add_argument('--max-runtime-hours', type=float, default=None, help='Supervised --autocontinue: optional wall-clock limit; stops at the next turn boundary (default: none)')
     p.add_argument('--slot', type=int, choices=(1, 2), default=None, help='Worker slot (1 or 2); one console window per agent')
@@ -47,6 +48,7 @@ def parse_args(argv=None):
         p.error('--worker requires --slot (1 or 2) and --reservation <file>')
     if not a.worker and (a.slot is not None or a.reservation):
         p.error('--slot and --reservation apply only to --worker')
+    if a.readiness and not a.supervised: p.error('--readiness applies only to --supervised')
     if a.supervised != bool(a.workdir): p.error('--supervised requires --workdir, and --workdir applies only to --supervised')
     if a.autocontinue and (not a.supervised or not (0 < a.autocontinue <= 100000 or a.autocontinue == float('inf'))): p.error('--autocontinue applies only to --supervised and must be 1..100000 or unlimited')
     if (a.no_progress_turns is not None or a.max_runtime_hours is not None) and not a.autocontinue: p.error('--no-progress-turns and --max-runtime-hours apply only to --supervised --autocontinue')
@@ -442,8 +444,16 @@ SECRET_PATH = ('.git', '.local-worker', '.ssh', '.config', '.git-credentials', '
 BUILD_DIRS = ('bin', 'obj', 'node_modules', 'TestResults', 'coverage', 'dist', '.vite')
 
 
+COMMIT_MSG_RE = re.compile(r"""^git commit(?: -q| --quiet| -m (?:'[^'\x00-\x1f]*'|"[^"$`\\!\x00-\x1f]*"))+$""")
+COMMIT_MSG_ARG = re.compile(r"""-m (?:'[^'\x00-\x1f]*'|"[^"$`\\!\x00-\x1f]*")""")
+
+
 def hard_denied(cmd):
-    return not isinstance(cmd, str) or HARD_DENY_RE.search(cmd) is not None or any(ord(c) < 32 and c not in '\t' for c in cmd)
+    """A plain `git commit [-q] -m '<text>' ...` (the whole command, quoted messages only, nothing else) has its message text removed before the pattern test: the text is inert data, and words such as
+    push, config or remote in a commit message (the checkpoint trailer is `PUSH-REQUEST: ...`) must not be mistaken for a git subcommand. Every other command is tested unchanged."""
+    if isinstance(cmd, str) and COMMIT_MSG_RE.fullmatch(cmd): cmd_t = COMMIT_MSG_ARG.sub('-m M', cmd)
+    else: cmd_t = cmd
+    return not isinstance(cmd, str) or HARD_DENY_RE.search(cmd_t) is not None or any(ord(c) < 32 and c not in '\t' for c in cmd)
 
 
 def shell_words(cmd):
@@ -519,10 +529,11 @@ def _git_rule(s, a):
             if rest[k] in ('-q', '--quiet'): k += 1; continue
             return 'git commit allows only -m <message> and -q'
         return None if '-m' in rest else 'git commit needs -m <message>'
+    if sub == 'rev-parse': return None if a[2:] in (['HEAD'], ['--short', 'HEAD'], ['--verify', 'HEAD'], ['--abbrev-ref', 'HEAD']) else 'only git rev-parse HEAD (or --short / --verify / --abbrev-ref HEAD)'
     if sub == 'restore': return None if all(x in ('--staged', '--worktree', '--') or not x.startswith('-') for x in a[2:]) and len(a) > 2 else 'git restore [--staged] -- <paths> only'
     if sub == 'checkout': return None if len(a) > 3 and a[2] == '--' and not any(x.startswith('-') for x in a[3:]) else 'only git checkout -- <paths>'
     if sub == 'branch': return None if a[2:] == ['--show-current'] else 'only git branch --show-current'
-    return f'git {sub} is not allowed (status, diff, log, show, add, commit, restore, checkout --, branch --show-current)'
+    return f'git {sub} is not allowed (status, diff, log, show, add, commit, rev-parse HEAD, restore, checkout --, branch --show-current)'
 
 
 def _cmd_rule(s, a):
@@ -538,6 +549,10 @@ def _cmd_rule(s, a):
     if c == 'node': return _node_rule(a)
     if c == 'npm':
         sub = a[1] if len(a) > 1 else ''
+        if sub == '--prefix':   # the frontend lives in src/frontend: exactly this prefix and fixed offline-safe forms (no network: ci only with --offline; scripts are those of the repository's package.json)
+            rest = a[3:] if a[2:3] == ['src/frontend'] else None
+            if rest in (['test'], ['run', 'typecheck'], ['run', 'build'], ['run', 'test'], ['ci', '--offline']): return None
+            return 'npm --prefix src/frontend: only test, run typecheck|build|test, ci --offline (ask the owner for /run otherwise)'
         if sub in ('test', 't', 'run', 'run-script'): return None
         if sub in ('ci', 'install', 'i') and '--offline' in a and not any(x.startswith(('--prefer-', '--registry', '--userconfig', '--globalconfig')) for x in a): return None   # review M1: precedence fixed
         return 'npm: only test, run <script>, ci/install --offline (ask the owner for /run otherwise)'
@@ -656,6 +671,53 @@ def run_owner(s, cmd, out_limit=8000):
     return rc, f'$ {cmd}\nexit={rc}\n{out}'
 
 
+def readiness_report(s):
+    """Read-only environment readiness of the supervised workdir: [(item, 'VERIFIED' | 'UNTESTED' | 'MISSING', detail)]. VERIFIED = a command ran or a file was seen right now; UNTESTED = nothing proves
+    it works without running something that would install, download or modify (never done here). Runs only version queries and file existence tests; never installs or downloads anything."""
+    out = []
+    def ver(name, argv, extra=''):
+        try: rc, txt = run_argv(s, argv, 30, clean=True)
+        except Exception as exc: out.append((name, 'MISSING', f'{type(exc).__name__}')); return
+        first = (txt.strip().splitlines() or [''])[0][:80]
+        out.append((name, 'VERIFIED' if rc == 0 else 'MISSING', (first or f'exit {rc}') + extra))
+    ver('.NET SDK (dotnet --version)', ['dotnet', '--version'])
+    ver('node', ['node', '--version']); ver('npm', ['npm', '--version'])
+    root = Path(s['cwd'])
+    def has(rel): return (root / rel).exists()
+    assets = [str(p.relative_to(root)) for p in list((root / 'src' / 'backend').glob('*/obj/project.assets.json'))[:200]] if (root / 'src' / 'backend').is_dir() else []
+    out.append(('NuGet restore state (src/backend/*/obj/project.assets.json)', 'VERIFIED' if assets else 'MISSING', f'{len(assets)} project(s) with assets file; a complete offline restore is UNTESTED until a --no-restore build runs'))
+    out.append(('frontend node_modules (src/frontend/node_modules)', 'VERIFIED' if has('src/frontend/node_modules') else 'MISSING', 'present; a working install is UNTESTED until npm --prefix src/frontend run typecheck runs' if has('src/frontend/node_modules') else 'absent: the owner must prefetch (npm ci in src/frontend); this console never installs'))
+    out.append(('PostgreSQL wrapper (scripts/test-pg/local-pg-test.sh)', 'VERIFIED' if has(PG_WRAPPER) else 'MISSING', 'file present; a reachable PostgreSQL cluster and the class run are UNTESTED here (`bash scripts/test-pg/local-pg-test.sh --list` is the first check)' if has(PG_WRAPPER) else 'absent in this clone'))
+    envs = [n for n in sorted(os.environ) if n.startswith(('HASM_LOCALPG', 'HASM_ISO', 'PGHOST', 'PGPORT'))]
+    out.append(('PostgreSQL env (HASM_LOCALPG*/HASM_ISO*/PG*)', 'VERIFIED' if envs else 'UNTESTED', (', '.join(envs) if envs else 'none set in the console environment; the wrapper uses its own defaults (loopback 5433) - not tested here')))
+    out.append(('Python', 'VERIFIED', sys.version.split()[0] + ' ' + sys.executable))
+    try: out.append(('claude-agent-sdk', 'VERIFIED', importlib.metadata.version('claude-agent-sdk')))
+    except importlib.metadata.PackageNotFoundError: out.append(('claude-agent-sdk', 'MISSING', 'not installed in this Python'))
+    out.append(('ANTHROPIC_API_KEY in the console environment', 'VERIFIED' if os.environ.get('ANTHROPIC_API_KEY') else 'MISSING', 'set (value never shown)' if os.environ.get('ANTHROPIC_API_KEY') else 'not set'))
+    return out
+
+
+def resume_report(s):
+    """Lines describing what a restart of this console finds in the workdir (read-only): STOP_REASON, STATE.md/NEEDS.md, the uncommitted-change count and the last commit."""
+    lines = []; lw = Path(s['cwd']) / '.local-worker'; ev = Path(s['cwd']) / 'docs' / 'evidence' / str(s['task']).lower()
+    try:
+        if (lw / 'STOP_REASON').is_file(): lines.append('previous stop: ' + (lw / 'STOP_REASON').read_bytes()[:400].decode('utf-8', 'replace').strip()[:200])
+        if (lw / 'PENDING_OWNER_MESSAGES.txt').is_file(): lines.append('unprocessed owner messages from the last stop: .local-worker/PENDING_OWNER_MESSAGES.txt (paste them again)')
+        for n in ('STATE.md', 'NEEDS.md'): lines.append(f'docs/evidence/{ev.name}/{n}: ' + ('present' if (ev / n).is_file() else 'absent'))
+        rc, txt = run_argv(s, git_argv('status', '--porcelain=v1', '--untracked-files=all'), 60, clean=True)
+        if rc == 0: lines.append(f'uncommitted changes: {len([l for l in txt.splitlines() if l.strip()])} path(s) (kept as they are; the model reconciles them first per the startup prompt)')
+        rc, txt = run_argv(s, git_argv('log', '-1', '--format=%H %s'), 60, clean=True)
+        if rc == 0: lines.append('last commit: ' + txt.strip()[:160])
+    except Exception as exc: lines.append(f'resume state unreadable ({type(exc).__name__})')
+    return lines
+
+
+def print_readiness(s):
+    print('[Readiness (read-only; nothing is installed or downloaded)]')
+    for item, st, detail in readiness_report(s): print(f'  {st:9} {item}: {detail}')
+    for l in resume_report(s): print('  resume: ' + l)
+
+
 def supervised_finish(s):
     try: base, allowed = kit_scope(s['cwd'], s['task'])
     except RuntimeError as exc: return False, str(exc)
@@ -665,31 +727,125 @@ def supervised_finish(s):
     return rc == 0, out
 
 
-def supervised_system_prompt(s):
+SYSTEM_PROMPT_INLINE_MAX = 48 * 1024   # a prompt up to this size stays inline (the SDK passes it as ONE argv entry; MAX_ARG_STRLEN is 128 KiB on Linux); a larger one is delivered through --system-prompt-file (never truncated, never on the command line)
+SYSTEM_PROMPT_FILE_MAX = 2 * 1024 * 1024
+SYSTEM_PROMPT_FILE = 'SYSTEM_PROMPT.txt'   # console-written, in the workdir's .local-worker (never git-visible, never a model-writable path)
+
+
+def supervised_prompt_text(s):
+    """The complete system prompt: rules + allow-list + the WHOLE brief (never truncated). Raises RuntimeError with a clear message when the brief is empty."""
+    brief = s['brief']
+    if not brief.strip(): raise RuntimeError('REFUSED: .local-worker/TASK.md is empty')
     return ('Supervised HASM Local worker (the owner watches this session). Tool restrictions are application guards, not a sandbox. You can read inside the workdir and '
-            'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, dotnet build/test --no-restore, '
-            'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
-            'ask the owner to run it with /run. Never read or print secrets. Never claim a test passed unless you saw its output.\n\n' + s['brief'])
+            'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, npm --prefix src/frontend run typecheck|build|test, dotnet build/test --no-restore, '
+            'python3 -m pytest, git status/diff/log/show/add/commit, git rev-parse HEAD, ls, cat, grep, find, ...) in the workdir, ONE command per call (no &&, ;, pipes into other tools, command substitution or newlines: issue separate calls; use the Grep tool for complex patterns); '
+            'record exact commit SHAs with `git rev-parse HEAD` or `git log -1 --format=%H`; give a multi-line commit message as several -m options (`git commit -m "subject" -m "body line"`); '
+            'PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
+            'ask the owner to run it with /run (the owner may approve it while you work: it then runs between your turns and its output reaches you as the next message). Never read or print secrets. Never claim a test passed unless you saw its output. '
+            'Completion marker: only when the WHOLE assignment is done (every milestone DONE or recorded BLOCKED with its blocker id, FINAL.md written) end your last message with the single line ALL_TASKS_COMPLETE as its own last line; '
+            'never write that word in a checkpoint, a milestone report, a quote or an example.\n\n' + brief)
+
+
+def supervised_system_prompt(s):
+    """Back-compatible: the inline prompt text (use supervised_prompt_option for the SDK option, which picks inline or file delivery)."""
+    return supervised_prompt_text(s)
+
+
+def supervised_prompt_option(s, sdk_types=None):
+    """(option value for ClaudeAgentOptions.system_prompt, how). A prompt that fits one argv entry stays inline (str). A larger one is written by the console to
+    <workdir>/.local-worker/SYSTEM_PROMPT.txt and delivered as {'type': 'file', 'path': ...} (the CLI's --system-prompt-file): complete, not on the command line. Fails loudly (RuntimeError)
+    when the file cannot be written, the SDK has no file option, or the prompt is absurdly large; it never truncates."""
+    text = supervised_prompt_text(s); n = len(text.encode('utf-8'))
+    if n <= SYSTEM_PROMPT_INLINE_MAX: return text, f'inline ({n} bytes)'
+    if n > SYSTEM_PROMPT_FILE_MAX: raise RuntimeError(f'REFUSED: the assignment plus rules is {n} bytes (> {SYSTEM_PROMPT_FILE_MAX}); split the assignment into milestone files')
+    if sdk_types is None:
+        try: import claude_agent_sdk.types as sdk_types
+        except ImportError: sdk_types = None
+    if sdk_types is None or not hasattr(sdk_types, 'SystemPromptFile'):
+        raise RuntimeError(f'REFUSED: the assignment ({n} bytes) is too large for the command line and this claude-agent-sdk has no system-prompt file option: upgrade claude-agent-sdk in the worker venv (pip install -U claude-agent-sdk, an owner step); TASK.md is NOT truncated')
+    if not write_lw_file(s, SYSTEM_PROMPT_FILE, text): raise RuntimeError(f'REFUSED: could not write .local-worker/{SYSTEM_PROMPT_FILE} (symlink or special file in the way); the assignment ({n} bytes) cannot be delivered')
+    return {'type': 'file', 'path': os.path.join(s['cwd'], '.local-worker', SYSTEM_PROMPT_FILE)}, f'file ({n} bytes, --system-prompt-file; not on the command line)'
+
+
+COMPLETION_MARKER = 'ALL_TASKS_COMPLETE'
 AUTOCONTINUE_PROMPT = ('Continue with the next eligible task in .local-worker/TASK.md (build, test, fix defects, update documentation, commit each deliverable). If a task is blocked on an owner decision or a missing dependency, '
-                       'record it in the evidence NEEDS file and continue with the next task. When every task is complete or blocked, finish the metrics file and end your final message with the single line ALL_TASKS_COMPLETE.')
+                       'record it in the evidence NEEDS file and continue with the next task. A checkpoint, a finished milestone, a blocked item or one empty step is NOT completion. Only when every milestone is DONE or recorded BLOCKED '
+                       'and the final records (FINAL.md, METRICS.md) are written, end your final message with the completion marker ALL_TASKS_COMPLETE as its own last line.')
+MARKER_REJECT_PREFIX = 'Your last message ended with the completion marker, but the progress records do not support whole-assignment completion: '
+
+
+def marker_is_final(text):
+    """The completion marker counts only as the EXCLUSIVE last non-empty line of the turn's last message; a mention anywhere else (explanation, quote, example, checkpoint report) never does."""
+    lines = [l.strip() for l in str(text).splitlines() if l.strip()]
+    return bool(lines) and lines[-1] == COMPLETION_MARKER
+
+
+STATE_STATUSES = ('NOT-STARTED', 'IN-PROGRESS', 'BLOCKED-PARTIAL', 'BLOCKED', 'DELIVERED-VALIDATED', 'DONE')
+
+
+def completion_check(s):
+    """(ok, why): cross-checks the completion marker with the task's own progress records docs/evidence/<task lower-case>/ (STATE.md milestone table, NEEDS.md, FINAL.md; the statuses are those of the
+    assignment contract). No STATE.md means no record to contradict the marker (accepted). Rejects: a milestone row NOT-STARTED or IN-PROGRESS; a BLOCKED row without NEEDS.md; STATE.md present but FINAL.md missing. Never raises."""
+    try:
+        ev = Path(s['cwd']) / 'docs' / 'evidence' / str(s['task']).lower()
+        state = ev / 'STATE.md'
+        if not state.is_file(): return True, 'no STATE.md to cross-check'
+        text = state.read_bytes()[:2 * 1024 * 1024].decode('utf-8', 'replace')
+        open_ids, blocked = [], 0
+        for line in text.splitlines():
+            cells = [c.strip().strip('`*_ ') for c in line.strip().strip('|').split('|')] if line.lstrip().startswith('|') else []
+            st = next((c for c in cells[1:4] if c in STATE_STATUSES), None)
+            if st in ('NOT-STARTED', 'IN-PROGRESS'): open_ids.append(f'{cells[0]} {st}')
+            elif st in ('BLOCKED', 'BLOCKED-PARTIAL'): blocked += 1
+        if open_ids: return False, f'STATE.md still lists {len(open_ids)} milestone(s) unfinished: ' + ', '.join(open_ids[:8])
+        if blocked and not (ev / 'NEEDS.md').is_file(): return False, 'STATE.md lists BLOCKED milestones but NEEDS.md does not exist'
+        if not (ev / 'FINAL.md').is_file(): return False, 'FINAL.md has not been written (needed before whole-assignment completion)'
+        return True, 'records consistent'
+    except Exception as exc:
+        return False, f'progress records unreadable ({type(exc).__name__})'
+
+
+def marker_reject_prompt(why):
+    return (MARKER_REJECT_PREFIX + why + '. Re-read STATE.md, NEEDS.md and the assignment, update the records to the true state, then continue with the next dependency-ready milestone or alternate. '
+            'A checkpoint, a finished milestone, a temporarily blocked item or an exhausted step is not whole-assignment completion; end with the marker as the last line only when every milestone is DONE or recorded BLOCKED and FINAL.md exists.')
+
+
+def is_auto_prompt(p):
+    return p in (RECOVER_PROMPT, AUTOCONTINUE_PROMPT) or str(p).startswith(MARKER_REJECT_PREFIX)
+
+
+def enqueue_owner(pending, text):
+    """An owner message or owner-run output goes BEFORE any queued automatic prompt (recovery, auto-continue, marker rejection), so those can never postpone it."""
+    for i, p in enumerate(pending):
+        if is_auto_prompt(p): pending.insert(i, text); return
+    pending.append(text)
 
 
 def recoverable_result(subtype, supervised, auto_left):
-    """The SDK ended the turn only because it used its turn allowance (error_max_turns): the workspace and the conversation are intact, so an unattended supervised session continues (each recovery uses one auto-continue). Every other error stays fatal."""
+    """The SDK ended the turn only because it used its turn allowance (error_max_turns): the workspace and the conversation are intact, so an unattended supervised session continues from the workspace, git and
+    STATE.md (each recovery uses one auto-continue; the no-progress and runtime guards still apply). Every other error (authentication, usage or credit exhaustion, budget limit, execution failure, owner interrupt) stays fatal."""
     return bool(supervised) and auto_left > 0 and subtype == 'error_max_turns'
 
 
-RECOVER_PROMPT = ('The previous turn ended because the SDK turn allowance for one turn was used up, not because of an error. Your workspace and commits are intact. Check `git status` and `git log --oneline -5`, then continue exactly where you stopped '
-                  'with the current task of .local-worker/TASK.md (commit finished work first). Same rules; end your final message with the single line ALL_TASKS_COMPLETE when everything is complete or blocked.')
+RECOVER_PROMPT = ('The previous turn ended because the SDK turn allowance for one turn was used up, not because of an error. Your workspace and commits are intact. Check `git status` and `git log --oneline -5`, read '
+                  'docs/evidence/<task>/STATE.md, then continue exactly where you stopped with the current task of .local-worker/TASK.md (commit finished work first). Same rules. A checkpoint or finished milestone is not completion; '
+                  'end with the completion marker ALL_TASKS_COMPLETE as your own last line only when the whole assignment is DONE or BLOCKED and FINAL.md exists.')
 
 
-def autocontinue_decision(left, text, tools_used, idle):
-    """(continue, reason, new_idle): unattended continuation policy. Stops on the completion marker, after two consecutive turns without any tool use, or when the allowance is used up."""
-    if 'ALL_TASKS_COMPLETE' in str(text): return False, 'ALL_TASKS_COMPLETE', 0
+def autocontinue_decision(left, text, tools_used, idle, verify=None):
+    """(continue, reason, new_idle): unattended continuation policy. Stops on a VALID completion marker (exclusive last line; with `verify` = (ok, why) from completion_check a marker the progress records
+    contradict is rejected: continue with reason 'completion marker rejected: ...'), after two consecutive turns without any tool use, or when the allowance is used up."""
+    if marker_is_final(text):
+        if verify is None or verify[0]: return False, COMPLETION_MARKER, 0
+        if left <= 0: return False, 'completion marker rejected and the allowance is used up: ' + verify[1], 0
+        return True, 'completion marker rejected: ' + verify[1], 0
     idle = 0 if tools_used else idle + 1
     if idle >= 2: return False, 'two idle turns in a row', idle
     if left <= 0: return False, 'autocontinue allowance used up', idle
     return True, 'continue', idle
+
+
+MARKER_REJECT_LIMIT = 3   # consecutive rejected markers before the session stops (no uncontrolled loop on top of the no-progress guard)
 
 
 NO_PROGRESS_DEFAULT = 8   # PR-779 review L7: consecutive turns (recovery and tool-using turns included) with an unchanged progress marker before auto-continue stops
@@ -754,22 +910,28 @@ def runtime_exceeded(t0, hours, now):
     return hours is not None and now - t0 >= hours * 3600
 
 
-def record_stop(s, reason):
-    """Writes the stop reason to <workdir>/.local-worker/STOP_REASON (console-side, never a model tool; .local-worker is excluded from git). Refuses a symlinked directory or file."""
+def write_lw_file(s, name, text):
+    """Console-side write of <workdir>/.local-worker/<name> (never a model tool; .local-worker is excluded from git). Refuses a symlinked directory or file, a FIFO/device and a hard link. True on success."""
     try:
         lw = os.path.join(s['cwd'], '.local-worker')
         if os.path.islink(lw) or os.path.realpath(lw) != os.path.join(os.path.realpath(s['cwd']), '.local-worker'): return False
         import stat
-        fd = os.open(os.path.join(lw, 'STOP_REASON'), os.O_WRONLY | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NDELAY', 0), 0o644)   # O_NDELAY: a FIFO never waits for a reader
+        fd = os.open(os.path.join(lw, name), os.O_WRONLY | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NDELAY', 0), 0o644)   # O_NDELAY: a FIFO never waits for a reader
         try:
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: return False   # no FIFO, device or hard link to another file
-            os.ftruncate(fd, 0); os.write(fd, f'{time.strftime("%Y-%m-%dT%H:%M:%S%z")} {reason}\n'.encode('utf-8'))
+            os.ftruncate(fd, 0); data = text.encode('utf-8'); view = memoryview(data)
+            while view: view = view[os.write(fd, view):]
         finally:
             os.close(fd)
         return True
     except OSError:
         return False
+
+
+def record_stop(s, reason):
+    """Writes the stop reason to <workdir>/.local-worker/STOP_REASON (console-side, never a model tool)."""
+    return write_lw_file(s, 'STOP_REASON', f'{time.strftime("%Y-%m-%dT%H:%M:%S%z")} {reason}\n')
 
 
 def _one_line(v, n=140):
@@ -949,16 +1111,19 @@ async def pilot(args):
     sctx = supervised_setup(args) if getattr(args, 'supervised', False) else None   # fails closed; no broker, no lock
     cwd = ROOT / 'streaming-pilot-v06' if wctx is None else Path(wctx['cwd'])
     if sctx is not None: cwd = Path(sctx['cwd'])
+    if sctx is not None: print_readiness(sctx)
     elif wctx is None: cwd.mkdir(parents=True, exist_ok=True)
     tools = WORKER_TOOLS + ['Bash'] if sctx is not None else [] if wctx is None else WORKER_TOOLS
     async def guard(data, tool_use_id, context):
         if sctx is not None: return await supervised_guard_async(sctx, data)
         return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
+    sys_prompt, sys_how = supervised_prompt_option(sctx) if sctx is not None else (None, '')   # fails loudly BEFORE the SDK starts
+    if sctx is not None: print(f'[System prompt delivery: {sys_how}]')
     options = ClaudeAgentOptions(
         model='sonnet', cwd=str(cwd), tools=tools, allowed_tools=tools, setting_sources=[],
         permission_mode='default', max_turns=(150 if sctx is not None else 60) if tools else 4, env=dict(PG_BASH_ENV) if sctx is not None else {},
         hooks={'PreToolUse': [HookMatcher(hooks=[guard], timeout=10)]},
-        system_prompt=supervised_system_prompt(sctx) if sctx is not None else 'Isolated console pilot. No tools, project files, agents or project tasks. Answer briefly unless asked for a long test response.' if wctx is None else worker_system_prompt(wctx),
+        system_prompt=sys_prompt if sctx is not None else 'Isolated console pilot. No tools, project files, agents or project tasks. Answer briefly unless asked for a long test response.' if wctx is None else worker_system_prompt(wctx),
         **budget_kwargs(args.budget))
     pending = deque()
     wake, closing, fault = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -969,7 +1134,8 @@ async def pilot(args):
     sent = results = 0
     session = cost = started = None
     paused = False; tokens = 0; last_ckpt = None
-    auto_left = getattr(args, 'autocontinue', 0) or 0; idle_turns = 0; turn_text = []; turn_tools = 0
+    auto_left = getattr(args, 'autocontinue', 0) or 0; idle_turns = 0; turn_text = []; turn_tools = 0; marker_rejects = 0
+    deferred_runs = deque()   # owner-approved /run commands typed while the model works: executed at the next turn boundary
     np_on = auto_on = sctx is not None and bool(auto_left); np_prev = progress_marker(sctx) if np_on else None; np_stalled = 0; t_run = time.monotonic()   # review L7: git-visible progress guard
     last = 'READY'
     budget_label = 'none' if args.budget is None else f'${args.budget:.2f} requested'
@@ -992,14 +1158,30 @@ async def pilot(args):
         color = 'ansired' if fault.is_set() else 'ansiyellow' if busy else 'ansigreen'
         return [(color, 'HASM > ')]
 
+    def drop_pending_on_fault():
+        """A fatal stop never loses owner instructions: the not-yet-processed owner messages are written to .local-worker/PENDING_OWNER_MESSAGES.txt and shown; automatic prompts are discarded."""
+        owner = [p for p in pending if not is_auto_prompt(p)]
+        if owner and sctx is not None:
+            ok = write_lw_file(sctx, 'PENDING_OWNER_MESSAGES.txt', '\n\n---\n\n'.join(owner) + '\n')
+            print(f'[{len(owner)} queued owner message(s) were NOT processed; {"saved to .local-worker/PENDING_OWNER_MESSAGES.txt" if ok else "could not be saved"}; paste them again after the restart]')
+            for p in owner: print('  > ' + _one_line(p, 200))
+        pending.clear()
+
+    async def run_deferred():
+        while deferred_runs and not fault.is_set() and not closing.is_set():
+            cmd = deferred_runs.popleft()
+            try: rc, text = await asyncio.get_running_loop().run_in_executor(None, run_owner, sctx, cmd)
+            except Exception as exc: text = f'$ {cmd}\n[RUN refused: {exc}]'
+            print(text); enqueue_owner(pending, f'Output of the owner-run command (approved while you were working; it ran at a turn boundary, nothing else was running):\n{text}')
+
     async with ClaudeSDKClient(options=options) as client:
         async def worker():
-            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens, auto_left, idle_turns, turn_text, turn_tools, np_prev, np_stalled, auto_on
+            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens, auto_left, idle_turns, turn_text, turn_tools, np_prev, np_stalled, auto_on, marker_rejects
             while not closing.is_set() and not fault.is_set():
                 await wake.wait(); wake.clear()
                 while pending and not closing.is_set() and not fault.is_set() and not paused:
                     if args.budget is not None and cost is not None and cost >= args.budget:
-                        pending.clear(); fault.set(); print('[Requested cap reached; no further prompts]'); return
+                        drop_pending_on_fault(); fault.set(); print('[Requested cap reached; no further prompts]'); return
                     prompt = pending.popleft()
                     busy = True; started = time.monotonic(); got_result = False
                     try:
@@ -1030,22 +1212,29 @@ async def pilot(args):
                                         last = 'INTERRUPTED (owner request)'
                                         print('[Requested interruption ended; session available for recovery test]')
                                     else:
-                                        fault.set(); pending.clear()
+                                        drop_pending_on_fault(); fault.set()
                                 if args.budget is not None and cost is not None and cost >= args.budget:
-                                    fault.set(); pending.clear(); print('[Requested cap reached; no further prompts]')
+                                    drop_pending_on_fault(); fault.set(); print('[Requested cap reached; no further prompts]')
                                 if auto_on and not msg.is_error and not fault.is_set() and not pending and not paused:   # review: also when the allowance reached 0
-                                    go, why, idle_turns = autocontinue_decision(auto_left, ' '.join(turn_text), turn_tools, idle_turns)
-                                    if go: auto_left -= 1; pending.append(AUTOCONTINUE_PROMPT); print(f'[Auto-continue: {auto_left} left]')
+                                    last_msg = turn_text[-1] if turn_text else ''
+                                    ver = await asyncio.get_running_loop().run_in_executor(None, completion_check, sctx) if marker_is_final(last_msg) else None
+                                    go, why, idle_turns = autocontinue_decision(auto_left, last_msg, turn_tools, idle_turns, verify=ver)
+                                    rejected = why.startswith('completion marker rejected')
+                                    marker_rejects = marker_rejects + 1 if rejected else 0
+                                    if go and rejected and marker_rejects >= MARKER_REJECT_LIMIT: go, why = False, f'completion marker rejected {marker_rejects} times in a row: ' + why
+                                    if go and rejected: auto_left -= 1; pending.append(marker_reject_prompt(why.split(': ', 1)[1])); print(f'[Completion marker rejected ({why.split(": ", 1)[1]}); continuing: {auto_left} left]')
+                                    elif go: auto_left -= 1; pending.append(AUTOCONTINUE_PROMPT); print(f'[Auto-continue: {auto_left} left]')
                                     else: auto_left = 0; auto_on = False; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
                                 if np_on and not fault.is_set():   # after EVERY completed or recovered turn; an unknown marker (git failure) is no progress
                                     np_prev, np_stalled, np_stop = progress_step(np_prev, await asyncio.get_running_loop().run_in_executor(None, progress_marker, sctx), np_stalled, args.no_progress_turns)
                                     why = f'no progress in {args.no_progress_turns} turns' if np_stop else 'maximum runtime reached' if runtime_exceeded(t_run, args.max_runtime_hours, time.monotonic()) else None
-                                    if why and pending and pending[-1] in (RECOVER_PROMPT, AUTOCONTINUE_PROMPT):
+                                    if why and pending and is_auto_prompt(pending[-1]):
                                         pending.pop(); auto_left = 0; auto_on = False; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
                         if not got_result:
                             raise RuntimeError('Response ended without result; stop and inspect session')
+                        if deferred_runs and not fault.is_set(): await run_deferred()
                     except Exception as exc:
-                        fault.set(); pending.clear(); print(f'[Worker error: {exc}]')
+                        drop_pending_on_fault(); fault.set(); print(f'[Worker error: {exc}]')
                     finally:
                         busy = False; interrupting = False
                         if wctx is not None and fault.is_set(): close_worker_session(wctx)
@@ -1082,7 +1271,7 @@ async def pilot(args):
                     line, dropped_now = clean_line_info(raw); ignored += dropped_now   # terminal replies and escape sequences are dropped here, before the empty check and before any queue or SDK path
                     if not line: continue
                     if line == '/exit':
-                        if busy or pending:
+                        if busy or pending or deferred_runs:
                             print('[Exit refused while busy or queued; /clear removes queued prompts]'); continue
                         break
                     if line == '/status':
@@ -1107,13 +1296,18 @@ async def pilot(args):
                         if not paused: wake.set()
                         print(f'[{"Paused: queued prompts are held, the running turn finishes" if paused else "Resumed"}]'); continue
                     if sctx is not None and line.split(' ')[0] in ('/test', '/commit', '/run', '/finish'):
-                        if busy: print('[Refused while the model is working; wait for its result]'); continue
+                        if busy and line.startswith('/run '):
+                            cmd = line[5:]
+                            if hard_denied(cmd): print('[RUN refused: HARD-DENIED even for /run (network, privilege, credentials, git remote/config, outside paths)]'); continue
+                            if len(deferred_runs) >= 5: print('[RUN queue full (5)]'); continue
+                            deferred_runs.append(cmd); print(f'[RUN approved and queued: it runs at the next turn boundary, never while the model works; queued runs: {len(deferred_runs)}]'); continue
+                        if busy: print('[Refused while the model is working; wait for its result (only /run is queued to the next turn boundary)]'); continue
                         if line == '/finish':
                             ok, text = await asyncio.get_running_loop().run_in_executor(None, supervised_finish, sctx); print(f'[FINISH {"done" if ok else "REFUSED"}]\n{text}'); continue
                         if line.startswith('/run '):
                             try: rc, text = await asyncio.get_running_loop().run_in_executor(None, run_owner, sctx, line[5:])
                             except Exception as exc: print(f'[RUN refused: {exc}]'); continue
-                            print(text); pending.append(f'Output of the owner-run command:\n{text}'); wake.set(); continue
+                            print(text); enqueue_owner(pending, f'Output of the owner-run command:\n{text}'); wake.set(); continue
                         if line.startswith('/commit'):
                             ok, text = await asyncio.get_running_loop().run_in_executor(None, supervised_commit, sctx, line[7:]); print(f'[COMMIT {"done" if ok else "not done"}] {text}'); continue
                         ids = line[5:].split() or [e.get('id') for e in sctx['commands']]
@@ -1124,18 +1318,19 @@ async def pilot(args):
                         continue
                     if line == '/cost': print(f'Last SDK reported cost: {cost}; cap: {budget_label}; not a guaranteed spend limit'); continue
                     if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue
+                    if line == '/clear': deferred_runs.clear()
                     if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue
                     if line == '/interrupt':
                         if not busy: print('[No active response]'); continue
                         if interrupting: print('[Interrupt already requested]'); continue
-                        pending.clear(); interrupting = True
+                        pending.clear(); deferred_runs.clear(); interrupting = True
                         try: await client.interrupt(); print('[Interrupt requested; waiting for result]')
                         except Exception as exc: fault.set(); print(f'[Interrupt error: {exc}]')
                         continue
                     if line.startswith('/'): print('[Unknown command]'); continue
                     if fault.is_set() or task.done(): print('[Worker stopped; no new prompts]'); continue
                     if len(pending) >= 10: print('[Local queue full]'); continue
-                    pending.append(line); wake.set(); print(f'[Accepted locally; queued: {len(pending)}]')
+                    enqueue_owner(pending, line); wake.set(); print(f'[Accepted locally; queued: {len(pending)}]')
         finally:
             closing.set(); wake.set()
             if busy:
@@ -1155,6 +1350,9 @@ async def pilot(args):
 def main(argv=None):
     a = parse_args(argv)
     if a.check: return preflight()
+    if a.readiness:
+        try: print_readiness(supervised_setup(a)); return 0
+        except Exception as exc: print(f'ERROR: {exc}', file=sys.stderr); return 1
     try: return asyncio.run(pilot(a))
     except (KeyboardInterrupt, EOFError):
         print('Stopped. No lead lock access.'); return 130
