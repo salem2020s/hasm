@@ -47,18 +47,28 @@ function derive(o) {
   if (!SHA.test(expectBase || '')) throw new Error('--expect-base must be the 40-hex base commit Cloud assigned');
   if (!(hours > 0 && hours <= 24 * 14)) throw new Error('--hours out of range (1..336)');
   const t = path.join(kit, 'tasks', task);
-  const base = readKitFile(t + '.base').trim();
-  if (!SHA.test(base)) throw new Error('kit base is not a commit id');
-  if (base !== expectBase) throw new Error('kit base ' + base + ' differs from the Cloud-assigned base ' + expectBase + ' (nothing written)');
-  const allowedRaw = lines(readKitFile(t + '.allowed'));
-  if (allowedRaw.length === 0) throw new Error('empty allow-list');
-  const allowed = [...new Set(allowedRaw.map(globToAllowed))];
-  let execRaw = []; try { execRaw = lines(readKitFile(t + '.executable')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  const exec = [...new Set(execRaw)];
-  for (const e of exec) { if (!GLOBCHARS.test(e) || e.includes('*') || core.pathProblem(e) || !allowed.some(a => a.endsWith('/') ? e.startsWith(a) : e === a)) throw new Error('executable path not inside the allow-list: ' + e); }
   fs.mkdirSync(out, { recursive: true });
   const rf = path.join(out, task + '.json');
-  if (fs.existsSync(rf) && !o.renew) throw new Error('a reservation for ' + task + ' already exists (use --renew for a follow-up delivery; the previous one is replaced)');
+  const exists = fs.existsSync(rf);
+  if (exists && !o.renew) throw new Error('a reservation for ' + task + ' already exists (use --renew for a follow-up delivery; the previous one is replaced)');
+  let base, allowed, exec;
+  if (exists) {
+    // renew: the trusted (host-side) reservation is the only source of scope; the worker-owned kit is NEVER re-read, so the worker cannot widen it
+    let prev; try { prev = JSON.parse(fs.readFileSync(rf, 'utf8')); } catch (_) { throw new Error('existing reservation unreadable; revoke it and derive again'); }
+    if (!prev || prev.task !== task || !SHA.test(prev.base_sha || '') || !Array.isArray(prev.allowed) || !Array.isArray(prev.executable)) throw new Error('existing reservation malformed; revoke it and derive again');
+    if (prev.base_sha !== expectBase) throw new Error('existing reservation base ' + prev.base_sha + ' differs from the Cloud-assigned base ' + expectBase + ' (nothing written)');
+    base = prev.base_sha; allowed = prev.allowed; exec = prev.executable;
+  } else {
+    base = readKitFile(t + '.base').trim();
+    if (!SHA.test(base)) throw new Error('kit base is not a commit id');
+    if (base !== expectBase) throw new Error('kit base ' + base + ' differs from the Cloud-assigned base ' + expectBase + ' (nothing written)');
+    const allowedRaw = lines(readKitFile(t + '.allowed'));
+    if (allowedRaw.length === 0) throw new Error('empty allow-list');
+    allowed = [...new Set(allowedRaw.map(globToAllowed))];
+    let execRaw = []; try { execRaw = lines(readKitFile(t + '.executable')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    exec = [...new Set(execRaw)];
+    for (const e of exec) { if (!GLOBCHARS.test(e) || e.includes('*') || core.pathProblem(e) || !allowed.some(a => a.endsWith('/') ? e.startsWith(a) : e === a)) throw new Error('executable path not inside the allow-list: ' + e); }
+  }
   const fencing = crypto.randomBytes(16).toString('hex');
   const now = o.now === undefined ? Date.now() : o.now;
   const res = { id: 'R-' + task + '-' + fencing.slice(0, 8), task, base_sha: base, branch: 'local/' + task, allowed, executable: exec, expires: new Date(now + hours * 3600 * 1000).toISOString(), fencing, derived_from: 'kit', created: new Date(now).toISOString() };

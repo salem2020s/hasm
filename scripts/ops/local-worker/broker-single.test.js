@@ -42,7 +42,7 @@ const submit = (dir) => spawnSync('bash', [path.join(kit, 'submit.sh'), '--dir',
 const resDir = path.join(root, 'broker', 'reservations'), state = path.join(root, 'broker', 'state');
 const cfgFile = path.join(root, 'broker', 'config.json');
 fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
-const cfg = (over) => { fs.writeFileSync(cfgFile, JSON.stringify(Object.assign({ outbox, state, repo: path.join(root, 'broker', 'broker.git'), remote: origin, reservations: resDir, pushEnabled: true, settleMs: 0 }, over || {}))); return B.loadConfig(cfgFile); };
+const cfg = (over) => { fs.writeFileSync(cfgFile, JSON.stringify(Object.assign({ outbox, state, repo: path.join(root, 'broker', 'broker.git'), remote: origin, reservations: resDir, pushEnabled: true, credentialHelper: '!true', settleMs: 0 }, over || {}))); return B.loadConfig(cfgFile); };
 const derive = (task, o) => R.derive(Object.assign({ kit, task, expectBase: BASE, out: resDir }, o || {}));
 const lastReject = () => B.readAudit(cfg()).filter(e => e.event === 'rejected').pop();
 
@@ -108,6 +108,17 @@ test('scope cannot be widened by the worker after derive: edited kit + clone cop
   B.runOnce(cfg()); assert.match(JSON.stringify(lastReject().detail), /outside allow-list: README\.md/); assert.equal(ref('refs/heads/local/P03-W'), null);
 });
 
+test('M1: derive --renew keeps the trusted scope; a kit edit before renew does not widen allowed/executable/base', () => {
+  prepare('P03-RN', ['docs/p03/*'], []); const r = derive('P03-RN');
+  const kf = (x) => path.join(kit, 'tasks', 'P03-RN.' + x);
+  for (const x of ['allowed', 'executable', 'base']) { try { fs.chmodSync(kf(x), 0o644); } catch (_) {} }
+  fs.writeFileSync(kf('allowed'), 'docs/p03/*\nsrc/*\nREADME.md\n'); fs.writeFileSync(kf('executable'), 'src/run.sh\n'); fs.writeFileSync(kf('base'), 'd'.repeat(40) + '\n');
+  const r2 = derive('P03-RN', { renew: true });
+  assert.deepEqual(r2.allowed, r.allowed); assert.deepEqual(r2.executable, []); assert.equal(r2.base_sha, BASE); assert.notEqual(r2.fencing, r.fencing);
+  const onDisk = JSON.parse(fs.readFileSync(path.join(resDir, 'P03-RN.json'), 'utf8')); assert.deepEqual(onDisk.allowed, ['docs/p03/']); assert.deepEqual(onDisk.executable, []);
+  assert.throws(() => derive('P03-RN', { renew: true, expectBase: 'c'.repeat(40) }), /differs from the Cloud-assigned base/);
+});
+
 test('prohibition: task main / another name without a reservation, hand-made requests for other refs and a missing reservation are refused; origin refs unchanged', () => {
   const dir = path.join(wroot, 'P03-W'); const head = g(dir, 'rev-parse', 'HEAD');
   const before = execFileSync('git', ['-C', origin, 'for-each-ref']).toString();
@@ -170,4 +181,10 @@ test('App token helper: RS256 JWT verifies, narrow token request, git credential
   assert.equal(await A.helper('get', 'protocol=https\nhost=evil.example\n\n', cfgA, transport), ''); assert.equal(await A.helper('get', 'protocol=http\nhost=github.com\n', cfgA, transport), '');
   assert.equal(await A.helper('store', 'protocol=https\nhost=github.com\n', cfgA, transport), '');
   await assert.rejects(A.helper('get', 'protocol=https\nhost=github.com\n', cfgA, async () => ({ status: 401, text: 'Bad credentials' })), /HTTP 401/);
+});
+
+test('L2/L3: pushEnabled without a broker credential helper is refused; oversized request files are not picked up', () => {
+  assert.throws(() => cfg({ credentialHelper: undefined }), /credentialHelper/);
+  const big = path.join(outbox, 'big.request.json'); fs.writeFileSync(big, ' '.repeat(70 * 1024));
+  assert.ok(!B.pending(cfg()).some(p => p.name === 'big')); fs.rmSync(big);
 });

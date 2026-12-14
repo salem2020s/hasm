@@ -21,7 +21,7 @@ const BASE = g(work, 'rev-parse', 'HEAD');
 const outbox = path.join(root, 'outbox'), resDir = path.join(root, 'res'), state = path.join(root, 'state');
 fs.mkdirSync(outbox); fs.mkdirSync(resDir);
 const cfg = (over) => Object.assign(B.loadConfig(writeCfg()), over || {});
-function writeCfg() { const f = path.join(root, 'cfg.json'); fs.writeFileSync(f, JSON.stringify({ outbox, state, repo: path.join(root, 'broker.git'), remote: origin, reservations: resDir, pushEnabled: true, settleMs: 0 })); return f; }
+function writeCfg() { const f = path.join(root, 'cfg.json'); fs.writeFileSync(f, JSON.stringify({ outbox, state, repo: path.join(root, 'broker.git'), remote: origin, reservations: resDir, pushEnabled: true, credentialHelper: '!true', settleMs: 0 })); return f; }
 const originRef = r => { try { return g(origin, 'rev-parse', '--verify', '-q', r); } catch (_) { return null; } };
 const MAIN0 = originRef('refs/heads/main');
 let n = 0;

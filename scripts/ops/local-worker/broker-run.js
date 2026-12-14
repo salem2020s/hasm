@@ -27,6 +27,7 @@ function loadConfig(p) {
   c.lockStaleMs = Number.isFinite(c.lockStaleMs) ? c.lockStaleMs : 2 * 3600 * 1000;
   c.quarantineDays = Number.isFinite(c.quarantineDays) ? c.quarantineDays : 14;
   c.queuePath = c.queuePath || 'docs/local-worker/QUEUE.json';
+  if (c.pushEnabled && (typeof c.credentialHelper !== 'string' || !c.credentialHelper.trim())) throw new Error('config.pushEnabled requires a broker-specific config.credentialHelper (otherwise the host\'s global git credentials would be used)');
   if (c.credentialHelper !== undefined && (typeof c.credentialHelper !== 'string' || !c.credentialHelper || /[\r\n]/.test(c.credentialHelper) || /(gh[pousr]_|github_pat_|:\/\/[^\s\/@]+@)/.test(c.credentialHelper))) throw new Error('config.credentialHelper must be a git credential-helper command without an embedded secret');
   return c;
 }
@@ -81,6 +82,7 @@ function ensureRepo(c) {
     git(c, ['config', '--unset-all', 'credential.helper']);
     for (const v of ['', c.credentialHelper]) { const h = git(c, ['config', '--add', 'credential.helper', v]); if (h.code) throw new Error('git config credential.helper failed: ' + h.err); }   // '' resets helpers inherited from system/global config
     git(c, ['config', 'credential.useHttpPath', 'false']);
+    git(c, ['config', 'credential.namespace', 'hasm-broker']);   // Git Credential Manager: separate namespace from the owner's own credentials
   }
 }
 const lsRemote = (c, ref) => { const r = git(c, ['ls-remote', 'origin', ref]); if (r.code) return { error: r.err }; const m = r.out.split('\n').filter(Boolean).map(l => l.split(/\s+/)).filter(x => x[1] === ref && SHA.test(x[0])); return { sha: m.length ? m[0][0] : null }; };
@@ -129,13 +131,16 @@ function processRequest(c, name) {
 function pruneQuarantine(c) {
   const q = dirs(c).quarantine; if (!fs.existsSync(q)) return;
   const limit = Date.now() - c.quarantineDays * 86400000;
-  for (const n of fs.readdirSync(q)) { const p = path.join(q, n); try { if (fs.lstatSync(p).mtimeMs < limit) fs.rmSync(p, { recursive: true, force: true }); } catch (_) {} }
+  const keep = [];
+  for (const n of fs.readdirSync(q)) { const p = path.join(q, n); try { const m = fs.lstatSync(p).mtimeMs; if (m < limit) fs.rmSync(p, { recursive: true, force: true }); else keep.push({ p, m }); } catch (_) {} }
+  const MAXQ = 200;   // count cap on rejected copies (up to 20 MiB each): the oldest beyond the cap are removed
+  keep.sort((a, b) => b.m - a.m); for (const k of keep.slice(MAXQ)) { try { fs.rmSync(k.p, { recursive: true, force: true }); } catch (_) {} }
 }
 function processInner(c, name, ctx) {
   const d = ensure(c);
   const reqFile = path.join(c.outbox, name + '.request.json');
   audit(c, { event: 'request', detail: { request: name } });
-  const rq = safeCopy(reqFile, null, 64 * 1024);
+  const rq = safeCopy(reqFile, null, 64 * 1024);   // request files: hard cap 64 KiB before hashing/parsing
   if (rq.error) return reject(c, ctx, ['request is not a small regular file: ' + rq.error]);
   const reqBytes = rq.data;
   const reqHash = sha256Str(reqBytes.toString('latin1'));
@@ -273,7 +278,7 @@ function pending(c) {
   for (const f of fs.readdirSync(c.outbox)) {
     const m = /^(.+)\.request\.json$/.exec(f); if (!m || !SAFE_NAME.test(m[1])) continue;
     const p = path.join(c.outbox, f); let s; try { s = fs.lstatSync(p); } catch (_) { continue; }
-    if (!s.isFile() || now - s.mtimeMs < c.settleMs) continue;
+    if (!s.isFile() || s.size > 64 * 1024 || now - s.mtimeMs < c.settleMs) continue;   // oversized request files are never hashed (they stay unprocessed)
     let key; try { key = m[1] + '.' + sha256File(p).slice(0, 16); } catch (_) { continue; }
     if (fs.existsSync(path.join(d.done, key))) continue;
     out.push({ name: m[1], key });
