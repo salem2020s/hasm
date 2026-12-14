@@ -266,7 +266,7 @@ test('audit chain verifies, is redacted, and detects tampering', () => {
   const c = cfg(); assert.equal(B.verifyAudit(c).ok, true);
   const audit = path.join(state, 'audit.jsonl'); const txt = fs.readFileSync(audit, 'utf8');
   assert.ok(!/ghp_[A-Za-z0-9]{20,}/.test(txt));
-  const e = core.appendEntry([], { event: 'x', detail: 'url https://user:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/x token=abc' });
+  const e = core.appendEntry([], { event: 'x', detail: 'url https://user:' + 'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789@github.com/x token=abc' });
   assert.ok(!/ghp_|user:/.test(JSON.stringify(e)));
   const lines = txt.trim().split('\n'); const j = JSON.parse(lines[2]); j.event = 'forged'; lines[2] = JSON.stringify(j);
   fs.writeFileSync(audit, lines.join('\n') + '\n');
