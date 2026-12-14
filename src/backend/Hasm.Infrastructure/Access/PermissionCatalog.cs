@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.Access;
 
 /// <summary>What a permission allows. Names are persisted as lower-case suffixes of permission codes; never rename.</summary>
-public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate, Correct, Import, Match, Review, Acknowledge, Design, Publish, Retire, Retry }
+public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate, Correct, Import, Match, Review, Acknowledge, Design, Publish, Retire, Retry, Allocate, Request }
 
 /// <summary>
 /// Granularity at which a role assignment applies. Numeric values are persisted; never renumber.
@@ -210,7 +210,10 @@ public sealed partial class PermissionCatalog
         // company.documentreports.export (BRANCH, ordinary; enforced on the csv/xlsx/pdf export of the document movement and daily transaction reports: the complete csv/xlsx/pdf dataset of the document movement and daily transaction reports) and company.allocations.view (BRANCH scope, PRIVILEGED until the owner reconciles Q-AR-002 Answer vs Reconciled line: the allocation read surface).
         // The Export action added to company.numbering (ordinary), company.reconciliation (privileged: the resource is) and company.stocktracking (privileged, COMPANY scope: a warehouse restriction is NOT available in this resource) is catalogue-only too.
         new("company.documentreports", ScopeKind.Branch, [PermissionAction.Export]),
-        new("company.allocations", ScopeKind.Branch, [PermissionAction.View]),
+        // Allocation codes (owner final Q-AR-002 resolution, D-637; lead decision D-638): BRANCH scope, CATALOG ONLY (no migration, in NO preset role, Company Administrator not widened). company.allocations.view and .allocate are ordinary (resource ordinary);
+        // the sub-resource company.allocations.unallocate is ordinary at resource level with .request ordinary and .approve PRIVILEGED BY ACTION (PermissionAction.Approve is privileged on every resource, no per-code list needed). Only .view has a (read) route today.
+        new("company.allocations", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Allocate]),
+        new("company.allocations.unallocate", ScopeKind.Branch, [PermissionAction.Request, PermissionAction.Approve]),
         // Company mode policy per business flow (Phase 3.13 G7, D-313, D-314, D-317): COMPANY-scoped (a policy governs every branch). View, configure (create, edit, submit and cancel a draft) and approve (approve or reject). The design named the
         // draft permission "manage"; the catalog has no such action and "configure" is the existing action for company-level configuration (retention, parties). In NO preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A):
         // nobody can obtain these codes until a reviewed preset migration (D-254); the whole resource is privileged (PrivilegedAccess).
@@ -506,7 +509,7 @@ public static class PresetRoles
     /// <summary>The cheque register and receivables read permissions (Phase 3.19 and 3.17 read slices): in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).</summary>
     private static readonly string[] ReceivablesChequeCodes = [PermissionCatalog.Codes.ChequesView, PermissionCatalog.Codes.ReceivablesView];
     /// <summary>LW-M14 wiring catalogue-only codes (D-638): in the catalog and in NO preset role (the Company Administrator is not widened; a preset grant needs the owner's exact-hash authorization, D-254).</summary>
-    private static readonly string[] Lwm14ExportCodes = ["company.documentreports.export", "company.numbering.export", "company.allocations.view", "company.reconciliation.export", "company.stocktracking.export"];
+    private static readonly string[] Lwm14ExportCodes = ["company.documentreports.export", "company.numbering.export", "company.allocations.view", "company.allocations.allocate", "company.allocations.unallocate.request", "company.allocations.unallocate.approve", "company.reconciliation.export", "company.stocktracking.export"];
     /// <summary>The stock report export permission (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): in the catalog and in NO preset role (assigned explicitly by a company administrator).</summary>
     private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
     /// <summary>The expiry correction permission (Phase 3.8C S3b, D-483): in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).</summary>
