@@ -241,6 +241,15 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
     /// </summary>
     public static readonly IReadOnlyList<string> Pending =
     [
+        // LW-M12 intake (DECLARED UNPROBED, with the reason): print templates and printing, bank reconciliation and recurring documents. The permission codes exist in the catalog but are in NO preset role, so no member can reach
+        // any of these routes yet; each family has its own PostgreSQL class that exercises its refusals (PrintEndpointTests, BankReconciliationEndpointTests, RecurringEndpointTests, the *IsolationTests), and the recurring retry
+        // route is disabled (501). They are probed by a race here when a role grants the codes (the activation slice).
+        "POST /api/v1/company/print/templates/", "POST /api/v1/company/print/templates/{id:guid}/check", "POST /api/v1/company/print/templates/{id:guid}/versions",
+        "POST /api/v1/company/print/templates/{id:guid}/retire", "POST /api/v1/company/print/templates/{id:guid}/reactivate", "POST /api/v1/company/print/documents/{documentType}/{documentId:guid}/print",
+        "POST /api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/sessions", "POST /api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/statements",
+        "POST /api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/matches", "POST /api/v1/company/bank-reconciliation/matches/{matchId:guid}/void",
+        "POST /api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/review", "POST /api/v1/company/bank-reconciliation/flags/{flagId:guid}/acknowledge",
+        "POST /api/v1/company/recurring/runs/{runId:guid}/retry", "POST /api/v1/company/recurring/templates/{templateId:guid}/preview",
     ];
 
 
@@ -318,7 +327,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         Assert.True(unclassified.Count == 0, "mutating company routes neither probed nor listed as pending (classify them in EndpointConstraintMatrixPart2Tests):\n" + string.Join("\n", unclassified));
         var stale = listed.Except(all).Order(StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0, "listed routes the API no longer maps:\n" + string.Join("\n", stale));
-        Assert.Equal((141, 60, 0), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 140 with the two inert cash transfer routes approve and reverse (3.14 S3b); 138 with the two inert cash voucher routes (S2b); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
+        Assert.Equal((141, 60, 14), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 14 pending: the LW-M12 routes declared unprobed above   // 140 with the two inert cash transfer routes approve and reverse (3.14 S3b); 138 with the two inert cash voucher routes (S2b); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
         Assert.Equal([35, 5, 7, 5, 10, 10, 11, 9, 18, 5, 6, 6, 7, 6, 1], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 6 with approve and reverse (3.14 S2b, D-522; no withdraw route) the cash transfer share is 6 with approve and reverse (3.14 S3b)
         // AssertRan resolves each probed request to its route through the route table: every route must be reachable by exactly one template (no ambiguity)
         var ambiguous = all.Where(t => ConstraintRaces.TemplateOf(new HttpMethod(t[..t.IndexOf(' ')]), SamplePath(t[(t.IndexOf(' ') + 1)..]), all) != t).Order(StringComparer.Ordinal).ToList();
