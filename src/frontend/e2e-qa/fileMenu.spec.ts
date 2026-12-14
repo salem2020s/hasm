@@ -50,9 +50,10 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       expect(box.x + box.width, "menu ends inside the window").toBeLessThanOrEqual(vp.width + 0.5);
       await shot("file-menu", "open", { evidence: [item] });
       await item.click();
+      await expect(page).toHaveURL(/#\/company\/imports$/);
+      await page.getByRole("button", { name: t("imp.new_title"), exact: true }).click();
       const select = page.getByLabel(t("imp.adapter"));
       await expect(select).toBeVisible();
-      await expect(page).toHaveURL(/#\/company\/imports$/);
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no horizontal page scroll").toBe(true);
       await shot("file-menu", "import-screen-opened", { evidence: [select] });

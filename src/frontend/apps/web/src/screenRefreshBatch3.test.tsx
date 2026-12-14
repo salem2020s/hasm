@@ -44,7 +44,7 @@ describe.each(SCREENS)("Refresh this list on $name", (s) => {
     await boot([...s.perms], loc, mocks);
     go(s.hash);
     await waitFor(() => expect(mocks[s.counter]).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screenCapabilities()).toEqual(["view.refresh"]));
+    await waitFor(() => expect(screenCapabilities().sort()).toEqual(["view.create", "view.refresh"]));
     const input = await openPalette();
     await userEvent.type(input, catalog[loc]["cmd.view.refresh"]!);
     await userEvent.click(await screen.findByTestId("palette-view.refresh"));

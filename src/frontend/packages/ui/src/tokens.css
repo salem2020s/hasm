@@ -91,7 +91,8 @@
   --field-fluid-min: 16rem; --field-fluid-pref: 16rem; --field-fluid-max: 64rem;
 
   /* Layout */
-  --sidebar-width: 15rem;
+  --sidebar-width: 182px;
+  --sidebar-rail-width: 56px;
   --header-height: 3.25rem;
   /* Workspace width policy (RM-3, D-449; widthPolicy.ts): operational screens have no cap; bounded (settings, simple forms, anything unclassified) and reading (prose) are capped and centred. */
   --content-max-bounded: 72rem;

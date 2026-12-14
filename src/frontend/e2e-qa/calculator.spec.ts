@@ -52,7 +52,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       expect(bounds.width).toBeGreaterThanOrEqual(vp.width === 960 ? 240 : 273);
       expect(bounds.width).toBeLessThanOrEqual(320);
       expect(bounds.height).toBeLessThanOrEqual(vp.width === 960 ? 360 : 415);
-      expect(Math.abs((await page.locator(".workspace-main").boundingBox())!.width - (vp.width === 1920 ? 1354 : vp.width === 1366 ? 800 : 578))).toBeLessThanOrEqual(2);
+      expect(Math.abs((await page.locator(".workspace-main").boundingBox())!.width - (vp.width === 1920 ? 1412 : vp.width === 1366 ? 858 : 578))).toBeLessThanOrEqual(2);
       console.log("RM5", JSON.stringify({ locale, viewport: vp.name, placement: "side", bounds }));
 
       await shot("calculator-journal", "docked", { evidence: [calc] });

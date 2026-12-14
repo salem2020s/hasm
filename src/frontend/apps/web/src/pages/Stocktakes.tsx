@@ -1,8 +1,8 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
-import { useScreenRefresh } from "../screenRefresh";
-import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
+import { ApiError, type StockAdjustment, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
 import { ListToolbar, Pagination, TableViewport, Tabs, useI18n, useLatestRequest, usePagination, type TabItem } from "@hasm/ui";
@@ -109,6 +109,8 @@ export function StocktakesPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadList()]), !!caps && !!warehouses && !!rows && !shownError);
   useScreenRefresh(() => Promise.all([loadRefs(), loadList()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => guard(() => { setNotice(null); setEditor({ mode: "new" }); });
+  useScreenCreate(openNew, !!(!editor && !shownError && caps?.create.length && warehouses && rows));
   if (shownError) return <ErrorState title={t("stk.title")} message={shownError} {...retry} />;
   if (!caps || !warehouses || !rows) return <Loading />;
 
@@ -122,7 +124,7 @@ export function StocktakesPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("stk.title")} description={t("stk.subtitle")}
-        actions={canCreate && <button type="button" className="primary" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new" }); })}>{t("stk.new")}</button>} />
+        actions={canCreate && <button type="button" className="primary" onClick={openNew}>{t("stk.new")}</button>} />
       <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
@@ -207,7 +209,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("lines");
+  const [tab, setTab] = useState(linked ? "history" : "lines");
+  const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "submit" | "reject" | "cancel" | "adjust">(null);
   const [reason, setReason] = useState("");
@@ -283,13 +286,13 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStocktake(toInput()); onChanged(t("stk.created")); setBase(snap(form)); onSwitch(d.id); }
-      else { await auth.api.updateStocktake(editor.id, toInput(), doc!.revision); onChanged(t("stk.saved")); await load(); }
+      else { historyActivity.acknowledgeOwnChange(await auth.api.updateStocktake(editor.id, toInput(), doc!.revision)); onChanged(t("stk.saved")); await load(); }
     } catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
-  async function act(run: () => Promise<unknown>, message: string) {
+  async function act(run: () => Promise<Stocktake | StockAdjustment>, message: string) {
     setBusy(true); setError(null); setConflict(false); setDialog(null);
-    try { await run(); onChanged(message); await load(); setReason(""); }
+    try { const changed = await run(); if ("revision" in changed) historyActivity.acknowledgeOwnChange(changed); onChanged(message); await load(); setReason(""); }
     catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
@@ -365,15 +368,18 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         </div>
       ),
     } as TabItem, {
-      id: "history", label: t("stk.tab.history"),
+      id: "history", label: t("stk.tab.history"), activityLabel: historyActivity.label,
       content: (
-        <TableViewport label={t("stk.tab.history")}>
-          <table className="data-table" data-testid="stk-history">
-            <caption className="visually-hidden">{t("stk.tab.history")}</caption>
-            <thead><tr><th scope="col">{t("stk.event")}</th><th scope="col">{t("stk.status")}</th><th scope="col">{t("stk.event_at")}</th><th scope="col">{t("stk.event_note")}</th></tr></thead>
-            <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stk.event.${e.kind}`)}</td><td>{t(`stk.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
-          </table>
-        </TableViewport>
+        <>
+          <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} active={tab === "history"} />
+          <TableViewport label={t("stk.tab.history")}>
+            <table className="data-table" data-testid="stk-history">
+              <caption className="visually-hidden">{t("stk.tab.history")}</caption>
+              <thead><tr><th scope="col">{t("stk.event")}</th><th scope="col">{t("stk.status")}</th><th scope="col">{t("stk.event_at")}</th><th scope="col">{t("stk.event_note")}</th></tr></thead>
+              <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stk.event.${e.kind}`)}</td><td>{t(`stk.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
+            </table>
+          </TableViewport>
+        </>
       ),
     } as TabItem] : []),
     // Phase 3.8B-2: the one adjustment of the approved stocktake (generated with the action outside the tabs; posted and reversed here)
@@ -416,7 +422,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {header}
-        {tabs.length > 0 && <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" />}   {/* a NEW stocktake: the header only, no placeholder tab, until a saved count exists */}
+        {tabs.length > 0 && <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" initialFocus={linked ? "history" : undefined} />}   {/* a NEW stocktake: the header only, no placeholder tab, until a saved count exists */}
         {doc && <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>}
         <div className="actions jrn-actions" data-testid="stk-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
@@ -431,7 +437,6 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         {doc && status === 2 && mine && on(caps.approve) && <p className="hint" data-testid="stk-self-approval">{t("stk.self_approval")}</p>}
         {doc?.adjustmentId && on(caps.cancel) && <p className="hint" data-testid="stk-cancel-blocked">{t("stk.adj.cancel_blocked")}</p>}
       </form>
-      {doc && <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} />}
       {dialog === "adjust" && doc && <ConfirmDialog title={t("stk.adjust")} message={t("stk.adjust_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.generateStockAdjustment(doc.id, rev), t("stk.adjusted")).then(() => setTab("adjustment"))} />}
       {dialog === "submit" && doc && <ConfirmDialog title={t("stk.submit")} message={t("stk.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.submitStocktake(doc.id, rev), t("stk.submitted"))} />}
       {(dialog === "reject" || dialog === "cancel") && doc && (

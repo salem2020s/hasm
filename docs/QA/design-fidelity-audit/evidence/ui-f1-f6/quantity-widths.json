@@ -1,0 +1,108 @@
+[
+  {
+    "locale": "ar",
+    "reads": [
+      {
+        "width": 1920,
+        "height": 1080,
+        "short": {
+          "input": 206,
+          "needed": 59.783843994140625,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        },
+        "long": {
+          "input": 377,
+          "needed": 208.43519592285156,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        }
+      },
+      {
+        "width": 1366,
+        "height": 768,
+        "short": {
+          "input": 130,
+          "needed": 59.783843994140625,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        },
+        "long": {
+          "input": 264,
+          "needed": 208.43519592285156,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        }
+      },
+      {
+        "width": 960,
+        "height": 600,
+        "short": {
+          "input": 206,
+          "needed": 59.783843994140625,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        },
+        "long": {
+          "input": 472,
+          "needed": 208.43519592285156,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        }
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "reads": [
+      {
+        "width": 1920,
+        "height": 1080,
+        "short": {
+          "input": 206,
+          "needed": 59.783843994140625,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        },
+        "long": {
+          "input": 368,
+          "needed": 208.43519592285156,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        }
+      },
+      {
+        "width": 1366,
+        "height": 768,
+        "short": {
+          "input": 118,
+          "needed": 59.783843994140625,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        },
+        "long": {
+          "input": 264,
+          "needed": 208.43519592285156,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        }
+      },
+      {
+        "width": 960,
+        "height": 600,
+        "short": {
+          "input": 206,
+          "needed": 59.783843994140625,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        },
+        "long": {
+          "input": 472,
+          "needed": 208.43519592285156,
+          "direction": "ltr",
+          "horizontalScroll": 0
+        }
+      }
+    ]
+  }
+]

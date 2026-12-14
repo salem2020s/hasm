@@ -1,7 +1,7 @@
 import {
   ApiError, type InventoryBarcode, type InventoryCapabilities, type InventoryGroup, type InventoryItem, type InventoryItemInput, type InventoryUnit, type ItemTypeCode, type ValuationMethodCode,
 } from "@hasm/api-client";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { parsePositiveDecimal } from "../numberInput";
 import { TableViewport, CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -94,6 +94,8 @@ export function InventoryItemsPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadItems()]), !!caps && !!groups && !!units && !!items && !shownError);
   useScreenRefresh(() => Promise.all([loadRefs(), loadItems()]), !editor);   // R5-3b batch 4: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => guard(() => { setNotice(null); setEditor({ mode: "new" }); });
+  useScreenCreate(openNew, !!(!editor && !shownError && caps?.itemsCreate && groups && units && items && !busy));
   if (shownError) return <ErrorState title={t("inv.items.title")} message={shownError} {...retry} />;
   if (!caps || !groups || !units || !items) return <Loading />;
   const method = (m: ValuationMethodCode | null) => (m === 1 ? t("inv.valuation.fifo") : m === 2 ? t("inv.valuation.average") : "—");
@@ -122,7 +124,7 @@ export function InventoryItemsPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("inv.items.title")} description={t("inv.items.subtitle")}
-        actions={<>{auth.can("company.imports.upload") && auth.can("company.items.create") && <button type="button" disabled={busy} onClick={() => guard(() => navigate(importPath("inventory-items")))}>{t("inv.import")}</button>}{caps.itemsCreate && <button type="button" className="primary" disabled={busy} onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new" }); })}>{t("inv.items.new")}</button>}</>} />
+        actions={<>{auth.can("company.imports.upload") && auth.can("company.items.create") && <button type="button" disabled={busy} onClick={() => guard(() => navigate(importPath("inventory-items")))}>{t("inv.import")}</button>}{caps.itemsCreate && <button type="button" className="primary" disabled={busy} onClick={openNew}>{t("inv.items.new")}</button>}</>} />
       <Banner kind="info" testId="no-stock-note">{t("inv.items.no_stock_note")}</Banner>
       {!caps.itemsCreate && !caps.itemsUpdate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="conflict">{t("inv.error.revision_conflict")} <button type="button" onClick={() => { setConflict(false); void loadItems(); }}>{t("form.reload_latest")}</button></Banner>}

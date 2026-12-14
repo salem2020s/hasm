@@ -129,8 +129,10 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
       await expect(page.getByTestId("doc-header")).toBeVisible();
       const sample = async (state: string) => {
+        await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
+        expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
+        await expect(page.getByTestId("doc-header")).toBeInViewport({ ratio: 1 });
         if (vp.height === 600) {
-          await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
           await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${state}`);
           await expectLineRowFits(page, "line-0", `commercial ${locale} ${state}`, 144);   // M-1: no horizontal clipping in S0/S1/S2 at 960x600
           for (const [id, min] of [["cd-item-0", 192], ["cd-unit-0", 144]] as const) {
@@ -141,6 +143,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
             console.log(`commercial ${locale} ${state} ${id} width=${width}`);
           }
         }
+        if (vp.height > 600) await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${state}`);
         if (vp.height > 600) expect(await expectLineRowFits(page, "line-0", `commercial ${locale} ${vp.name} ${state}`), "1366/1920 geometry unchanged: a table row").toBe("table-row");
         await shot(page, api, `rm8a-${state}`);
       };
