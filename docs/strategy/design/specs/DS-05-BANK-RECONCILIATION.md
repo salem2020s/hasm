@@ -1,6 +1,6 @@
 # DS-05 Bank reconciliation (two screens: session workbench, statement import)
 
-Label: CONTRACT-DERIVED (`bank-reconciliation.md`, `bank-reconciliation-report.md`), derived, needs fidelity review. Nearest approved analogue: shell/table baseline only (G1 OPEN for the two-table workbench). Route status: `bank-reconciliation.md` base routes are documented; the REPORT route `bank-reconciliation-report.md` is NOT WIRED. Task: T-UI-004 (2 units). CLOSING stays blocked (N-320-2..5, V-37, unauthorized 0074): no Close control is rendered; a disabled "Close" with the reason is allowed only as a gated hint.
+Instance of PP-12 (matching workbench, new interaction) in [../PAGE-PATTERNS.md](../PAGE-PATTERNS.md), row 4; pattern rules (staged selection, keyboard, 960x600 stacking) live there. Label: CONTRACT-DERIVED (`bank-reconciliation.md`, `bank-reconciliation-report.md`), derived, needs fidelity review. Nearest approved analogue: shell/table baseline only (G1 OPEN for the two-table workbench). Route status: `bank-reconciliation.md` base routes are documented; the REPORT route `bank-reconciliation-report.md` is NOT WIRED. Task: T-UI-004 (2 units). CLOSING stays blocked (N-320-2..5, V-37, unauthorized 0074): no Close control is rendered; a disabled "Close" with the reason is allowed only as a gated hint.
 
 ## 1. Screen A: statement import (per bank account)
 Fields: bank account `Combobox` L, file chooser (CSV only, canonical format, <= 10 MiB), template link (canonical CSV example). Result panel: lines created / all duplicates (200 vs 201), `409 statement_file_already_imported` with the original import reference, `413`, `415`, `501 statement_source_store_not_configured` = gated panel. Tab-less (simple screen).
@@ -15,9 +15,6 @@ History tab: matches, voids, review events from the session read.
 ## 3. Review action
 `Review` needs `If-Match`; reviewer must differ from opener (409 `reviewer_not_independent` shown as explanation, not a generic error); after review the session is read-only (`session_reviewed`).
 
-## 4. Keyboard
-Arrow keys move row focus within a table; `Space` toggles selection; `Tab` crosses between the two tables; match = button (no hidden shortcut). Multi-select grouped matches limited by `maxGroupSize`.
-
-## 5. Acceptance
+## 4. Acceptance (plus DS-00 A1-A11; multi-select grouped matches limited by `maxGroupSize`)
 Selecting never changes data until Match/Apply is pressed; Void asks confirmation; 960x600 shows one row of each table and the Match button; difference always equals the server value (test with decimals 0.1+0.2 style values stays exact strings); both locales.
 Traceability: SRS 10.x bank reconciliation, ROADMAP 3.20, slices 3.20 (LW-M12 M-B); V-37 and N-320-2..5 gate the close screen (not specified).

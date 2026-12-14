@@ -1,6 +1,6 @@
 # DS-09 Report designer (list/library screen and designer workbench)
 
-Label: CONTRACT-DERIVED (`report-designer.md`), derived, needs fidelity review (no approved analogue beyond the shell/table baseline; G1 OPEN). Route status: gated, every route answers `501 report_designer_not_enabled` until a design store is registered. Task: T-UI-003 (2 units). Availability: until a real design store is registered every route answers `501 report_designer_not_enabled`: the UI shows the gated panel; permissions `company.reportdesigner.{design,run,share}`.
+Instance of PP-13 (structured designer, new interaction) in [../PAGE-PATTERNS.md](../PAGE-PATTERNS.md), row 2. Label: CONTRACT-DERIVED (`report-designer.md`), derived, needs fidelity review (no approved analogue beyond the shell/table baseline; G1 OPEN). Route status: gated, every route answers `501 report_designer_not_enabled` until a design store is registered. Task: T-UI-003 (2 units). Availability: until a real design store is registered every route answers `501 report_designer_not_enabled`: the UI shows the gated panel; permissions `company.reportdesigner.{design,run,share}`.
 
 ## 1. Screen A: designs library
 `DataTable` of `GET /designs` (own + shared): name, base report, version, owner, shared flag, disabled flag, updated. Row actions (ActionMenu): Open, Run, Export, Share/Unshare (owner only), Disable (owner only; history never deleted). Create = pick base report from `GET /definitions` (the nine reports listed in the contract). Filters: base report, shared, mine.
