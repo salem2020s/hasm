@@ -103,20 +103,28 @@ public static class ReportDesignerEndpoints
 
     private static IResult Out(ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)> r) => CompanyConfigurationEndpoints.Map(r, v => Header(v.Header, v.Version), v => v.Header.Revision);
 
-    private static async Task<IResult> Gate(HttpContext http, AccessService access, Func<ReportDesignService, Guid, Guid, Task<IResult>> run)
+    /// <summary>The ONE entry of every designer handler: session, designer permission (403) BEFORE the 501 "not enabled" answer and before any query, body or format validation.</summary>
+    private static async Task<(Guid UserId, Guid CompanyId, IResult? Failure)> Authorize(HttpContext http, AccessService access)
     {
         http.Response.Headers.CacheControl = "no-store";
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
-        if (failure is not null) return failure;
+        if (failure is not null) return (default, default, failure);
         // permission BEFORE the "not enabled" answer (LW-M6 integration, 403 before 501): a member holding none of the designer codes is refused the same way whether or not the store exists, so the
         // 501 never reveals the feature state to an unauthorized caller; while the codes are not registered in the catalog nobody holds them (an unknown code is denied), so every caller gets 403.
         var designerAccess = http.RequestServices.GetRequiredService<IDesignerAccess>();
         var holdsAny = false;
         foreach (var code in ReportDesignerPermissions.All)
             if (await designerAccess.HoldsAsync(actor!.UserId, actor.CompanyId, code, http.RequestAborted)) { holdsAny = true; break; }
-        if (!holdsAny) return CompanyConfigurationEndpoints.Error(403, "forbidden");
-        if (!Enabled(http)) return CompanyConfigurationEndpoints.Error(501, "report_designer_not_enabled");
-        return await run(http.RequestServices.GetRequiredService<ReportDesignService>(), actor!.UserId, actor.CompanyId);
+        if (!holdsAny) return (default, default, CompanyConfigurationEndpoints.Error(403, "forbidden"));
+        if (!Enabled(http)) return (default, default, CompanyConfigurationEndpoints.Error(501, "report_designer_not_enabled"));
+        return (actor!.UserId, actor.CompanyId, null);
+    }
+
+    private static async Task<IResult> Gate(HttpContext http, AccessService access, Func<ReportDesignService, Guid, Guid, Task<IResult>> run)
+    {
+        var (user, company, failure) = await Authorize(http, access);
+        if (failure is not null) return failure;
+        return await run(http.RequestServices.GetRequiredService<ReportDesignService>(), user, company);
     }
 
     private static Task<IResult> Definitions(HttpContext http, AccessService access) => Gate(http, access, async (svc, user, company) =>
@@ -140,9 +148,16 @@ public static class ReportDesignerEndpoints
         http.Request.Query.Count > 0 ? Invalid("query")
         : CompanyConfigurationEndpoints.Map(await svc.ListAsync(user, company, http.RequestAborted), l => new { designs = l.Select(h => Header(h)) }));
 
-    private static Task<IResult> Get(Guid id, int? version, HttpContext http, AccessService access) => Gate(http, access, async (svc, user, company) =>
+    private static Task<IResult> Get(Guid id, HttpContext http, AccessService access) => Gate(http, access, async (svc, user, company) =>
     {
+        // the version is read from the query HERE, after the permission (L-12: a bound `int?` made `?version=abc` a framework 400 before the 403)
         if (http.Request.Query.Keys.Any(k => k != "version")) return Invalid("query");
+        int? version = null;
+        if (http.Request.Query["version"].ToString() is { Length: > 0 } vs)
+        {
+            if (!int.TryParse(vs, NumberStyles.None, CultureInfo.InvariantCulture, out var vn) || vn < 1) return Invalid("version");
+            version = vn;
+        }
         return Out(await svc.GetAsync(user, company, id, version, http.RequestAborted));
     });
 
@@ -241,10 +256,8 @@ public static class ReportDesignerEndpoints
 
     private static async Task<IResult> Export(Guid id, string? format, string? columns, string? lang, HttpContext http, AccessService access, ReportExportService exporter)
     {
-        http.Response.Headers.CacheControl = "no-store";
-        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        var (user, company, failure) = await Authorize(http, access);
         if (failure is not null) return failure;
-        if (!Enabled(http)) return CompanyConfigurationEndpoints.Error(501, "report_designer_not_enabled");
         if (http.Request.Query.Keys.Any(k => k is not ("format" or "columns" or "lang"))) return Invalid("query");
         if (string.IsNullOrWhiteSpace(format)) return CompanyConfigurationEndpoints.Error(400, "format_required");
         if (lang is not null and not ("ar" or "en")) return Invalid("lang");
@@ -253,9 +266,9 @@ public static class ReportDesignerEndpoints
         var b = string.IsNullOrWhiteSpace(text) ? new RunBody(null, null) : Parse<RunBody>(text);
         if (b is null) return CompanyConfigurationEndpoints.Error(400, "design_invalid_json");
         var svc = http.RequestServices.GetRequiredService<ReportDesignService>();
-        return await LedgerReportEndpoints.ExportAsync(http, exporter, actor!.CompanyId, actor.UserId, format, columns, "report-design-" + id.ToString("N")[..8], async () =>
+        return await LedgerReportEndpoints.ExportAsync(http, exporter, company, user, format, columns, "report-design-" + id.ToString("N")[..8], async () =>
         {
-            var r = await svc.RunAsync(actor.UserId, actor.CompanyId, id, b.Version, b.Filters, http.RequestAborted);
+            var r = await svc.RunAsync(user, company, id, b.Version, b.Filters, http.RequestAborted);
             return r.IsOk ? ConfigResult<ReportDocument>.Ok(ReportDesignExport.ToDocument(r.Value!)) : new ConfigResult<ReportDocument>(r.Status, r.Code, null, r.Fields, r.CurrentRevision);
         }, lang);
     }

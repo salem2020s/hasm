@@ -56,4 +56,31 @@ public sealed class ReportDesignerEndpointWiringScanTests
         Assert.DoesNotContain("_ => \"endorsed\"", line);
         Assert.Contains("throw new InvalidOperationException", line);
     }
+
+    [Fact]
+    public void Every_designer_handler_authorizes_through_Authorize_before_anything_else_and_Get_parses_its_version_after_it()
+    {
+        var text = ApiFile("ReportDesignerEndpoints.cs");
+        var handlers = new[] { "Definitions", "List", "Get", "Save", "NewVersion", "Share", "Disable", "Run", "Export" };
+        // every static handler method of the file that takes an HttpContext and is mapped must be one of the nine and call Gate( or Authorize( FIRST
+        foreach (var h in handlers)
+        {
+            var body = Handler(text, h);
+            var gate = body.IndexOf("Gate(http", StringComparison.Ordinal);
+            var auth = body.IndexOf("Authorize(http", StringComparison.Ordinal);
+            var first = new[] { gate, auth }.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+            Assert.True(first >= 0, $"{h} must authorize through Gate or Authorize");
+            foreach (var later in new[] { "Query", "ReadBody(", "Enabled(", "format", "ResolveActor" }.Where(w => !(h is "Export" && w == "format")))
+            {
+                var at = body.IndexOf(later, StringComparison.Ordinal);
+                // a use inside the Gate lambda is after the Gate( call, and the signature mention is before the first use of the gate: compare positions after the opening of the call
+                Assert.True(at < 0 || at > first, $"{h}: '{later}' appears before the authorization");
+            }
+        }
+        // the route table maps exactly these nine handlers
+        Assert.Equal(9, Regex.Matches(text, @"g\.Map(Get|Post)\(").Count);
+        // L-12: no bound query value of a non-string type in a handler signature (the framework would answer 400 before the permission)
+        Assert.DoesNotMatch(new Regex(@"Task<IResult> \w+\([^)]*\b(int|int\?|bool|bool\?|DateOnly\??|Guid\?) \w+,"), text);
+        Assert.Matches(new Regex(@"Query\[""version""\]"), Handler(text, "Get"));
+    }
 }

@@ -28,7 +28,8 @@ public static class ChequeReportDocuments
     public static LocalizedText StateText(ChequeState s) => s switch
     {
         ChequeState.Portfolio => new("في المحفظة", "In portfolio"), ChequeState.Deposited => new("مودَع", "Deposited"), ChequeState.UnderCollection => new("قيد التحصيل", "Under collection"),
-        ChequeState.Collected => new("محصّل", "Collected"), ChequeState.Returned => new("مرتجع", "Returned"), ChequeState.Cancelled => new("ملغى", "Cancelled"), _ => new("مُظهَّر", "Endorsed"),
+        ChequeState.Collected => new("محصّل", "Collected"), ChequeState.Returned => new("مرتجع", "Returned"), ChequeState.Cancelled => new("ملغى", "Cancelled"), ChequeState.Endorsed => new("مُظهَّر", "Endorsed"),
+        _ => throw new InvalidOperationException($"unmapped cheque state {s} (L-11: never labelled as another state)"),
     };
 
     private static string D(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

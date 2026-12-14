@@ -24,3 +24,11 @@ Two textual conflicts, both resolved keeping both sides:
 2. Migration request `LW-M6-MIGRATION-REQUEST-1.md` (sha256 39dab9bb...afc7): design store tables.
 3. Owner decisions: `*.export` permission codes (recommended), Q-PT-4 statement sign convention, rounding half away from zero for the designer `round()`.
 The designer stays 403/501 (no store, codes unregistered) exactly like LW-M12 before activation; the other report routes are live read-only.
+
+## Review round 2 (Opus, PR #811, `docs/review-records/lw-m6-integration-review.md`)
+- H-1 FIXED: `Export` now authorizes through the same `Authorize` entry as `Gate` (session, designer permission 403, then 501) before any query, format or body validation; `Gate` is built on `Authorize`. The wiring scan test now covers all nine handlers (each authorizes before any query, body, enabled or actor use; nine mapped routes pinned; no non-string bound query value in a handler signature). No other handler bypassed the gate.
+- L-11 FIXED: `ChequeReportDocuments.StateText` maps `Endorsed` explicitly and throws on an unmapped state (test).
+- L-12 FIXED: `Get` reads `version` from the query after the gate and answers `400 invalid_request` (field `version`) for a malformed value (403 precedes 400); pinned by the scan test, HTTP behaviour by PostgreSQL class run in CI.
+- L-14 FIXED: the `report_too_large` AR and EN texts no longer hard-code 50,000 (the limit is configurable).
+- L-13 NOT DECIDED (question for the owner/Cloud, not guessed): the cheque register TOTAL rows are, by the contract (`docs/api-contracts/cheque-report.md`), the exact sum of the LISTED cheques per direction and currency, so cancelled and returned cheques are included unless the caller filters (`state`, `openOnly`). Question: must the TOTAL exclude cancelled (and returned) cheques, or be shown as separate labelled subtotals per state? Current behaviour matches the written contract; no change made.
+- L-4..L-9 remain listed follow-ups.

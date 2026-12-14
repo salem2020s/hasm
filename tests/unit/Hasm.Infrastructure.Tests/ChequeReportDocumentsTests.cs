@@ -66,6 +66,8 @@ public class ChequeReportDocumentsTests
     public void Every_state_and_direction_has_a_bilingual_label_and_the_filter_summary_holds_no_free_text()
     {
         foreach (var s in Enum.GetValues<ChequeState>()) { var t = ChequeReportDocuments.StateText(s); Assert.False(string.IsNullOrWhiteSpace(t.Ar)); Assert.False(string.IsNullOrWhiteSpace(t.En)); }
+        Assert.Equal("Endorsed", ChequeReportDocuments.StateText(ChequeState.Endorsed).En);
+        Assert.Throws<InvalidOperationException>(() => ChequeReportDocuments.StateText((ChequeState)99));   // L-11: an unmapped state is never labelled Endorsed
         Assert.NotEqual(ChequeReportDocuments.DirectionText(ChequeDirection.Incoming).En, ChequeReportDocuments.DirectionText(ChequeDirection.Outgoing).En);
         var doc = ChequeReportDocuments.From([], new ChequeListQuery(ChequeState.Deposited, ChequeDirection.Incoming, null, null, new DateOnly(2026, 1, 1), new DateOnly(2026, 2, 1), true));
         Assert.Equal("state=deposited;direction=incoming;branch=-;party=-;due=2026-01-01..2026-02-01;open=True", doc.FiltersSummary);
