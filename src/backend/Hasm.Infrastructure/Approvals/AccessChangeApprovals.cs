@@ -20,7 +20,8 @@ namespace Hasm.Infrastructure.Approvals;
 /// </summary>
 public static class AccessChangeApprovals
 {
-    public const string KindRoleCreate = "role-create", KindRolePermissions = "role-permissions", KindMembership = "membership", KindRoleAssignment = "role-assignment", KindMfaPolicyDowngrade = "mfa-policy-downgrade";
+    public const string KindRoleCreate = "role-create", KindRolePermissions = "role-permissions", KindMembership = "membership", KindRoleAssignment = "role-assignment", KindMfaPolicyDowngrade = "mfa-policy-downgrade",
+        KindUserReactivation = "user-reactivation", KindMfaCoverageRemoval = "mfa-coverage-removal", KindMfaCoverageMembershipRemoval = "mfa-coverage-membership-removal";
 
     // ------------------------------------------------------------------ the classification (reviewed; fail closed through PrivilegedAccess)
 
@@ -79,6 +80,30 @@ public static class AccessChangeApprovals
             ("company", Id(companyId)), ("executor", Id(executorId)), ("fromRevision", fromRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("kind", Str(KindMfaPolicyDowngrade)),
             ("policy", Str(policy)), ("roleCount", roles.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("roleIds", "[" + string.Join(",", roles.Select(Str)) + "]"), ("roles", Str(HashHex(roles))));   // review M-1: the covered role ids themselves are bound, so the approver sees which roles stay covered (a set that cannot fit the payload is refused)
     }
+
+    /// <summary>
+    /// D-596 M-2 (option A): re-activating a NON identity-administrator user whose reactivation would revive a privileged effective grant in at least one company needs an Approved request bound to the executor, the user and the EXACT set of
+    /// companies that hold such a grant (sorted, listed in full: a set that cannot fit the payload is refused rather than shown truncated). A set that changed since filing is a <c>payload_mismatch</c> (fail closed).
+    /// </summary>
+    public static ApprovalPayload UserReactivation(Guid executorId, Guid userId, IEnumerable<Guid> companyIds)
+    {
+        var companies = companyIds.Distinct().Select(c => c.ToString("D")).Order(StringComparer.Ordinal).ToList();
+        if (companies.Count == 0) throw new ArgumentException("A reactivation approval names at least one company.", nameof(companyIds));
+        return Build(userId.ToString("D"),
+            ("companies", "[" + string.Join(",", companies.Select(Str)) + "]"), ("companyCount", companies.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ("executor", Id(executorId)), ("kind", Str(KindUserReactivation)), ("user", Id(userId)));
+    }
+
+    /// <summary>
+    /// D-596 M-3 (option B): the revocation of the role assignment that leaves a user covered by the company MFA policy NOT covered (role substitution) is a downgrade, bound to company, executor, the exact assignment, its user and role.
+    /// </summary>
+    public static ApprovalPayload MfaCoverageRemoval(Guid companyId, Guid executorId, Guid assignmentId, Guid userId, Guid roleId) =>
+        Build(userId.ToString("D"),
+            ("assignment", Id(assignmentId)), ("company", Id(companyId)), ("executor", Id(executorId)), ("kind", Str(KindMfaCoverageRemoval)), ("role", Id(roleId)), ("user", Id(userId)));
+
+    /// <summary>D-596 M-3 (review F-1): revoking the MEMBERSHIP of a user the company MFA policy covers revokes every assignment at once, so it removes the coverage like a role substitution would (revoke, re-grant, assign an equivalent uncovered role). Bound to company, executor and user.</summary>
+    public static ApprovalPayload MfaCoverageMembershipRemoval(Guid companyId, Guid executorId, Guid userId) =>
+        Build(userId.ToString("D"), ("company", Id(companyId)), ("executor", Id(executorId)), ("kind", Str(KindMfaCoverageMembershipRemoval)), ("user", Id(userId)));
 
     // ------------------------------------------------------------------ canonical JSON (members in ordinal key order, no whitespace, System.Text.Json string escaping)
 
