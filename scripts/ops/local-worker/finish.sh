@@ -7,6 +7,8 @@
 # Refuses (exit 1, nothing written) on: a branch name other than local/<safe id>, merge commits, a commit not by the fixed local identity, any changed path outside the
 # allow-list, any path of the protected set (mirrors PROTECTED_RE of hasm_console_v07.py exactly, case-insensitive), deletions/renames, symlinks, gitlinks, any mode
 # change or a mode other than 100644 (100755 only for paths in <task>.executable), unsafe path characters, binary files, a dirty working tree.
+# Binary files and asset types (images, fonts, PDF, OOXML documents, sanitised SVG) are accepted ONLY by the type- and path-aware policy of binary-policy.js (actual format parsed,
+# authorized allow-list paths, never protected or security-sensitive paths, mode 100644, size limits); executables, archives, databases, key files, unknown formats and polyglots are refused.
 # It never pushes, never uses the network or a credential. Every printed PowerShell argument is single-quoted (single quotes doubled).
 set -euo pipefail
 DIR="$(pwd)"; TRANSFER=""; KIT=""
@@ -50,7 +52,12 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' p; do
   fi
 done < <(git diff --raw --no-abbrev --no-renames -z "$BASE" HEAD)
 [ "$n" -gt 0 ] || refuse "no changed files"
-if git diff --numstat "$BASE" HEAD | grep -q '^-'; then refuse "binary file in the change"; fi
+# binary files and asset/archive/key types: type- and path-aware policy of ONE module (binary-policy.js, kit copy next to this script; no copy = REFUSED, fail closed)
+BP="${KIT}/binary-policy.js"
+[ -f "$BP" ] && [ ! -L "$BP" ] || refuse "binary policy module missing: ${BP} (refresh the kit: setup.sh copies it; docs/LOCAL-WORKER-SUPERVISED.md)"
+command -v node >/dev/null 2>&1 || refuse "node is required for the binary policy check"
+BPOUT="$(node "$BP" check --repo "$DIR" --base "$BASE" --head "$HEAD_SHA" --allowed "$KA" --protected "$PROTECTED" 2>&1)" || refuse "${BPOUT#REFUSED: }"
+printf '%s\n' "$BPOUT"
 [ -d "$TRANSFER" ] || mkdir -p "$TRANSFER"
 OUT="${TRANSFER}/${TASK}-${HEAD_SHA:0:12}.bundle"
 [ ! -e "$OUT" ] || refuse "$OUT already exists"
