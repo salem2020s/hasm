@@ -115,7 +115,7 @@ function safeCopy(src, dst, cap) {
 function receipt(c, ctx, status, extra) {
   const a = readAudit(c); const last = a[a.length - 1];
   const rc = core.redact(Object.assign({ schema: 'hasm-broker-receipt/1', status, task: ctx.task || null, reservation: ctx.reservation || null, request: ctx.name, branch: ctx.branch || null,
-    base: ctx.base || null, head: ctx.head || null, bundleSha256: ctx.bundleSha256 || null, remote: c.remote, ts: new Date().toISOString(), auditSeq: last ? last.seq : null, auditHead: last ? last.hash : null }, extra || {}));
+    base: ctx.base || null, head: ctx.head || null, bundleSha256: ctx.bundleSha256 || null, briefSha256: ctx.briefSha256 || null, remote: c.remote, ts: new Date().toISOString(), auditSeq: last ? last.seq : null, auditHead: last ? last.hash : null }, extra || {}));
   const f = path.join(dirs(c).receipts, `${ctx.name}.${status}.json`);
   fs.writeFileSync(f, JSON.stringify(rc, null, 2) + '\n');
   return rc;
@@ -172,6 +172,7 @@ function processInner(c, name, ctx) {
   try { res = JSON.parse(fs.readFileSync(path.join(c.reservations, req.task + '.json'), 'utf8')); } catch (_) { return reject(c, ctx, ['no trusted reservation for this task']); }
   if (req.base !== res.base_sha) return reject(c, ctx, ['request base differs from the reserved base']);
   if (res.branch !== ctx.branch || (req.reservation && res.id !== req.reservation)) return reject(c, ctx, ['request does not match the reservation (task/branch/id)']);
+  ctx.briefSha256 = /^[0-9a-f]{64}$/.test(res.brief_sha256 || '') ? res.brief_sha256 : null;   // the Cloud-authorized brief the launcher bound the reservation to
   // replay: a consumed (task, fencing) pair is refused
   if (audit_consumed(c, req.task, res.fencing)) return reject(c, ctx, ['reservation already consumed (replay)']);
 
@@ -208,11 +209,11 @@ function processInner(c, name, ctx) {
   const delivery = Object.assign(desc, { branch: ctx.branch, fencing: req.fencing, bundleBytes, refs: [refs[0][1]] });
   const vr = core.validateDelivery(res, Object.assign(delivery, { base: res.base_sha }), { caps: c.caps });
   if (!vr.ok) return reject(c, ctx, vr.errors);
-  // authoritative binary policy (owner decision OWNER-2026-12-14-BINARY-POLICY and correction): replaces the former blanket NUL rejection; executable bit, credentials, scope, protected paths, symlinks, LFS, caps stay in validateDelivery above
+  // authoritative binary policy (owner decision OWNER-2026-12-14-BINARY-POLICY and correction): replaces the former blanket NUL rejection. Enforced elsewhere (validateDelivery above): modes/executable bit, allow-list, protected set, symlink/gitlink/LFS, caps. Credential scanning: this policy scans BINARY blobs (incl. PNG chunks); the broker does NOT scan text files for credentials (that is Cloud intake and the hosted secret scan)
   let bp;
   try { bp = binaryPolicy.checkRange({ repo: c.repo, base: res.base_sha, head: req.head, allowed: res.allowed.map(a => a.endsWith('/') ? a + '*' : a), protectedRe: core.PROTECTED.source }); } catch (e) { return reject(c, ctx, ['binary policy check failed (fail closed): ' + e.message]); }
   if (!bp.ok) return reject(c, ctx, ['binary policy: ' + bp.reason]);
-  audit(c, { event: 'validated', task: req.task, reservation: res.id, detail: { head: req.head, files: desc.changes.map(x => x.path), commits: desc.commits } });
+  audit(c, { event: 'validated', task: req.task, reservation: res.id, detail: { head: req.head, files: desc.changes.map(x => x.path), commits: desc.commits, briefSha256: ctx.briefSha256 } });
   const files = desc.changes.map(x => x.path);
 
   // fast-forward check against the remote branch

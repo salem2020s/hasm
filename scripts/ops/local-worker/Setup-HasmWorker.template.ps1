@@ -60,7 +60,7 @@ function Wsl-Script([string]$script, [string]$user, [bool]$passKey = $false) {
   $old = $env:WSLENV
   if ($passKey) { $env:WSLENV = 'ANTHROPIC_API_KEY/u' } else { $env:WSLENV = '' }
   try {
-    $o = & wsl.exe -d $Worker -u $user -- sh -c ('echo ' + $b64 + ' | base64 -d | bash -l')
+    $o = & wsl.exe -d $Worker -u $user -- sh -c ('echo ' + $b64 + ' | base64 -d | bash --noprofile --norc')
     $code = $LASTEXITCODE
   } finally { $env:WSLENV = $old }
   $txt = ($o -join "`n")
@@ -271,35 +271,58 @@ hits=$( { find "$HOME" -maxdepth 1 -type f -name '.*' ; find "$HOME" -maxdepth 5
 
 
 # ---------- package parameters (validated; nothing here is read from the worker) ----------
-if ($Package -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,48}$') { Fail 'unsafe -Package' }
-if ($BaseSha -notmatch '^[0-9a-f]{40}$') { Fail '-BaseSha must be the 40-hex commit id Cloud assigned' }
-if ($BrokerSha -notmatch '^[0-9a-f]{40}$') { Fail '-BrokerSha must be the 40-hex commit id of the pinned broker checkout' }
-if ($BriefSha256 -notmatch '^[0-9a-f]{64}$') { Fail '-BriefSha256 must be the 64-hex SHA-256 of the brief Cloud authorized' }
-if ($BriefPath -notmatch '^docs/local-worker/[A-Za-z0-9._-]+\.md$') { Fail '-BriefPath must be docs/local-worker/<name>.md' }
-if ($BriefRef -notmatch '^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$') { Fail 'unsafe -BriefRef' }
-if ($Phases -notmatch '^[A-Za-z0-9 ,.()/_:;+-]{0,400}$') { Fail 'unsafe -Phases text' }
+if ($Package -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,48}\z') { Fail 'unsafe -Package' }
+if ($BaseSha -cnotmatch '^[0-9a-f]{40}\z') { Fail '-BaseSha must be the 40-hex commit id Cloud assigned' }
+if ($BrokerSha -cnotmatch '^[0-9a-f]{40}\z') { Fail '-BrokerSha must be the 40-hex commit id of the pinned broker checkout' }
+if ($BriefSha256 -cnotmatch '^[0-9a-f]{64}\z') { Fail '-BriefSha256 must be the 64-hex SHA-256 of the brief Cloud authorized' }
+if ($BriefPath -cnotmatch '^docs/local-worker/[A-Za-z0-9._-]+\.md\z') { Fail '-BriefPath must be docs/local-worker/<name>.md' }
+if ($BriefRef -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}\z') { Fail 'unsafe -BriefRef' }
+if ($Phases -cnotmatch '^[A-Za-z0-9 ,.()/_:;+-]{0,400}\z') { Fail 'unsafe -Phases text' }
 if ($ReserveHours -lt 1 -or $ReserveHours -gt 336) { Fail '-ReserveHours out of range (1..336)' }
 $Allowed = @($Allowed | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Executable = @($Executable | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Allowed.Count -eq 0) { Fail 'at least one -Allowed entry is required' }
-foreach ($g in $Allowed) { if ($g -notmatch '^[A-Za-z0-9._@+/*-]+$') { Fail ('unsafe -Allowed entry: ' + $g) } }
-foreach ($g in $Executable) { if ($g -notmatch '^[A-Za-z0-9_][A-Za-z0-9._/-]*$' -or $g.Contains('..')) { Fail ('unsafe -Executable entry: ' + $g) } }
+foreach ($g in $Allowed) { if ($g -cnotmatch '^[A-Za-z0-9._@+/*-]+\z') { Fail ('unsafe -Allowed entry: ' + $g) } }
+foreach ($g in $Executable) { if ($g -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._/-]*\z' -or $g.Contains('..')) { Fail ('unsafe -Executable entry: ' + $g) } }
 $ws = '/home/' + $U + '/hasm-local/' + $Package
 $EvDir = $Package.ToLower()
 $FirstMessage = 'Start package ' + $Package + ': read .local-worker/TASK.md and the allocation policy appended below it; work phase by phase ' + $Phases + ' writing PLAN.md for each, keep docs/evidence/' + $EvDir + '/STATE.md current, record blockers in NEEDS.md and continue, finish with the metrics and ALL_TASKS_COMPLETE.'
 $sfx = ':' + $Package
 
-# Trusted reservation (Windows side). Source of truth = this command line. The worker-owned kit scope files (tasks/<id>.allowed/.base/.executable) are NEVER read here.
-function Ensure-Reservation {
+# Everything below that decides trust runs on WINDOWS from the pinned broker worktree. Nothing is taken from the worker distro (its profile, git config and clone are worker-writable).
+function Assert-Pinned {
+  if ($BrokerWorktree -cnotmatch '^[A-Za-z]:\\[A-Za-z0-9._\\-]+\z') { Fail 'unsafe -BrokerWorktree' }
   $rj = Join-Path $BrokerWorktree 'scripts\ops\local-worker\broker-reserve.js'
-  if (-not (Test-Path $rj)) { Fail ('broker worktree not found at ' + $BrokerWorktree + ' (create it with: git -C C:\HASM\Repository worktree add --detach ' + $BrokerWorktree + ' <sha>)') }
+  if (-not (Test-Path $rj)) { Fail ('broker worktree not found at ' + $BrokerWorktree + ' (create it with: git -C C:\HASM\Repository -c core.autocrlf=false worktree add --detach ' + $BrokerWorktree + ' <sha>)') }
   $head = ((& git -C $BrokerWorktree rev-parse HEAD) -join '').Trim()
-  if ($LASTEXITCODE -ne 0 -or $head -ne $BrokerSha) { Fail ('broker worktree HEAD ' + $head + ' is not the pinned -BrokerSha ' + $BrokerSha + '; nothing reserved') }
-  $dirty = (& git -C $BrokerWorktree status --porcelain) -join ''
-  if ($dirty) { Fail 'broker worktree is not clean; nothing reserved' }
+  if ($LASTEXITCODE -ne 0 -or $head -cne $BrokerSha) { Fail ('broker worktree HEAD ' + $head + ' is not the pinned -BrokerSha ' + $BrokerSha + '; nothing reserved') }
+  $st = & git -C $BrokerWorktree status --porcelain
+  if ($LASTEXITCODE -ne 0) { Fail 'git status of the broker worktree failed; nothing reserved' }
+  if (($st -join '')) { Fail 'broker worktree is not clean; nothing reserved' }
+  # a stale copy of this launcher must not keep running after the pin moved
+  $tpl = Join-Path $BrokerWorktree 'scripts\ops\local-worker\Setup-HasmWorker.template.ps1'
+  $self = $PSCommandPath
+  if (-not $self -or -not (Test-Path $tpl)) { Fail 'cannot locate this launcher or the pinned template to compare them' }
+  if ((Get-FileHash -LiteralPath $self -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $tpl -Algorithm SHA256).Hash) { Fail ('this launcher differs from the template at -BrokerSha ' + $BrokerSha + ' (stale copy): copy the template over ' + $self + ' and run again; nothing started') }
+  # the brief Cloud authorized: hashed HERE from the trusted repository (byte-exact, no pipeline), refused on mismatch BEFORE anything is reserved
+  $tmp = Join-Path $env:TEMP ('hasm-brief-' + [Guid]::NewGuid().ToString('N') + '.md')
+  try {
+    $pr = Start-Process -FilePath 'git' -ArgumentList @('-C', ('"' + $BrokerWorktree + '"'), 'show', ($BriefRef + ':' + $BriefPath)) -RedirectStandardOutput $tmp -NoNewWindow -Wait -PassThru
+    if ($pr.ExitCode -ne 0 -or -not (Test-Path $tmp)) { Fail ('cannot read ' + $BriefRef + ':' + $BriefPath + ' from the trusted repository (run: git -C C:\HASM\Repository fetch origin); nothing reserved') }
+    $bh = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLower()
+  } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+  if ($bh -cne $BriefSha256) { Fail ('BRIEF_HASH_MISMATCH (Windows): ' + $BriefRef + ':' + $BriefPath + ' hashes to ' + $bh + ', not the authorized ' + $BriefSha256 + '; nothing reserved') }
   if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'node not found on Windows' }
+}
+Assert-Pinned
+
+# Trusted reservation (Windows side). Source of truth = this command line. The worker-owned kit scope files (tasks/<id>.allowed/.base/.executable) are NEVER read here.
+# Residual (NOT VERIFIED, 9P): the fencing token is written into the worker-owned kit/tasks directory over \\wsl.localhost, which could follow a worker-made symlink; the content is 32 hex characters (a replay guard, not a secret).
+function Ensure-Reservation {
+  Assert-Pinned
+  $rj = Join-Path $BrokerWorktree 'scripts\ops\local-worker\broker-reserve.js'
   $kitUnc = '\\wsl.localhost\' + $Worker + '\home\' + $U + '\hasm-local\kit'
-  $a = @($rj, 'derive-params', '--kit', $kitUnc, '--task', $Package, '--base', $BaseSha, '--allowed', ($Allowed -join ','), '--out', (Join-Path $BrokerRoot 'reservations'), '--hours', "$ReserveHours", '--ensure')
+  $a = @($rj, 'derive-params', '--kit', $kitUnc, '--task', $Package, '--base', $BaseSha, '--brief-sha256', $BriefSha256, '--allowed', ($Allowed -join ','), '--out', (Join-Path $BrokerRoot 'reservations'), '--hours', "$ReserveHours", '--ensure')
   if ($Executable.Count -gt 0) { $a += @('--executable', ($Executable -join ',')) }
   & node @a
   if ($LASTEXITCODE -ne 0) { Fail ('reservation refused (exit ' + $LASTEXITCODE + '); the model was NOT started') }
@@ -343,7 +366,7 @@ echo WORKSPACE_READY
   }
   if (-not (Done ('restored' + $sfx))) {
     Info 'restoring dependencies (dotnet restore)'
-    Write-Host (Wsl-Script ('set -e; cd ~/hasm-local/' + $Package + ' && dotnet restore src/backend/Hasm.slnx && echo RESTORED') $U)
+    Write-Host (Wsl-Script ('set -e; export PATH="$HOME/.dotnet:/usr/share/dotnet:/usr/lib/dotnet:$PATH"; cd ~/hasm-local/' + $Package + ' && dotnet restore src/backend/Hasm.slnx && echo RESTORED') $U)
     Mark ('restored' + $sfx)
   }
 }

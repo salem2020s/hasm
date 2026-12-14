@@ -210,6 +210,31 @@ test('binary policy authoritative: module missing fails closed (static) and cove
   B.runOnce(cfg()); assert.equal(ref('refs/heads/local/' + task), null);
 });
 
+test('L1: a VALID PNG at a RESERVED executable path and a font+ZIP polyglot are refused by the binary policy (100644-only and ZIP checks are load-bearing)', () => {
+  const r1 = sendRaw({ 'docs/p03/x.png': mkPng(7) }, { exec: ['docs/p03/x.png'], reserved: ['docs/p03/x.png'] });
+  assert.ok(!r1.delivered); assert.match(r1.reject || '', /binary policy.*100644|only 100644/);
+  const eocd = Buffer.concat([Buffer.from([0x50, 0x4b, 0x05, 0x06]), Buffer.alloc(18)]);
+  const r2 = sendRaw({ 'docs/p03/z.woff': Buffer.concat([mkWoff(), eocd]) }); assert.ok(!r2.delivered); assert.match(r2.reject || '', /ZIP archive/);
+});
+test('round 3 M1: the receipt and the audit carry the brief hash the reservation was bound to', () => {
+  const task = 'P03-BR' + (++seq); const dir = prepare(task, ['docs/p03/*']);
+  R.deriveFromParams({ kit, task, base: BASE, briefSha256: 'b'.repeat(64), allowed: 'docs/p03/*', out: resDir, ensure: true });
+  commit(dir, { 'docs/p03/r.md': 'x\n' }); fs.readdirSync(outbox).forEach(f => fs.rmSync(path.join(outbox, f)));
+  const head = g(dir, 'rev-parse', 'HEAD'); const bp = path.join(outbox, 'r.bundle'); g(dir, 'bundle', 'create', bp, 'local/' + task, '^' + BASE);
+  fs.writeFileSync(path.join(outbox, 'r.request.json'), JSON.stringify({ version: 1, task, fencing: fs.readFileSync(path.join(kit, 'tasks', task + '.fencing'), 'utf8').trim(), base: BASE, head, bundle: 'r.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex'), bundleBytes: fs.statSync(bp).size }));
+  const rs = B.runOnce(cfg()); assert.equal(ref('refs/heads/local/' + task), head);
+  const rc = fs.readdirSync(path.join(state, 'receipts')).filter(f => f.startsWith('r.request') || f.startsWith('r.')).map(f => JSON.parse(fs.readFileSync(path.join(state, 'receipts', f), 'utf8'))).find(x => x.task === task);
+  assert.equal(rc.briefSha256, 'b'.repeat(64)); assert.ok(rs.length >= 1);
+  assert.ok(B.readAudit(cfg()).some(e => e.event === 'validated' && e.task === task && e.detail.briefSha256 === 'b'.repeat(64)));
+});
+test('L6: credential.namespace is set only with a credential helper; the quarantine keeps at most 200 copies (oldest removed first)', () => {
+  const c = cfg({ credentialHelper: '!true' }); B.ensureRepo(c); assert.equal(g(c.repo, 'config', '--get', 'credential.namespace'), 'hasm-broker');
+  const q = path.join(state, 'quarantine'); fs.mkdirSync(q, { recursive: true });
+  for (const n of fs.readdirSync(q)) fs.rmSync(path.join(q, n), { recursive: true, force: true });
+  const now = Date.now() / 1000; for (let i = 0; i < 230; i++) { const d = path.join(q, 'q' + String(i).padStart(3, '0')); fs.mkdirSync(d); fs.utimesSync(d, now - 1000 + i, now - 1000 + i); }
+  B.pruneQuarantine(cfg()); const left = fs.readdirSync(q).sort(); assert.equal(left.length, 200); assert.equal(left[0], 'q030'); assert.equal(left[199], 'q229');
+});
+
 test('credentialHelper: configured only in the broker repository (reset first), secret-looking values refused', () => {
   const c = cfg({ credentialHelper: '!node "C:\\x\\broker-app-credential.js" --config C:\\HASM\\broker\\app.json' });
   B.ensureRepo(c);
