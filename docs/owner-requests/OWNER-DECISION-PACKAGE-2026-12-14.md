@@ -35,7 +35,7 @@ Audit ids: OD-n = `docs/PROGRESS-AUDIT-2026-12-14.md` section 15. "Path" = Criti
 | DP-21 | Hosting of the central licensing service, key custody, code-signing certificate (OD-7) | 4.2 L5, 4.4, 4.5 E9 | B-14, B-36 | Critical (Beta) | Decide hosting option and signing approach once | E |
 | DP-22 | Qualified Syrian accounting specialist and authoritative sources (V-13, V-48, D-609) | Production acceptance, R-01 | B-08 about 24 h prep | Critical for Production; long lead | Engage now for staged review | E |
 | DP-23 | 4.5 E4-S1 installer layout questions (items 1 to 12) | 4.5 E5-E11 | B-16 | Critical (Windows) | Per D-544 secure fail-closed defaults | E |
-| DP-24 | Linux server scope (B-18) and 5.1 reference environment | LW-M15 start; 5.1 | B-18 about 70 h; B-33 about 5 h plus environment | Deferrable (5.1); Linux scope needed to start | Confirm Linux scope now; environment by RC | E |
+| DP-24 | Linux server scope (B-18) and 5.1 reference environment | Linux tasks T-LNX-001..006 start (not LW-M15, strategy C-13); 5.1 | B-18 about 70 h; B-33 about 5 h plus environment | Deferrable (5.1); Linux scope needed to start | Confirm Linux scope now; environment by RC | E |
 | DP-25 | Activation instructions 4.3-ACT, CUTOVER-ACT, REL-ACC; retention legal basis D-600; V-10/V-11 approver mechanism; V-12 | Beta/RC activations | none now | Deferrable | Defer, stay fail-closed | E |
 
 ## 2. Decision sections
@@ -197,7 +197,7 @@ Recommended: "accept the recommendations of section 12 consistent with D-544", i
 After: E5-E11 (B-16). If deferred: installer stays at the fail-closed helper.
 
 ### DP-24 Linux server scope and reference environment (audit OD-14; `docs/RELEASE-FORECAST-2026-12-04.md`, ARCHITECTURE.md line 39)
-Issue. B-18 LW-M15 Linux server and operations package (about 70 h, Local) needs scope confirmation; 5.1 needs a reference environment (8 vCPU, 32 GB, 500 GB SSD) and reference data. Recommended: confirm Linux scope now (it unblocks LW-M15); provide the environment by RC. Deferred: 5.1 real run (B-33) and LW-M15 start.
+Issue. B-18 Linux server and operations package (the audit called it LW-M15; the prepared LW-M15 package is the API/CLI reference, see docs/strategy/RECONCILIATION-LOG.md C-13) (about 70 h, Local) needs scope confirmation; 5.1 needs a reference environment (8 vCPU, 32 GB, 500 GB SSD) and reference data. Recommended: confirm Linux scope now (it unblocks the Linux tasks T-LNX-001..006); provide the environment by RC. Deferred: 5.1 real run (B-33) and the Linux tasks.
 
 ### DP-25 Activations and release-time items (audit OD-12, OD-13, OD-15)
 4.3-ACT automatic backup deletion (D-137), CUTOVER-ACT (D-081, D-144), REL-ACC (D-088: encrypted backups tested), V-10/V-11 independent approver identity and workflow-file protection (D-599 release blockers; a second account and an organization were rejected on 2026-12-04, so the mechanism is undefined), D-600 retention legal basis (PENDING-EVIDENCE), V-12. Recommended: defer all, keep fail-closed; the owner defines the V-10/V-11 mechanism once before RC. Nothing starts or stops because of this item now.
