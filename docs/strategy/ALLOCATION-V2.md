@@ -15,7 +15,7 @@ Result (computed from the inventory; the Local share of a mixed task is taken as
 
 | Lane | v1 hours | v2 hours | Share of 2,267 h |
 |---|---|---|---|
-| Local-executed (Cloud-reviewed) | about 505 | about 800 (505 + 208 + 36 + 50) | about 35 percent (v1: 22 percent) |
+| Local-executed (Cloud-reviewed) | about 505 | about 815 (505 + 208 + 36 + 50 + 16 T-SAL-004), of 2,347 h in the recomputed inventory (143 tasks) | about 35 percent (v1: 22 percent) |
 | Cloud-executed (slices, migrations, wiring, reviews, security, licensing, installer, desktop, release) | about 1,762 | about 1,467 | about 65 percent |
 | Of the Cloud lane: supporting actions for the Local batch (SQL, wiring, registry, Opus reviews, design-fidelity review of Local UI) | about 620 | about 700 | |
 
