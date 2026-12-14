@@ -1,0 +1,86 @@
+using System.Net;
+using System.Net.Http.Json;
+using Hasm.Infrastructure.Access;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+// The namespace is the project namespace (not .Lw13): the local PostgreSQL gate selects classes by the FQN prefix Hasm.Database.IntegrationTests.<Class>.
+namespace Hasm.Database.IntegrationTests;
+
+/// <summary>
+/// Mounts the LW-M13 routes in the test host WITHOUT touching Program.cs (the wiring is Cloud's, see docs/evidence/lw-m13/WIRING-REQUEST.md): an <see cref="IStartupFilter"/> calls UseRouting first and maps the routes on the
+/// global route builder, so the host's own authentication and authorization middleware (registered later by Program) run between routing and the endpoint exactly as for a wired route.
+/// </summary>
+internal sealed class Lw13MountFilter(Action<IEndpointRouteBuilder> map) : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.UseRouting();
+        map((IEndpointRouteBuilder)app.Properties["__EndpointRouteBuilder"]!);
+        next(app);
+    };
+}
+
+/// <summary>A response with the content headers and the raw bytes (the shared ApiResponse keeps only text and the response headers).</summary>
+public sealed record RawResponse(HttpStatusCode Status, System.Net.Http.Headers.HttpResponseHeaders Headers, System.Net.Http.Headers.HttpContentHeaders ContentHeaders, byte[] Bytes)
+{
+    public string Body => System.Text.Encoding.UTF8.GetString(Bytes);
+    public System.Text.Json.JsonElement Json => System.Text.Json.JsonDocument.Parse(Bytes).RootElement;
+    public string? Error => Json.TryGetProperty("error", out var e) ? e.GetString() : null;
+    public string? CacheControl => Headers.CacheControl?.ToString();
+}
+
+/// <summary>Shared fixtures of the LW-M13 endpoint tests (no tests here): the production composition plus the routes of the package, holders of permissions that are in no preset, raw requests and a table footprint.</summary>
+public abstract class Lw13HttpTestBase : CommercialTestBase
+{
+    /// <summary>Starts the API (production composition, optionally with the test document types) and mounts the given routes.</summary>
+    protected async Task StartLw13(Action<IServiceCollection> services, Action<IEndpointRouteBuilder> map, bool testTypes = false)
+    {
+        await StartApi(configure: b => b.ConfigureServices(s =>
+        {
+            if (testTypes) RegisterTestType(s);
+            services(s);
+            s.AddTransient<IStartupFilter>(_ => new Lw13MountFilter(map));
+        }));
+        await ComposeAsync();
+    }
+
+    /// <summary>A sign-in cookie of a company member holding exactly the given permissions (custom role, scope as given).</summary>
+    protected async Task<string> CookieOf(string[] permissions, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null)
+    {
+        var (user, _) = await Member(permissions, scope, scopeId);
+        return await SignIn(user);
+    }
+
+    /// <summary>Sends any method with a raw body and content type (hostile-input tests).</summary>
+    protected async Task<RawResponse> SendRaw(HttpMethod method, string path, string? raw, string? contentType = "application/json", string? cookie = null, string? ifMatch = null, bool header = true)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (raw is not null)
+        {
+            request.Content = new StringContent(raw, System.Text.Encoding.UTF8);
+            request.Content.Headers.Remove("Content-Type");
+            if (contentType is not null) request.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        }
+        if (header) request.Headers.Add("X-Hasm-Request", "1");
+        if (cookie is not null) request.Headers.Add("Cookie", $"{CookieName}={cookie}");
+        if (ifMatch is not null) request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        using var response = await client.SendAsync(request);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        return new RawResponse(response.StatusCode, response.Headers, response.Content.Headers, bytes);
+    }
+
+    /// <summary>Row counts of every table of the company database: a read route must leave this string unchanged.</summary>
+    protected Task<string> Footprint() => Sql<string>("SELECT string_agg(c.relname || ':' || (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', c.relname), false, true, '')))[1]::text, ',' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE s.nspname = 'public' AND c.relkind = 'r'");
+
+    protected static void NoLeak(string body)
+    {
+        Assert.DoesNotContain("   at ", body);
+        Assert.DoesNotContain("Exception", body);
+        Assert.DoesNotContain("Npgsql", body);
+        Assert.DoesNotContain("SELECT ", body);
+        Assert.DoesNotContain("42P01", body);
+    }
+}
