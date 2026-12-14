@@ -1,7 +1,7 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
 import { Tabs, TableViewport, Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -85,6 +85,8 @@ export function CashTransfersPage() {
 
   const retry = useLoadRetry(load, !!items && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
+  const openNew = () => openEditor({ mode: "new", session: ++newSession.current });
+  useScreenCreate(openNew, !!(!editor && !linked && items && lookups && auth.canAny(`${P}.create`) && creatableAccounts(lookups, auth.canOnBranch).length >= 2));
   if (linked && isDocumentUnavailable(linkError)) return <LinkedDocumentUnavailable base={linked.base} />;
   if (linkError) return <ErrorState title={t("nc.document")} message={errorText(t, linkError)} onRetry={() => { setLinkError(null); retryLink((n) => n + 1); }} />;
   if (linked && !linkLoaded) return <Loading />;
@@ -102,7 +104,7 @@ export function CashTransfersPage() {
       <PageHeader
         title={t("cashx.title")}
         description={t("cashx.subtitle")}
-        actions={canNew && <button type="button" className="primary" disabled={creatable.length < 2} onClick={() => openEditor({ mode: "new", session: ++newSession.current })}>{t("cashx.new")}</button>}
+        actions={canNew && <button type="button" className="primary" disabled={creatable.length < 2} onClick={openNew}>{t("cashx.new")}</button>}
       />
       {lookups.denied && <Banner kind="warning" testId="lookup-denied">{t("cashd.lookup_denied")}</Banner>}
       {loadError && <Banner kind="error">{loadError}</Banner>}

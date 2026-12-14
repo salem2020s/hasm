@@ -101,6 +101,8 @@ export async function measureRestoredEditor(page: Page, screen: string, locale: 
   const row = await rect(rowId);
   const actions = await rect(actionsId);
   const scrollY = await page.evaluate(() => window.scrollY);
-  console.log("RM8A", JSON.stringify({ screen, locale, state, header, row, actions, scrollY,
-    target: header.top >= 0 && row.top >= 0 && row.bottom <= actions.top && actions.bottom <= 600 }));
+  const viewport = page.viewportSize()!;
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  console.log("RM8A", JSON.stringify({ screen, locale, viewport: `${viewport.width}x${viewport.height}`, state, header, row, actions, scrollY, overflow,
+    target: scrollY === 0 && overflow <= 1 && header.top >= 0 && row.top >= 0 && row.bottom <= actions.top + 1 && actions.bottom <= viewport.height + 1 }));
 }

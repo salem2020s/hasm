@@ -99,6 +99,12 @@ for (const locale of LOCALES) for (const size of WORKSPACE_VIEWPORTS) for (const
       await page.getByRole("tab", { name: new RegExp(`^${t(screen.tab)}`) }).click();
     }
 
+    if (screen.name === "stock-balances") {
+      const filters = page.getByTestId("report-filters-toggle");
+      await expect(filters).toBeVisible();
+      if (await filters.getAttribute("aria-expanded") === "false") await filters.press("Enter");
+    }
+
     const fields = [];
     for (const [id, role] of Object.entries(screen.fields)) {
       const field = page.locator(`.field:has(#${id})`);

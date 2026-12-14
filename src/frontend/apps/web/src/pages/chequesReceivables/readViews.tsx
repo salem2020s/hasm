@@ -85,7 +85,8 @@ export function readFieldErrors(t: (key: string) => string, error: unknown) {
   return fields;
 }
 
-export function ReadFilters({ label, submitLabel, clearLabel, onSubmit, onClear, children }: {
+export function ReadFilters({ compact, label, submitLabel, clearLabel, onSubmit, onClear, children }: {
+  compact?: boolean;
   label: string;
   submitLabel?: string;
   clearLabel?: string;
@@ -95,7 +96,7 @@ export function ReadFilters({ label, submitLabel, clearLabel, onSubmit, onClear,
 }) {
   const { t } = useI18n();
   function submit(event: FormEvent) { event.preventDefault(); onSubmit(); }
-  return <form className="report-filters" aria-label={label} onSubmit={submit} noValidate>
+  return <form className={compact ? "report-filters report-filters-compact" : "report-filters"} aria-label={label} onSubmit={submit} noValidate>
     <div className="field-row">{children}</div>
     <div className="actions">
       <button type="submit" className="primary">{submitLabel ?? t("cr.apply")}</button>

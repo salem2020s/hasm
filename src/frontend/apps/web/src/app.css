@@ -1155,6 +1155,9 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 
 
 /* Keep quick commands in the same header row when the full navigation is open. */
+.quick-access, .quick-access-strip { display: inline-flex; align-items: center; }
+.quick-access-strip button { min-inline-size: 1.75rem; padding-inline: var(--space-1); }
+.quick-access-strip button[aria-pressed="true"] { color: var(--color-primary); background: var(--color-surface); }
 .quick-commands-icon { display: none; }
 @media (max-width: 70rem) {
   .quick-commands-label { display: none; }

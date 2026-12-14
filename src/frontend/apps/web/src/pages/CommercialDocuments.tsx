@@ -1,7 +1,7 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { TableViewport, ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
@@ -150,6 +150,8 @@ export function CommercialDocumentsPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!types && !!docs && !shownError);
   useScreenRefresh(() => Promise.all([loadRefs(), loadDocs()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => guard(() => { setNotice(null); setEditor({ mode: "new", docType: types![0]! }); });
+  useScreenCreate(openNew, !!(!editor && !shownError && docs && prec.ready && types?.length && can("company.commercialdocs.create")));
   if (shownError) return <ErrorState title={t("commdoc.title")} message={shownError} {...retry} />;
   if (!types || !docs || !prec.ready) return <Loading />;
 
@@ -166,7 +168,7 @@ export function CommercialDocumentsPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("commdoc.title")} description={t("commdoc.subtitle")}
-        actions={canCreate && <button type="button" className="primary" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new", docType: types[0]! }); })}>{t("commdoc.new")}</button>} />
+        actions={canCreate && <button type="button" className="primary" onClick={openNew}>{t("commdoc.new")}</button>} />
       {types.length === 0 && <Banner kind="info" testId="no-types">{t("commdoc.none_activated")}</Banner>}
       {types.length > 0 && !can("company.commercialdocs.create") && <Banner kind="info" testId="read-only">{t("commdoc.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}

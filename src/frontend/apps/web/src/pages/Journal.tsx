@@ -2,7 +2,7 @@ import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { Tabs, TableViewport, Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
@@ -451,6 +451,8 @@ export function JournalPage() {
 
   const retry = useLoadRetry(load, !!list && !!lookups && !loadError);
   useScreenRefresh(load, screen.kind === "list");   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => setScreen({ kind: "entry", id: null, adjustsId: null });
+  useScreenCreate(openNew, !!(screen.kind === "list" && !loadError && lookups && list?.can.create));
   if (loadError) return <ErrorState title={t("jrn.title")} message={loadError} testId="jrn-load-error" {...retry} />;
   if (!list || !lookups) return <Loading title={t("jrn.title")} />;
 
@@ -465,7 +467,7 @@ export function JournalPage() {
   const summary: ReactNode = summaryParts.length ? summaryParts.map((x, i) => <Fragment key={i}>{i > 0 && " · "}{x}</Fragment>) : t("common.all");
   return (
     <>
-      <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" data-tour="journal.new" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
+      <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" data-tour="journal.new" onClick={openNew}>{t("jrn.new")}</button> : undefined} />
       <Card>
         <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }} data-testid="jrn-filter-form">
           <ListToolbar pager={pager} testId="jrn-toolbar" dirty={JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) || JSON.stringify(applied) !== JSON.stringify(EMPTY_FILTERS)} onClear={() => { setFilters(EMPTY_FILTERS); setApplied(EMPTY_FILTERS); }}
