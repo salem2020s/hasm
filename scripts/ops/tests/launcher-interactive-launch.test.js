@@ -17,7 +17,18 @@ test('launch mode starts the console without a pipe and with the initial-prompt 
   assert.ok(/--autocontinue unlimited/.test(launch), 'unlimited auto-continue preserved');
   assert.ok(/-Resume|\$Resume/.test(launch), 'resume switch');
 });
+test('first-message file: removed first, created exclusively, written before the console install, all inside the launch block', () => {
+  const launch = code.slice(code.indexOf('if ($Launch) {'), code.indexOf('# ---------- setup mode'));
+  const rm = launch.indexOf("'set -e; rm -f -- ' + $fmFile");
+  const noclobber = launch.indexOf('; set -C; echo ');
+  const install = launch.indexOf('\n  Install-Console\n');
+  const exec = launch.indexOf('& wsl.exe -d $Worker --cd $ws --exec $py $console');
+  assert.ok(rm > 0, 'rm of the first-message variable');
+  assert.ok(noclobber > rm, 'exclusive create (set -C) after the rm');
+  assert.ok(install > noclobber, 'console install after the first-message write');
+  assert.ok(exec > install, 'console starts after the install');
+  assert.ok(launch.indexOf('  Verify-Isolation\n') < rm, 'after the idle check and isolation verification');
+});
 test('the console is installed from the pinned broker worktree and checked by hash before launch', () => {
   assert.ok(/function Install-Console/.test(code) && /Get-FileHash -LiteralPath \$src/.test(code));
-  assert.ok(code.indexOf('  Install-Console\n') > code.indexOf('  Verify-Isolation\n') && code.indexOf('rm -f -- ') > 0 && code.indexOf('rm -f -- ') < code.indexOf('  Install-Console\n'), 'install after the idle check and isolation verification');
 });
