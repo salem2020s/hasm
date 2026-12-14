@@ -7,6 +7,7 @@ using Npgsql;
 using C = Hasm.Infrastructure.SystemDatabase.SystemSchema.Company;
 using M = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy;
 using MR = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicyRole;
+using CCA = Hasm.Infrastructure.SystemDatabase.SystemSchema.CostCenterAssignment;
 using R = Hasm.Infrastructure.SystemDatabase.SystemSchema.Role;
 using RA = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment;
 using RP = Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission;
@@ -84,6 +85,10 @@ public static class ApprovalDescriber
             lines.Add("Effect:            revokes the role assignment below; the user is covered by the company MFA policy now and will NOT be covered afterwards (downgrade by role substitution)");
             if (G("assignment") is { } assignment) lines.Add($"Assignment:        {assignment}");
         }
+        if (kind == AccessChangeApprovals.KindMfaCoverageMembershipRemoval)
+            lines.Add("Effect:            revokes the membership of the user above and EVERY role assignment of the user in the company; the user is covered by the company MFA policy now and will NOT be covered afterwards (downgrade)");
+        if (kind == AccessChangeApprovals.KindMfaCoverageOfflineRemoval)
+            lines.Add("Effect:            the administrative tool revokes the preset role below from the user above; the user is covered by the company MFA policy now and will NOT be covered afterwards (offline downgrade)");
         if (S("name") is { } roleName) lines.Add($"New role name:     {roleName}");
         if (G("role") is { } roleId && G("company") is { } roleCompany)
         {
@@ -166,7 +171,14 @@ public static class ApprovalDescriber
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) holders.Add($"  holder: {r.GetString(0)} ({(r.GetInt16(1) == 0 ? "active" : "NOT ACTIVE: would be widened when re-activated")})");
         }
-        yield return $"Current holders of the role ({holders.Count}; cost-center assignments are not listed):";
+        await using (var cmd = new NpgsqlCommand(
+            $"SELECT u.{U.Login}, u.{U.State} FROM {CCA.Table} a JOIN {U.Table} u ON u.{U.Id} = a.{CCA.UserId} WHERE a.{CCA.CompanyId} = @c AND a.{CCA.RoleId} = @r AND a.{CCA.RevokedAtUtc} IS NULL ORDER BY u.{U.Login}", conn))
+        {
+            cmd.Parameters.AddWithValue("c", companyId); cmd.Parameters.AddWithValue("r", roleId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) holders.Add($"  holder (cost-center assignment): {r.GetString(0)} ({(r.GetInt16(1) == 0 ? "active" : "NOT ACTIVE: would be widened when re-activated")})");
+        }
+        yield return $"Current holders of the role ({holders.Count}; company-table and cost-center assignments):";
         foreach (var h in holders) yield return h;
     }
 

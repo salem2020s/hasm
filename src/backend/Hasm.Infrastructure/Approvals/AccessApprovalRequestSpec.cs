@@ -14,6 +14,7 @@ namespace Hasm.Infrastructure.Approvals;
 /// approval-request-access mfa-policy-downgrade &lt;company-id&gt; --executor &lt;login&gt; --policy off|roles|all --from-revision &lt;n&gt; [--roles &lt;id,id,...&gt;] --operator &lt;administrator-login&gt;
 /// approval-request-access mfa-coverage-removal &lt;company-id&gt; --executor &lt;login&gt; --assignment &lt;assignment-id&gt; --user &lt;login&gt; --role &lt;role-id&gt; --operator &lt;administrator-login&gt;      (D-596 M-3)
 /// approval-request-access mfa-coverage-membership-removal &lt;company-id&gt; --executor &lt;login&gt; --user &lt;login&gt; --operator &lt;administrator-login&gt;      (D-596 M-3: revoking the membership of a covered user)
+/// approval-request-access mfa-coverage-offline-removal &lt;company-id&gt; --user &lt;login&gt; --role &lt;role-id&gt; --operator &lt;administrator-login&gt;      (D-596 M-3, review 2 G-1: the OFFLINE revoke-*-approver command; NO --executor, the administrative tool executes with --approval)
 /// approval-request-access user-reactivation    &lt;user-login&gt; --executor &lt;login&gt; --companies &lt;id,id,...&gt; --operator &lt;administrator-login&gt;      (D-596 M-2: the companies where the user holds a privileged grant; the third argument is the user, not a company)
 /// </code>
 /// </summary>
@@ -33,6 +34,7 @@ public sealed record AccessApprovalRequestSpec(
         [AccessChangeApprovals.KindMfaCoverageRemoval] = ["--executor", "--operator", "--assignment", "--user", "--role"],
         [AccessChangeApprovals.KindMfaCoverageMembershipRemoval] = ["--executor", "--operator", "--user"],
         [AccessChangeApprovals.KindUserReactivation] = ["--executor", "--operator", "--companies"],
+        [AccessChangeApprovals.KindMfaCoverageOfflineRemoval] = ["--operator", "--user", "--role"],
     };
 
     /// <summary>Parses the whole argument vector (args[0] is the command). Null for any malformed, unknown, repeated or missing option: the tool then prints the usage and changes nothing.</summary>
@@ -47,7 +49,9 @@ public sealed record AccessApprovalRequestSpec(
         {
             if (i + 1 >= args.Count || !allowed.Contains(args[i]) || string.IsNullOrWhiteSpace(args[i + 1]) || !options.TryAdd(args[i], args[i + 1])) return null;
         }
-        if (!options.TryGetValue("--executor", out var executor) || !options.TryGetValue("--operator", out var op)) return null;
+        var offline = args[1] == AccessChangeApprovals.KindMfaCoverageOfflineRemoval;   // the administrative tool is the executor: no --executor (and one given is refused by the allowed list)
+        var executor = "";
+        if ((!offline && !options.TryGetValue("--executor", out executor)) || !options.TryGetValue("--operator", out var op)) return null;
         string? Opt(string key) => options.TryGetValue(key, out var v) ? v : null;
         static Guid? Id(string? text) => Guid.TryParse(text, out var g) && g != Guid.Empty ? g : null;
         static IReadOnlyList<string>? Codes(string? text) => text is null ? null : [.. text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
@@ -74,6 +78,11 @@ public sealed record AccessApprovalRequestSpec(
                 var companies = Codes(Opt("--companies"))?.Select(Id).ToList();
                 if (companies is null || companies.Count is 0 or > 50 || companies.Any(c => c is null) || companies.Select(c => c!.Value).Distinct().Count() != companies.Count) return null;
                 return new(args[1], Guid.Empty, executor, op, null, null, null, args[2], null, null, null, null, null, null, [.. companies.Select(c => c!.Value)]);
+            }
+            case AccessChangeApprovals.KindMfaCoverageOfflineRemoval:
+            {
+                if (Id(Opt("--role")) is not { } offlineRole || Opt("--user") is not { } offlineUser) return null;
+                return new(args[1], company, executor!, op, null, null, offlineRole, offlineUser, null, null, null, null, null);
             }
             case AccessChangeApprovals.KindMfaCoverageMembershipRemoval:
                 return Opt("--user") is { } removedUser ? new(args[1], company, executor, op, null, null, null, removedUser, null, null, null, null, null) : null;
@@ -112,6 +121,7 @@ public sealed record AccessApprovalRequestSpec(
         AccessChangeApprovals.KindRoleAssignment => AccessChangeApprovals.RoleAssignment(CompanyId, executorId, RoleId!.Value, targetUserId!.Value, Scope!.Value, ScopeId),
         AccessChangeApprovals.KindMfaCoverageRemoval => AccessChangeApprovals.MfaCoverageRemoval(CompanyId, executorId, AssignmentId!.Value, targetUserId!.Value, RoleId!.Value),
         AccessChangeApprovals.KindMfaCoverageMembershipRemoval => AccessChangeApprovals.MfaCoverageMembershipRemoval(CompanyId, executorId, targetUserId!.Value),
+        AccessChangeApprovals.KindMfaCoverageOfflineRemoval => AccessChangeApprovals.MfaCoverageOfflineRemoval(CompanyId, targetUserId!.Value, RoleId!.Value),
         AccessChangeApprovals.KindUserReactivation => AccessChangeApprovals.UserReactivation(executorId, targetUserId!.Value, Companies!),
         _ => AccessChangeApprovals.MfaPolicyDowngrade(CompanyId, executorId, FromRevision!.Value, Policy!.Value, Roles!),
     };

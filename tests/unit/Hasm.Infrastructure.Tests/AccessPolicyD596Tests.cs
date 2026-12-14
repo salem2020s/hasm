@@ -126,4 +126,41 @@ public class AccessPolicyD596Tests
         var spec = Parse("approval-request-access", "mfa-coverage-membership-removal", Company.ToString("D"), "--executor", Exec, "--operator", Op, "--user", "bob");
         Assert.Equal(AccessChangeApprovals.MfaCoverageMembershipRemoval(Company, Executor, User).Json, spec!.Payload(Executor, User).Json);
     }
+
+    // ------------------------------------------------------------------ review 2: G-1 (offline revocation) and G-2 (clock-skew allowance)
+
+    [Fact]
+    public void The_offline_coverage_removal_payload_binds_company_user_and_role_has_no_executor_and_differs_from_every_other_kind()
+    {
+        var a = AccessChangeApprovals.MfaCoverageOfflineRemoval(Company, User, Role);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageOfflineRemoval(Company2, User, Role).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageOfflineRemoval(Company, Guid.NewGuid(), Role).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageOfflineRemoval(Company, User, Guid.NewGuid()).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageMembershipRemoval(Company, Executor, User).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageRemoval(Company, Executor, Assignment, User, Role).Hash);
+        Assert.DoesNotContain("executor", a.Json);
+        Assert.Contains("\"kind\":\"mfa-coverage-offline-removal\"", a.Json);
+        Assert.Equal(User.ToString("D"), a.TargetRef);
+    }
+
+    [Fact]
+    public void The_offline_coverage_removal_request_takes_user_and_role_but_no_executor_and_builds_the_same_payload_as_the_service()
+    {
+        var spec = Parse("approval-request-access", "mfa-coverage-offline-removal", Company.ToString("D"), "--operator", Op, "--user", "bob", "--role", Role.ToString("D"));
+        Assert.NotNull(spec);
+        Assert.Equal(AccessChangeApprovals.MfaCoverageOfflineRemoval(Company, User, Role).Json, spec!.Payload(Guid.Empty, User).Json);
+        Assert.Null(Parse("approval-request-access", "mfa-coverage-offline-removal", Company.ToString("D"), "--executor", Exec, "--operator", Op, "--user", "bob", "--role", Role.ToString("D")));   // an executor is refused: the tool executes
+        Assert.Null(Parse("approval-request-access", "mfa-coverage-offline-removal", Company.ToString("D"), "--operator", Op, "--user", "bob"));                                            // no role
+        Assert.Null(Parse("approval-request-access", "mfa-coverage-offline-removal", Company.ToString("D"), "--operator", Op, "--role", Role.ToString("D")));                              // no user
+        Assert.Null(Parse("approval-request-access", "mfa-coverage-offline-removal", Company.ToString("D"), "--user", "bob", "--role", Role.ToString("D")));                               // no operator
+        Assert.Null(Parse("approval-request-access", "mfa-coverage-offline-removal", Company.ToString("D"), "--operator", Op, "--user", "bob", "--role", "x"));
+    }
+
+    [Fact]
+    public void The_filing_clock_skew_allowance_is_two_minutes_so_a_removal_or_a_change_of_sign_is_noticed()
+    {
+        // G-2: the allowance only widens the "granted after filing" window (fail closed); the database tests pin both boundaries
+        Assert.Equal(TimeSpan.FromMinutes(2), Access.AccessService.FilingClockSkewAllowance);
+        Assert.True(Access.AccessService.FilingClockSkewAllowance > TimeSpan.Zero);
+    }
 }

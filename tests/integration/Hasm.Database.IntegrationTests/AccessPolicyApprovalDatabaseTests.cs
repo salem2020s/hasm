@@ -157,6 +157,35 @@ public class AccessPolicyApprovalDatabaseTests : AccessTestBase
     }
 
     [PostgresFact]
+    public async Task M1_a_holder_granted_inside_the_clock_skew_allowance_before_filing_is_refused_and_one_beyond_it_is_not()
+    {
+        // review 2 G-2: pins FilingClockSkewAllowance (2 minutes) and its fail-closed direction: "after filing" starts 2 minutes BEFORE the recorded filing time
+        await Setup();
+        var company = await NewCompany();
+        var admin = await NewAdmin(company);
+        var role = Ok(await Gated.CreateRoleAsync(admin.Id, company, "Readers", [Ordinary])).Id;
+        var holder = await NewMember(company, admin);
+        Ok(await Gated.AssignRoleAsync(admin.Id, company, holder.Id, role, ScopeKind.Company, null));
+        var request = await Approved(AccessChangeApprovals.RolePermissions(company, admin.Id, role, [Ordinary, Privileged]));
+        async Task GrantedBeforeFiling(int seconds) => await Exec(
+            $"UPDATE {Ra.Table} SET {Ra.GrantedAtUtc} = (SELECT {A.RequestedAtUtc} FROM {A.Table} WHERE {A.Id} = @i) - make_interval(secs => @s) WHERE {Ra.CompanyId} = @c AND {Ra.RoleId} = @r",
+            ("i", request), ("s", (double)seconds), ("c", company), ("r", role));
+
+        await GrantedBeforeFiling(1);                                                                                         // just before filing: inside the allowance
+        Fails(await Gated.SetRolePermissionsAsync(admin.Id, company, role, [Ordinary, Privileged], default, request), AccessStatus.Conflict, "role_holders_changed_since_request");
+        await GrantedBeforeFiling(60);
+        Fails(await Gated.SetRolePermissionsAsync(admin.Id, company, role, [Ordinary, Privileged], default, request), AccessStatus.Conflict, "role_holders_changed_since_request");
+        await GrantedBeforeFiling((int)AccessService.FilingClockSkewAllowance.TotalSeconds - 1);                             // 119 s: still inside
+        Fails(await Gated.SetRolePermissionsAsync(admin.Id, company, role, [Ordinary, Privileged], default, request), AccessStatus.Conflict, "role_holders_changed_since_request");
+        Assert.Equal(0L, await RoleHas(role, Privileged));
+        Assert.Equal((short)ApprovalStatus.Approved, await StatusOf(request));                                                // every refusal rolled the consumption back
+
+        await GrantedBeforeFiling((int)AccessService.FilingClockSkewAllowance.TotalSeconds);                                  // exactly the allowance: not strictly after the cutoff, a holder that existed before filing
+        Ok(await Gated.SetRolePermissionsAsync(admin.Id, company, role, [Ordinary, Privileged], default, request));
+        Assert.Equal(1L, await RoleHas(role, Privileged));
+    }
+
+    [PostgresFact]
     public async Task M1_the_approver_who_holds_the_role_is_still_refused()
     {
         await Setup();
@@ -516,6 +545,84 @@ public class AccessPolicyApprovalDatabaseTests : AccessTestBase
         Assert.False(await Policies.RequiresMfaAsync(c.User.Id, c.Company));
         Assert.Equal((short)ApprovalStatus.Executed, await StatusOf(good));
         Assert.Equal(1L, await CompanyEventsNaming(c.Company, AccessEvent.MembershipRevoked, good));
+    }
+
+    // ------------------------------------------------------------------ review 2 G-1: the offline revoke-*-approver commands obey the same coverage rule
+
+    private sealed record OfflineCoverage(Guid Company, UserRecord Admin, UserRecord User);
+
+    /// <summary>A company whose MFA policy covers the preset Journal Approver (and optionally the Fiscal Approver); a member holds the presets given.</summary>
+    private async Task<OfflineCoverage> OfflineCovered(bool coverFiscalToo, bool holdFiscalToo)
+    {
+        var company = await NewCompany();
+        var admin = await EnrolledAdmin(company);
+        Ok(await Policies.SetAsync(admin.Id, company, 0, CompanyMfaPolicyKind.RequiredForRoles, coverFiscalToo ? [PresetRoles.JournalApproverId, PresetRoles.FiscalApproverId] : [PresetRoles.JournalApproverId]));
+        var user = await NewMember(company, admin);
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Gated.GrantJournalApproverUnapprovedAsync(user.Login, company));
+        if (holdFiscalToo) Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Gated.GrantFiscalApproverUnapprovedAsync(user.Login, company));
+        Assert.True(await Policies.RequiresMfaAsync(user.Id, company));
+        return new OfflineCoverage(company, admin, user);
+    }
+
+    private ApprovalClaim ToolClaim(Guid request) => new(Approvals, request, ApprovalClaim.AdminToolExecutor());
+
+    [PostgresFact]
+    public async Task G1_an_offline_revocation_that_removes_the_mfa_coverage_needs_an_approval_bound_to_company_user_and_role()
+    {
+        await Setup();
+        var c = await OfflineCovered(coverFiscalToo: false, holdFiscalToo: false);
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRequired, await Gated.RevokeJournalApproverOfflineAsync(c.User.Login, c.Company));
+        Assert.True(await Policies.RequiresMfaAsync(c.User.Id, c.Company));                                                   // rolled back: still covered and still an approver
+        Assert.Equal(1L, await RoleAssignments(c.Company, PresetRoles.JournalApproverId));
+
+        var stranger = (await Eligible("stranger")).User;
+        var wrongUser = await Approved(AccessChangeApprovals.MfaCoverageOfflineRemoval(c.Company, stranger.Id, PresetRoles.JournalApproverId));
+        var claim = ToolClaim(wrongUser);
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Gated.RevokeJournalApproverOfflineAsync(c.User.Login, c.Company, default, claim));
+        Assert.Equal("payload_mismatch", claim.RefusalCode);
+        var wrongRole = await Approved(AccessChangeApprovals.MfaCoverageOfflineRemoval(c.Company, c.User.Id, PresetRoles.FiscalApproverId));
+        claim = ToolClaim(wrongRole);
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Gated.RevokeJournalApproverOfflineAsync(c.User.Login, c.Company, default, claim));
+        Assert.Equal("payload_mismatch", claim.RefusalCode);
+        var wrongCompany = await Approved(AccessChangeApprovals.MfaCoverageOfflineRemoval(Guid.NewGuid(), c.User.Id, PresetRoles.JournalApproverId));
+        claim = ToolClaim(wrongCompany);
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Gated.RevokeJournalApproverOfflineAsync(c.User.Login, c.Company, default, claim));
+        Assert.Equal("payload_mismatch", claim.RefusalCode);
+        var apiKind = await Approved(AccessChangeApprovals.MfaCoverageMembershipRemoval(c.Company, c.Admin.Id, c.User.Id));   // another kind
+        claim = ToolClaim(apiKind);
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Gated.RevokeJournalApproverOfflineAsync(c.User.Login, c.Company, default, claim));
+        Assert.Equal("payload_mismatch", claim.RefusalCode);
+        claim = ToolClaim(Guid.NewGuid());
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Gated.RevokeJournalApproverOfflineAsync(c.User.Login, c.Company, default, claim));
+        Assert.Equal("approval_not_found", claim.RefusalCode);
+        Assert.True(await Policies.RequiresMfaAsync(c.User.Id, c.Company));
+        Assert.Equal(1L, await RoleAssignments(c.Company, PresetRoles.JournalApproverId));
+
+        var good = await Approved(AccessChangeApprovals.MfaCoverageOfflineRemoval(c.Company, c.User.Id, PresetRoles.JournalApproverId));
+        Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await Gated.RevokeJournalApproverOfflineAsync(c.User.Login, c.Company, default, ToolClaim(good)));
+        Assert.False(await Policies.RequiresMfaAsync(c.User.Id, c.Company));
+        Assert.Equal((short)ApprovalStatus.Executed, await StatusOf(good));
+        Assert.Equal(0L, await RoleAssignments(c.Company, PresetRoles.JournalApproverId));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {AE.Table} WHERE {AE.EventType} = @e", ("e", ApprovalAuditEvents.Executed)));   // only the good request was consumed
+    }
+
+    [PostgresFact]
+    public async Task G1_an_offline_revocation_that_keeps_or_never_had_coverage_stays_direct_and_an_unneeded_approval_is_not_consumed()
+    {
+        await Setup();
+        var kept = await OfflineCovered(coverFiscalToo: true, holdFiscalToo: true);                                         // keeps the covered Fiscal Approver role
+        Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await Gated.RevokeJournalApproverOfflineAsync(kept.User.Login, kept.Company));
+        Assert.True(await Policies.RequiresMfaAsync(kept.User.Id, kept.Company));
+
+        var uncovered = await OfflineCovered(coverFiscalToo: false, holdFiscalToo: true);                                   // the Fiscal Approver is not covered
+        Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await Gated.RevokeFiscalApproverOfflineAsync(uncovered.User.Login, uncovered.Company));
+        Assert.True(await Policies.RequiresMfaAsync(uncovered.User.Id, uncovered.Company));                                 // still covered through the Journal Approver
+        Assert.Equal(AccessService.FiscalApproverStatus.NotApprover, await Gated.RevokeFiscalApproverOfflineAsync(uncovered.User.Login, uncovered.Company));   // safe to repeat
+
+        var unneeded = await Approved(AccessChangeApprovals.MfaCoverageOfflineRemoval(kept.Company, kept.User.Id, PresetRoles.JournalApproverId));
+        var again = await OfflineCovered(coverFiscalToo: true, holdFiscalToo: true);
+        Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await Gated.RevokeFiscalApproverOfflineAsync(again.User.Login, again.Company, default, ToolClaim(unneeded)));   // covered through the Journal Approver afterwards: direct, the claim is not used
+        Assert.Equal((short)ApprovalStatus.Approved, await StatusOf(unneeded));
     }
 
     [PostgresFact]
