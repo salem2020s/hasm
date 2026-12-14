@@ -1,4 +1,4 @@
 # STATE
-Current: M-B / P1 (starting). M-A DONE (regression green).
-Last commit: M-A/P4 (see git log).
-Next: M-B P1 PLAN.md, reconciliation API without close.
+Current: M-C / P1 (starting). M-A DONE, M-B DONE (regression green).
+Last commit: M-B/P3 (see git log).
+Next: M-C P1 PLAN.md (stage-3 load harness foundation).
