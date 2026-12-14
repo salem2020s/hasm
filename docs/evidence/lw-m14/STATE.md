@@ -1,4 +1,4 @@
 # STATE
-M-A..M-I DONE (M-I: unit 4/4, PG DocumentFlowEndpointTests 2/2, DocumentFlowIsolationTests 1/1).
-Current: M-J (consolidation): request files, Lw14RouteHardeningTests, METRICS/FIXES/PLAN, full validation (Release solution build, whole unit project, Hasm.Api.Tests, non-PG Database tests, ALL PG classes), FINAL.md/VALIDATION.md.
-Workflow notes: dotnet build floods warnings; to see errors re-run the same build. Unit tests: `dotnet test ... --no-restore --no-build -v m`. PG: local-pg-test.sh (--class repeated). Commit with two -m args and explicit file paths (no directories). No python/pipes/$/heredocs in Bash. N-0 in NEEDS.md (git fetch denied).
+M-A..M-J DONE. Full validation ran on validated HEAD 419c6d73c510dd659599d1a684b3bae0a4375e97 (see VALIDATION.md): unit 5492, Api.Tests 444, DB non-PG 100 + 3268 skipped, PG 53/53 in 18 classes.
+Delivery: PUSH-PENDING (owner pushes). Reserve items R-3, R-4, R-5, R-8 not started; recorded in FINAL.md.
+Workflow notes: no pipes/&&/$ in Bash; commit with two -m args and explicit file paths; N-0 in NEEDS.md (git fetch denied).
