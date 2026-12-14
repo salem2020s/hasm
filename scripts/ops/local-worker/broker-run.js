@@ -201,13 +201,14 @@ function processInner(c, name, ctx) {
   if (git(c, ['rev-parse', 'refs/hasm/incoming/' + req.task]).out !== req.head) return reject(c, ctx, ['imported head differs from the declared head']);
   if (git(c, ['merge-base', '--is-ancestor', res.base_sha, req.head]).code) return reject(c, ctx, ['reserved base is not an ancestor of the head']);
 
+  // owner correction 2026-12-14: binary/text classification is delegated to the shared binary-policy.js (authoritative for every blob of every commit of base..head); fail closed if it is unavailable
+  if (!binaryPolicy) return reject(c, ctx, ['binary policy module unavailable (fail closed): ' + binaryPolicyError]);
   let desc;
-  try { desc = core.describeRange(c.repo, res.base_sha, req.head, c.caps); } catch (e) { return reject(c, ctx, ['cannot describe the change: ' + e.message]); }
+  try { desc = core.describeRange(c.repo, res.base_sha, req.head, c.caps, { delegateBinary: true }); } catch (e) { return reject(c, ctx, ['cannot describe the change: ' + e.message]); }
   const delivery = Object.assign(desc, { branch: ctx.branch, fencing: req.fencing, bundleBytes, refs: [refs[0][1]] });
   const vr = core.validateDelivery(res, Object.assign(delivery, { base: res.base_sha }), { caps: c.caps });
   if (!vr.ok) return reject(c, ctx, vr.errors);
-  // second layer (owner decision OWNER-2026-12-14-BINARY-POLICY, review M4): the shared type-aware policy runs IN ADDITION to the per-commit NUL check above, never instead of it
-  if (!binaryPolicy) return reject(c, ctx, ['binary policy module unavailable (fail closed): ' + binaryPolicyError]);
+  // authoritative binary policy (owner decision OWNER-2026-12-14-BINARY-POLICY and correction): replaces the former blanket NUL rejection; executable bit, credentials, scope, protected paths, symlinks, LFS, caps stay in validateDelivery above
   let bp;
   try { bp = binaryPolicy.checkRange({ repo: c.repo, base: res.base_sha, head: req.head, allowed: res.allowed.map(a => a.endsWith('/') ? a + '*' : a), protectedRe: core.PROTECTED.source }); } catch (e) { return reject(c, ctx, ['binary policy check failed (fail closed): ' + e.message]); }
   if (!bp.ok) return reject(c, ctx, ['binary policy: ' + bp.reason]);

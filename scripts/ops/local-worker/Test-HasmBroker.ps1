@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 foreach ($t in 'git','node') { if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { Write-Host "FAIL: $t not found"; exit 1 } }
 $out = Join-Path $env:TEMP ('hasm-broker-validation-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt')
-$log = & node --test (Join-Path $here 'broker-core.test.js') (Join-Path $here 'broker-e2e.test.js') (Join-Path $here 'broker-single.test.js') 2>&1
+$log = & node --test (Join-Path $here 'broker-core.test.js') (Join-Path $here 'broker-e2e.test.js') (Join-Path $here 'broker-single.test.js') (Join-Path $here 'broker-launcher.test.js') 2>&1
 $code = $LASTEXITCODE
 $log | Out-File -FilePath $out -Encoding UTF8
 $log | Select-String -Pattern '^(not )?ok |^# (tests|pass|fail)'

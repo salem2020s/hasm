@@ -76,7 +76,10 @@ function pushRefspec(d) {
 // Builds the change list from a local repository (read-only git, no network). EVERY commit of base..head is inspected (parent..commit),
 // so a protected/out-of-scope/binary/oversized file that is added in one commit and removed in a later one is still seen (and refused).
 const BLOB_READ_LIMIT = 8 * 1024 * 1024;
-function describeRange(repo, base, head, caps) {
+// opts.delegateBinary: the NUL heuristic is NOT applied; binary/text classification of every blob is then the sole job of the shared binary-policy.js, which the caller
+// MUST run over the same range (broker-run.js does, fail closed). Without it (default) any NUL blob is refused here, as before.
+function describeRange(repo, base, head, caps, opts) {
+  const delegateBinary = !!(opts && opts.delegateBinary);
   caps = Object.assign({}, DEFAULT_CAPS, caps || {});
   if (!SHA.test(base) || !SHA.test(head)) throw new Error('bad sha');
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -97,7 +100,7 @@ function describeRange(repo, base, head, caps) {
         size = Number(git('cat-file', '-s', nsha).trim());
         if (size <= BLOB_READ_LIMIT) {
           const blob = execFileSync('git', ['-C', repo, 'cat-file', 'blob', nsha], { maxBuffer: 64 * 1024 * 1024 });
-          binary = blob.includes(0);
+          binary = delegateBinary ? false : blob.includes(0);
           lfs = blob.slice(0, 60).toString('latin1').startsWith('version https://git-lfs.github.com/spec');
         } else binary = true;                                  // too large to inspect: refused by the size cap anyway
       }

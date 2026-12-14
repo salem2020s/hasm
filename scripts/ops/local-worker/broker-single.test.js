@@ -141,7 +141,7 @@ test('prohibition (static): the broker has exactly one push call with the comput
   for (const f of ['submit.sh', 'finish.sh', 'setup.sh']) { const t = fs.readFileSync(path.join(__dirname, f), 'utf8'); assert.ok(!/ghp_|github_pat_/.test(t), f + ' token'); assert.ok(!/^\s*git (-C \S+ )?push\b/m.test(t), f + ' push'); }
 });
 
-test('second layer: the shared binary policy runs in addition to the NUL check (sanitised-SVG rule; NUL files still refused)', () => {
+test('binary policy is authoritative in the broker (sanitised-SVG staged; NUL file with an unknown type refused)', () => {
   let dir = prepare('P03-S', ['docs/p03/*']); derive('P03-S');
   commit(dir, { 'docs/p03/evil.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><script>alert(1)</script></svg>\n' });
   fs.readdirSync(outbox).forEach(f => fs.rmSync(path.join(outbox, f)));
@@ -154,7 +154,60 @@ test('second layer: the shared binary policy runs in addition to the NUL check (
   fs.readdirSync(outbox).forEach(f => fs.rmSync(path.join(outbox, f)));
   const h2 = g(dir, 'rev-parse', 'HEAD'); const bp2 = path.join(outbox, 'n.bundle'); g(dir, 'bundle', 'create', bp2, 'local/P03-N', '^' + BASE);
   fs.writeFileSync(path.join(outbox, 'n.request.json'), JSON.stringify({ version: 1, task: 'P03-N', fencing: fs.readFileSync(path.join(kit, 'tasks', 'P03-N.fencing'), 'utf8').trim(), base: BASE, head: h2, bundle: 'n.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp2)).digest('hex'), bundleBytes: fs.statSync(bp2).size }));
-  B.runOnce(cfg()); assert.match(JSON.stringify(lastReject().detail), /binary file/); assert.equal(ref('refs/heads/local/P03-N'), null);
+  B.runOnce(cfg()); assert.match(JSON.stringify(lastReject().detail), /binary policy/); assert.equal(ref('refs/heads/local/P03-N'), null);
+});
+
+// ---- owner correction 2026-12-14 (1): binary/text classification of every blob is delegated to binary-policy.js
+const zl = require('zlib');
+const crcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (const x of b) c = crcT[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; };
+const chunk = (type, body) => { const tb = Buffer.concat([Buffer.from(type, 'latin1'), body]); return Buffer.concat([u32(body.length), tb, u32(crc32(tb))]); };
+const mkPng = (seed) => { const w = 8, h = 8; const raw = Buffer.alloc(h * (1 + w * 4)); for (let y = 0; y < h; y++) { raw[y * (1 + w * 4)] = 0; for (let x = 0; x < w * 4; x++) raw[y * (1 + w * 4) + 1 + x] = (seed * 31 + x * 7 + y) & 255; }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), chunk('IHDR', Buffer.concat([u32(w), u32(h), Buffer.from([8, 6, 0, 0, 0])])), chunk('IDAT', zl.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]); };
+const mkWoff = () => { const b = Buffer.alloc(44 + 20 + 8); b.write('wOFF'); b.writeUInt32BE(b.length, 8); b.writeUInt16BE(1, 12); b.writeUInt32BE(64, 44 + 4); b.writeUInt32BE(8, 44 + 8); return b; };
+const ELF = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]), Buffer.alloc(56)]);
+let seq = 0;
+// craft the delivery directly (finish.sh/submit.sh apply the same policy, the broker must hold on its own); returns the last rejection detail or null when delivered
+function sendRaw(files, { exec = [], reserved = [], allowed = ['docs/p03/*'] } = {}) {
+  const task = 'P03-B' + (++seq); const dir = prepare(task, allowed, reserved); derive(task);
+  for (const [rel, data] of Object.entries(files)) { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); }
+  g(dir, 'add', '-A'); for (const e of exec) g(dir, 'update-index', '--chmod=+x', e); g(dir, 'commit', '-qm', 'work');
+  fs.readdirSync(outbox).forEach(f => fs.rmSync(path.join(outbox, f)));
+  const head = g(dir, 'rev-parse', 'HEAD'); const bp = path.join(outbox, 'b.bundle'); g(dir, 'bundle', 'create', bp, 'local/' + task, '^' + BASE);
+  fs.writeFileSync(path.join(outbox, 'b.request.json'), JSON.stringify({ version: 1, task, fencing: fs.readFileSync(path.join(kit, 'tasks', task + '.fencing'), 'utf8').trim(), base: BASE, head, bundle: 'b.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex'), bundleBytes: fs.statSync(bp).size }));
+  const n0 = B.readAudit(cfg()).filter(e => e.event === 'rejected').length; const rs = B.runOnce(cfg());
+  const delivered = ref('refs/heads/local/' + task) === head;
+  return { delivered, results: rs, reject: B.readAudit(cfg()).filter(e => e.event === 'rejected').length > n0 ? JSON.stringify(lastReject().detail) : null };
+}
+test('binary delivery: six PNGs and a font are delivered through the broker (fast-forward, only local/<task>)', () => {
+  const files = {}; for (let i = 1; i <= 6; i++) files['docs/p03/shot' + i + '.png'] = mkPng(i); files['docs/p03/f.woff'] = mkWoff();
+  const r = sendRaw(files); assert.equal(r.reject, null, r.reject); assert.ok(r.delivered); assert.equal(ref('refs/heads/main'), MAIN0);
+});
+test('binary refusals stay refused: polyglot PNG+ELF, 8000 A + ELF in .txt, PDF, SVG, unknown binary, NUL text, executable bit, protected and out-of-scope binary', () => {
+  const refused = (files, re, o) => { const r = sendRaw(files, o); assert.ok(!r.delivered, JSON.stringify(files).slice(0, 40)); assert.match(r.reject || '', re); };
+  refused({ 'docs/p03/p.png': Buffer.concat([mkPng(1), ELF]) }, /binary policy/);
+  refused({ 'docs/p03/a.txt': Buffer.concat([Buffer.alloc(8000, 65), ELF]) }, /binary policy/);
+  refused({ 'docs/p03/a.pdf': Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n') }, /not yet hardened/);
+  refused({ 'docs/p03/a.svg': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>\n') }, /not yet hardened/);
+  refused({ 'docs/p03/a.dat': Buffer.from([1, 2, 0, 3, 4, 0, 5]) }, /binary policy/);
+  refused({ 'docs/p03/n.txt': 'a\0b' }, /binary policy/);
+  refused({ 'docs/p03/tool.sh': '#!/bin/sh\n' }, /executable mode not reserved/, { exec: ['docs/p03/tool.sh'] });
+  refused({ 'docs/p03/ok.png': mkPng(2), 'other/o.png': mkPng(3) }, /outside allow-list|binary policy/);
+  refused({ '.github/x.png': mkPng(4) }, /protected|outside allow-list/, { allowed: ['docs/p03/*'] });
+  refused({ 'docs/p03/c.txt': 'token ghp_' + 'a'.repeat(36) + '\n', 'docs/p03/c.png': Buffer.concat([mkPng(5).subarray(0, mkPng(5).length - 12), chunk('tEXt', Buffer.from('k\0ghp_' + 'b'.repeat(36))), chunk('IEND', Buffer.alloc(0))]) }, /binary policy|credential|secret/i);
+});
+test('binary policy authoritative: module missing fails closed (static) and covers every commit of the range', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'broker-run.js'), 'utf8');
+  assert.match(src, /binaryPolicy\) return reject\(c, ctx, \['binary policy module unavailable \(fail closed\)/);
+  assert.match(src, /delegateBinary: true/); assert.doesNotMatch(src, /in addition to the per-commit NUL/);
+  // add in commit 1, remove in commit 2: the intermediate blob is still classified
+  const task = 'P03-Z' + (++seq); const dir = prepare(task, ['docs/p03/*']); derive(task);
+  commit(dir, { 'docs/p03/a.dat': Buffer.from([0, 1, 2]) }); g(dir, 'rm', '-q', 'docs/p03/a.dat'); g(dir, 'commit', '-qm', 'rm');
+  fs.readdirSync(outbox).forEach(f => fs.rmSync(path.join(outbox, f)));
+  const head = g(dir, 'rev-parse', 'HEAD'); const bp = path.join(outbox, 'z.bundle'); g(dir, 'bundle', 'create', bp, 'local/' + task, '^' + BASE);
+  fs.writeFileSync(path.join(outbox, 'z.request.json'), JSON.stringify({ version: 1, task, fencing: fs.readFileSync(path.join(kit, 'tasks', task + '.fencing'), 'utf8').trim(), base: BASE, head, bundle: 'z.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex'), bundleBytes: fs.statSync(bp).size }));
+  B.runOnce(cfg()); assert.equal(ref('refs/heads/local/' + task), null);
 });
 
 test('credentialHelper: configured only in the broker repository (reset first), secret-looking values refused', () => {
