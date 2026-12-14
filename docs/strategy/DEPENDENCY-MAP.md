@@ -24,35 +24,35 @@ Status: documentation only; analysis input for the two-batch strategy. Basis `or
 
 | Cluster | Content | Tasks | Realistic hours |
 |---|---|---|---|
-| CORE | accounting-critical financial, commercial and inventory chain: 3.8C/D/E, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.22, 3.27, activation program D-214, permission/integration lanes | 64 | 864 |
-| SURF | consumer surface that was delivered ahead of the core by Local packages (LW-M6, M12, M13, M14): reports, designer, print, recurring, API reference, E2E and invariant tests, diagnostics | 13 | 261 |
+| CORE | accounting-critical financial, commercial and inventory chain: 3.8C/D/E, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.22, 3.27, activation program D-214, permission/integration lanes (T-SAL-004 and T-CASH-008 added) | 66 | 892 |
+| SURF | consumer surface that was delivered ahead of the core by Local packages (LW-M6, M12, M13, M14): reports, designer, print, recurring, API reference, E2E and invariant tests, diagnostics | 14 | 273 |
 | PLAT | platform, security and delivery: identity 4.1, security 5.2, licensing 4.2, backup 4.3, updates 4.4, installer 4.5 (Windows standalone and server), Linux server, offline drafts 4.7, shared migration register | 41 | 508 |
-| UI | UI/UX and design fidelity (4.8) and all screens | 7 | 312 |
+| UI | UI/UX and design fidelity (4.8) and all screens (T-UI-008 access administration and T-UI-009 shared component requests added) | 9 | 352 |
 | REL | validation, performance, documentation, native evidence, release acceptance (5.1, 5.3) | 13 | 322 |
 
 Number of edges between clusters (row depends on column; VERIFIED count from the task data):
 
 | depends on > / dependent v | CORE | SURF | PLAT | UI | REL |
 |---|---|---|---|---|---|
-| CORE | 64 | 0 | 2 | 0 | 0 |
-| SURF | 7 | 1 | 3 | 0 | 0 |
+| CORE | 67 | 0 | 3 | 0 | 0 , UI-009(B2) , RPT-007(B1) |
+| SURF | 8 | 3 | 3 | 0 | 0 |
 | PLAT | 3 | 0 | 35 | 0 | 0 |
-| UI | 10 | 4 | 3 | 0 | 0 |
-| REL | 2 | 4 | 8 | 1 | 11 |
+| UI | 12 | 4 | 3 | 7 | 0 |
+| REL | 2 | 4 | 8 | 1 | 11 , CASH-008(B1), UI-008(B2) , SAL-004(B1) |
 
-Layer 0 and startability are computed strictly in the plans (Q and ACT edges block a start). Reading: CORE depends on itself 64 times and almost never on anything else (2 edges to PLAT); SURF depends on CORE 9 times (wiring, permission codes, migrations) and on itself once; PLAT depends on itself 30 times and on CORE 8 times (Trial counter and 4.7 offline drafts need posted data and allocation; migration numbers); UI depends on CORE 10, SURF 4, PLAT 3 times (contracts); REL depends on PLAT 8 times, SURF 4, CORE 2 and UI 1 (validation edges). This is why `ASSIGNMENT-RECOMMENDATION.md` proposes the cut {CORE, SURF} versus {PLAT, UI, REL}.
+Layer 0 and startability are computed strictly in the plans (Q and ACT edges block a start). Reading (recomputed from the matrix above after the 16 new edges; the earlier prose used other numbers): CORE depends on itself 67 times and on PLAT 3 times (protected diffs, licensing hook, migration register); SURF depends on CORE 8 times (wiring, permission codes, migrations) and on itself 3 times; PLAT depends on CORE 3 times; UI depends on CORE 12, SURF 4, PLAT 3 times (contracts) and on itself 7 times (all screens wait for the shared component requests of T-UI-009); REL depends on PLAT 8 times, SURF 4, CORE 2 and UI 1. This is why `ASSIGNMENT-RECOMMENDATION.md` proposes the cut {CORE, SURF} versus {PLAT, UI, REL}. Executing environment is separate from the cluster: `ALLOCATION-V2.md` puts T-UI-002..006 in the Local queue.
 
 ```mermaid
 flowchart LR
-  CORE["CORE: financial and commercial core (64 tasks)"]
-  SURF["SURF: reporting/documents/ops surface (13)"]
+  CORE["CORE: financial and commercial core (66 tasks)"]
+  SURF["SURF: reporting/documents/ops surface (14)"]
   PLAT["PLAT: identity, security, licensing, backup, updates, installer, Linux (41)"]
-  UI["UI: screens and fidelity (7)"]
+  UI["UI: screens and fidelity (9)"]
   REL["REL: validation and release (13)"]
-  SURF -- "9 edges: wiring, codes, migrations" --> CORE
-  PLAT -- "8 edges: Trial counter, offline drafts, migration order" --> CORE
-  CORE -- "2 edges: protected diffs, licensing hook" --> PLAT
-  UI -- "10 contract edges" --> CORE
+  SURF -- "8 edges: wiring, codes, migrations" --> CORE
+  PLAT -- "3 edges: Trial counter, offline drafts, migration order" --> CORE
+  CORE -- "3 edges: protected diffs, licensing hook, migration register" --> PLAT
+  UI -- "12 contract edges" --> CORE
   UI -- "4" --> SURF
   UI -- "3" --> PLAT
   REL -- "8" --> PLAT
@@ -64,7 +64,7 @@ flowchart LR
 
 ## 3. Layered view (longest chain of task-to-task edges; layer 0 has no prerequisite task)
 
-Layers are computed over all 158 edges (VERIFIED by script: no cycle remains; three cycles were found and removed while building the map: 3.13 effect slices versus activation, allocation posting versus FX settlement difference, inter-branch settlement versus its activation gate). Maximum depth is 8 (9 layers).
+Layers are computed over all 174 edges (158 plus 16 added after the Batch 0 reconciliation; the new tasks sit at layers: T-UI-009 0, T-CASH-008 1, T-UI-008 1, T-SAL-004 2, T-RPT-007 3; no existing task changes layer) (VERIFIED by script: no cycle remains; three cycles were found and removed while building the map: 3.13 effect slices versus activation, allocation posting versus FX settlement difference, inter-branch settlement versus its activation gate). Maximum depth is 8 (9 layers).
 
 | Layer | Tasks (batch) |
 |---|---|
@@ -86,6 +86,8 @@ By effort (sum of realistic hours along the longest hour-weighted chain; ESTIMAT
 2. Accounting chain, 138 h: `T-PUR-001` (S6 register: exact SQL) to `T-SAL-001` to `T-AR-003` to `T-CASH-003` to `T-CASH-004` (cheque entries, R-01/D-550 evidence) to `T-ACC-006` to `T-ACC-008` (consolidated activation instruction) to `T-QA-002` (scenarios 21.1 to 21.7) to `T-QA-009`.
 3. Receivables and FX chain, 74 h: `T-ADM-001` (codes) to `T-AR-001` to `T-AR-002` (allocation posting) to `T-FX-002` to `T-FX-003` to `T-FX-004`.
 4. Licensing chain (calendar-critical, not hour-heavy): `T-LIC-001` (D-569 remediation and independent exact-head re-review, 40 h Opus) to `T-LIC-002` (exact-SQL cycle) to `T-LIC-003` (L5 and Trial counter; needs posting gate `T-ACC-001`) to `T-WIN-004` (wizard licensing step) and to `T-MIG-007`.
+
+5. Local UI chain (added with ALLOCATION-V2; not hour-heavy): shared component requests `T-UI-009` (Cloud, 16 h) > `T-UI-002..006` (Local, directly on the approved Revision 5 system and shared `packages/ui`,) each after its backend of BATCH-1 (contract-first against `docs/api-contracts/*`, real-backend E2E after wiring); Cloud runs the Playwright geometry/screenshot gates on the pushed head; design is by reusable page patterns (document editor, transaction screen, data table, master-data form, report, settings/admin page, dialog), per-screen design only for genuinely new workflows (report/print designers, bank-reconciliation matching, FX revaluation preview, wizards, approval inbox). This chain is not on the critical path: the Cloud lane and the owner cycles are.
 
 By calendar the dominant constraints are not agent hours but owner cycles: the exact-SQL authorizations (`T-MIG-001`, `T-PUR-001`, `T-LIC-002`, `T-IDN-001`, `T-BKP-001`, `T-FX-001`, `T-CASH-001`, `T-PRT-002`, `T-RPT-006`, `T-DSK-001`, plus the preset migration of `T-ADM-001`), the owner's Windows runs (`T-WIN-008`, `T-WIN-009`), the specialist engagement (`T-ACC-009`, DP-22) and the final acceptance (`T-QA-009`). The audit's critical-chain estimate (about 23 days realistic, 13 optimistic, 47 conservative; audit section 12.1) applies unchanged in nature.
 
@@ -251,6 +253,22 @@ By calendar the dominant constraints are not agent hours but owner cycles: the e
 | 156 | T-UI-007 (B2) | T-UPD-003 (B2) | FB frontend to backend | no |
 | 157 | T-UI-007 (B2) | T-IDN-006 (B2) | FB frontend to backend | no |
 | 158 | T-UI-007 (B2) | T-MIG-008 (B1) | FB frontend to backend | YES |
+| 159 | T-SAL-004 (B1) | T-SAL-001 (B1) | F functional | no |
+| 160 | T-INV-002 (B1) | T-SAL-004 (B1) | F functional | no |
+| 161 | T-UI-005 (B2) | T-SAL-004 (B1) | FB frontend to backend | YES |
+| 162 | T-RPT-007 (B1) | T-RPT-001 (B1) | F functional | no |
+| 163 | T-RPT-007 (B1) | T-RPT-002 (B1) | F functional | no |
+| 164 | T-RPT-007 (B1) | T-ACC-009 (B2) | Q Batch-0 answer / owner decision | YES |
+| 165 | T-CASH-008 (B1) | T-ADM-002 (B2) | D database/migration order | YES |
+| 166 | T-CASH-005 (B1) | T-CASH-008 (B1) | D database/migration order | no |
+| 167 | T-UI-008 (B2) | T-ADM-001 (B1) | FB frontend to backend | YES |
+| 168 | T-UI-008 (B2) | T-UI-009 (B2) | F functional | no |
+| 169 | T-UI-002 (B2) | T-UI-009 (B2) | F functional | no |
+| 170 | T-UI-003 (B2) | T-UI-009 (B2) | F functional | no |
+| 171 | T-UI-004 (B2) | T-UI-009 (B2) | F functional | no |
+| 172 | T-UI-005 (B2) | T-UI-009 (B2) | F functional | no |
+| 173 | T-UI-006 (B2) | T-UI-009 (B2) | F functional | no |
+| 174 | T-UI-007 (B2) | T-UI-009 (B2) | F functional | no |
 
 ## 6. Owner-decision and Batch-0 gates
 
@@ -427,7 +445,7 @@ Main holds system 0001 to 0048 and company 0001 to 0075 (VERIFIED: `tools/schema
 | company 0077 | T-PUR-001 supplier-invoice clearing register rev 6 | B1 | draft `docs/drafts/...rev6.sql.draft` |
 | company 0078 | T-PRT-002 recurring template | B1 | no bytes yet |
 | company 0079 | T-RPT-006 report-designer persistence | B1 | no bytes yet |
-| company 0080 and later (PROPOSED reserve, not in the owner package) | T-CASH-001 (PA-3 reversal guard), T-FX-001 (rate source), T-MIG-002 (stage persistence), T-MIG-006 (evidence retention), T-INV-001/003/007/008/009 (mapping, reservations, executor grant, revaluation, conversion), T-CASH-006/007 (reconciliation close, 0074 activation), T-SAL-001/002, T-AR-005, T-CDF-003, T-DSK-001 | B1 (and B2 for T-DSK-001) | UNVERIFIED which of these truly need schema; each is flagged `Mig` Y or U in the inventory |
+| company 0080 and later (PROPOSED reserve, not in the owner package) | T-CASH-001 (PA-3 reversal guard), T-FX-001 (rate source), T-MIG-002 (stage persistence), T-MIG-006 (evidence retention), T-INV-001/003/007/008/009 (mapping, reservations, executor grant, revaluation, conversion), T-CASH-006/007 (reconciliation close, 0074 activation), T-CASH-008 (cheque identity, re-presentation and outgoing Returned/Stopped forward-fix: three requests, numbers via Q-ADM-010), T-SAL-001/002, T-AR-005, T-CDF-003, T-DSK-001 | B1 (and B2 for T-DSK-001) | UNVERIFIED which of these truly need schema; each is flagged `Mig` Y or U in the inventory |
 
 Cross-batch consequence (VERIFIED from the table): the only number conflicts between the two batches are company 0076 (B2 licensing) versus the first B1 numbers, and system 0049 (B1) versus 0050 to 0052 (B2). Recording one contiguous block per batch in `docs/INTEGRATION-STATUS.md` before any hash is presented removes the dependency. The shared migration-register task `T-ADM-002` was placed in B2 because 5 of its 7 dependents are there.
 
@@ -442,21 +460,21 @@ Cross-batch consequence (VERIFIED from the table): the only number conflicts bet
 | `tools/schema/**` generators and `MigrationGuard` | Cloud (protected for Local) | every migration task |
 | `docs/INTEGRATION-STATUS.md`, `docs/DECISIONS.md`, register rows | Cloud/lead | numbering and decisions |
 | Error codes and message catalogs (`messages*.ts`, `errorCodes.test.ts`, error-code parity workflow) | per route group | UI tasks need codes merged first |
-| `packages/ui` shared components (Combobox, Pagination, DataTable, Tabs) | UI track | all UI tasks reuse; no new shared component is a prerequisite today (UNVERIFIED for the designer screens) |
+| `packages/ui` shared components (Combobox, Pagination, DataTable, Tabs) | UI track | all UI tasks reuse; new shared components, tokens and tabs are created only by Cloud through `T-UI-009` requests (Local UI tasks may not create them) |
 | `.github/workflows/*`, `.github/required-checks.json`, `tools/verify/**` | owner instruction only | `T-SEC-001`, `T-LIC-006` (DP-19), `T-INV-009`, `T-WIN-008` (DP-18) |
 
 ## 9. Dependency count summary
 
 | Type | All edges | Cross-batch edges (cut BATCH-1 / BATCH-2) |
 |---|---|---|
-| F functional | 55 | 4 |
+| F functional | 66 | 4 |
 | T technical | 9 | 1 |
-| D database/migration order | 13 | 2 |
+| D database/migration order | 15 | 3 |
 | A accounting | 8 | 0 |
 | P API contract | 3 | 0 |
 | S security | 7 | 1 |
-| FB frontend to backend | 17 | 14 |
+| FB frontend to backend | 19 | 16 |
 | ACT activation order | 15 | 0 |
 | V validation | 23 | 6 |
-| Q Batch-0 / owner | 8 | 0 |
-| **Total** | **158** | **28** |
+| Q Batch-0 / owner | 9 | 1 |
+| **Total** | **174** | **32** (7 from BATCH-1 to a BATCH-2 prerequisite, 25 the other way) |
