@@ -33,4 +33,14 @@ public class ReconciliationExportGateTests
         Assert.Equal("company.reconciliation.export", SessionReconciliationAccess.ReportExport);
         Assert.True(PermissionCatalog.Default.TryGet("company.reconciliation.export", out _));
     }
+
+    [Fact]
+    public void A_branch_scoped_grant_does_not_carry_the_export_code_or_the_view_code()
+    {
+        // C1b round-3 L-5: the principal set requires a COMPANY-WIDE grant (the reconciliation resource is Company scope; a branch grant must never count).
+        var branchOnly = new EffectivePermissions(PermissionCatalog.Default, [new GrantedRole(Guid.NewGuid(), Guid.NewGuid(), ScopeKind.Branch, Guid.NewGuid(), new HashSet<string> { "company.reconciliation.view", "company.reconciliation.export" })]);
+        var held = SessionReconciliationAccess.HeldFrom(branchOnly);
+        Assert.DoesNotContain("company.reconciliation.export", held);
+        Assert.Empty(held);
+    }
 }

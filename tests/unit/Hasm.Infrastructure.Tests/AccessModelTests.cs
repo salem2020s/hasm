@@ -76,7 +76,7 @@ public class AccessModelTests
         // The cheque register and receivables read codes (Phase 3.19 / 3.17 read slices) are likewise in the catalog and in NO preset role (fail-closed).
         string[] noPresetChequeReceivables = [PermissionCatalog.Codes.ChequesView, PermissionCatalog.Codes.ReceivablesView];
         // LW-M14 wiring catalogue-only codes (D-638): in the catalog and in NO preset role (a preset grant needs the owner's exact-hash authorization, D-254).
-        string[] noPresetLwm14 = ["company.documentreports.export", "company.numbering.export", "company.allocations.view", "company.reconciliation.export", "company.stocktracking.export"];
+        string[] noPresetLwm14 = ["company.documentreports.export", "company.numbering.export", "company.allocations.view", "company.allocations.allocate", "company.allocations.unallocate.request", "company.allocations.unallocate.approve", "company.reconciliation.export", "company.stocktracking.export"];
         Assert.All(noPresetLwm14, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
         Assert.All(noPresetLwm14, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.All(noPresetChequeReceivables, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
