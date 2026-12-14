@@ -324,7 +324,7 @@ function runOnce(c) {
     pruneQuarantine(c);
     for (const p of pending(c)) {
       heartbeat(d, me);
-      let r; try { r = processRequest(c, p.name); } catch (e) { r = { status: 'retry', error: core.redact(String(e.message)) }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: r.error, transient: true } }); } catch (_) {} }
+      let r; try { r = processRequest(c, p.name); } catch (e) { r = { status: 'retry', error: core.redact(String(e.message)) }; try { receipt(c, { name: p.name }, 'retry', { errors: ['unexpected error while processing (retried): ' + r.error] }); } catch (_) {} try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: r.error, transient: true } }); } catch (_) {} }
       if (r.status === 'retry') {                                // transient (origin unreachable, push failed): retried, never marked done until exhausted
         const af = path.join(d.done, p.key + '.attempts'); const n = (fs.existsSync(af) ? Number(fs.readFileSync(af, 'utf8')) || 0 : 0) + 1;
         fs.writeFileSync(af, String(n));

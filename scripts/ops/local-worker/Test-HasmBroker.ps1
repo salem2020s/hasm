@@ -9,7 +9,7 @@
 param([int]$ExpectedTests = 0)
 $ErrorActionPreference = 'Stop'
 # EXPECTED_TESTS must equal EXPECTED_TESTS in validate-broker.sh (a node test enforces it); -ExpectedTests overrides it
-if ($ExpectedTests -le 0) { $ExpectedTests = 86 }
+if ($ExpectedTests -le 0) { $ExpectedTests = 88 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 foreach ($t in 'git','node') { if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { Write-Host "FAIL: $t not found"; exit 1 } }
 $nodeExe = (Get-Command node).Source
@@ -56,7 +56,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
     $j = $i + 1
     while ($j -lt $lines.Count -and $lines[$j] -notmatch '^\s*(not )?ok \d+ - ' -and $j -lt $i + 40) {
       if ($lines[$j] -match '^\s*(error|message|code|failureType):\s*(.*)$') { Write-Host ('    ' + $Matches[1] + ': ' + $Matches[2]) }
-      elseif ($lines[$j] -match 'Error|fatal|expected|actual|cannot|ENOENT|EPERM') { Write-Host ('      ' + $lines[$j].Trim()) }
+      elseif ($lines[$j] -match 'Error|fatal|expected|actual|cannot|ENOENT|EPERM|reason') { Write-Host ('      ' + $lines[$j].Trim()) }
       $j++
     }
   }

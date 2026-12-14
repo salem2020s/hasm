@@ -9,10 +9,13 @@ const iso = T.makeGitIsolation().apply();   // empty real config files (Git for 
 // In-process stand-in for the former PATH shim (a bash script named 'git' cannot be executed by CreateProcess on Windows): broker-run.js destructures spawnSync at load
 // time, so the wrapper must be installed BEFORE it is required. Only `git ... ls-remote ...` calls matching the armed rule are failed; everything else is the real spawnSync.
 const cp = require('child_process'); const realSpawnSync = cp.spawnSync;
-let lsFail = null;     // { re, count, from } while armed
+let lsFail = null;
+let afterPush = null;   // one-shot callback run right after the broker's real `git push` returned (portable stand-in for a post-receive hook)     // { re, count, from } while armed
 cp.spawnSync = function (cmd, args, opts) {
   if (lsFail && cmd === 'git' && Array.isArray(args)) { const a = args.join(' '); if (a.includes('ls-remote') && lsFail.re.test(a)) { lsFail.count++; if (lsFail.count >= lsFail.from) return { status: 128, signal: null, stdout: '', stderr: 'fatal: simulated\n', output: [null, '', 'fatal: simulated\n'], pid: 0 }; } }
-  return realSpawnSync.apply(this, arguments);
+  const res = realSpawnSync.apply(this, arguments);
+  if (afterPush && cmd === 'git' && Array.isArray(args) && args.includes('push')) { const f = afterPush; afterPush = null; f(); }
+  return res;
 };
 const B = require('./broker-run.js');
 const core = require('./broker-core.js');
@@ -68,9 +71,43 @@ function deliver(task, files, o = {}) {
 const run = (over) => B.runOnce(cfg(over));
 const receipt = (name, st) => JSON.parse(fs.readFileSync(path.join(state, 'receipts', `${name}.${st}.json`), 'utf8'));
 const lastReject = () => B.readAudit(cfg()).filter(e => e.event === 'rejected').pop();
+
+// ---- diagnostics and isolation helpers ----
+// REDACTED reason of a request: receipt errors plus the audit entries that mention it (the broker redacts secrets before it writes either).
+function reasonOf(name) {
+  const out = [];
+  try { for (const f of fs.readdirSync(path.join(state, 'receipts'))) if (f.startsWith(name + '.')) { const rc = JSON.parse(fs.readFileSync(path.join(state, 'receipts', f), 'utf8')); out.push(f + ' errors=' + JSON.stringify(rc.errors || rc.note || null)); } } catch (e) { out.push('receipts unreadable: ' + e.message); }
+  try { for (const e of B.readAudit(cfg())) if (e.detail && e.detail.request === name) out.push('audit#' + e.seq + ' ' + e.event + ' ' + JSON.stringify(e.detail).slice(0, 600)); } catch (e) { out.push('audit unreadable: ' + e.message); }
+  return out.length ? out.join(' || ') : '(no receipt, no audit entry)';
+}
+const REDACT = t => String(t).replace(/(gh[pousr]_|github_pat_)[A-Za-z0-9_]+/g, '[REDACTED]');
+function statusOf(res, name) {
+  const m = res.filter(x => x.request === name);
+  assert.equal(m.length, 1, 'expected exactly one result for ' + name + ', got ' + JSON.stringify(res));
+  return m[0].status;
+}
+function expectStatus(res, name, status, msg) {
+  const got = statusOf(res, name);
+  assert.equal(got, status, REDACT((msg ? msg + ' | ' : '') + 'request ' + name + ': expected ' + status + ', actual ' + got + ' | reason: ' + reasonOf(name)));
+}
+// exactly this one request was processed (a stray request fails loudly) and it ended with the status
+function expectOnly(res, name, status) {
+  assert.deepEqual(res.map(x => x.request), [name], 'unexpected requests were processed: ' + JSON.stringify(res));
+  expectStatus(res, name, status);
+}
+// independence: a request left behind by an earlier (possibly failed) test must not cascade; it is removed and reported, and the leaking test fails loudly
+const { beforeEach, afterEach } = require('node:test');
+function sweepOutbox() {
+  if (!fs.existsSync(outbox)) return [];
+  const stray = B.pending(Object.assign(cfg(), { settleMs: 0 })).map(p => p.name);
+  for (const f of fs.readdirSync(outbox)) fs.rmSync(path.join(outbox, f), { recursive: true, force: true });
+  return stray;
+}
+beforeEach(() => { sweepOutbox(); });
+afterEach(() => { const stray = sweepOutbox(); if (stray.length) throw new Error('the test left unprocessed request(s) in the outbox: ' + stray.join(', ')); });
 const expectReject = (d, re) => {
   const before = originRef('refs/heads/local/' + d.task);
-  const r = run(); assert.equal(r.find(x => x.request === d.name).status, 'rejected');
+  const r = run(); expectStatus(r, d.name, 'rejected');
   const e = lastReject(); assert.ok(re.test(JSON.stringify(e.detail)), JSON.stringify(e.detail));
   assert.equal(originRef('refs/heads/local/' + d.task), before, 'origin ref must not change on rejection');
   assert.equal(originRef('refs/heads/main'), MAIN0, 'main must never change');
@@ -94,7 +131,7 @@ test('protected paths rejected even when listed as allowed', () => {
 });
 test('symlink rejected', () => expectReject(deliver('t5', { 'docs/x/l': { symlink: '/etc/passwd' } }), /symlink/));
 test('non-fast-forward and force are rejected; origin ref untouched', () => {
-  const a = deliver('t6', { 'docs/x/a.md': '1\n' }); assert.equal(run()[0].status, 'delivered');
+  const a = deliver('t6', { 'docs/x/a.md': '1\n' }); expectStatus(run(), a.name, 'delivered');
   const sha = originRef('refs/heads/local/t6'); assert.equal(sha, a.head);
   const b = deliver('t6', { 'docs/x/a.md': '2 diverges\n' }); // same branch name, history rewritten from BASE
   expectReject(b, /not a fast-forward|already consumed/);
@@ -104,7 +141,7 @@ test('ref other than the reserved local/<task> (main, other branch) rejected', (
   expectReject(deliver('t7', { 'docs/x/a.md': 'x\n' }, { bundleRef: 'decoy-main' }), /exactly refs\/heads\/local\/t7|bundle verify|declared head/);
   const d = deliver('t8', { 'docs/x/a.md': 'x\n' }, { req: { task: 'main' } });
   fs.writeFileSync(path.join(resDir, 'main.json'), JSON.stringify({ id: 'R', task: 'main', base_sha: BASE, branch: 'local/main', allowed: ['docs/x/'], fencing: 'F', expires: '2099-01-01T00:00:00Z' }));
-  const r = run(); assert.equal(r.find(x => x.request === d.name).status, 'rejected'); assert.equal(originRef('refs/heads/main'), MAIN0);
+  const r = run(); expectStatus(r, d.name, 'rejected'); assert.equal(originRef('refs/heads/main'), MAIN0);
   const e = deliver('t9', { 'docs/x/a.md': 'x\n' }, { req: { task: '../evil' } }); expectReject(Object.assign(e, { task: 'zz' }), /unsafe task/);
 });
 test('wrong fencing, expired reservation, missing reservation rejected', () => {
@@ -113,13 +150,13 @@ test('wrong fencing, expired reservation, missing reservation rejected', () => {
   const d = deliver('t12', { 'docs/x/a.md': 'x\n' }); fs.unlinkSync(path.join(resDir, 't12.json')); expectReject(d, /no trusted reservation/);
 });
 test('replay of a consumed reservation rejected', () => {
-  const d = deliver('t13', { 'docs/x/a.md': 'x\n' }); assert.equal(run()[0].status, 'delivered');
+  const d = deliver('t13', { 'docs/x/a.md': 'x\n' }); expectStatus(run(), d.name, 'delivered');
   const again = deliver('t13', { 'docs/x/a.md': 'x\n' }); // new identical request, same fencing
   expectReject(again, /already consumed/);
 });
 test('dry run (pushEnabled false) pushes nothing', () => {
   const d = deliver('t14', { 'docs/x/a.md': 'x\n' });
-  const r = B.runOnce(cfg({ pushEnabled: false })); assert.equal(r.find(x => x.request === d.name).status, 'dry-run');
+  const r = B.runOnce(cfg({ pushEnabled: false })); expectStatus(r, d.name, 'dry-run');
   assert.equal(originRef('refs/heads/local/t14'), null);
 });
 
@@ -133,7 +170,7 @@ test('INTERMEDIATE commits are validated: add-then-remove of a protected file, o
 });
 test('a legitimate multi-commit delivery is still accepted', () => {
   const d = deliver('t23', { 'docs/x/a.md': '1\n' }, { steps: [{ 'docs/x/b.md': '2\n' }, { 'docs/x/a.md': '3\n' }] });
-  assert.equal(run().find(x => x.request === d.name).status, 'delivered'); assert.equal(originRef('refs/heads/local/t23'), d.head);
+  expectStatus(run(), d.name, 'delivered'); assert.equal(originRef('refs/heads/local/t23'), d.head);
 });
 test('expiry fails closed: unparsable or missing expires rejected', () => {
   expectReject(deliver('t24', { 'docs/x/a.md': 'x\n' }, { res: { expires: 'not-a-date' } }), /expires/);
@@ -141,7 +178,7 @@ test('expiry fails closed: unparsable or missing expires rejected', () => {
 });
 test('request base must equal the reserved base', () => expectReject(deliver('t26', { 'docs/x/a.md': 'x\n' }, { req: { base: 'c'.repeat(40) } }), /base differs/));
 test('fast-forward check (distinct fencing): a divergent second delivery is refused', () => {
-  const a = deliver('t27', { 'docs/x/a.md': '1\n' }); assert.equal(run()[0].status, 'delivered');
+  const a = deliver('t27', { 'docs/x/a.md': '1\n' }); expectStatus(run(), a.name, 'delivered');
   const b = deliver('t27', { 'docs/x/a.md': '2 diverges\n' }, { res: { fencing: 'F2-t27' } });
   expectReject(b, /not a fast-forward/); assert.equal(originRef('refs/heads/local/t27'), a.head);
 });
@@ -154,16 +191,25 @@ test('fsck on import: a bundle with a corrupt (unsorted) tree is refused at impo
   const bp = path.join(outbox, 't28.bundle'); g(work, 'bundle', 'create', bp, 'local/t28', '^' + BASE);
   fs.writeFileSync(path.join(resDir, 't28.json'), JSON.stringify({ id: 'R-t28', task: 't28', base_sha: BASE, branch: 'local/t28', allowed: ['docs/x/', 'a.md', 'b.md'], expires: '2099-01-01T00:00:00Z', fencing: 'F-t28' }));
   fs.writeFileSync(path.join(outbox, 't28.request.json'), JSON.stringify({ version: 1, task: 't28', reservation: 'R-t28', fencing: 'F-t28', base: BASE, head: commit, bundle: 't28.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex') }));
-  const r = run(); assert.equal(r.find(x => x.request === 't28').status, 'rejected'); 
+  const r = run(); expectStatus(r, 't28', 'rejected'); 
   assert.ok(/bundle import failed/.test(JSON.stringify(lastReject().detail)));
 });
-test('main-changed alarm: a push that moves main on origin is flagged', () => {
+test('main-changed alarm (portable): main moved on origin right after the push (no hook involved) is flagged, delivery still confirmed', () => {
+  const d = deliver('t29p', { 'docs/x/a.md': 'x\n' });
+  afterPush = () => g(origin, 'update-ref', 'refs/heads/main', originRef('refs/heads/local/t29p'));
+  try {
+    expectOnly(run(), d.name, 'delivered');
+    assert.equal(receipt(d.name, 'delivered').mainUnchanged, false);
+    assert.ok(B.readAudit(cfg()).some(e => e.detail && e.detail.alarm && /main changed/.test(e.detail.alarm)));
+  } finally { afterPush = null; g(origin, 'update-ref', 'refs/heads/main', MAIN0); }
+});
+test('main-changed alarm (post-receive hook, LF script): a push that moves main on origin is flagged', () => {
   const hook = path.join(origin, 'hooks', 'post-receive');
   fs.mkdirSync(path.dirname(hook), { recursive: true });
-  fs.writeFileSync(hook, '#!/bin/sh\ngit update-ref refs/heads/main refs/heads/local/t29\n', { mode: 0o755 });
+  fs.writeFileSync(hook, '#!/bin/sh\nexec git update-ref refs/heads/main refs/heads/local/t29\n', { mode: 0o755 });   // LF only, explicit sh
   try {
     const d = deliver('t29', { 'docs/x/a.md': 'x\n' });
-    const r = run().find(x => x.request === d.name); assert.equal(r.status, 'delivered');
+    expectStatus(run(), d.name, 'delivered');
     assert.equal(receipt(d.name, 'delivered').mainUnchanged, false);
     assert.ok(B.readAudit(cfg()).some(e => e.detail && e.detail.alarm && /main changed/.test(e.detail.alarm)));
   } finally { fs.unlinkSync(hook); g(origin, 'update-ref', 'refs/heads/main', MAIN0); }
@@ -184,18 +230,18 @@ test('bundle replaced by a symlink is refused (O_NOFOLLOW)', () => {
 });
 test('oversize bundle refused by the cap (checked on the copy)', () => {
   const d = deliver('t31', { 'docs/x/a.md': 'x\n' });
-  const r = B.runOnce(cfg({ caps: { bundleBytes: 100 } })); assert.equal(r.find(x => x.request === d.name).status, 'rejected');
+  const r = B.runOnce(cfg({ caps: { bundleBytes: 100 } })); expectStatus(r, d.name, 'rejected');
   assert.ok(/bundle refused|size out of range/.test(JSON.stringify(lastReject().detail))); assert.equal(originRef('refs/heads/local/t31'), null);
 });
 test('transient origin failure is retried, not marked done; exhausted retries become rejected', () => {
   const d = deliver('t32', { 'docs/x/a.md': 'x\n' });
   const bad = { remote: path.join(root, 'does-not-exist.git') };
-  assert.equal(B.runOnce(cfg(bad))[0].status, 'retry');
-  assert.equal(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad)))[0].status, 'retry');
-  assert.equal(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad)))[0].status, 'rejected');
+  expectOnly(B.runOnce(cfg(bad)), d.name, 'retry');
+  expectOnly(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad))), d.name, 'retry');
+  expectOnly(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad))), d.name, 'rejected');
   const e = deliver('t33', { 'docs/x/a.md': 'x\n' });
-  assert.equal(B.runOnce(cfg(bad))[0].status, 'retry');
-  assert.equal(run().find(x => x.request === e.name).status, 'delivered', 'retried successfully once origin is reachable');
+  expectOnly(B.runOnce(cfg(bad)), e.name, 'retry');
+  expectStatus(run(), e.name, 'delivered', 'retried successfully once origin is reachable');
   assert.equal(originRef('refs/heads/local/t33'), e.head); assert.equal(originRef('refs/heads/local/t32'), null);
 });
 test('stale lock handling: dead owner or old timestamp is taken over; a live recent owner blocks', () => {
@@ -208,7 +254,7 @@ test('stale lock handling: dead owner or old timestamp is taken over; a live rec
 test('quarantine: delivered copies removed, old rejected copies pruned', () => {
   const q = path.join(state, 'quarantine');
   const old = path.join(q, '1-old'); fs.mkdirSync(old, { recursive: true }); const t = new Date(Date.now() - 30 * 86400000); fs.utimesSync(old, t, t);
-  const d = deliver('t34', { 'docs/x/a.md': 'x\n' }); assert.equal(run().find(x => x.request === d.name).status, 'delivered');
+  const d = deliver('t34', { 'docs/x/a.md': 'x\n' }); expectStatus(run(), d.name, 'delivered');
   assert.equal(fs.existsSync(old), false);
   assert.ok(!fs.readdirSync(q).some(n => n.endsWith('-t34')), 'delivered quarantine copy is removed');
   assert.ok(fs.readdirSync(q).some(n => n.endsWith('-t24')), 'rejected copies are kept for forensics');
@@ -232,7 +278,7 @@ test('config: BOM tolerated, credentials in the remote URL rejected', () => {
 test('idempotent path (head already on origin) records the reservation as consumed: a later request with the same fencing is refused', () => {
   const d = deliver('t40', { 'docs/x/a.md': 'x\n' });
   g(work, 'push', '-q', origin, 'local/t40:refs/heads/local/t40');          // the push succeeded earlier but was reported as failed
-  assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]);
+  expectOnly(run(), d.name, 'delivered');
   assert.ok(B.readAudit(cfg()).some(e => e.event === 'pushed' && e.task === 't40' && e.detail.consumed && e.detail.consumed.fencing === 'F-t40'));
   expectReject(deliver('t40', { 'docs/x/a.md': 'x\n' }), /already consumed/);
 });
@@ -242,16 +288,16 @@ const disarm = () => { lsFail = null; };
 test('ls-remote failure around main: delivered but mainUnchanged is null (unknown), never true', () => {
   const d = deliver('t41', { 'docs/x/a.md': 'x\n' });
   arm('refs/heads/main', 1);
-  try { assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]); } finally { disarm(); }
+  try { expectOnly(run(), d.name, 'delivered'); } finally { disarm(); }
   const rc = receipt(d.name, 'delivered'); assert.strictEqual(rc.mainUnchanged, null);
   assert.ok(B.readAudit(cfg()).some(e => e.event === 'rejected' && e.detail && /unknown/.test(e.detail.alarm || '')));
 });
 test('failed confirmation after a successful push is a retry, then confirmed idempotently (never a permanent rejection)', () => {
   const d = deliver('t42', { 'docs/x/a.md': 'x\n' });
   arm('refs/heads/local/t42', 2);
-  try { assert.deepEqual(run(), [{ request: d.name, status: 'retry' }]); } finally { disarm(); }
+  try { expectOnly(run(), d.name, 'retry'); } finally { disarm(); }
   assert.equal(originRef('refs/heads/local/t42'), d.head);               // the push did land
-  assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]);   // retried: head found on origin
+  expectOnly(run(), d.name, 'delivered');   // retried: head found on origin
 });
 test('config: ext::/file transports and query/fragment tokens in the remote are refused', () => {
   const f = path.join(root, 'tr.json'); const base = { outbox, state, repo: 'r', reservations: resDir };
@@ -303,5 +349,12 @@ test('settle: a request whose fractional/future mtime is ahead of Date.now() is 
   } finally { fs.rmSync(f, { force: true }); }
 });
 
+test('an unexpected exception while processing is a retry WITH a redacted retry receipt (reason visible), never silent', () => {
+  const d = deliver('t50', { 'docs/x/a.md': 'x\n' }); const old = core.pushRefspec;
+  core.pushRefspec = () => { throw new Error('boom ' + 'ghp' + '_abcdefghijklmnopqrstuvwxyz0123456789'); };
+  try { expectOnly(run(), d.name, 'retry'); } finally { core.pushRefspec = old; }
+  const rc = receipt(d.name, 'retry'); assert.equal(rc.status, 'retry'); assert.ok(/boom/.test(JSON.stringify(rc.errors)) && !/ghp_abc/.test(JSON.stringify(rc)), JSON.stringify(rc));
+  expectStatus(run(), d.name, 'delivered');      // and the next attempt delivers it
+});
 test('cleanup', () => { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); iso.cleanup(); });
 process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} });
