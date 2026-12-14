@@ -61,10 +61,13 @@ public sealed class PrintTextMetrics : IDisposable
                 if (Measure(candidate, bold, size, rtl, numeric) <= width) { line.Clear().Append(candidate); continue; }
                 if (line.Length > 0) { lines.Add(line.ToString()); line.Clear(); }
                 var rest = word;
-                while (rest.Length > 1 && Measure(rest, bold, size, rtl, numeric) > width)
+                // no glyph of the embedded fonts is narrower than about 0.15 em, so a line never holds more than hi characters: every measurement is bounded by hi, not by the (hostile) word length
+                var hi = Math.Max(2, (int)(width / (size * 0.15f)) + 2);
+                while (rest.Length > 1 && (rest.Length > hi || Measure(rest, bold, size, rtl, numeric) > width))
                 {
-                    var n = rest.Length - 1;
-                    while (n > 1 && Measure(rest[..n], bold, size, rtl, numeric) > width) n--;
+                    var lo = 1; var top = Math.Min(rest.Length - 1, hi);
+                    while (lo < top) { var mid = (lo + top + 1) / 2; if (Measure(rest[..mid], bold, size, rtl, numeric) <= width) lo = mid; else top = mid - 1; }   // largest prefix that fits (at least one character)
+                    var n = lo;
                     // never split a surrogate pair
                     if (n < rest.Length && char.IsLowSurrogate(rest[n])) n--;
                     if (n < 1) n = 1;

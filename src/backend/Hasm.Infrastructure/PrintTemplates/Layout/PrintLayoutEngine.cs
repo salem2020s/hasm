@@ -12,6 +12,7 @@ namespace Hasm.Infrastructure.PrintTemplates.Layout;
 public static class PrintLayoutEngine
 {
     public const int MaxTotalLines = 60_000;
+    public const int MaxValueChars = 20_000;
     public const int MaxTableColumns = 24;
     public const int MaxTableRows = 20_000;
     private const float LineFactor = 1.35f, Pad = 3f, MinColumn = 24f;
@@ -85,6 +86,7 @@ public static class PrintLayoutEngine
                 string? value;
                 if (path.StartsWith("item.", StringComparison.Ordinal)) { if (c.Item is null || !c.Item.TryGetValue(path[5..], out value)) throw new LayoutStop("placeholder_value_missing"); }
                 else if (!data.Scalars.TryGetValue(path, out value)) throw new LayoutStop("placeholder_value_missing");
+                if (value is { Length: > MaxValueChars }) throw new LayoutStop("print_value_too_long");   // a hostile value must not turn wrapping into unbounded work
                 AppendClean(sb, value ?? string.Empty, false);
                 pos = mt.Index + mt.Length;
             }
