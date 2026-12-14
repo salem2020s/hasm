@@ -231,6 +231,8 @@ public class PrintSourcesEndpointTests : StocktakeTestBase
         var st = await Call(HttpMethod.Post, T, new { code = "SD2", documentType = "stock_document", paper = "a4", nameEn = "S" });
         var bad = await Call(HttpMethod.Post, $"{T}/{st.Json.GetProperty("id").GetGuid()}/versions", new { body = JsonDocument.Parse("{\"v\":1,\"nodes\":[{\"t\":\"text\",\"text\":\"{{doc.secret}}\"}]}").RootElement });
         Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
-        Assert.StartsWith("print_template_body_invalid:placeholder_not_allowed", Err(bad.Json));
+        // current contract (CT-4 L4, docs/api-contracts/print-templates.md): one stable code, the issue code in fields[0]
+        Assert.Equal("print_template_body_invalid", Err(bad.Json));
+        Assert.Equal("placeholder_not_allowed", bad.Json.GetProperty("fields")[0].GetProperty("code").GetString());
     }
 }
