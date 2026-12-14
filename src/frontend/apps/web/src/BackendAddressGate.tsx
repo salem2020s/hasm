@@ -50,7 +50,7 @@ function BackendAddressForm({ unavailable }: { unavailable: boolean }) {
       <p>{t("backend.intro")}</p>
       {unavailable && <Banner kind="error" testId="backend-unavailable">{t("backend.error.unavailable")}</Banner>}
       {saveFailed && <Banner kind="error" testId="backend-save-failed">{t("backend.error.save_failed")}</Banner>}
-      <Field id="backend-address" label={t("backend.label")} hint={t("backend.hint")} required error={error ? t(error) : undefined}>
+      <Field id="backend-address" size="Fluid" label={t("backend.label")} hint={t("backend.hint")} required error={error ? t(error) : undefined}>
         {(p) => <input {...p} type="url" dir="ltr" inputMode="url" autoComplete="off" spellCheck={false} autoFocus value={value} onChange={(e) => setValue(e.target.value)} />}
       </Field>
       <button type="submit" className="primary block" disabled={saving}>{saving ? t("backend.saving") : t("backend.connect")}</button>

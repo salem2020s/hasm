@@ -71,7 +71,7 @@ The SRS has no numbered requirement identifiers. An identifier here is **section
 * Items traced: **${total}** = ${srsTotal} SRS items (sections 2 to 19: ${srsIds.filter(i => +i.split(".")[0] <= 19).length} requirements; section 21: ${srsIds.filter(i => i.startsWith("21.")).length} acceptance scenarios) + 12 reporting requirements.
 * MERGED: **${cnt.M || 0}** · PARTIAL: **${cnt.P || 0}** · NOT STARTED: **${cnt.N || 0}** · IN REVIEW: **${cnt.R || 0}** · CONSTRAINT: **${cnt.C || 0}** · NOT MANDATORY (R1): **${cnt.X || 0}**.
 * Still incomplete (PARTIAL + NOT STARTED + CONSTRAINT awaiting its phase): **${mandatoryOpen}**.
-* Phase evidence is reconciled through merged PR #46. Supplier-invoice GRNI remains PARTIAL, and the customer/supplier balance-query acceptance scenario remains PARTIAL until the corresponding subledger exists.
+* Rows whose status changed in the 2026-12-14 refresh (main e1da17897, T-QA-008) carry evidence from docs/ROADMAP-RECONCILIATION-2026-12-13.md and docs/roadmap-evidence.json; all other rows keep evidence reconciled through merged PR #46 (NOT VERIFIED as current). Supplier-invoice GRNI remains PARTIAL, and the customer/supplier balance-query acceptance scenario remains PARTIAL until the corresponding subledger exists.
 
 ## Matrix
 
