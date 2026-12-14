@@ -52,3 +52,27 @@ Not yet: H1-H4 and M1, M5, M6 each force a design or architecture choice on Loca
 
 ## 4. Verdict
 **CHANGES REQUESTED.** The direction (one baseline, 13 patterns, deltas only for new interactions, PP-12 and PP-13 justified) is sound, the cited files exist and no unopened reference is claimed. Four High findings (H1-H4) make the catalogue inaccurate about what production actually uses, which would lead Local to build divergent report, wizard and panel compositions or to edit `packages/ui`; fix H1-H4 and M1-M8 before any T-UI task is assigned from this catalogue. Re-review of the corrected sections only (delta) is sufficient.
+
+## 5. Review disposition (author correction pass, 2026-12-14; every cited source re-verified before the fix)
+| Finding | Disposition |
+|---|---|
+| H1 PP-4 composition and instances | FIXED. Verified `reportComponents.tsx` exports (`ReportShell`, `ReportHeader`, `ReportTable`, `ReportRow`, `ReportSectionRow`, `Amount`, `AmountCell`, `HideEmptyToggle`). PP-4 now names the report kit and the three instances; `ReportCenter` moved to PP-2 as launcher; DS-01 and DS-00 section 7 corrected. |
+| H2 closed view-id lists | FIXED. Verified `ViewPreferences.tsx:12-16`. Cloud-owned SP-1 in README "Cloud-owned shared-package prerequisites"; interim fallback stated in PP-2/PP-4, DS-00 section 2 and DS-01. |
+| H3 ImportWizard not exported | FIXED. Verified `Imports.tsx:31,39` file-local. SP-2 extraction; PP-8, DS-14 and the row 14/15 dependency updated; Local builds step bodies meanwhile. |
+| H4 PP-9 conflation | FIXED. PP-9 split into (a) contextual section and (b) shell tool column (shell-owned, never registered by a business screen; SP-3 for any need); rows 6a, 13, 19 updated. |
+| M1 step-up | FIXED. `StepUpHost` (`stepUp.tsx`) and the `MfaPolicy.tsx:18,69-71` precedent in PP-6/PP-7/DS-00; `MfaStep` removed as an instance. |
+| M2 `Ctrl+Enter` | FIXED. Deleted from PP-4; no new shortcut. |
+| M3 baseline rules | FIXED. DS-00 new section 2a (scroll confinement, calculator insertion, tab clauses). |
+| M4 hooks and tabs | FIXED. `useStickyActionBar` and `useReportUnsaved` added; PP-1 tabs Document, Lines, Links, History. |
+| M5 width statements | FIXED. Width declared per `App.tsx` route table; PP-3 `operational`; PP-5 exceptions (`Taxes`, `InventoryAccounting`); `reading` mentioned. |
+| M6 gated/empty | FIXED. One composition fixed in PP-10 (no Cloud request needed). |
+| M7 lost facts | FIXED. Restored in DS-01 section 3 and rows 5, 9, 10, 12, 13, 16. |
+| M8 coverage gaps | FIXED. Rows 27-29 added (mapping and inventory, counts 29). |
+| L1 D-477 vs D-497 | FIXED (PP-9). |
+| L2 cheque route, 13 vs 11 sources | FIXED (`/accounting/cheques`; `ApprovalSource` = 11). |
+| L3 row 4 pattern, differing lists | FIXED. Row 4 uses PP-5 composition; the inventory copies the mapping for rows 3, 4, 22, 6, 13. |
+| L4 stale wording | FIXED. |
+| L5 development-only previews | FIXED (DS-03, DS-00). |
+| L6 effort table | FIXED. Prerequisite row added; totals 93/31, saving about 20 percent. The 8 / 3 h figure is an estimate. |
+| L7 reuse catalog keys | FIXED (PAGE-PATTERNS section 3, DS-00, row 29). |
+No finding was disputed (DISAGREE: none). Section 3 of this record is addressed by SP-1..SP-3 and the existing component requests; the owner directive (one baseline, no pilot gate, Local implements assigned UI directly, tests Local cannot run are run by Cloud) is unchanged.
