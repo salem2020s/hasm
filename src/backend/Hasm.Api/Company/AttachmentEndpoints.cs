@@ -18,7 +18,8 @@ public static class AttachmentSetup
         services.AddSingleton(new UploadGate(options.MaxConcurrentUploads, options.MaxConcurrentUploadsPerUser));
         services.AddSingleton(sp => new AttachmentFileStore(options, sp.GetRequiredService<EncryptionOptions>()));
         services.AddSingleton(sp => new AttachmentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<AttachmentFileStore>(),
-            sp.GetRequiredService<EnvelopeEncryptor>(), options, sp.GetRequiredService<TimeProvider>(), options.Scanner.Mode == ScannerMode.Clamd ? new ClamdScanner(options.Scanner) : null));
+            sp.GetRequiredService<EnvelopeEncryptor>(), options, sp.GetRequiredService<TimeProvider>(), options.Scanner.Mode == ScannerMode.Clamd ? new ClamdScanner(options.Scanner) : null,
+            sp.GetService<Microsoft.Extensions.Logging.ILogger<AttachmentService>>()));
         services.AddSingleton(sp => new AttachmentManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<AttachmentService>()));
         return services;
     }

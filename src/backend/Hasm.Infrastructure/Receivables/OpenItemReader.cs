@@ -68,7 +68,7 @@ public sealed class OpenItemReader(CompanyDatabaseResolver resolver, IOpenItemAl
             $"WHERE d.{CD.Status} = 3 AND d.{CD.DocType} = ANY(@types) AND d.{CDA.TotalGross} IS NOT NULL AND (@party::uuid IS NULL OR d.{CD.PartyId} = @party) AND (@branch::uuid IS NULL OR d.{CD.BranchId} = @branch) AND (@visible::uuid[] IS NULL OR d.{CD.BranchId} = ANY(@visible))), " +
             "x AS (SELECT *, (cur IS NULL OR length(btrim(cur)) <> 3 OR gross < 0 OR alloc IS NULL OR alloc < 0 OR alloc > gross) AS broken FROM b) ";
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        // V-19 follow-up: the statistics and the page are read under ONE snapshot, so a concurrent allocation can never make Total and the page disagree (read-only, no writes)
+        // V-19 follow-up: the statistics and the page are read under ONE snapshot, so a concurrent allocation can never make Total and the page disagree (this method issues no writes; the transaction is plain RepeatableRead, not declared READ ONLY)
         await using var snapshot = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         void Bind(NpgsqlCommand q)
         {

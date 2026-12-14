@@ -8,6 +8,7 @@ using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Security;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using AT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 
@@ -245,8 +246,9 @@ public sealed record AttachmentVerification(int Checked, int Ok, int TotalSensit
 /// to its company and attachment so it cannot be swapped). The SHA-256 of the plaintext is stored and verified on EVERY read (a mismatch is an integrity failure, audited, and nothing is returned).
 /// A removal keeps the metadata row and the stored bytes (retention policy is an owner decision): the file is simply no longer readable through the application.
 /// </summary>
-public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, AttachmentFileStore store, EnvelopeEncryptor encryptor, AttachmentOptions options, TimeProvider clock, IMalwareScanner? scanner = null)
+public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, AttachmentFileStore store, EnvelopeEncryptor encryptor, AttachmentOptions options, TimeProvider clock, IMalwareScanner? scanner = null, Microsoft.Extensions.Logging.ILogger<AttachmentService>? logger = null)
 {
+    private readonly RefusalAuditBound refusalAudit = new(clock, logger);
     private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
         public ConfigResult<T> To<T>() => status == ConfigStatus.Invalid && fields is not null ? ConfigResult<T>.Invalid(fields) : ConfigResult<T>.Fail(status, code, currentRevision);
@@ -507,11 +509,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
     /// <summary>V-55: a download refused by the scan policy is a business audit event (code only). The refusal itself never depends on the audit write: a failing audit store still returns the refusal (fail closed for the file).</summary>
     private async Task<ConfigResult<AttachmentContent>> RefuseDownloadAsync(Guid actor, Guid companyId, AttachmentView view, ConfigResult<AttachmentContent> refusal, CancellationToken ct)
     {
-        try
-        {
-            await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.DownloadRefused, ActorUserId: actor, SubjectId: view.Id, Detail: $"attachment download refused code={refusal.Code ?? "refused"} kind={view.SubjectKind} record={view.SubjectId:N}"), ct); return true; }, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        await refusalAudit.RecordAsync(companyId, actor, view.Id, () => transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.DownloadRefused, ActorUserId: actor, SubjectId: view.Id, Detail: $"attachment download refused code={refusal.Code ?? "refused"} kind={view.SubjectKind} record={view.SubjectId:N}"), ct); return true; }, ct), ct);
         return refusal;
     }
 
@@ -773,4 +771,40 @@ public sealed class AttachmentManagementService(AccessService access, Attachment
 
     public async Task<ConfigResult<QuotaLimitView>> LowerQuotaAsync(Guid user, Guid company, long bytes, int warnPercent, int criticalPercent, string? reason, CancellationToken ct = default) =>
         !await CanConfigureQuota(user, company, "lowering", ct) ? Denied<QuotaLimitView>() : await attachments.LowerQuotaAsync(user, company, bytes, warnPercent, criticalPercent, reason, ct);
+}
+
+
+/// <summary>
+/// V-55 / M-1 bound: at most one refused-download audit event (1612) per company + actor + attachment per window (in memory, per process, no SQL), so a caller looping on a quarantined or unscannable file cannot grow the hash-chained audit stream or hold the audit-stream lock repeatedly.
+/// A failing audit write is swallowed (the refusal is returned regardless, the file is never served) and logged at warning level without any detail.
+/// </summary>
+internal sealed class RefusalAuditBound(TimeProvider clock, Microsoft.Extensions.Logging.ILogger? logger)
+{
+    internal static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+    private const int MaxEntries = 10_000;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Company, Guid Actor, Guid Attachment), DateTimeOffset> last = new();
+
+    internal bool TryAcquire(Guid companyId, Guid actor, Guid attachment)
+    {
+        var now = clock.GetUtcNow();
+        if (last.Count >= MaxEntries) foreach (var kv in last) if (now - kv.Value >= Window) last.TryRemove(kv.Key, out _);
+        var key = (companyId, actor, attachment);
+        while (true)
+        {
+            if (last.TryAdd(key, now)) return true;
+            if (!last.TryGetValue(key, out var prev)) continue;
+            if (now - prev < Window) return false;
+            if (last.TryUpdate(key, now, prev)) return true;
+        }
+    }
+
+    internal async Task RecordAsync(Guid companyId, Guid actor, Guid attachment, Func<Task> write, CancellationToken ct)
+    {
+        if (!TryAcquire(companyId, actor, attachment)) return;
+        try { await write(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning("Refused-download audit write failed; the refusal is still returned ({ExceptionType})", ex.GetType().Name);
+        }
+    }
 }
