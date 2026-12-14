@@ -5,6 +5,7 @@ import type { ImportRowItem, ImportAdaptersResponse, ImportBatch, ImportDecision
 import { DataTable, Pagination, TableViewport, Tabs, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useAuth } from "../auth";
+import { WizardDialog, WizardStage, type WizardConfig } from "../wizardDialog";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
 import { importBatchPath, requestedAdapter, requestedImportBatch } from "../importLinks";
@@ -25,55 +26,20 @@ const APPROVAL_STATUSES: ImportStatus[] = ["validated", "submitted", "approved",
 const PAGE = 50;
 const STEPS = ["upload", "read", "map", "validate", "approve", "apply", "final"] as const;
 type ImportStep = (typeof STEPS)[number];
-const stepTarget = (step: ImportStep) => `import-step-${step}`;
 const DONE_STEPS: Record<ImportStatus, number> = { uploaded: 1, staged: 2, mapped: 3, validated: 4, submitted: 4, approved: 5, applying: 6, applied: 7, failed: 5, rejected: 5, cancelled: 1, expired: 1 };
 
+/** The import wizard's own steps and message keys for the shared wizard shell (SP-2): DOM, class names, test ids and catalog keys are exactly those of the former file-local component. */
+const IMPORT_WIZARD: WizardConfig<ImportStep> = {
+  steps: STEPS, stepKey: (step) => `imp.step.${step}`, labelKey: "imp.title", progressKey: "imp.stage.progress", positionKey: "imp.stage.position",
+  stagePrefix: "import-step-", testId: "imp-wizard", stepsTestId: "imp-steps",
+};
+
 function ImportStage({ step, current, children }: { step: ImportStep; current: ImportStep; children: ReactNode }) {
-  const { t } = useI18n();
-  const active = step === current;
-  return <section id={stepTarget(step)} aria-label={t(`imp.step.${step}`)} className="import-stage" hidden={!active} inert={!active}>
-    {children}
-  </section>;
+  return <WizardStage config={IMPORT_WIZARD} step={step} current={current}>{children}</WizardStage>;
 }
 
-function ImportWizard({ step, title, busy, onClose, footer, children }: {
-  step: ImportStep; title: string; busy?: boolean; onClose: () => void; footer: ReactNode; children: ReactNode;
-}) {
-  const { t } = useI18n();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (element?.showModal) element.showModal();
-    else element?.setAttribute("open", "");
-    return () => { if (element?.open) element.close?.(); };
-  }, []);
-  useEffect(() => {
-    if (body.current) body.current.scrollTop = 0;
-    heading.current?.focus({ preventScroll: true });
-  }, [step]);
-  const current = STEPS.indexOf(step) + 1;
-  const position = t("imp.stage.position", { current, total: STEPS.length });
-
-  return <dialog ref={dialog} className="import-wizard" aria-label={t("imp.title")} data-testid="imp-wizard"
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
-    onKeyDown={(event) => {
-      // The confirmation's own Escape handler dismisses it without closing the outer wizard.
-      if (event.key === "Escape" && event.currentTarget.querySelector(".dialog-backdrop")) event.preventDefault();
-    }}>
-    <header className="import-wizard-header">
-      <h2><bdi>{title}</bdi></h2>
-      <button type="button" disabled={busy} onClick={onClose}>{t("common.close")}</button>
-      <div className="import-steps" data-testid="imp-steps" role="progressbar" aria-label={t("imp.stage.progress")}
-        aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={current} aria-valuetext={position}>
-        {STEPS.map((item, index) => <span key={item} data-complete={index < current || undefined} aria-hidden="true" />)}
-      </div>
-      <h3 ref={heading} tabIndex={-1}>{t(`imp.step.${step}`)} <span className="hint" aria-hidden="true">· {position}</span></h3>
-    </header>
-    <div ref={body} className="import-wizard-body">{children}</div>
-    <footer className="import-wizard-footer">{footer}</footer>
-  </dialog>;
+function ImportWizard(props: { step: ImportStep; title: string; busy?: boolean; onClose: () => void; footer: ReactNode; children: ReactNode }) {
+  return <WizardDialog config={IMPORT_WIZARD} {...props} />;
 }
 
 /** Translated message for a failed call: field-level codes (for example the refusal reason of a file) first, then the screen's own error texts, then the generic ones. */
