@@ -164,6 +164,9 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     "branch_limit_reached", "challenge_invalid", "company_limit_reached", "license_downgraded", "license_expectation_invalid", "license_key_invalid", "license_key_revoked", "license_malformed", "license_not_yet_valid", "license_operation_unknown", "license_read_only", "license_signature_invalid", "license_unknown_key", "license_verification_error", "license_window_invalid", "license_wrong_activation", "license_wrong_deployment", "license_wrong_edition", "license_wrong_installation", "license_wrong_key_binding", "license_wrong_product", "module_not_licensed", "proof_invalid", "trial_limit_reached", "user_limit_reached", "warehouse_limit_reached",
   ].map((c) => [c, "licence verification and state service (Licensing/, Phase 4.2 L4a, D-577): inert, no Hasm.Api endpoint exists yet (the status endpoint slice translates); translate when an endpoint is added"])),
   unchanged: "not a refusal: the Ok-status 'nothing changed' signal, answered as 200 by the endpoints (ConfigStatus.Ok)",
+  ...Object.fromEntries([
+    "destination_protection_missing", "destination_retired", "epoch_chain_broken", "epoch_gap", "epoch_mac_invalid", "epoch_unbound", "keys_unavailable", "protection_unverified", "remaining_copies_insufficient", "restore_prefix_unprovable", "restore_set_not_a_prefix",
+  ].map((c) => [c, "backup destination-protection and audit-epoch cutover engines (Backup/DestinationProtection.cs, Backup/Cutover/AuditEpochs.cs, Phase CP-9a, code only): refusal tokens of inert engines with no Hasm.Api endpoint and no caller; translate AR and EN when the backup endpoint slice is added"])),
 };
 
 
