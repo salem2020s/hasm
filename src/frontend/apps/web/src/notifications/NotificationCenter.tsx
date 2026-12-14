@@ -3,7 +3,7 @@ import { DataTable, Pagination, Tabs, contentLanguageOf, useI18n, usePagination 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, errorText, requireTotal } from "../components";
-import { formatDateOnly, formatDateTime } from "../format";
+import { currencyDecimals, formatAmountText, formatDateOnly, formatDateTime } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { navigate } from "../router";
 import { useUnsaved } from "../unsaved";
@@ -119,8 +119,51 @@ export function InboxActor({ id, name }: { id: string; name?: string }) {
   return <bdi>{user?.id === id ? user.displayName : name ?? t("nc.actor")}</bdi>;
 }
 
-function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string) => void }) {
+function AlertRow({ alert, onOpen }: { alert: InboxAlert; onOpen: (path: string) => void }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
+  const path = inboxDestination(alert.source, alert.link, alert.source === "cheque_due" ? alert.fields.chequeId : undefined);
+  const action = path && <button type="button" onClick={() => onOpen(path)}>{t("nc.open")}</button>;
+
+  switch (alert.source) {
+    case "low_stock": {
+      const f = alert.fields;
+      const name = (ar: string | null, en: string | null) => contentLanguageOf(locale) === "ar" ? ar ?? en : en ?? ar;
+      return <tr>
+        <th scope="row">{t("nc.source.low_stock")}<br /><bdi>{f.itemCode} {name(f.itemNameAr, f.itemNameEn)}</bdi>
+          <br /><bdi>{f.warehouseCode} {name(f.warehouseNameAr, f.warehouseNameEn)}</bdi></th>
+        <td>
+          <dl className="nc-alert-facts">
+            <div><dt>{t("nc.onHand")}</dt><dd><bdi dir="ltr">{f.onHandQuantity} {f.baseUnitCode}</bdi></dd></div>
+            <div><dt>{t("nc.minimum")}</dt><dd><bdi dir="ltr">{f.minQuantity} {f.baseUnitCode}</bdi></dd></div>
+            <div><dt>{t("nc.shortfall")}</dt><dd><bdi dir="ltr">{f.shortfall} {f.baseUnitCode}</bdi></dd></div>
+          </dl>
+        </td>
+        <td>{action}</td>
+      </tr>;
+    }
+    case "cheque_due": {
+      const f = alert.fields;
+      const days = formatAmountText(f.daysToDue.replace(/^-/, ""), format, 0);
+      const due = f.status === "overdue" ? t("cr.overdue", { days })
+        : f.daysToDue === "0" ? t("cr.due_today") : t("cr.in_days", { days });
+      return <tr>
+        <th scope="row">{t("nc.source.cheque_due")}<br /><bdi dir="ltr">{f.chequeNumber}</bdi><br /><bdi>{f.bankName}</bdi></th>
+        <td>
+          <dl className="nc-alert-facts">
+            <div><dt>{t("cr.due_date")}</dt><dd>{due}{f.dueDate && <> · <bdi dir="ltr">{formatDateOnly(f.dueDate, format)}</bdi></>}</dd></div>
+            <div><dt>{t("cr.amount")}</dt><dd><bdi dir="ltr">{formatAmountText(f.amount, format, currencyDecimals(f.currency))} {f.currency}</bdi></dd></div>
+          </dl>
+        </td>
+        <td>{action}</td>
+      </tr>;
+    }
+    default: return null;
+  }
+}
+
+function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string) => void }) {
+  const { t } = useI18n();
   const { format } = useDisplayFormat();
   const { api, handleError } = useAuth();
   const [source, setSource] = useState<ApprovalItem["source"] | "">("");
@@ -146,8 +189,7 @@ function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string)
   const page = current?.page;
   const names = useInboxNames(page?.items.some((item) => "requestedBy" in item && !!item.requestedBy) ?? false);
   const label = t(`nc.${tab}`);
-  const headings = tab === "alerts" ? ["document", "onHand", "minimum", "shortfall", "open"] : ["document", "state", "when", "open"];
-  const name = (ar: string | null, en: string | null) => contentLanguageOf(locale) === "ar" ? ar ?? en : en ?? ar;
+  const headings = tab === "alerts" ? ["alert", "details", "open"] : ["document", "state", "when", "open"];
 
   return <>
     {tab === "myRequests" && <p className="hint">{t("nc.recent")}</p>}
@@ -162,16 +204,9 @@ function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string)
       <DataTable label={label} testId="nc-list" columns={headings.map((key) => ({ key, header: t(`nc.${key}`), wrapHeader: true }))} density="compact"
         stickyHeader={false} loading={!page} loadingText={t("loading")} isEmpty={page?.items.length === 0} empty={t("nc.empty")}>
         {page?.items.map((item) => {
-          const path = inboxDestination(item.source, item.link, "id" in item ? item.id : undefined);
+          if ("fields" in item) return <AlertRow key={`${item.source}:${item.key}`} alert={item} onOpen={onOpen} />;
+          const path = inboxDestination(item.source, item.link, item.id);
           const action = path && <button type="button" onClick={() => onOpen(path)}>{t("nc.open")}</button>;
-          if ("fields" in item) {
-            const f = item.fields;
-            return <tr key={item.key}>
-              <th scope="row"><bdi>{f.itemCode} {name(f.itemNameAr, f.itemNameEn)}</bdi><br /><bdi>{f.warehouseCode} {name(f.warehouseNameAr, f.warehouseNameEn)}</bdi></th>
-              {[f.onHandQuantity, f.minQuantity, f.shortfall].map((value, i) => <td key={i} className="num"><bdi dir="ltr">{value} {f.baseUnitCode}</bdi></td>)}
-              <td>{action}</td>
-            </tr>;
-          }
           return <tr key={`${item.source}:${item.id}`} data-testid={`nc-approval-${item.source}-${item.id}`}>
             <th scope="row">{t(`nc.source.${item.source}`)}<br /><bdi>{item.number ?? t("nc.documentUnnumbered")}</bdi>
               {item.documentDate && <><br /><bdi dir="ltr">{formatDateOnly(item.documentDate, format)}</bdi></>}
