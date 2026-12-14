@@ -185,3 +185,10 @@ The order puts the accounting critical path first (3.13, then 3.14 and 3.15, the
 6. The suspected audit findings F-181, F-182, F-200 and F-240: auditor reading only, not reproduced here.
 7. Whether 3.12 R1b needs data the model does not hold (the related-document fiscal boundary).
 8. No test, build or measurement was run for this file. Its claims come from reading `origin/main`, the audit branch and the GitHub REST API on 2026-12-08.
+
+## 5. Addendum 2026-12-14: Phase 4.1 S5 offline recovery (P-IDENT)
+
+| Item | State | Blocker | Request |
+|---|---|---|---|
+| 4.1 S5 offline lost-authenticator recovery workflow (`docs/PHASE-4.1.md` section 6) | BLOCKED, stopped before code | session revoke reason CHECK `k_47a2a2e9` (0..2) needs a schema decision, and `MigrationGuard` has no `DROP CONSTRAINT` allow path; owner-reserved | `docs/owner-requests/4.1-S5-MFA-RECOVERY-REQUEST.md` |
+| 4.1 S6 / S7 / S8 | owner or migration blocked, unchanged | see `docs/PHASE-4.1.md` section 12 | none new |
