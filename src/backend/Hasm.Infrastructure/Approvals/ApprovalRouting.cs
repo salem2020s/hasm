@@ -83,6 +83,14 @@ public static class ApprovalRouting
         ["backup-company"] = Ok("backup"), ["trial-restore-company"] = Ok("trial restore into a disposable database"), ["backup-recovery-test"] = Ok("backup verification"), ["drop-trial-restore"] = Ok("removes a disposable database"),
         ["backup-recovery-keygen"] = Ok("key generation"), ["backup-run"] = Ok("backup"), ["backup-replicate"] = Ok("backup copy"), ["backup-replica-verify"] = Ok("backup verification"),
         ["backup-signing-keygen"] = Ok("key generation"), ["backup-keys"] = Ok("key export"), ["backup-retention-plan"] = Ok("backup retention"), ["backup-retention-apply"] = Ok("backup retention"),
+        ["restore-cutover-request"] = Ok("CLOSED (CUTOVER-ACT): refuses restore_cutover_unavailable and audits 2027; reads and changes nothing and grants no privilege. When activated it files a restore.execute request that a DIFFERENT administrator must approve (D-144)"),
+        ["restore-cutover-execute"] = Ok("CLOSED (CUTOVER-ACT): refuses restore_cutover_unavailable and audits 2027; changes nothing. When activated it consumes an Approved restore.execute request (single use, D-144)"),
+        ["restore-cutover-resume"] = Ok("CLOSED (CUTOVER-ACT): refuses restore_cutover_unavailable and audits 2027; changes nothing"),
+        ["backup-destination-retire-request"] = Ok("CLOSED (S8d-3): refuses destination_retirement_unavailable and audits 2046; changes nothing. Its approval operation does not exist yet (needs the S4 authorization rows)"),
+        ["backup-destination-retire-approve"] = Ok("CLOSED (S8d-3): refuses destination_retirement_unavailable and audits 2046; approves nothing"),
+        ["backup-destination-attest"] = Ok("CLOSED (S8d-3): refuses attestation_unavailable and audits 2046; records nothing (an attestation never counts as protection, D-264)"),
+        ["backup-destination-attest-revoke"] = Ok("CLOSED (S8d-3): refuses attestation_unavailable and audits 2046; changes nothing"),
+        ["backup-destination-confirm-independence"] = Ok("CLOSED (S8d-3): refuses independence_confirmation_unavailable and audits 2046; records nothing (D-265)"),
         ["backup-hold-place"] = Ok("backup retention"), ["backup-hold-list"] = Ok("read-only"), ["encryption-key-retirement-report"] = Ok("read-only report"), ["backup-status"] = Ok("read-only"), ["backup-retention-preview"] = Ok("read-only"),
     };
 

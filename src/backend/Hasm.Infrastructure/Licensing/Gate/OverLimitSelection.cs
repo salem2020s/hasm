@@ -1,3 +1,5 @@
+using Hasm.Infrastructure.Licensing.State;
+
 namespace Hasm.Infrastructure.Licensing.Gate;
 
 // Phase 4.2 L4b (docs/PHASE-4.2-LICENSING-ARCHITECTURE.md 7.1, 7.2; owner directive D-595 / ODR-2026-12-13-D-1, option A). INERT: nothing here is registered, constructed or called by a host, endpoint or existing service (pinned by a wiring scan);
@@ -62,4 +64,68 @@ public interface IOverLimitSelectionSource
     IReadOnlyCollection<Guid> WritableCompanies();
     IReadOnlyCollection<Guid> EnabledUsers();
     IReadOnlyCollection<Guid> SeatedUsers();
+}
+
+/// <summary>
+/// The company and actor dimension of D-595 option A for EVERY write class (review N2), not only counted postings. A licensed Full state over a limit: the company must be in the customer's writable selection and the actor must hold a seat.
+/// Trial and read-only states never reach here (the pure policy decides them first). Fail closed: an empty selection makes nothing writable (open owner question B8: no default selection is invented).
+/// </summary>
+public static class WriteScope
+{
+    public const string ScopeInvalid = "license_scope_invalid";
+
+    /// <summary>Operations that carry no company or user scope: reads and the always-allowed set, module use (not a write) and company creation (no company exists yet; the seat still applies).</summary>
+    public static bool NeedsCompany(LicensedOperation op) => !LicenceEnforcementPolicy.IsAlwaysAllowed(op) && op is not (LicensedOperation.UseFeature or LicensedOperation.CreateCompany);
+    public static bool NeedsSeat(LicensedOperation op) => !LicenceEnforcementPolicy.IsAlwaysAllowed(op) && op is not LicensedOperation.UseFeature;
+
+    public static OverLimitDecision Check(LicenceSnapshot state, IOverLimitSelectionSource selection, LicensedOperation op, Guid companyId, Guid actorUserId)
+    {
+        if (state is null || selection is null || !Enum.IsDefined(op)) return new(OverLimitVerdict.SelectionInvalid, ScopeInvalid);
+        if (state.Capability != Capability.Full || state.Basis == EntitlementBasis.Trial) return new(OverLimitVerdict.Writable, OverLimitSelection.Ok);   // Trial and read-only are decided by the policy, never by the selection
+        if (NeedsCompany(op))
+        {
+            if (companyId == Guid.Empty) return new(OverLimitVerdict.SelectionInvalid, ScopeInvalid);
+            var c = OverLimitSelection.EvaluateCompany(state.Limits.Companies, selection.ExistingCompanies(), selection.WritableCompanies(), companyId);
+            if (!c.Writable) return c;
+        }
+        if (NeedsSeat(op))
+        {
+            if (actorUserId == Guid.Empty) return new(OverLimitVerdict.SelectionInvalid, ScopeInvalid);
+            var u = OverLimitSelection.EvaluateUser(state.Limits.Users, selection.EnabledUsers(), selection.SeatedUsers(), actorUserId);
+            if (!u.Writable) return u;
+        }
+        return new(OverLimitVerdict.Writable, OverLimitSelection.Ok);
+    }
+}
+
+/// <param name="CompanyId">The company the write targets (Guid.Empty only for operations without a company).</param>
+public sealed record WriteRequest(LicensedOperation Operation, Guid CompanyId, Guid ActorUserId, string? FeatureCode = null);
+
+/// <summary>The seam EVERY business write would call (7.5), complementing <see cref="ICountedActionGate"/>: licence enforcement, then the option A company and seat scope. INERT and unwired.</summary>
+public interface IWriteScopeGate
+{
+    EnforcementDecision Admit(WriteRequest request);
+}
+
+public sealed class LicenceWriteScopeGate(Func<(LicenceSnapshot State, UsageSnapshot Usage)?> read, IOverLimitSelectionSource selection) : IWriteScopeGate
+{
+    /// <summary>
+    /// ONE read of the licence state and usage decides the policy, the Trial limit and the scope (review D4): there is no second read that could disagree with the first inside the cache window. Read-only, Trial limit and
+    /// the other policy refusals come from <see cref="LicenceEnforcementPolicy.Decide"/> on that same snapshot; only then the option A scope applies.
+    /// </summary>
+    public EnforcementDecision Admit(WriteRequest request)
+    {
+        try
+        {
+            if (request is null || !Enum.IsDefined(request.Operation)) return EnforcementDecision.Refuse("license_operation_unknown");
+            var op = request.Operation;
+            if (LicenceEnforcementPolicy.IsAlwaysAllowed(op)) return LicenceEnforcementPolicy.Decide(null, null, new EnforcementRequest(op));
+            if (read() is not { } r) return EnforcementDecision.Refuse("license_read_only");
+            var decision = LicenceEnforcementPolicy.Decide(r.State, r.Usage, new EnforcementRequest(op, request.FeatureCode));
+            if (!decision.Allowed || op == LicensedOperation.UseFeature) return decision;
+            var scope = WriteScope.Check(r.State, selection, op, request.CompanyId, request.ActorUserId);
+            return scope.Writable ? EnforcementDecision.Allow : EnforcementDecision.Refuse(scope.Code);
+        }
+        catch (Exception) { return EnforcementDecision.Refuse("license_read_only"); }
+    }
 }

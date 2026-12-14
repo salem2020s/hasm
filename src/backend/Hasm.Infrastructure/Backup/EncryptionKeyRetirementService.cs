@@ -99,10 +99,10 @@ public sealed partial class EncryptionKeyRetirementService(HasmDatabaseOptions d
 
     /// <summary>The files slice 6 writes into a tombstone (<c>.retention/tombstones/&lt;run id&gt;/</c>): the deleted run's signed status and signature, the deletion and the completion markers.</summary>
     private static readonly string[] TombstoneFiles =
-        [SignedDocuments.RunStatusFileName, SignedDocuments.RunStatusFileName + SignedDocuments.SignatureSuffix, RetentionInventory.DeletedMarker, RetentionInventory.CompletedMarker];
+        [SignedDocuments.RunStatusFileName, SignedDocuments.RunStatusFileName + SignedDocuments.SignatureSuffix, RetentionInventory.DeletedMarker, RetentionInventory.CompletedMarker, RetentionInventory.NotStartedMarker];
 
     /// <summary>A temporary file left by a crash inside <c>BackupRunFiles.WriteOwnerOnlyAtomically</c> while it wrote one of the tombstone files (<c>&lt;name&gt;.tmp-&lt;32 hex&gt;</c>).</summary>
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(run\.status\.json(\.sig)?|deleted\.json|completed\.json)\.tmp-[0-9a-f]{32}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(run\.status\.json(\.sig)?|deleted\.json|completed\.json|not-started\.json)\.tmp-[0-9a-f]{32}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex TombstoneTemporaryFile();
 
     private static readonly EnumerationOptions EveryEntry =

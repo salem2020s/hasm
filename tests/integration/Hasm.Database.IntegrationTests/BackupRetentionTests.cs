@@ -602,6 +602,40 @@ public class BackupRetentionTests : PostgresTestBase
     }
 
     [PostgresFact]
+    public async Task The_closed_workflows_and_a_destination_apply_refuse_audit_and_change_nothing()
+    {
+        // CUTOVER-ACT and S8d-3 stay closed: each command refuses with exit 3 and writes exactly one audit event; a destination apply is audited with its destination token; no run is touched
+        await Init();
+        await NewCompany("UTC");
+        var clock = new Clock();
+        var r1 = await RunAt(clock, new DateTimeOffset(2026, 3, 2, 2, 0, 0, TimeSpan.Zero));
+        var cutover = await AdminTool.RunWith(Options, Env(), "restore-cutover-execute", Guid.NewGuid().ToString("D"));
+        Assert.Equal(3, cutover.Exit);
+        Assert.Contains("restore_cutover_unavailable", cutover.Err);
+        var retire = await AdminTool.RunWith(Options, Env(), "backup-destination-retire-request", "--destination", "nas", "--reason", "decommissioned");
+        Assert.Equal(3, retire.Exit);
+        Assert.Contains("destination_retirement_unavailable", retire.Err);
+        var nas = Path.Combine(work, "nas-dest");
+        Directory.CreateDirectory(nas);
+        var withNas = new Dictionary<string, string?>(Env()) { ["Hasm__Backup__Destinations__0__Id"] = "nas", ["Hasm__Backup__Destinations__0__Path"] = nas, ["Hasm__Backup__Destinations__0__Kind"] = "local" };
+        // an unconfigured destination, or a root that is not the destination's folder, is refused before anything is attempted (no audit event)
+        var unknown = await AdminTool.RunWith(Options, withNas, "backup-retention-apply", nas, "--destination", "other");
+        Assert.Equal(3, unknown.Exit);
+        Assert.Contains("destination_unknown", unknown.Err);
+        var wrongRoot = await AdminTool.RunWith(Options, withNas, "backup-retention-apply", Root, "--destination", "nas");
+        Assert.Equal(3, wrongRoot.Exit);
+        Assert.Contains("destination_root_mismatch", wrongRoot.Err);
+        var apply = await AdminTool.RunWith(Options, withNas, "backup-retention-apply", nas, "--destination", "nas");
+        Assert.Equal(3, apply.Exit);
+        Assert.Contains("retention_deletion_inactive", apply.Err);
+        Assert.Equal(1, await AuditEvents(BackupAuditEvents.CutoverRefused));
+        Assert.Equal(1, await AuditEvents(BackupAuditEvents.DestinationWorkflowRefused));
+        Assert.Equal(1, await Scalar<long>(SystemConnection, $"SELECT count(*) FROM {E.Table} WHERE {E.EventType} = {BackupAuditEvents.DeletionRefused} AND {E.Detail} LIKE '% destination=nas'"));
+        Assert.Equal(0, await AuditEvents(BackupAuditEvents.DeletionStarted));
+        Assert.True(Directory.Exists(Path.Combine(Root, r1)));
+    }
+
+    [PostgresFact]
     public async Task Through_the_test_seam_exactly_the_eligible_runs_are_deleted_audit_first_and_a_remaining_run_still_recovers()
     {
         await Init();

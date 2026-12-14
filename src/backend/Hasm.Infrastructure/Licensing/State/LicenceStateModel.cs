@@ -88,30 +88,33 @@ public sealed record LicenceSnapshot(LicenceStateKind Kind, Capability Capabilit
 /// <summary>
 /// What the persistence slice stores (system database row of the DRAFT migration and the protected local state file of L2). Every field moves only forward (<see cref="Advance"/>):
 /// the t_eff high-water and the highest accepted serial never decrease, and the activation id never changes once set (a transfer/release is a later, separately authorized flow).
-/// <see cref="VerifiedToken"/> may only be written from a token accepted by <see cref="StatusTokenVerifier"/> (see <see cref="WithToken"/>); its signed server time never decreases.
+/// <see cref="SignedStatusToken"/> is the EXACT signed HSTS2 string (review N1): parsed token fields are never stored, because a stored parsed token cannot be told from a hand-edited one; the service re-verifies the string
+/// (signature, key set, compromised-key rule, binding) on every evaluation and treats a token that fails verification as absent. It may only be written from a token accepted by <see cref="StatusTokenVerifier"/> (see <see cref="WithToken"/>); its signed server time never decreases.
 /// </summary>
-public sealed record PersistedLicenceState(string? EntitlementFile, string? ActivationId, long HighestSerial, DateTimeOffset? HighWater, StatusTokenInfo? VerifiedToken = null)
+public sealed record PersistedLicenceState(string? EntitlementFile, string? ActivationId, long HighestSerial, DateTimeOffset? HighWater, string? SignedStatusToken = null)
 {
     public static PersistedLicenceState Empty { get; } = new(null, null, 0, null);
 
     /// <summary>Structural sanity: file and activation id present together, serial non-negative, file within the codec size cap.</summary>
     public bool IsWellFormed => (EntitlementFile is null) == (ActivationId is null) && HighestSerial >= 0
         && (EntitlementFile is null || (EntitlementFile.Length <= EntitlementCodec.MaxFileLength && EntitlementFile.StartsWith(EntitlementCodec.Prefix, StringComparison.Ordinal)))
-        && (EntitlementFile is null || HighestSerial >= 1);
+        && (EntitlementFile is null || HighestSerial >= 1)
+        && (SignedStatusToken is null || (EntitlementFile is not null && SignedStatusToken.Length <= StatusTokenVerifier.MaxLength && SignedStatusToken.StartsWith(StatusTokenVerifier.Prefix, StringComparison.Ordinal)));
 
     /// <summary>The monotone successor of <paramref name="current"/>: only raises the high-water. Never lowers anything.</summary>
     public static PersistedLicenceState RaiseHighWater(PersistedLicenceState current, DateTimeOffset tEff) =>
         current.HighWater is { } h && h >= tEff ? current : current with { HighWater = tEff };
 
     /// <summary>
-    /// The monotone successor after a VERIFIED status token: refused (null) when no entitlement is stored, or the token's signed server time is older than the stored token's (replay). Raises the high-water to the token's signed server time.
+    /// The monotone successor after a VERIFIED status token (<paramref name="signed"/> is the exact string that <paramref name="token"/> was verified from): refused (null) when no entitlement is stored, or the token's signed
+    /// server time is older than <paramref name="previous"/> (the stored token RE-VERIFIED by the caller, never a stored parsed value; replay). Raises the high-water to the token's signed server time.
     /// </summary>
-    public static PersistedLicenceState? WithToken(PersistedLicenceState current, StatusTokenInfo token)
+    public static PersistedLicenceState? WithToken(PersistedLicenceState current, string signed, StatusTokenInfo token, StatusTokenInfo? previous)
     {
-        if (token is null || current.EntitlementFile is null) return null;
-        if (current.VerifiedToken is { } t && !StatusTokenVerifier.PersistedOrderOk(t, token)) return null;
+        if (token is null || string.IsNullOrEmpty(signed) || current.EntitlementFile is null) return null;
+        if (previous is not null && !StatusTokenVerifier.PersistedOrderOk(previous, token)) return null;
         var hw = current.HighWater is { } h && h > token.ServerTime ? h : token.ServerTime;
-        return current with { VerifiedToken = token, HighWater = hw };
+        return current with { SignedStatusToken = signed, HighWater = hw };
     }
 
     /// <summary>
@@ -124,7 +127,7 @@ public sealed record PersistedLicenceState(string? EntitlementFile, string? Acti
         if (current.ActivationId is not null && !string.Equals(current.ActivationId, activationId, StringComparison.Ordinal)) return null;
         if (serial == current.HighestSerial && !string.Equals(current.EntitlementFile, file, StringComparison.Ordinal)) return null;
         var hw = current.HighWater is { } h && h > tEff ? h : tEff;
-        return new PersistedLicenceState(file, activationId, serial, hw, current.VerifiedToken);
+        return new PersistedLicenceState(file, activationId, serial, hw, current.SignedStatusToken);
     }
 }
 

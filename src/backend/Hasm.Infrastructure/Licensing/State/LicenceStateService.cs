@@ -121,7 +121,7 @@ public sealed class LicenceStateService
         {
             try
             {
-                eval = EntitlementEvaluator.Evaluate(stored.EntitlementFile, Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater), build.Build, keys, now, allowList, reserved, null, stored.VerifiedToken);
+                eval = EvaluateWithStoredToken(stored, stored.EntitlementFile, now);
                 if (eval.Basis != EntitlementBasis.Trial && !Possesses(eval.Entitlement!)) eval = TrialEval("license_wrong_installation", eval.NewHighWater);
             }
             catch (Exception) { return (TrialEval("license_verification_error", EffectiveTime.Compute(now, stored.HighWater)), false); }
@@ -156,7 +156,7 @@ public sealed class LicenceStateService
             var now = clock.GetUtcNow();
             var stored = store.Load() ?? PersistedLicenceState.Empty;
             if (!stored.IsWellFormed) return new(false, "license_state_invalid");
-            var eval = EntitlementEvaluator.Evaluate(file, Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater), build.Build, keys, now, allowList, reserved, null, stored.VerifiedToken);
+            var eval = EvaluateWithStoredToken(stored, file, now);
             if (eval.Basis == EntitlementBasis.Trial || eval.Entitlement is null) return new(false, eval.Code);
             var e = eval.Entitlement;
             if (!Possesses(e)) return new(false, "license_wrong_installation");
@@ -186,9 +186,10 @@ public sealed class LicenceStateService
             var v = EntitlementVerifier.Verify(stored.EntitlementFile, Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater), keys, now, allowList, reserved);
             if (!v.Valid || v.Entitlement is null) return new(false, v.Code);
             if (!Possesses(v.Entitlement)) return new(false, "license_wrong_installation");
-            var t = StatusTokenVerifier.Verify(token, v.Entitlement, keys, now, stored.VerifiedToken, stored.HighWater, reserved);
+            var previous = StoredToken(stored, v.Entitlement, now);
+            var t = StatusTokenVerifier.Verify(token, v.Entitlement, keys, now, previous, stored.HighWater, reserved);
             if (!t.Valid || t.Info is null) return new(false, t.Code);
-            var next = PersistedLicenceState.WithToken(stored, t.Info);
+            var next = PersistedLicenceState.WithToken(stored, token, t.Info, previous);
             if (next is null) return new(false, "status_token_stale");
             if (!store.TrySave(stored, next)) return new(false, "license_state_conflict");
             cache = null;
@@ -210,7 +211,7 @@ public sealed class LicenceStateService
             var now = clock.GetUtcNow();
             var stored = store.Load() ?? PersistedLicenceState.Empty;
             if (!stored.IsWellFormed) return new(false, "license_state_invalid");
-            var eval = EntitlementEvaluator.Evaluate(file, Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater), build.Build, keys, now, allowList, reserved, null, stored.VerifiedToken);
+            var eval = EvaluateWithStoredToken(stored, file, now);
             if (eval.Basis == EntitlementBasis.Trial || eval.Entitlement is null) return new(false, eval.Code);
             var e = eval.Entitlement;
             if (!Possesses(e)) return new(false, "license_wrong_installation");
@@ -219,9 +220,11 @@ public sealed class LicenceStateService
             if (next is null) return new(false, "license_downgraded");
             if (response.StatusToken is not null)
             {
-                var t = StatusTokenVerifier.Verify(EntitlementCodec.TrimFileEnding(response.StatusToken), e, keys, now, stored.VerifiedToken, next.HighWater, reserved);
+                var signedToken = EntitlementCodec.TrimFileEnding(response.StatusToken);
+                var previous = StoredToken(stored, e, now);
+                var t = StatusTokenVerifier.Verify(signedToken, e, keys, now, previous, next.HighWater, reserved);
                 if (!t.Valid || t.Info is null) return new(false, t.Code);
-                next = PersistedLicenceState.WithToken(next, t.Info);
+                next = PersistedLicenceState.WithToken(next, signedToken, t.Info, previous);
                 if (next is null) return new(false, "status_token_stale");
             }
             if (!store.TrySave(stored, next)) return new(false, "license_state_conflict");
@@ -229,6 +232,26 @@ public sealed class LicenceStateService
             return new(true, "activation_response_accepted");
         }
         catch (Exception) { return new(false, "license_verification_error"); }
+    }
+
+    /// <summary>
+    /// The stored status token RE-VERIFIED against <paramref name="e"/> (review N1): null when none is stored or it fails verification (signature, key set, compromised key, binding, window); a failing token is treated as absent, so a
+    /// hand-edited row can never extend a subscription. The replay argument is deliberately not passed: ordering is the import's job, evaluation only needs authenticity.
+    /// </summary>
+    private StatusTokenInfo? StoredToken(PersistedLicenceState stored, EntitlementPayload e, DateTimeOffset now)
+    {
+        if (stored.SignedStatusToken is null || e.Model != "subscription") return null;
+        var v = StatusTokenVerifier.Verify(stored.SignedStatusToken, e, keys, now, null, stored.HighWater, reserved);
+        return v.Valid ? v.Info : null;
+    }
+
+    /// <summary>Evaluate <paramref name="file"/> first without a token to learn the entitlement, then again with the stored token if (and only if) it re-verifies for that entitlement.</summary>
+    private EntitlementEvaluation EvaluateWithStoredToken(PersistedLicenceState stored, string file, DateTimeOffset now)
+    {
+        var exp = Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater);
+        var eval = EntitlementEvaluator.Evaluate(file, exp, build.Build, keys, now, allowList, reserved, null, null);
+        if (eval.Entitlement is null || eval.Basis != EntitlementBasis.Subscription || StoredToken(stored, eval.Entitlement, now) is not { } token) return eval;
+        return EntitlementEvaluator.Evaluate(file, exp, build.Build, keys, now, allowList, reserved, null, token);
     }
 
     private EntitlementExpectation Expectation(string? activationId, long minSerial, DateTimeOffset? highWater) =>
