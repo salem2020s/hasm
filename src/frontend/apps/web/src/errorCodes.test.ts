@@ -90,7 +90,7 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\//, /^Receivables\/(?!AllocationService\.cs)/, /^DataMigration\//, /^Licensing\//, /^Diagnostics\/SupportBundle\.cs$/, /^Diagnostics\/KeyRotationCheck\.cs$/, /^Audit\/AuditFileSafety\.cs$/, /^Diagnostics\/SupportBundleSections\.cs$/, /^Alerts\/AlertChannel\.cs$/, /^Alerts\/SmtpAlertSender\.cs$/, /^Alerts\/AlertDispatch(Registration|Worker)\.cs$/, /^Diagnostics\/SupportBundleDataSource\.cs$/, /^BankReconciliation\/ReconciliationReopenWorkflow\.cs$/, /^Security\/EncryptionKeyRetirement\.cs$/, /^Ledger\/FxRates\/ClosingRateConfirmation\.cs$/, /^Ledger\/FxSettlement\/RealizedFxSettlementPlanner\.cs$/, /^Ledger\/Fx\/FxContract\.cs$/, /^Inventory\/Reservations\/ReservationService\.cs$/];
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\//, /^Receivables\/(?!AllocationService\.cs)/, /^DataMigration\//, /^Licensing\//, /^Diagnostics\/SupportBundle\.cs$/, /^Diagnostics\/KeyRotationCheck\.cs$/, /^Audit\/AuditFileSafety\.cs$/, /^Diagnostics\/SupportBundleSections\.cs$/, /^Alerts\/AlertChannel\.cs$/, /^Alerts\/SmtpAlertSender\.cs$/, /^Alerts\/AlertDispatch(Registration|Worker)\.cs$/, /^Diagnostics\/SupportBundleDataSource\.cs$/, /^BankReconciliation\/ReconciliationReopenWorkflow\.cs$/, /^Security\/EncryptionKeyRetirement\.cs$/, /^Ledger\/FxRates\/ClosingRateConfirmation\.cs$/, /^Ledger\/FxSettlement\/RealizedFxSettlementPlanner\.cs$/];
 const INTERNAL_API_TRIPWIRE = /\b(StatusTokenVerifier|StatusTokenPayload|StatusTokenVerdict|ActivationResponseData|CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|ChequeRegisterService|ChequePolicyService|AgeingReport|LicenceStateService|LicenceEnforcement|TrialCounter|EntitlementVerifier|CanonicalMigrationReader|MigrationStageMachine|MigrationDutyProfileRules|MigrationReconciliation|MigrationAnalyzer|MigrationAnalysisResult|ControlConfigurationSnapshot|PartyControlBinding|ControlAccountClassifier|ControlAnalysisResult|ControlAnalysisService|MigrationReferenceValidator|ApprovalDescriber|UpdateLivePreflightReader|UpdateSpaceCheck|UpdateRoleSnapshotCheck|UpdateAdminPrivilegeCheck|SupportBundle\w*|StatementImportModel|KeyRotationCheck\w*|AuditFileSafety|AuditCopier|AuditExportCommands|AuditCliArgs|AlertChannel\w*|SmtpAlert\w*|AlertMailBuilder|ISmtpTransport|SystemNetSmtpTransport|ISecretSource|FileSecretSource|SecretSourceException|LicenceStatusProjection|CountedActionGate|LicenceCountedActionGate|NoOpCountedActionGate|CreditLimitExceededException|ReceivableCreditLimitCheck|OpenItemExposureSource|DestinationProtection|AuditEpochs|CutoverChecks|CutoverEngine|ClosedBackupCommands|ReconciliationReopenWorkflow|ClosingRateConfirmationService|RealizedFxSettlementPlanner|KeyRetirementApprovalGate|RestoreExecuteApprovalGate|AllocationPostingCoordinator)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   already_exists: "the export or copy file (or its sidecar) already exists: refusal code of Audit/AuditFileSafety (Phase 4.6 S3b/S4 audit-export and audit-copy path safety), printed only by the Hasm.Admin command-line tool through AuditExportCommands; AuditFileSafety, AuditCopier and AuditExportCommands are not referenced by Hasm.Api (tripwire), never an API error code",
@@ -165,13 +165,10 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     "allowlist_downgraded", "allowlist_invalid", "allowlist_key_not_compromised", "allowlist_malformed", "allowlist_signature_invalid", "allowlist_signer_untrusted", "allowlist_unknown_signer", "allowlist_verification_error", "allowlist_wrong_key",
   ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),  ...Object.fromEntries([
     "evidence_seal_mismatch", "period_final_closed", "reopen_already_requested", "reopen_not_enabled", "request_expired", "request_not_approved", "request_not_cancellable", "request_not_found", "session_not_closed", "reason_invalid",
-  ].map((c) => [c, "refusal codes (and the audit-event strings reopen_integrity_refused and seal_mismatch, which are never returned) of the bank-reconciliation reopen workflow (BankReconciliation/ReconciliationReopenWorkflow, LW-M3): inert, default disabled (reopen_not_enabled), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
+  ].map((c) => [c, "refusal codes of the bank-reconciliation reopen workflow (BankReconciliation/ReconciliationReopenWorkflow, LW-M3): inert, default disabled (reopen_not_enabled), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
   ...Object.fromEntries([
     "backup_root_invalid", "key_id_invalid", "key_not_retirable", "no_backup_root", "operation_not_wired", "report_incomplete", "report_roots_mismatch", "report_stale",
-  ].map((c) => [c, "refusal codes of the key-retire and restore-execute approval gates (Approvals/KeyRetireAndRestoreApprovals, Security/EncryptionKeyRetirement): operator-tool gates of the administrative CLI, no Hasm.Api endpoint (tripwire), never serialised to a client"])),
-  ...Object.fromEntries([
-    "hours", "quantity",
-  ].map((c) => [c, "validation field/code pair of the stock reservation service (Inventory/Reservations/ReservationService: Bad(field, code), here the fields hours and quantity and the code expiry_invalid): the service is INERT, ReservationEndpoints.MapReservationEndpoints is deliberately not called from Program.cs, no service is registered and no store exists, so none of it reaches a client; the endpoint slice must translate AR and EN (field labels and expiry_invalid) before activation"])),
+  ].map((c) => [c, "refusal codes of the key-retire and restore-execute approval gates (Approvals/KeyRetireAndRestoreApprovals, Security/EncryptionKeyRetirement) and, for operation_not_wired, also of Approvals/ApprovalService and the Hasm.Admin command line: operator-tool paths, the gates have no Hasm.Api endpoint (tripwire) and ApprovalService reaches clients only through the translated claim refusals, never serialised to a client"])),
 };
 
 
@@ -232,13 +229,10 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ].map((c) => [c, "block reason of the FX presentation translation (Ledger/Fx/FxContract, FxPresentationBlockedException): inert contract behind the default-OFF revaluation gate, no Hasm.Api endpoint; translate AR and EN when the FX report/revaluation endpoint is added"])),
   ...Object.fromEntries([
     "final_closed_period", "reopen_refused", "reopen_integrity_refused", "seal_mismatch",
-  ].map((c) => [c, "refusal codes (and the audit-event strings reopen_integrity_refused and seal_mismatch, which are never returned) of the bank-reconciliation reopen workflow (BankReconciliation/ReconciliationReopenWorkflow, LW-M3): inert, default disabled (reopen_not_enabled), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
+  ].map((c) => [c, "audit-event names and details written by the bank-reconciliation reopen workflow (BankReconciliation/ReconciliationReopenWorkflow only: reopen_integrity_refused and seal_mismatch are audit strings never returned; final_closed_period and reopen_refused are audit strings and, where also a refusal, belong to that inert workflow). The workflow (BankReconciliation/ReconciliationReopenWorkflow, LW-M3): inert, default disabled (reopen_not_enabled), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
   ...Object.fromEntries([
     "dr_registry_duplicate_key", "dr_registry_epoch_in_future", "dr_registry_installation_invalid", "dr_registry_key_invalid", "dr_registry_malformed", "dr_registry_ok", "dr_registry_too_few_keys", "dr_store_unavailable",
   ].map((c) => [c, "registry and store verdict codes of the DR token verifier (Approvals/DrTokenVerifier, Phase 4.1 S7): verdicts of an inert verifier nothing registers or wires, no Hasm.Api endpoint; translate when the restore procedure is wired"])),
-  ...Object.fromEntries([
-    "expiry_invalid",
-  ].map((c) => [c, "validation field/code pair of the stock reservation service (Inventory/Reservations/ReservationService: Bad(field, code), here the fields hours and quantity and the code expiry_invalid): the service is INERT, ReservationEndpoints.MapReservationEndpoints is deliberately not called from Program.cs, no service is registered and no store exists, so none of it reaches a client; the endpoint slice must translate AR and EN (field labels and expiry_invalid) before activation"])),
   ...Object.fromEntries([
     "allowlist_downgraded", "allowlist_invalid", "allowlist_key_not_compromised", "allowlist_malformed", "allowlist_signature_invalid", "allowlist_signer_untrusted", "allowlist_unknown_signer", "allowlist_valid", "allowlist_verification_error", "allowlist_wrong_key",
   ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),
@@ -443,6 +437,26 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
 
   it("keeps the internal areas unreferenced by Hasm.Api (wiring one of them requires translating its codes)", () => {
     expect(sources(apiDir).filter((f) => INTERNAL_API_TRIPWIRE.test(readFileSync(f, "utf8")))).toEqual([]);
+  });
+
+  it("pins that the inert reservation endpoints stay unmapped: mapping them requires AR/EN text for hours, quantity, expiry_invalid and every reservation code first", () => {
+    // ReservationService is referenced by Hasm.Api (ReservationEndpoints), so no tripwire name can guard it; this pin does. hours/quantity/expiry_invalid have shared texts
+    // (messages.errors.ts), but the other reservation codes (ReservationCodes, validation fields reason/purposeRef/idempotencyKey/warehouseId/itemId, required, too_long, invalid_guid, invalid_value) need reviewed AR/EN texts before activation.
+    const mappers = sources(apiDir).filter((f) => /\bMapReservationEndpoints\s*\(/.test(readFileSync(f, "utf8").replace(/\/\/.*$/gm, "")) && !f.endsWith("ReservationEndpoints.cs"));
+    expect(mappers.map((f) => relative(apiDir, f)), "ReservationEndpoints is being mapped: add and review AR and EN text for every reservation code first").toEqual([]);
+  });
+
+  it("file-binds the closing-rate and allocation-posting codes: they may be produced only by their inert services", () => {
+    const sup = supersetLiterals();
+    const bound: Record<string, string> = { "Ledger/FxRates/ClosingRateConfirmation.cs": "body_required rate_not_found source_required as_of_required rate_kind_invalid", "Receivables/Posting/AllocationPostingCoordinator.cs": "allocation_not_posted allocation_posting_not_enabled" };
+    for (const [file, list] of Object.entries(bound)) for (const c of list.split(" ")) expect([...new Set(sup.get(c) ?? [])], c).toEqual([file]);
+  });
+
+  it("the tripwire names added for the inert FX/reopen/allocation/key-retire services are types that exist (a stale name guards nothing)", () => {
+    const declared = sources(infraDir).map((f) => readFileSync(f, "utf8")).join("\n");
+    const names = ["ReconciliationReopenWorkflow", "ClosingRateConfirmationService", "RealizedFxSettlementPlanner", "KeyRetirementApprovalGate", "RestoreExecuteApprovalGate", "AllocationPostingCoordinator"];
+    expect(names.filter((n) => !new RegExp(`\\b(class|record|interface|struct|enum)\\s+${n}\\b`).test(declared)), "stale tripwire name").toEqual([]);
+    expect(names.filter((n) => !INTERNAL_API_TRIPWIRE.test(n))).toEqual([]);
   });
 
   it("has an anchor for every non-literal code", () => {
