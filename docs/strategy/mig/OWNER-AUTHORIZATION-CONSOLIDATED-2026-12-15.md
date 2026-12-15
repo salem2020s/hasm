@@ -1,5 +1,7 @@
 # Owner authorization package, consolidated (2026-12-15)
 
+> **SUPERSEDED by `OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r2.md` (revision 2, final numbering D-659 as revised by D-660).** Kept for history only. Its numbering (company 0081/0089, system 0055 as DR stores), its U-table and the SQL hashes in section 7 are void or replaced; do not authorize anything from this file. The hash block still verifies (`node scripts/ops/verify-owner-auth-hashes.js docs/strategy/mig/OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15.md`).
+
 Prepared by Cloud on `claude/owner-authorization-package` (base `origin/feature/batch-1-2-cloud` `2a5f66268`). Documentation only. Hashes were computed with `sha256sum` on 2026-12-15 from the exact committed bytes (section 7 lists them in a machine-checkable block; `node scripts/ops/verify-owner-auth-hashes.js` recomputes and compares).
 
 ## 0. READ THIS FIRST
