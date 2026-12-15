@@ -1,3 +1,5 @@
+> Superseded by r8 for `pg-tests-resv-resolution-store.patch` (see `OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r8.md`).
+
 > **SUPERSEDED BY r7 (`OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r7.md`, D-669).** The three 0078 hashes of this revision (SQL `13e8f2ba...`, generator `6aa030f6...`, patch `c95ad70a...`) are VOID: unescaped apostrophe in a RAISE EXCEPTION string, SQLSTATE 42601 on PostgreSQL. Do not authorize anything from this file; its verifier now reports MISMATCH on the 0078 rows by design.
 
 # Owner authorization package, consolidated, revision 6 (2026-12-15, r6): company migration chain on the S6 delta-8 anchor, header-cleaned and densely renumbered

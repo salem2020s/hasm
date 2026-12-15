@@ -136,8 +136,11 @@ Pins: company migration counts (`CompanyProvisioningTests`, `PurchaseFoundationT
 ## Q-R7 posting guard PostgreSQL facts (revised after review)
 `patches/pg-tests-qr7-guard.patch` sha256 aaef09edb4bf7c3291f9c8e207fe837b9978bd145d889da0e0d14cbaea24d953 (19 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-QR7-GUARD.md` (header 3800 after S6 and 0078-0086 facts).
 
-## Reservation-resolution SQL store PostgreSQL facts (2026-12-15)
-`patches/pg-tests-resv-resolution-store.patch` sha256 aa4f3d985bfc82c7dd552feab6eb4de676834178be5ab1b8ce7e6d9c8f47800a (11 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-RESV-RESOLUTION-STORE.md` (line NOT applied); report `docs/review-records/resv-resolution-sqlstore-report-2026-12-15.md`.
+## Reservation-resolution SQL store PostgreSQL facts (r8: fixture corrected, old sha256 aa4f3d985bfc82c7, superseded by r8; see OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r8.md) (2026-12-15)
+`patches/pg-tests-resv-resolution-store.patch` sha256 97e63319dd5f7ec1b0bbfea2cf70c1ba9384fbf9bb131b64c7b98a1a6a8d9411 (11 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-RESV-RESOLUTION-STORE.md` (line NOT applied); report `docs/review-records/resv-resolution-sqlstore-report-2026-12-15.md`.
 
 ## N-4 entity lookup PostgreSQL facts (after the Opus review M-2)
 `patches/pg-tests-n4-entity-lookup.patch` sha256 882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90 (supersedes 45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501, see OWNER-REQUEST-DP02-PGFACTS) (11 facts in ONE new file `EntityLookupPostgresTests.cs`, built and discovered, NOT executed; needs no migration beyond the existing chain). Registry request: add `EntityLookupPostgresTests` 11 to the expected-count registry of `.github/workflows/backend.yml` (lead; counts by source discovery, to be corrected by `cloud-validate.sh` if execution differs).
+
+## r8 test-patch corrections (2026-12-15)
+`r8-test-fixes/pg-tests-m2-compensation-footprint-compare.patch` sha256 d8128a58f2608a0ad00572b9fae8033afb2e6b00280b1f66aa2852482e94fb67 (applies after `patches/pg-tests-qr7-guard.patch`) and `r8-test-fixes/c34-gate-drill-placeholders.patch` sha256 1a916dbbacbb89f18ea0590b1a3df2e1778ac2b180de7cae6fd6365f9a8dbaeb; test-only, migration bytes unchanged. Record: `../OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r8.md` (D-670).

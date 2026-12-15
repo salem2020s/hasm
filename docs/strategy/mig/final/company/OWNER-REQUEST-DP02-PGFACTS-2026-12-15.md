@@ -8,7 +8,7 @@ Prepared by the Cloud lead's subagent on `claude/dp02-auth-request` (base `origi
 | Patch | sha256 | Equals the instruction |
 |---|---|---|
 | `docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch` | `882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90` (supersedes `45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501`, see note below) | yes |
-| `docs/strategy/mig/final/company/patches/pg-tests-resv-resolution-store.patch` | `aa4f3d985bfc82c7dd552feab6eb4de676834178be5ab1b8ce7e6d9c8f47800a` | yes |
+| `docs/strategy/mig/final/company/patches/pg-tests-resv-resolution-store.patch` | `97e63319dd5f7ec1b0bbfea2cf70c1ba9384fbf9bb131b64c7b98a1a6a8d9411` | yes |
 
 Both are also the hashes in `INDEX.md`. A different hash voids this request.
 
@@ -57,7 +57,7 @@ Precedent: `origin/validation/s6-0076-delta7` (head `b0764d2e4`), an UNMERGED NO
 
 ## 4. Reply wording, scope limits, risks
 Accept (one message):
-"DP-02-PGFACTS accepted: authorize (A) the exact registry diff of OWNER-REQUEST-DP02-PGFACTS-2026-12-15.md section 1 for `.github/workflows/backend.yml` (two class lines EntityLookupPostgresTests 11 and ReservationResolutionStoreFacts 11, header recomputed to the registry sum at apply time), for patches with sha256 882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90 and aa4f3d985bfc82c7dd552feab6eb4de676834178be5ab1b8ce7e6d9c8f47800a, and (B) the throwaway unmerged no-PR validation run of section 3 through cloud-validate.sh with the lead's --trusted-ref."
+"DP-02-PGFACTS accepted: authorize (A) the exact registry diff of OWNER-REQUEST-DP02-PGFACTS-2026-12-15.md section 1 for `.github/workflows/backend.yml` (two class lines EntityLookupPostgresTests 11 and ReservationResolutionStoreFacts 11, header recomputed to the registry sum at apply time), for patches with sha256 882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90 and 97e63319dd5f7ec1b0bbfea2cf70c1ba9384fbf9bb131b64c7b98a1a6a8d9411, and (B) the throwaway unmerged no-PR validation run of section 3 through cloud-validate.sh with the lead's --trusted-ref."
 Decline: "DP-02-PGFACTS declined" (the facts stay unexecuted and unregistered; the classes are then not in the registry, so a merged copy of the patches would fail the discovery gate, hence they stay unmerged).
 
 NOT requested: any migration or SQL authorization, D-214, 0074 activation, any other protected file, any change to the production code, any registry change beyond these two lines, any waiver of review or hosted CI, merging the validation branch.

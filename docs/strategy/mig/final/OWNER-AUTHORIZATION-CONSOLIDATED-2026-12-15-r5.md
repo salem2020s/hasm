@@ -1,3 +1,5 @@
+> Superseded by r8 for `pg-tests-resv-resolution-store.patch` (see `OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r8.md`).
+
 > **SUPERSEDED by r6 (`OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r6.md`, 2026-12-15): the independent equivalence review of r5 found five Medium defects (headers cited wrong decisions, a missing integration pin, corrupted document references, a void hash in the copy-exact section); the header and pin fixes change hashed bytes. Every hash below that is not repeated in r6 is VOID. Do not authorize from this document.**
 
 # Owner authorization package, consolidated, revision 5 (2026-12-15, r5): company migration chain on the S6 delta-8 anchor, header-cleaned and densely renumbered
