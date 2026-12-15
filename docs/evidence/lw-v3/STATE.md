@@ -47,6 +47,9 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 - T-CASH-005: ChequeStateMachineTests exist (11 refs); ChequePolicyGate.ActivationAuthorized=false (R-01 evidence pending): no activation work possible.
 - T-RPT-005/006: ReportDesignEngine already refuses design_mixed_currency (ReportDesignerServiceTests 7 refs, Formula tests 4); persistence 0078 not authorized.
 - T-INV-001: see NEEDS N-6.
+- T-AR-001/003: AuthorizedAllocationService (13 refs) + AllocationSourceScope (12) tests, StatementBuilder (19 refs), AllocationSuggester (7), CreditNoteSkeleton (3) already covered; authority/wrapper edits are Cloud.
+- T-INV-003: ReservationPostingRule/guard (14 tests incl. precision, fail-closed privilege, detail cap, source-scan pins) and ReservationService tests exist; 0079 not authorized; no gap.
+- T-ADM-004: Lw15 reference conformance tests run 12/12 passed (ReferenceConformanceTests filter), no delta found.
 Still to examine (NOT-STARTED rows above): remaining CDF, ACC-010, INV-003, PUR-001, SAL-001/003/004, AR-001/003/005/007, CASH-002/003/004/006, MIG-001/002/005..009, ADM-004..006, RPT-001/002/007, PRT-001/003, QA-*, IDN-004, SEC-005, UPD-003, LNX-003/005, UI-005.
 
 Count: 71 eligible-to-examine + WIN-001 = 72. No parent is BLOCKED except WIN-001; NOT-STARTED rows are examined in order of readiness (see METRICS for the running sweep).
