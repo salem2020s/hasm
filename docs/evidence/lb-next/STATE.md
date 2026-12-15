@@ -1,0 +1,11 @@
+# LB-NEXT STATE (LOCAL EVIDENCE; nothing here is deployment, activation or merge)
+
+| phase ID | status | evidence or N-number references |
+|---|---|---|
+| P-REC | NOT-STARTED | n1/PLAN.md |
+| P-RPT | NOT-STARTED | n2/PLAN.md |
+| P-RES | IN-PROGRESS | n3/PROGRESS.md; N3-T1, T2, T3 committed and unit-green; N3-T4 SQL store PENDING-CLOUD (0078 not installed) |
+| P-FXS | NOT-STARTED | n4/PLAN.md |
+| P-PUR | NOT-STARTED | n5/PLAN.md |
+| P-SAL | NOT-STARTED | n6/PLAN.md |
+| P-QA | NOT-STARTED | n7/PROGRESS.md |
