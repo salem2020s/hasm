@@ -13,7 +13,7 @@ Status: helper and unit tests delivered; PostgreSQL facts NOT RUN here. No produ
 
 Safety properties: the enum is exclusive (no flags, no "All"); the cash opener throws before any connection attempt unless the host is loopback and the port is exactly 5433; the project is `IsPackable=false`, `IsPublishable=false`, references only `Hasm.Infrastructure`.
 
-No test-only opening exists (compile-time constant or per-call input in `src/`; opening would need a `src/` change): `InvoiceRoundingTolerance.Enabled` (D-472), `ReconciliationEnabled` of the commercial effect judge. Listed in `D214TestComposition.GatesWithoutTestOpening`.
+No test-only opening exists (compile-time constant or per-call input in `src/`; opening would need a `src/` change): `InvoiceRoundingTolerance.Enabled` (D-472). CORRECTION (independent review cu6 L-1): the judge's reconciliation and the separate-delivery recognition CAN be opened by test composition through the public constructor inputs `reconcileSeparateInvoices` and `recognizeSeparateDeliveries` of `CommercialRevenueAccountingEffect` (existing tests use them); production registers neither, so the production default stays closed. Listed in `D214TestComposition.GatesWithoutTestOpening`.
 
 ## What pins isolation (`D214TestCompositionIsolationTests`, unit, no database)
 
