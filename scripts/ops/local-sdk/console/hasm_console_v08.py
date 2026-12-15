@@ -38,6 +38,7 @@ def parse_args(argv=None):
     p.add_argument('--workdir', default=None, help='Supervised mode: the clone (\\\\wsl.localhost\\<distro>\\... on Windows, a Linux path in WSL/Linux)')
     p.add_argument('--budget', type=float, default=None, help='Optional explicit SDK cap in USD; omitted by default')
     p.add_argument('--autocontinue', type=lambda v: float('inf') if v == 'unlimited' else int(v), default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times, 1..100000, or unlimited) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
+    p.add_argument('--wait-existing', action='store_true', help='V3 supervised: enter dependency wait on already recorded blockers, without submitting an initial API prompt')
     p.add_argument('--readiness', action='store_true', help='Supervised mode: print the read-only environment readiness and resume state of --workdir, then exit (no API call, nothing installed or downloaded)')
     p.add_argument('--no-progress-turns', type=int, default=None, help='Supervised --autocontinue: stop after N consecutive turns (2..200, default 8; recovery turns included) without a git-visible change in the workdir')
     p.add_argument('--max-runtime-hours', type=float, default=None, help='Supervised --autocontinue: optional wall-clock limit; stops at the next turn boundary (default: none)')
@@ -48,6 +49,7 @@ def parse_args(argv=None):
         p.error('--worker requires --slot (1 or 2) and --reservation <file>')
     if not a.worker and (a.slot is not None or a.reservation):
         p.error('--slot and --reservation apply only to --worker')
+    if a.wait_existing and (not a.supervised or not a.autocontinue or a.readiness): p.error('--wait-existing requires supervised autocontinue (not --readiness)')
     if a.readiness and not a.supervised: p.error('--readiness applies only to --supervised')
     if a.supervised != bool(a.workdir): p.error('--supervised requires --workdir, and --workdir applies only to --supervised')
     if a.autocontinue and (not a.supervised or not (0 < a.autocontinue <= 100000 or a.autocontinue == float('inf'))): p.error('--autocontinue applies only to --supervised and must be 1..100000 or unlimited')
@@ -743,7 +745,7 @@ def supervised_prompt_text(s):
             'PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
             'ask the owner to run it with /run (the owner may approve it while you work: it then runs between your turns and its output reaches you as the next message). Never read or print secrets. Never claim a test passed unless you saw its output. '
             'Completion: only when EVERY authorized parent is DONE or DELIVERED-VALIDATED and final evidence exists may your last line be ALL_TASKS_COMPLETE. BLOCKED and BLOCKED-PARTIAL are NOT completion. When all remaining work genuinely depends on external inputs, record the exact blocker per parent, evidence and next action, then end with WAITING_DEPENDENCIES on its own last line. Do not invent busywork or repeatedly reclassify unchanged tasks. '
-            'never write that word in a checkpoint, a milestone report, a quote or an example.\n\n' + brief)
+            'never use either marker as the last line of a checkpoint, quote or example.\n\n' + brief + '\n\nV08 OWNER RUNTIME POLICY: the completion/wait rules above supersede any older completion-marker wording in the brief. All task scope, approvals, security and accounting restrictions remain binding.')
 
 
 def supervised_system_prompt(s):
@@ -1267,6 +1269,12 @@ async def pilot(args):
     np_on = auto_on = sctx is not None and bool(auto_left); np_prev = progress_marker(sctx) if np_on else None; np_stalled = 0; t_run = time.monotonic()   # review L7: git-visible progress guard
     last = 'READY'
     waiting = False
+    if args.wait_existing:
+        initial_state, initial_detail = completion_state(sctx)
+        if initial_state != 'WAITING': raise RuntimeError('--wait-existing refused: ' + initial_detail)
+        waiting = True; auto_on = False
+        print('[WAITING_DEPENDENCIES: ' + initial_detail + '; no initial API query]')
+        record_stop(sctx, WAITING_MARKER + ': ' + initial_detail)
     signal_seen = read_resume_signal(sctx) if sctx is not None else None
     budget_label = 'none' if args.budget is None else f'${args.budget:.2f} requested'
 
@@ -1371,7 +1379,6 @@ async def pilot(args):
                                     state, detail = await asyncio.get_running_loop().run_in_executor(None, completion_state, sctx) if signal else ('', '')
                                     if state == 'WAITING':
                                         waiting = True; auto_on = False; idle_turns = 0; marker_rejects = 0
-                                        signal_seen = read_resume_signal(sctx)
                                         print('[WAITING_DEPENDENCIES: ' + detail + '; no further API requests until owner input or a new approved resume event]')
                                         record_stop(sctx, WAITING_MARKER + ': ' + detail)
                                         go, why = False, WAITING_MARKER
@@ -1379,6 +1386,7 @@ async def pilot(args):
                                         if state == 'COMPLETE' and signal == COMPLETION_MARKER:
                                             last = COMPLETION_MARKER; go, why, idle_turns = False, COMPLETION_MARKER, 0
                                         else:
+                                            if state == 'COMPLETE': detail = 'all parents are positively terminal; use the completion marker, not dependency wait'
                                             go, why, idle_turns = autocontinue_decision(auto_left, COMPLETION_MARKER, turn_tools, idle_turns, verify=(False, detail))
                                     else:
                                         go, why, idle_turns = autocontinue_decision(auto_left, last_msg, turn_tools, idle_turns)
@@ -1416,16 +1424,17 @@ async def pilot(args):
                 raw = read_resume_signal(sctx)
                 if raw is None or raw == signal_seen:
                     continue
-                signal_seen = raw
                 ok, detail = await asyncio.get_running_loop().run_in_executor(None, validate_resume_signal, sctx, raw)
                 if not ok:
+                    signal_seen = raw
                     print('[Resume event refused: ' + detail + ']'); continue
                 if not waiting or busy or pending or closing.is_set() or fault.is_set():
                     continue
+                signal_seen = raw
                 enqueue_owner(pending, 'Owner reports dependency changes: ' + detail + '. Verify actual source and approved scope before acting. Reopen only newly executable child tasks; do not repeat delivered work. This event grants no new permission or approval. Continue actual implementation and tests. If no eligible work exists, record evidence and end with WAITING_DEPENDENCIES.')
                 wake.set()
                 print('[New dependency event accepted: ' + detail + ']')
-        watch_task = asyncio.create_task(dependency_watch()) if sctx is not None and auto_on else None
+        watch_task = asyncio.create_task(dependency_watch()) if sctx is not None and (auto_on or waiting) else None
         async def checkpoints():
             nonlocal last_ckpt
             while True:
