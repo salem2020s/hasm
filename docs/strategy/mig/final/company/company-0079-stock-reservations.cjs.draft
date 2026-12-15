@@ -28,6 +28,7 @@ CREATE TABLE ${RQ} (
     ${q("Reason")} text NOT NULL,
     ${q("RequestedBy")} uuid NOT NULL,
     ${q("RequestedAtUtc")} timestamptz NOT NULL,
+    ${q("WrittenInXact")} bigint NOT NULL DEFAULT txid_current(),
     CONSTRAINT ${q("Pk")} PRIMARY KEY (${q("Id")}),
     CONSTRAINT ${q("FkItem")} FOREIGN KEY (${q("ItemId")}) REFERENCES [[Item.Table]] ([[Item.Id]]),
     CONSTRAINT ${q("FkWarehouse")} FOREIGN KEY (${q("WarehouseId")}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
@@ -39,6 +40,7 @@ CREATE FUNCTION ${q("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.${q("RequestedAtUtc")} <> transaction_timestamp() THEN RAISE EXCEPTION 'the request time of a resolution request is the database transaction time (review D2-L1)'; END IF;
+        IF NEW.${q("WrittenInXact")} <> txid_current() THEN RAISE EXCEPTION 'the transaction stamp of a resolution request is the current transaction (review D3-M1)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'a reservation resolution request is written once and never changed or deleted';
@@ -47,13 +49,12 @@ $$;
 CREATE TRIGGER ${q("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${RQ} FOR EACH ROW EXECUTE FUNCTION ${q("FnGuard")}();
 CREATE TRIGGER ${q("TrTruncate")} BEFORE TRUNCATE ON ${RQ} FOR EACH STATEMENT EXECUTE FUNCTION ${q("FnGuard")}();
 
--- (2) The APPROVAL record: INSERT-ONLY, one per request (unique), written by a DIFFERENT user in the approver's own transaction; position, shortfall, reason and requester are those of the referenced request. written_in_xact binds the record to its transaction (precedent: txid_current() in 0053 and 0067; no system catalog name is used) so the selected reservations can be inserted ONLY in that same transaction: the approved set is frozen at commit (review D2-M1). Over-cover is allowed and not capped (lead decision), no approval validity window in this slice (lead decision).
+-- (2) The APPROVAL record: INSERT-ONLY, one per request (unique), written by a DIFFERENT user in a DIFFERENT transaction than the request; position, shortfall, reason and requester are those of the referenced request. the REQUEST carries written_in_xact (txid_current(), precedent 0053 and 0067) and the requester's selected reservations are inserted ONLY in that transaction, so the requested set is frozen at the request's commit (review D2-M1, D3-M1 b); the approval is refused in the same transaction as its request (D3-M1 a) and re-verifies that every selected reservation is still active at its selected revision. Over-cover is allowed and not capped (lead decision), no approval validity window in this slice (lead decision).
 CREATE TABLE ${R} (
     ${r("Id")} uuid NOT NULL,
     ${r("RequestId")} uuid NOT NULL,
     ${r("ApprovedBy")} uuid NOT NULL,
     ${r("ApprovedAtUtc")} timestamptz NOT NULL,
-    ${r("WrittenInXact")} bigint NOT NULL DEFAULT txid_current(),
     CONSTRAINT ${r("Pk")} PRIMARY KEY (${r("Id")}),
     CONSTRAINT ${r("UqRequest")} UNIQUE (${r("RequestId")}),
     CONSTRAINT ${r("FkRequest")} FOREIGN KEY (${r("RequestId")}) REFERENCES ${RQ} (${q("Id")})
@@ -67,7 +68,10 @@ BEGIN
         SELECT x.${q("RequestedBy")}, x.${q("RequestedAtUtc")} INTO maker, made FROM ${RQ} x WHERE x.${q("Id")} = NEW.${r("RequestId")};
         IF NEW.${r("ApprovedBy")} = maker THEN RAISE EXCEPTION 'a resolution is approved by a different user than the requester (maker-checker)'; END IF;
         IF NEW.${r("ApprovedAtUtc")} <> transaction_timestamp() OR NEW.${r("ApprovedAtUtc")} < made THEN RAISE EXCEPTION 'the approval time is the database transaction time and not before the request (review D2-L1)'; END IF;
-        IF NEW.${r("WrittenInXact")} <> txid_current() THEN RAISE EXCEPTION 'the transaction stamp of a resolution record is the current transaction'; END IF;
+        IF EXISTS (SELECT 1 FROM ${RQ} x WHERE x.${q("Id")} = NEW.${r("RequestId")} AND x.${q("WrittenInXact")} = txid_current()) THEN RAISE EXCEPTION 'a resolution is approved in a different transaction than its request (review D3-M1: one actor cannot invent a requester)'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM ${RI} y WHERE y.${ri("RequestId")} = NEW.${r("RequestId")}) THEN RAISE EXCEPTION 'a resolution request names at least one reservation (resolution_stale)'; END IF;
+        IF EXISTS (SELECT 1 FROM ${RI} y JOIN ${S} a ON a.${s("Id")} = y.${ri("ReservationId")} WHERE y.${ri("RequestId")} = NEW.${r("RequestId")} AND (a.${s("Status")} <> 0 OR a.${s("Revision")} <> y.${ri("RevisionAtSelection")})) THEN
+            RAISE EXCEPTION 'a reservation of the request changed since it was selected (resolution_stale)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'a reservation resolution record is written once and never changed or deleted';
@@ -148,8 +152,8 @@ BEGIN
     IF NEW.${s("Status")} NOT IN (1, 2) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
     -- D-662 stale check in the database: a Q-R7 release must be named by the stored resolution record of the same position at the CURRENT revision of this reservation
     IF NEW.${s("Status")} = 1 AND NEW.${s("ReleaseKind")} = 2 THEN
-        IF NOT EXISTS (SELECT 1 FROM ${RI} x JOIN ${R} y ON y.${r("Id")} = x.${ri("ResolutionId")} JOIN ${RQ} z ON z.${q("Id")} = y.${r("RequestId")}
-                       WHERE x.${ri("ResolutionId")} = NEW.${s("ResolutionRef")} AND x.${ri("ReservationId")} = OLD.${s("Id")} AND x.${ri("RevisionAtSelection")} = OLD.${s("Revision")}
+        IF NOT EXISTS (SELECT 1 FROM ${R} y JOIN ${RI} x ON x.${ri("RequestId")} = y.${r("RequestId")} JOIN ${RQ} z ON z.${q("Id")} = y.${r("RequestId")}
+                       WHERE y.${r("Id")} = NEW.${s("ResolutionRef")} AND x.${ri("ReservationId")} = OLD.${s("Id")} AND x.${ri("RevisionAtSelection")} = OLD.${s("Revision")}
                          AND z.${q("ItemId")} = OLD.${s("ItemId")} AND z.${q("WarehouseId")} = OLD.${s("WarehouseId")}) THEN
             RAISE EXCEPTION 'a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)'; END IF;
     END IF;
@@ -165,13 +169,13 @@ CREATE TRIGGER ${s("TrRow")} BEFORE INSERT OR UPDATE ON ${S} FOR EACH ROW EXECUT
 CREATE TRIGGER ${s("TrDelete")} BEFORE DELETE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnRefuse")}();
 CREATE TRIGGER ${s("TrTruncate")} BEFORE TRUNCATE ON ${S} FOR EACH STATEMENT EXECUTE FUNCTION ${s("FnRefuse")}();
 
--- Q-R7 selected reservations of a resolution record: one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY.
+-- Q-R7 selected reservations of a resolution REQUEST (the requester's chosen set, review D3-M1 b): one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY, inserted only in the request's own transaction.
 CREATE TABLE ${RI} (
-    ${ri("ResolutionId")} uuid NOT NULL,
+    ${ri("RequestId")} uuid NOT NULL,
     ${ri("ReservationId")} uuid NOT NULL,
     ${ri("RevisionAtSelection")} bigint NOT NULL,
-    CONSTRAINT ${ri("Pk")} PRIMARY KEY (${ri("ResolutionId")}, ${ri("ReservationId")}),
-    CONSTRAINT ${ri("FkResolution")} FOREIGN KEY (${ri("ResolutionId")}) REFERENCES ${R} (${r("Id")}),
+    CONSTRAINT ${ri("Pk")} PRIMARY KEY (${ri("RequestId")}, ${ri("ReservationId")}),
+    CONSTRAINT ${ri("FkRequest")} FOREIGN KEY (${ri("RequestId")}) REFERENCES ${RQ} (${q("Id")}),
     CONSTRAINT ${ri("FkReservation")} FOREIGN KEY (${ri("ReservationId")}) REFERENCES ${S} (${s("Id")}),
     CONSTRAINT ${ri("CkValues")} CHECK (${ri("RevisionAtSelection")} >= 1)
 );
@@ -179,10 +183,10 @@ CREATE INDEX ${ri("IxReservation")} ON ${RI} (${ri("ReservationId")});
 CREATE FUNCTION ${ri("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NOT EXISTS (SELECT 1 FROM ${S} a JOIN ${R} b ON b.${r("Id")} = NEW.${ri("ResolutionId")} JOIN ${RQ} c ON c.${q("Id")} = b.${r("RequestId")}
-                       WHERE b.${r("WrittenInXact")} = txid_current() AND a.${s("Id")} = NEW.${ri("ReservationId")} AND a.${s("ItemId")} = c.${q("ItemId")} AND a.${s("WarehouseId")} = c.${q("WarehouseId")}
+        IF NOT EXISTS (SELECT 1 FROM ${S} a JOIN ${RQ} c ON c.${q("Id")} = NEW.${ri("RequestId")}
+                       WHERE c.${q("WrittenInXact")} = txid_current() AND a.${s("Id")} = NEW.${ri("ReservationId")} AND a.${s("ItemId")} = c.${q("ItemId")} AND a.${s("WarehouseId")} = c.${q("WarehouseId")}
                          AND a.${s("Status")} = 0 AND a.${s("Revision")} = NEW.${ri("RevisionAtSelection")}) THEN
-            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote the approval record (resolution_stale; the approved set is frozen at commit)'; END IF;
+            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'the selected reservations of a resolution record are written once and never changed or deleted';
