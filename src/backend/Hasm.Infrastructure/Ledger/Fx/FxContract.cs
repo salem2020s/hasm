@@ -19,13 +19,17 @@ public static class FxPermissionCodes
     public const string ConfigureClassification = "company.fxclassification.configure";
 }
 
-public enum FxRateIssue { None, InvalidRate, SelfConfirmation, NotPermitted, NotProposed, EstimatedNeedsEvidence, DuplicateActive, RejectionNeedsNote }
+public enum FxRateIssue { None, InvalidRate, SelfConfirmation, NotPermitted, NotProposed, EstimatedNeedsEvidence, DuplicateActive, RejectionNeedsNote, InvalidSupersession }
 
 /// <summary>Pure rate-control rules: independent confirmation, no duplicate active rate, estimated rates controlled separately.</summary>
 public static class FxRateControl
 {
     private static bool SameKey(FxSourcedRate a, FxSourcedRate b) => a.Id != b.Id && a.Kind == b.Kind && a.EffectiveDate == b.EffectiveDate
         && string.Equals(a.CurrencyCode, b.CurrencyCode, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A named SupersedesId must exist, be Confirmed and share currency, kind and date. Contract: the persistence layer confirms the new rate and marks the old one Superseded in ONE transaction.</summary>
+    private static bool ValidSupersession(FxSourcedRate r, IEnumerable<FxSourcedRate> existing)
+        => r.SupersedesId is null || existing.Any(e => e.Id == r.SupersedesId && e.Status == FxRateStatus.Confirmed && SameKey(e, r));
 
     /// <summary>A Confirmed rate of the same currency, kind and date that the candidate does not name as superseded (the only ACTIVE state is Confirmed).</summary>
     private static bool ConflictsWithActive(FxSourcedRate candidate, IEnumerable<FxSourcedRate> existing)
@@ -38,17 +42,21 @@ public static class FxRateControl
         if (!ExchangeRateValidator.IsValid(candidate.Rate)) return FxRateIssue.InvalidRate;
         if (candidate.Kind == FxRateKind.Estimated && (string.IsNullOrWhiteSpace(candidate.EvidenceReference) || string.IsNullOrWhiteSpace(candidate.MethodNote)))
             return FxRateIssue.EstimatedNeedsEvidence;
+        if (!ValidSupersession(candidate, existing)) return FxRateIssue.InvalidSupersession;
         return ConflictsWithActive(candidate, existing) ? FxRateIssue.DuplicateActive : FxRateIssue.None;
     }
 
     /// <summary>Independent confirmation (F18 maker-checker): approve permission, not the enterer, still Proposed, and no other active rate unless this one supersedes it.</summary>
-    public static FxRateIssue CheckConfirmation(FxSourcedRate rate, Guid confirmer, bool confirmerHoldsApprovePermission, IEnumerable<FxSourcedRate>? existing = null)
+    public static FxRateIssue CheckConfirmation(FxSourcedRate rate, Guid confirmer, bool confirmerHoldsApprovePermission, IEnumerable<FxSourcedRate> existing)
     {
         ArgumentNullException.ThrowIfNull(rate);
         if (!confirmerHoldsApprovePermission) return FxRateIssue.NotPermitted;
+        if (rate.Kind != FxRateKind.Closing) return FxRateIssue.NotPermitted;   // closing.approve confirms CLOSING rates only; a confirm code for spot/estimated is a catalogue GAP (not invented)
         if (rate.Status != FxRateStatus.Proposed) return FxRateIssue.NotProposed;
         if (rate.EnteredBy == confirmer) return FxRateIssue.SelfConfirmation;
-        if (existing is not null && ConflictsWithActive(rate, existing)) return FxRateIssue.DuplicateActive;
+        ArgumentNullException.ThrowIfNull(existing);
+        if (!ValidSupersession(rate, existing)) return FxRateIssue.InvalidSupersession;
+        if (ConflictsWithActive(rate, existing)) return FxRateIssue.DuplicateActive;
         return FxRateIssue.None;
     }
 
@@ -81,10 +89,14 @@ public sealed class FxClassificationConfig(IEnumerable<FxClassificationEntry> en
     private readonly List<FxClassificationEntry> _entries = (entries ?? throw new ArgumentNullException(nameof(entries))).ToList();
     public bool TryClassify(Guid accountId, DateOnly asOf, out FxAccountClass cls)
     {
-        var e = _entries.Where(x => x.AccountId == accountId && x.EffectiveFrom <= asOf && x.ApprovedBy is { } a && a != x.ProposedBy)
-            .OrderByDescending(x => x.EffectiveFrom).FirstOrDefault();
-        cls = e?.Class ?? default;
-        return e is not null;
+        var ok = _entries.Where(x => x.AccountId == accountId && x.EffectiveFrom <= asOf && x.ApprovedBy is { } a && a != x.ProposedBy).ToList();
+        cls = default;
+        if (ok.Count == 0) return false;
+        var latest = ok.Max(x => x.EffectiveFrom);
+        var classes = ok.Where(x => x.EffectiveFrom == latest).Select(x => x.Class).Distinct().ToList();
+        if (classes.Count != 1) return false;   // conflicting approved entries on the same date: fail closed, never resolved by input order
+        cls = classes[0];
+        return true;
     }
 }
 
@@ -115,11 +127,11 @@ public sealed class FxRevaluationGate { public bool Enabled { get; init; } /* de
 public sealed class FxRevaluationService(FxRevaluationGate gate, IFxClassificationStore classification, IFxClosingRateSource rates)
 {
     /// <summary>Requester (company.fxrevaluation.request) and approver (company.fxrevaluation.approve) of the run must be two different users.</summary>
-    public FxRevaluationPlan Plan(IEnumerable<FxOpenBalance> balances, DateOnly asOf, int baseMinorUnits, Guid requester, Guid approver)
+    public FxRevaluationPlan Plan(IEnumerable<FxOpenBalance> balances, DateOnly asOf, int baseMinorUnits, Guid requester, bool requesterHoldsRequest, Guid approver, bool approverHoldsApprove)
     {
         ArgumentNullException.ThrowIfNull(balances);
         if (!gate.Enabled) return Blocked(FxRevaluationBlock.GateOff, null, null);
-        if (requester == Guid.Empty || approver == Guid.Empty || requester == approver) return Blocked(FxRevaluationBlock.SeparationOfDuties, null, null);
+        if (requester == Guid.Empty || approver == Guid.Empty || requester == approver || !requesterHoldsRequest || !approverHoldsApprove) return Blocked(FxRevaluationBlock.SeparationOfDuties, null, null);   // two distinct users, each holding the matching catalogue code
         var cfg = classification.LoadApproved();
         if (cfg is null) return Blocked(FxRevaluationBlock.NoApprovedClassification, null, null);
         var lines = new List<FxRevaluationLine>();
