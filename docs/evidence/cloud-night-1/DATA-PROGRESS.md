@@ -12,11 +12,13 @@ Full Hasm.Infrastructure.Tests at the last build: Passed 6762, Failed 0, Skipped
 | DATA-06 | NOT STARTED | - | - | existing 40+6 unit tests and sources reviewed, no defect found; no new work |
 | DATA-07 | NOT STARTED | - | - | not reached |
 | DATA-08 | DONE (source reconciliation) | tests ReportData/Lw14ReconciliationScanTests.cs | 5 tests: 9 Add + 8 Map once, order, 14 GET routes, 53 facts/18 classes in source, backend.yml registry equal | the 53 PG facts were NOT executed (lead: cloud-validate) |
-| DATA-09 | DONE (code) | DataMigration/Reader/MigrationCalendarSource.cs, MigrationAnalysisRunner.cs, Providers/CompanyMigrationContextReader.cs | MigrationCalendarAndRunnerTests (8) | composition in Program.cs (shared); 0049 permission unauthorized; no PG test of CompanyMigrationCalendarReader |
+| DATA-09 | DONE (code) | DataMigration/Reader/MigrationCalendarSource.cs, MigrationAnalysisRunner.cs, Providers/CompanyMigrationContextReader.cs | MigrationCalendarAndRunnerTests (8) | composition in Program.cs (shared); 0049 permission unauthorized; PG facts: DATA-16 |
 | DATA-10 | PARTIAL | DataMigration/Apply/MigrationStageService.cs | MigrationStageServiceTests (9) | SQL store (0083) not authorized/installed; fakes only |
 | DATA-11 | DONE (pure) | Apply/OpeningPlan.cs | OpeningPlanTests (open items) | apply/posting gated |
 | DATA-12 | DONE (pure) | Apply/OpeningPlan.cs | OpeningPlanTests (stock) | valuation/costing interaction PENDING-EVIDENCE: undecided method refused |
 | DATA-13 | PARTIAL | Apply/ReferenceHistoryImport.cs | ReferenceHistoryImportTests (6) | store SQL (M7) not authorized; no file template defined |
 | DATA-14 | PARTIAL | Apply/EvidenceRetention.cs | MigrationEvidenceAndApplyTests (evidence 8) | adapter to AttachmentService and subject-kind registration are shared; 0084 not authorized |
 | DATA-15 | PARTIAL | Apply/ApplyOrchestration.cs | MigrationEvidenceAndApplyTests (apply 6) | counter gate has no production implementation (D-569/LIC-003): refused |
-| DATA-16 | NOT DONE | - | - | no new PG classes authored; PG facts of this work need a lead cloud-validate request once authored |
+| DATA-16 | DONE (authored, PG NOT RUN) | tests/integration/.../DataMigration/CompanyMigrationCalendarReaderFacts.cs (7 PostgresFact) | request docs/strategy/mig/final/company/PG-REGISTRY-REQUEST-DATA16-CALENDAR-READER.md | lead runs cloud-validate; builds, 0 errors |
+
+| DATA-06/07 | VERIFIED (tests) | PrintData/PrintContractsTests.cs (21 tests) | source/dictionary parity (4 sources, scalars and line fields), template coverage and prefixes, AR/EN script, A4/A5/thermal geometry, 58/80 mm layout of all thermal templates, Check/Preview contract (design permission, escaping, missing value, unknown type); mutation (drop doc.note) caught | 4 commercial types (quotation, sales_order, delivery_note, goods_receipt) print the raw type: no approved Arabic term in the glossary; pinned, OPEN glossary question |
