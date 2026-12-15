@@ -93,7 +93,7 @@ public class MigrationEvidenceTests : B6TestBase
     {
         await PrepareB6(); var s = await PreparedStage(); var (_, a) = await Evidence(s);
         string Remove(Guid id) => $"UPDATE {At.Table} SET {At.State}=2,{At.RemovedBy}='{P}',{At.RemovedAtUtc}=now(),{At.RemovalReason}='cleanup',{At.Revision}=2 WHERE {At.Id}='{id}'";
-        foreach (var level in new[] { RC, IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("evidence_attachment_not_removable", M(await FailMessage(level, Remove(a))), level.ToString());
+        foreach (var level in new[] { RC, IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("evidence_attachment_not_removable", M(await FailMessage(level, Remove(a))));
         var free = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Att(free, s)));                                                                                           // never referenced, same kind: also unremovable (preservation default)
         Assert.Contains("evidence_attachment_not_removable", M(await FailMessage(RC, Remove(free))));
         Assert.Null(await FailMessage(RC, $"UPDATE {At.Table} SET {At.KeyId}='k2',{At.Revision}=2 WHERE {At.Id}='{a}'"));                                                   // rotation stays possible
@@ -133,7 +133,7 @@ public class MigrationEvidenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Hold(s, 2, U2))); Assert.False(await Scalar(held));
         Assert.Null(await FailMessage(RC, Hold(s, 1, U2))); Assert.True(await Scalar(held));                                                                              // a new hold after the release
         Assert.Contains("hold_stage_unknown", M(await FailMessage(RC, Hold(Guid.NewGuid(), 1, U1))));
-        foreach (var level in new[] { IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("hold_lock_needs_read_committed", M(await FailMessage(level, Hold(s, 2, U1))), level.ToString());   // the same refusal at every level but READ COMMITTED
+        foreach (var level in new[] { IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("hold_lock_needs_read_committed", M(await FailMessage(level, Hold(s, 2, U1))));   // the same refusal at every level but READ COMMITTED
     }
 
     [PostgresFact] public async Task Hold_events_are_numbered_without_gaps_by_the_guard_and_are_append_only()
