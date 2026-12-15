@@ -98,7 +98,7 @@ public static class StatusTokenVerifier
             if (c <= 0 || !EntitlementCodec.IsKeyId(parts[1][..c]) || !EntitlementCodec.TryBase64UrlDecode(parts[1][(c + 1)..], out var sig) || sig.Length != EntitlementCodec.SignatureLength) return Refuse("status_token_malformed");
             var id = parts[1][..c];
             if (!EntitlementCodec.IsLowS(sig)) return Refuse("status_token_signature_invalid");
-            if (keys.Any(k => k is null || !EntitlementCodec.IsKeyId(k.KeyId ?? "")) || keys.Select(k => k.KeyId).Distinct(StringComparer.Ordinal).Count() != keys.Count) return Refuse("status_token_key_invalid");
+            if (!EntitlementCodec.KeySetIsValid(keys)) return Refuse("status_token_key_invalid");
             var reg = keys.FirstOrDefault(k => string.Equals(k.KeyId, id, StringComparison.Ordinal));
             if (reg is null) return Refuse("status_token_unknown_key");
             using var ecdsa = ImportP256(reg.SubjectPublicKeyInfo);

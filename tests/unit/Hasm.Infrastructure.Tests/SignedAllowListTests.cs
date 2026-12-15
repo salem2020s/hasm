@@ -35,7 +35,8 @@ public class SignedAllowListTests
         IReadOnlyList<EntitlementPublicKey> bothBad = [new("lic-old", _comp.ExportSubjectPublicKeyInfo(), true), new("al-1", _signer.ExportSubjectPublicKeyInfo(), true)];
         Assert.Equal("allowlist_signer_untrusted", SignedAllowList.Verify(Good(), "lic-old", bothBad).Code);
         IReadOnlyList<EntitlementPublicKey> alias = [new("lic-old", _comp.ExportSubjectPublicKeyInfo(), true), new("alias", _comp.ExportSubjectPublicKeyInfo())];
-        Assert.Equal("allowlist_signer_untrusted", SignedAllowList.Verify(Make(_comp, "alias", SignedAllowList.EncodePayload("lic-old", 1, [H1])), "lic-old", alias).Code);
+        // D-569 key-alias rule: the whole key set is now refused earlier (still a refusal, stricter than the former signer-level code)
+        Assert.Equal("allowlist_invalid", SignedAllowList.Verify(Make(_comp, "alias", SignedAllowList.EncodePayload("lic-old", 1, [H1])), "lic-old", alias).Code);
     }
 
     [Fact]
@@ -80,6 +81,8 @@ public class SignedAllowListTests
     {
         IReadOnlyList<EntitlementPublicKey> dup = [.. Keys, new("al-1", _signer.ExportSubjectPublicKeyInfo())];
         Assert.Equal("allowlist_invalid", SignedAllowList.Verify(Good(), "lic-old", dup).Code);
+        IReadOnlyList<EntitlementPublicKey> alias = [.. Keys, new("al-alias", _signer.ExportSubjectPublicKeyInfo())]; // same public key under another id
+        Assert.Equal("allowlist_invalid", SignedAllowList.Verify(Good(), "lic-old", alias).Code);
         Assert.Equal("allowlist_malformed", SignedAllowList.Verify("HSAL1." + new string('A', SignedAllowList.MaxFileLength), "lic-old", Keys).Code);
     }
 

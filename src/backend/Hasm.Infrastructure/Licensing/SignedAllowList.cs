@@ -54,7 +54,7 @@ public static class SignedAllowList
             if (c <= 0 || !EntitlementCodec.IsKeyId(parts[1][..c]) || !EntitlementCodec.TryBase64UrlDecode(parts[1][(c + 1)..], out var sig) || sig.Length != EntitlementCodec.SignatureLength) return SignedAllowListVerdict.Refused("allowlist_malformed");
             var signerId = parts[1][..c];
             if (!EntitlementCodec.IsLowS(sig)) return SignedAllowListVerdict.Refused("allowlist_signature_invalid");
-            if (keys.Any(k => k is null || !EntitlementCodec.IsKeyId(k.KeyId ?? "")) || keys.Select(k => k.KeyId).Distinct(StringComparer.Ordinal).Count() != keys.Count) return SignedAllowListVerdict.Refused("allowlist_invalid");
+            if (!EntitlementCodec.KeySetIsValid(keys)) return SignedAllowListVerdict.Refused("allowlist_invalid");
 
             var target = keys.FirstOrDefault(k => k.KeyId == compromisedKeyId);
             if (target is null || !target.Compromised) return SignedAllowListVerdict.Refused("allowlist_key_not_compromised");

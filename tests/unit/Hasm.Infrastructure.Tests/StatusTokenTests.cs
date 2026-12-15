@@ -137,6 +137,7 @@ public class StatusTokenTests
         var fp = EntitlementCodec.PublicKeyFingerprint(r.Key);
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), reserved: [fp]).Code);
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [.. r.Keys, .. r.Keys]).Code); // duplicate id
+        Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("lic-2026-1", r.Key.ExportSubjectPublicKeyInfo()), new("lic-alias", r.Key.ExportSubjectPublicKeyInfo(), true)]).Code); // same key under two ids (alias of a compromised key)
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("bad.id", r.Key.ExportSubjectPublicKeyInfo())]).Code);
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("lic-2026-1", [1, 2, 3])]).Code);
         using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
