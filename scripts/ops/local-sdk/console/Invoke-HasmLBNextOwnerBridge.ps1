@@ -44,7 +44,9 @@ $null = Win-Git @('cat-file','-e',"$ApprovedBase^{commit}")
 $manifestPath = 'docs/local-worker/next/LB-NEXT-ADMISSION.json'
 $manifest = (Win-Git @('show',"${ApprovedBase}:$manifestPath")) | ConvertFrom-Json
 if ($manifest.version -ne 1 -or $manifest.task -cne 'lb-next' -or $manifest.status -cne 'APPROVED_FOR_LAUNCH' -or @($manifest.capabilities).Count -ne 0) { throw 'Final admitted backend manifest required' }
-if (@($manifest.phases | Where-Object { $_.id -cne 'P-QA' }).Count -lt 2) { throw 'Multi-phase production admission is required' }
+$requiredIds=@('P-REC','P-RPT','P-RES','P-FXS','P-PUR','P-SAL','P-QA')
+$actualIds=@($manifest.phases | ForEach-Object { $_.id })
+if ($actualIds.Count -ne $requiredIds.Count -or @($requiredIds | Where-Object { $_ -cnotin $actualIds }).Count -ne 0) { throw 'Full LB-NEXT seven-phase admission required' }
 $ownerScope = @($manifest.scope)
 $editExisting = @($manifest.edit_existing)
 if (-not $ownerScope.Count -or 'docs/evidence/lb-next/**' -cnotin $ownerScope) { throw 'Invalid owner scope' }
