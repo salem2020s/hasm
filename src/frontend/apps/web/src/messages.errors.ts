@@ -7,6 +7,10 @@
 const dual = (texts: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(texts).flatMap(([c, t]) => [[`error.${c}`, t], [`field.${c}`, t]]));
 
 const ar2 = dual({
+  // stock reservation validation (inert service, texts ready before the endpoints are mapped)
+  expiry_invalid: "مدة الحجز غير صالحة؛ أدخل عدد ساعات ضمن الحد المسموح.",
+  hours: "مدة الحجز غير صالحة؛ أدخل عدد ساعات ضمن الحد المسموح.",
+  quantity: "الكمية غير صالحة؛ أدخل كمية موجبة.",
   // company mode policy per business flow (Phase 3.13 G7, D-317)
   acknowledgement_required: "إقرار المخاطرة مطلوب عند السماح بالطريقتين معاً.",
   both_modes_requires_reconciliation_evidence: "لا يمكن اعتماد السماح بالطريقتين معاً حالياً: دليل المطابقة المطلوب غير متوفر بعد، أو أن تقارير المطابقة غير مكتملة أو غير فارغة؛ اختر طريقة واحدة.",
@@ -201,6 +205,10 @@ const ar2 = dual({
 });
 
 const en2 = dual({
+  // stock reservation validation (inert service, texts ready before the endpoints are mapped)
+  expiry_invalid: "The reservation duration is not valid; enter a number of hours within the allowed limit.",
+  hours: "The reservation duration is not valid; enter a number of hours within the allowed limit.",
+  quantity: "The quantity is not valid; enter a positive quantity.",
   // company mode policy per business flow (Phase 3.13 G7, D-317)
   acknowledgement_required: "The risk acknowledgement is required when both modes are allowed.",
   both_modes_requires_reconciliation_evidence: "Allowing both modes cannot be approved at present: the required reconciliation evidence is not yet available, or the reconciliation reports are incomplete or not empty; choose one mode.",
