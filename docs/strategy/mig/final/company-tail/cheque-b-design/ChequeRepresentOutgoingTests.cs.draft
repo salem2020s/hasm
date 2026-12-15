@@ -1,7 +1,7 @@
 // CANDIDATE PostgreSQL facts for company migration 0084 (cheque re-presentation, outgoing Returned, Stopped). Destination once authorized:
-// tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs, on the base class of ChequeRegisterTests (CommercialTestBase: Prepare, NewBranchId, Sql, Sql<T>, Options) plus the FailMessage(IsolationLevel, params string[]) helper of B6TestBase
-// (statements of ONE transaction; returns the refusal text, null = committed): the helper must be shared or copied when wiring. NO Skip. NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED.
-// Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh. Expected counts to register (DP-02, from source discovery): 17 [PostgresFact] + 1 [PostgresRoleFact] = 18.
+// tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs, on B6TestBase (B6DraftMigrationTests.cs; JournalTestBase): PrepareB6, Sql, Sql<T>, Options, Company, FailMessage(IsolationLevel, params string[]) (statements of ONE transaction at the given isolation level; returns the refusal MESSAGE, null = committed),
+// AsRuntime() (returns an open connection of the REAL runtime role) and TryRt(conn, sql) (refusal message, null = succeeded), all verified by reading B6DraftMigrationTests.cs. The branch is created by raw SQL (the NewBranchId statement of CommercialTestBase). NO Skip. NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED.
+// Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh. Expected counts to register (DP-02, from source discovery): 20 [PostgresFact] + 1 [PostgresRoleFact] = 21.
 // Conventions: raw SQL only (the guards are the unit under test, no service is involved); a transition is ONE transaction: the log row FIRST, then the cheque UPDATE (revision + 1); the cheque row guard compares the transaction id the log guard stamps.
 //
 // MUTATION LIST (each must fail at least the named fact; the unit draft ChequeRepresentOutgoingSchemaTests covers the text-level mutations):
@@ -17,10 +17,14 @@
 //  P10 stop mark allowed for an incoming cheque, outside the cancelling transaction, twice, or with a blank reason -> The_stop_mark_* (two facts)
 //  P11 the replaced row guard stops freezing a column (for example a 0083 identity column reverted by this replacement) -> The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time
 //  P12 legacy edge broken by the replacement (0071 consistency branch)                    -> Legacy_first_cycle_transitions_behave_exactly_as_before
-//  P13 runtime role may UPDATE, DELETE or TRUNCATE a new table                              -> The_runtime_role_can_only_select_and_insert_the_new_tables
+//  P13 runtime role may UPDATE, DELETE or TRUNCATE a new table, or INSERT the setting                -> The_runtime_role_can_only_select_the_setting_and_select_and_insert_the_other_new_tables_and_the_guard_still_freezes_the_register
+//  P15 the cycle guard accepts a key already used in the 0071 log                         -> A_key_already_used_in_the_original_log_cannot_be_replayed_as_a_new_cycle_transition
+//  P16 the cycle guard stops refusing RR/SERIALIZABLE, or the consistency check is lost when forced early -> A_cycle_row_is_refused_at_repeatable_read_and_serializable_and_a_constraint_check_forced_early_fails_closed
+//  P17 cap not required or the 101 bound reachable without the cap                         -> The_cap_bounds_the_cycles_so_the_cycle_check_never_strands_a_cheque and the setting fact (cap defects)
 //  P14 a writer other than the cheque + cycle log + setting tables is touched by a re-presentation (any ledger or stock table) -> A_representation_writes_only_the_register_and_the_cycle_log
 using System.Data;
 using Npgsql;
+using Br = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
 using Ch = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Cheque;
 using Tr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeTransition;
 using Cy = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeCycleTransition;
@@ -29,7 +33,7 @@ using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRepresentSett
 
 namespace Hasm.Database.IntegrationTests;
 
-public class ChequeRepresentOutgoingTests : CommercialTestBase
+public class ChequeRepresentOutgoingTests : B6TestBase
 {
     private const IsolationLevel RC = IsolationLevel.ReadCommitted;
     private static readonly Guid U1 = Guid.NewGuid(), U2 = Guid.NewGuid();
@@ -50,7 +54,11 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
     private string Key() => $"key-{++n:000000}xx";
     private static readonly string Hash = new('a', 64);
 
-    private async Task Setup() { await Prepare(); branch = await NewBranchId("CQ84"); }
+    private async Task Setup()
+    {
+        await PrepareB6(); branch = Guid.NewGuid();
+        await Sql($"INSERT INTO {Br.Table} ({Br.Id}, {Br.Code}, {Br.NameEn}, {Br.IsActive}, {Br.IsMain}, {Br.ActivationEpoch}, {Br.Revision}, {Br.CreatedAtUtc}, {Br.UpdatedAtUtc}) VALUES ('{branch}', 'CQ84', 'CQ84', true, false, 1, 1, now(), now())");
+    }
 
     /// <summary>A registered cheque (direction 1 incoming, 2 outgoing) in Portfolio at revision 1; returns its id.</summary>
     private async Task<Guid> NewCheque(int dir = 1)
@@ -61,8 +69,8 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
         return id;
     }
     /// <summary>Statements of one transition recorded in the ORIGINAL log: the log row, then the register change.</summary>
-    private string[] Old(Guid id, long rev, int from, int to, string? note = null) =>
-        [$"INSERT INTO {Tr.Table} ({Tr.Id},{Tr.ChequeId},{Tr.FromState},{Tr.ToState},{Tr.IdempotencyKey},{Tr.PayloadHash},{Tr.ActorId},{Tr.OccurredAtUtc},{Tr.Note},{Tr.TxId}) VALUES ('{Guid.NewGuid()}','{id}',{from},{to},'{Key()}','{Hash}','{U1}',now(),{(note is null ? "NULL" : $"'{note}'")},0)",
+    private string[] Old(Guid id, long rev, int from, int to, string? note = null, string? key = null) =>
+        [$"INSERT INTO {Tr.Table} ({Tr.Id},{Tr.ChequeId},{Tr.FromState},{Tr.ToState},{Tr.IdempotencyKey},{Tr.PayloadHash},{Tr.ActorId},{Tr.OccurredAtUtc},{Tr.Note},{Tr.TxId}) VALUES ('{Guid.NewGuid()}','{id}',{from},{to},'{key ?? Key()}','{Hash}','{U1}',now(),{(note is null ? "NULL" : $"'{note}'")},0)",
          $"UPDATE {Ch.Table} SET {Ch.State}={to},{Ch.Revision}={rev},{Ch.UpdatedAtUtc}=now() WHERE {Ch.Id}='{id}'"];
     private string CycRow(Guid id, long seq, int cycle, int from, int to, string? reason = null, string? key = null, string setting = "NULL") =>
         $"INSERT INTO {Cy.Table} ({Cy.Id},{Cy.ChequeId},{Cy.SeqNo},{Cy.CycleNo},{Cy.FromState},{Cy.ToState},{Cy.IdempotencyKey},{Cy.PayloadHash},{Cy.ActorId},{Cy.OccurredAtUtc},{Cy.Reason},{Cy.SettingVersion},{Cy.TxId}) VALUES ('{Guid.NewGuid()}','{id}',{seq},{cycle},{from},{to},'{key ?? Key()}','{Hash}','{U1}',now(),{(reason is null ? "NULL" : $"'{reason}'")},{setting},0)";
@@ -70,8 +78,8 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
     /// <summary>A transition recorded in the CYCLE log (log row first, then the register change); setting version is stamped by the database for a re-presentation.</summary>
     private string[] Cyc(Guid id, long rev, long seq, int cycle, int from, int to, string? reason = null) => [CycRow(id, seq, cycle, from, to, reason), Reg(id, rev, to)];
     private async Task Run(params string[][] transitions) { foreach (var t in transitions) Assert.Null(await FailMessage(RC, t)); }
-    private Task AddSetting(long version, bool enabled, short? max = null, bool valid = true) => Sql($"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.MaxRepresentCount},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) " +
-        $"VALUES ({version},{(enabled ? "true" : "false")},{(enabled ? "'legal review LV-1'" : "NULL")},{(max is null ? "NULL" : max.ToString())},'{U1}',{(enabled ? $"'{U2}'" : "NULL")},'{Key()}','{Hash}',now())");
+    private Task AddSetting(long version, bool enabled, short? max = null) => Sql($"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.MaxRepresentCount},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) " +
+        $"VALUES ({version},{(enabled ? "true" : "false")},{(enabled ? "'legal review LV-1'" : "NULL")},{(enabled ? (max ?? 3).ToString() : "NULL")},'{U1}',{(enabled ? $"'{U2}'" : "NULL")},'{Key()}','{Hash}',now())");
     /// <summary>An incoming cheque returned in its first cycle (0 to 1 to 4), revision 3, state 4.</summary>
     private async Task<Guid> Returned()
     {
@@ -92,9 +100,9 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
         await Setup();
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {St.Table}"));   // nothing seeded: empty means disabled
         Assert.Contains("contiguous", M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.RecordedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (2,false,'{U1}','{Key()}','{Hash}',now())")));
-        // enabled without legal reference, without approver, approver = recorder: the CHECK refuses each
-        foreach (var (legal, approver) in new[] { ("NULL", $"'{U2}'"), ("'LV'", "NULL"), ("'LV'", $"'{U1}'") })
-            Assert.Contains(St.CkValues, M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (1,true,{legal},'{U1}',{approver},'{Key()}','{Hash}',now())")));
+        // an enabled version with exactly ONE defect each: no legal reference, no approver, approver = recorder, no cap, cap 0, cap 101 (L-1: every enabled version carries a cap of 1 to 100)
+        foreach (var (legal, approver, cap) in new[] { ("NULL", $"'{U2}'", "3"), ("'LV'", "NULL", "3"), ("'LV'", $"'{U1}'", "3"), ("'LV'", $"'{U2}'", "NULL"), ("'LV'", $"'{U2}'", "0"), ("'LV'", $"'{U2}'", "101") })
+            Assert.Contains(St.CkValues, M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.MaxRepresentCount},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (1,true,{legal},{cap},'{U1}',{approver},'{Key()}','{Hash}',now())")));
         await AddSetting(1, true, 3);
         foreach (var stmt in new[] { $"UPDATE {St.Table} SET {St.Enabled}=false", $"DELETE FROM {St.Table}", $"TRUNCATE {St.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
     }
@@ -144,7 +152,7 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
         await Setup(); await AddSetting(1, true); var id = await Returned();
         await Run(Cyc(id, 4, 1, 1, 4, 0, "r"), Cyc(id, 5, 2, 2, 0, 1));
         Assert.Contains("cycle transition log", M(await FailMessage(RC, Old(id, 6, 1, 2))));   // the 0071 log takes no more rows (its unused from state 2 would otherwise slip through)
-        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(id, 6, 3, 2, 0, 1))));   // deposit twice: not the current state / unique cycle+from
+        Assert.Contains("does not leave the current state", M(await FailMessage(RC, Cyc(id, 6, 3, 2, 0, 1))));   // a second deposit in the cycle: the cheque is no longer in Portfolio
         Assert.Contains("gapless", M(await FailMessage(RC, Cyc(id, 6, 5, 2, 1, 2))));
     }
 
@@ -194,7 +202,11 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
         var mark = $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{a}','payment stopped before presentation','{U1}',now())";
         Assert.Contains("belongs to a cancelled outgoing cheque", M(await FailMessage(RC, mark)));   // still in Portfolio
         Assert.Null(await FailMessage(RC, [.. Old(a, 2, 0, 5), mark]));
-        Assert.Contains(Sm.Pk, M(await FailMessage(RC, mark)));   // one mark per cheque
+        Assert.Contains("transaction of the cancellation", M(await FailMessage(RC, mark)));   // a second mark in a LATER transaction is refused by the guard
+        // once per cheque really reaches the primary key: two marks inside the cancelling transaction (M-3a)
+        var twice = await NewCheque(2);
+        var mark2 = mark.Replace(a.ToString(), twice.ToString());
+        Assert.Contains(Sm.Pk, M(await FailMessage(RC, [.. Old(twice, 2, 0, 5), mark2, mark2])));
         foreach (var stmt in new[] { $"UPDATE {Sm.Table} SET {Sm.Reason}='x'", $"DELETE FROM {Sm.Table}", $"TRUNCATE {Sm.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
         // a cancellation committed earlier cannot be marked later (the mark belongs to the transaction of the cancellation)
         var b = await NewCheque(2); await Run(Old(b, 2, 0, 5));
@@ -227,16 +239,16 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
     [PostgresFact] public async Task The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time()
     {
         await Setup(); var id = await NewCheque();
-        var cols = await Rows($"SELECT column_name || '|' || data_type FROM information_schema.columns WHERE table_name = '{Ch.Table}' ORDER BY ordinal_position");
+        var cols = await Rows($"SELECT column_name || '|' || data_type || '|' || COALESCE(character_maximum_length::text, '0') FROM information_schema.columns WHERE table_name = '{Ch.Table}' ORDER BY ordinal_position");
         Assert.NotEmpty(cols);
         foreach (var col in cols.Select(c => c.Split('|')).Where(c => c[0] != Ch.State && c[0] != Ch.Revision && c[0] != Ch.UpdatedAtUtc))
         {
             var changed = col[1] switch
             {
                 "uuid" => "gen_random_uuid()", "date" => $"{col[0]} + 1", "numeric" => $"{col[0]} + 1", "smallint" => $"{col[0]} + 1", "bigint" => $"{col[0]} + 1",
-                "timestamp with time zone" => $"{col[0]} + interval '1 second'", "character" => $"repeat('b', 64)", _ => $"{col[0]} || 'x'"
+                "timestamp with time zone" => $"{col[0]} + interval '1 second'", "character" => $"repeat('b', {col[2]})", _ => $"{col[0]} || 'x'"   // a value of the column's own length, so the statement reaches the guard (char(3) currency, char(64) hash)
             };
-            Assert.Contains("only the state of a registered cheque changes", M(await FailMessage(RC, $"UPDATE {Ch.Table} SET {col[0]} = {changed} WHERE {Ch.Id}='{id}'")));   // a column added by a LATER migration (cheque identity 0083) must appear here too
+            Assert.Contains("only the state of a registered cheque changes", M(await FailMessage(RC, $"UPDATE {Ch.Table} SET {col[0]} = {changed} WHERE {Ch.Id}='{id}'")));   // an UPDATE of a column that has no changed value of its own type would fail here, not pass silently   // a column added by a LATER migration (cheque identity 0083) must appear here too
         }
     }
 
@@ -254,15 +266,51 @@ public class ChequeRepresentOutgoingTests : CommercialTestBase
         Assert.Equal(1, results.Count(r => r is null)); Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
     }
 
-    [PostgresRoleFact] public async Task The_runtime_role_can_only_select_and_insert_the_new_tables()
+    [PostgresRoleFact] public async Task The_runtime_role_can_only_select_the_setting_and_select_and_insert_the_other_new_tables_and_the_guard_still_freezes_the_register()
     {
-        await Setup();
+        await Setup(); var id = await NewCheque(); await using var rt = await AsRuntime();
         foreach (var table in new[] { St.Table, Cy.Table, Sm.Table })
         {
             foreach (var stmt in new[] { $"UPDATE {table} SET {(table == St.Table ? St.Enabled : table == Cy.Table ? Cy.Reason : Sm.Reason)} = {(table == St.Table ? "true" : "'x'")}", $"DELETE FROM {table}", $"TRUNCATE {table}" })
-                Assert.Contains("permission denied", M(await AsRuntime(stmt)));
-            Assert.Null(await AsRuntime($"SELECT count(*) FROM {table}"));
+                Assert.Contains("permission denied", M(await TryRt(rt, stmt)));
+            Assert.Null(await TryRt(rt, $"SELECT count(*) FROM {table}"));
         }
-        Assert.Contains("permission denied", M(await AsRuntime($"UPDATE {Ch.Table} SET {Ch.Amount} = 1")));   // unchanged: only the state is updatable (0071 grants the table, the guard limits the columns)
+        // review L-3: nothing may write a setting through the runtime role until the service slice grants it (the table is created empty and stays disabled)
+        Assert.Contains("permission denied", M(await TryRt(rt, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.RecordedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (1,false,'{U1}','{Key()}','{Hash}',now())")));
+        // 0071 grants UPDATE on the register table (not column-level): what holds for the amount is the GUARD, not a permission
+        Assert.Contains("only the state of a registered cheque changes", M(await TryRt(rt, $"UPDATE {Ch.Table} SET {Ch.Amount} = 1 WHERE {Ch.Id} = '{id}'")));
+    }
+
+    [PostgresFact] public async Task A_key_already_used_in_the_original_log_cannot_be_replayed_as_a_new_cycle_transition()
+    {
+        await Setup(); await AddSetting(1, true); var id = await NewCheque();
+        await Run(Old(id, 2, 0, 1, key: "first-cycle-key-1"), Old(id, 3, 1, 4), Cyc(id, 4, 1, 1, 4, 0, "r"));
+        // the retried deposit request of the FIRST cycle (same cheque, same key) must not write a second deposit in the second cycle (review M-1)
+        Assert.Contains("idempotency key was already used", M(await FailMessage(RC, [CycRow(id, 2, 2, 0, 1, key: "first-cycle-key-1"), Reg(id, 5, 1)])));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
+    }
+
+    [PostgresFact] public async Task A_cycle_row_is_refused_at_repeatable_read_and_serializable_and_a_constraint_check_forced_early_fails_closed()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        foreach (var level in new[] { IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("READ COMMITTED", M(await FailMessage(level, Cyc(id, 4, 1, 1, 4, 0, "r"))));
+        // SET CONSTRAINTS ALL IMMEDIATE between the log row and the register change fires the consistency check while the log is ahead: refused (fail closed)
+        Assert.Contains("revision does not match", M(await FailMessage(RC, CycRow(id, 1, 1, 4, 0, "r"), "SET CONSTRAINTS ALL IMMEDIATE", Reg(id, 4, 0))));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
+    }
+
+    [PostgresFact] public async Task The_cap_bounds_the_cycles_so_the_cycle_check_never_strands_a_cheque()
+    {
+        await Setup(); await AddSetting(1, true, 100); var id = await Returned();
+        // 100 re-presentations (each: 4 to 0, 0 to 1, 1 to 4) in ONE transaction: cycle numbers reach 101, the CHECK bound; the 101st re-presentation is refused by the cap, not by the CHECK
+        var stmts = new List<string>(); long rev = 3, seq = 0; var cycle = 1;
+        for (var k = 1; k <= 100; k++)
+        {
+            foreach (var (from, to) in new[] { (4, 0), (0, 1), (1, 4) })
+            { rev++; seq++; stmts.Add(CycRow(id, seq, cycle, from, to, to == 0 ? "r" : null)); stmts.Add(Reg(id, rev, to)); if (to == 0) cycle++; }
+        }
+        Assert.Null(await FailMessage(RC, [.. stmts]));
+        Assert.Equal(101, await Sql<int>($"SELECT max({Cy.CycleNo}) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
+        Assert.Contains("maximum number of re-presentations", M(await FailMessage(RC, CycRow(id, 301, 101, 4, 0, "r"), Reg(id, 304, 0))));
     }
 }

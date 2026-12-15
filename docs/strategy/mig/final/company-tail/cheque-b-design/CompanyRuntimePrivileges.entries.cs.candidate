@@ -1,6 +1,6 @@
 // CANDIDATE entries for src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs (protected change; NOT applied). Not compiled: NOT VERIFIED.
 // Append to `Tables` (never UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER; the 0071 entries for Cheque (SELECT, INSERT, UPDATE of the state), ChequeTransition and ChequePolicyVersion are unchanged):
         // Phase 3.19 forward fix B (company 0084, provisional number): cheque re-presentation setting (versioned, empty means disabled), cycle transition log and stop mark. INERT: nothing writes these tables in production until the legal validation (RP-04) and the posting slice.
-        (CompanySchema.ChequeRepresentSetting.Table, ["SELECT", "INSERT"]),   // append-only setting versions; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
+        (CompanySchema.ChequeRepresentSetting.Table, ["SELECT"]),   // READ ONLY for the runtime role (review L-3): nothing writes a setting today; the INSERT grant (and the Q-CASH-007 maker-checker around it) belongs to the service slice that enables re-presentation; PostgreSQL also refuses UPDATE, DELETE and TRUNCATE
         (CompanySchema.ChequeCycleTransition.Table, ["SELECT", "INSERT"]),   // append-only transitions from the first re-presentation on; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
         (CompanySchema.ChequeStopMark.Table, ["SELECT", "INSERT"]),   // append-only stop annotation of an outgoing cancellation
