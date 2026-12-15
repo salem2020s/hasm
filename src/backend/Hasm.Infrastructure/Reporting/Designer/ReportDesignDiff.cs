@@ -33,13 +33,18 @@ public static class ReportDesignDiff
         if (a.NameEn != b.NameEn) c.Add(new(DesignChangeKind.NameChanged, "en", a.NameEn, b.NameEn));
         Columns(a, b, c); Filters(a, b, c); Formulas(a, b, c);
         var ga = string.Join(",", a.GroupBy ?? []); var gb = string.Join(",", b.GroupBy ?? []);
-        if (ga != gb) c.Add(new(DesignChangeKind.GroupByChanged, "", ga, gb));
+        if (!(a.GroupBy ?? []).SequenceEqual(b.GroupBy ?? [], StringComparer.Ordinal)) c.Add(new(DesignChangeKind.GroupByChanged, "", ga, gb));
         var sa = string.Join(",", (a.Sort ?? []).Select(s => s.Key + (s.Descending ? ":desc" : ":asc"))); var sb = string.Join(",", (b.Sort ?? []).Select(s => s.Key + (s.Descending ? ":desc" : ":asc")));
-        if (sa != sb) c.Add(new(DesignChangeKind.SortChanged, "", sa, sb));
+        if (!(a.Sort ?? []).Select(x => (x.Key, x.Descending)).SequenceEqual((b.Sort ?? []).Select(x => (x.Key, x.Descending)))) c.Add(new(DesignChangeKind.SortChanged, "", sa, sb));
         var ca = Chart(a.Chart); var cb = Chart(b.Chart);
-        if (ca != cb) c.Add(new(DesignChangeKind.ChartChanged, "", ca, cb));
+        if (!ChartEqual(a.Chart, b.Chart)) c.Add(new(DesignChangeKind.ChartChanged, "", ca, cb));
         return new(c.OrderBy(x => x.Kind).ThenBy(x => x.Subject, StringComparer.Ordinal).ThenBy(x => x.Before, StringComparer.Ordinal).ToList());
     }
+
+    /// <summary>Element-wise comparison: display strings are joined for output only, never compared (a title containing the separator cannot hide a change).</summary>
+    private static bool ChartEqual(DesignChart? x, DesignChart? y) =>
+        x is null || y is null ? x is null && y is null
+        : x.Type == y.Type && x.Category == y.Category && x.Series.SequenceEqual(y.Series) && x.TitleAr == y.TitleAr && x.TitleEn == y.TitleEn;
 
     private static string? Chart(DesignChart? ch) => ch is null ? null : string.Join("|", ch.Type, ch.Category, string.Join(",", ch.Series), ch.TitleAr, ch.TitleEn);
 
@@ -70,7 +75,7 @@ public static class ReportDesignDiff
     {
         var fa = (a.Formulas ?? []).ToDictionary(f => f.Name, StringComparer.Ordinal); var fb = (b.Formulas ?? []).ToDictionary(f => f.Name, StringComparer.Ordinal);
         string D(DesignFormula f) => $"{f.Expression}|{f.TitleAr}|{f.TitleEn}";
-        foreach (var (k, v) in fb) { if (!fa.TryGetValue(k, out var o)) c.Add(new(DesignChangeKind.FormulaAdded, k, null, D(v))); else if (D(o) != D(v)) c.Add(new(DesignChangeKind.FormulaChanged, k, D(o), D(v))); }
+        foreach (var (k, v) in fb) { if (!fa.TryGetValue(k, out var o)) c.Add(new(DesignChangeKind.FormulaAdded, k, null, D(v))); else if (!(o.Expression == v.Expression && o.TitleAr == v.TitleAr && o.TitleEn == v.TitleEn)) c.Add(new(DesignChangeKind.FormulaChanged, k, D(o), D(v))); }
         foreach (var (k, v) in fa) if (!fb.ContainsKey(k)) c.Add(new(DesignChangeKind.FormulaRemoved, k, D(v), null));
     }
 }

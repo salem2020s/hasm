@@ -15,4 +15,7 @@ public class ReservationAuditDetailsTests
     [Fact] public void Resolution_requested_orders_ids() { var t = ReservationAuditDetails.ResolutionRequested("REV1", B, 3m, [B, A], "why"); Assert.Contains($"reservations={A},{B}", t); Assert.StartsWith("resolution_requested reversal=REV1", t); }
     [Fact] public void Resolution_approved_text() { Assert.Equal($"resolution_approved resolution={A} approval={B} warehouse={B} requested_by={A} released=2", ReservationAuditDetails.ResolutionApproved(A, B, B, A, 2)); }
     [Fact] public void Null_reason_is_empty() { Assert.Equal("", ReservationAuditDetails.SanitizeReason(null)); }
+    [Theory] [InlineData("\u202Eabc")] [InlineData("a\u202Ab")] [InlineData("a\u2066b\u2069")] [InlineData("a\u200Bb")] [InlineData("a\u200Db")] [InlineData("\uFEFFab")] [InlineData("a\u200Eb\u200F")]
+    public void Bidi_and_zero_width_characters_are_stripped(string raw) { var o = ReservationAuditDetails.SanitizeReason(raw); Assert.Equal(raw.Where(c => !char.IsControl(c) && c is not ('\u202A' or '\u202B' or '\u202C' or '\u202D' or '\u202E' or '\u2066' or '\u2067' or '\u2068' or '\u2069' or '\u200B' or '\u200C' or '\u200D' or '\uFEFF' or '\u200E' or '\u200F')).Aggregate("", (s, c) => s + c), o); }
+    [Fact] public void Arabic_text_survives_sanitising() { Assert.Equal("سبب الحجز", ReservationAuditDetails.SanitizeReason("سبب الحجز")); }
 }

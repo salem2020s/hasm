@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -78,7 +79,7 @@ public sealed class LandedCostContractVersions
         lock (_gate) return number < 1 || number > _versions.Count ? null : View(number);
     }
 
-    private LandedCostContractVersion View(int n) { var v = _versions[n - 1]; return new(v.Number, v.Types, v.Hash, v.Author, _approvals.TryGetValue(n, out var a) ? a : null); }
+    private LandedCostContractVersion View(int n) { var v = _versions[n - 1]; return new(v.Number, v.Types.Select(t => t with { PermittedBases = t.PermittedBases.ToFrozenSet() }).ToList().AsReadOnly(), v.Hash, v.Author, _approvals.TryGetValue(n, out var a) ? a : null); }
 
     /// <summary>The highest approved version; null (so callers refuse with landed_cost_contract_missing) when none is approved.</summary>
     public LandedCostContractVersion? CurrentApproved()

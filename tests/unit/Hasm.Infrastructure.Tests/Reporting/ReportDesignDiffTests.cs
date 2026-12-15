@@ -30,4 +30,7 @@ public class ReportDesignDiffTests
         }
     }
     [Fact] public void Deterministic_and_does_not_mutate_inputs() { var a = B(); var b = B([new("z"), new("a")]); var ha = ReportDesignCodec.Canonical(a); var hb = ReportDesignCodec.Canonical(b); Assert.Equal(D(a, b).Changes, D(a, b).Changes); Assert.Equal(ha, ReportDesignCodec.Canonical(a)); Assert.Equal(hb, ReportDesignCodec.Canonical(b)); }
+    [Fact] public void Charts_differing_only_across_the_old_join_separator_are_still_a_change() { var d = D(B(chart: new("bar", "a", ["b"], "x|y", "z")), B(chart: new("bar", "a", ["b"], "x", "y|z"))); Assert.Single(d.Of(DesignChangeKind.ChartChanged)); }
+    [Fact] public void Formulas_differing_only_across_the_old_join_separator_are_still_a_change() { var d = D(B(formulas: [new("f", "c", "e", "a|b")]), B(formulas: [new("f", "b|c", "e", "a")])); Assert.Single(d.Of(DesignChangeKind.FormulaChanged)); }
+    [Fact] public void Group_by_keys_containing_a_comma_are_compared_element_wise() { var d = D(B(group: ["a,b"]), B(group: ["a", "b"])); Assert.Single(d.Of(DesignChangeKind.GroupByChanged)); }
 }

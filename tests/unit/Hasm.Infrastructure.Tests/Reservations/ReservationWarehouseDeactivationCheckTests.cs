@@ -14,7 +14,7 @@ public class ReservationWarehouseDeactivationCheckTests
     [Fact] public void Allowed_after_release() { Assert.True(ReservationWarehouseDeactivationCheck.Check(_wh, [R(_wh, ReservationStatus.Released)], T).Allowed); }
     [Fact] public void Allowed_when_only_expired_remain() { Assert.True(ReservationWarehouseDeactivationCheck.Check(_wh, [R(_wh, hours: 0), R(_wh, hours: -3)], T).Allowed); }
     [Fact] public void Other_warehouse_rows_ignored() { Assert.True(ReservationWarehouseDeactivationCheck.Check(_wh, [R(Guid.NewGuid())], T).Allowed); }
-    [Fact] public void Request_file_names_call_site() { Assert.Contains("WarehouseManagementService", File.ReadAllText(Path.Combine(Root(), "docs/evidence/lb-next/n3b/REQUEST-warehouse-deactivation-wiring.md"))); }
+    [Fact] public void Request_file_names_call_site() { var t = File.ReadAllText(Path.Combine(Root(), "docs/evidence/lb-next-b2/n3b/REQUEST-warehouse-deactivation-wiring.md")); Assert.Contains("WarehouseManagementService.DeactivateAsync", t); Assert.Contains("WarehouseManagementService.cs", t); }
 
     private static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "docs"))) d = d.Parent; return d!.FullName; }
 }

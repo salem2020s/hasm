@@ -21,4 +21,14 @@ public class LandedCostContractVersionTests
     [Fact] public void Invalid_versions_refused() { var v = new LandedCostContractVersions(); Assert.Equal("landed_cost_contract_invalid", v.Append(Au, []).Code); Assert.Equal("landed_cost_contract_invalid", v.Append(Au, [T(), T()]).Code); Assert.Equal("landed_cost_contract_invalid", v.Append(Guid.Empty, [T()]).Code); Assert.Equal("landed_cost_contract_invalid", v.Append(Au, [new("X", "", "x", LandedChargeSign.Cost, new HashSet<AllocationBase> { AllocationBase.Value })]).Code); Assert.Equal("landed_cost_contract_invalid", v.Append(Au, [new("X", "a", "x", LandedChargeSign.Cost, new HashSet<AllocationBase>())]).Code); Assert.Equal(0, v.Count); }
     [Fact] public void Unknown_version_not_found() { Assert.Equal("landed_cost_contract_version_not_found", new LandedCostContractVersions().Approve(1, Ap)); }
     [Fact] public void Caller_mutating_input_set_does_not_change_stored_version() { var set = new HashSet<AllocationBase> { AllocationBase.Value }; var v = new LandedCostContractVersions(); var n = v.Append(Au, [new("F", "ش", "F", LandedChargeSign.Cost, set)]).Number!.Value; set.Add(AllocationBase.Explicit); Assert.Single(v.Get(n)!.Types[0].PermittedBases); }
+    [Fact] public void Approved_version_exposes_read_only_copies_that_cannot_change_it()
+    {
+        var v = new LandedCostContractVersions(); var n = v.Append(Au, [T()]).Number!.Value; v.Approve(n, Ap);
+        var got = v.CurrentApproved()!; var h = got.ContentHash;
+        Assert.False(got.Types is List<LandedCostChargeType>);
+        var list = (IList<LandedCostChargeType>)got.Types; Assert.True(list.IsReadOnly); Assert.Throws<NotSupportedException>(() => list.Clear());
+        var bases = (ISet<AllocationBase>)got.Types[0].PermittedBases; Assert.True(bases.IsReadOnly); Assert.Throws<NotSupportedException>(() => bases.Add(AllocationBase.Explicit));
+        Assert.Equal(h, LandedCostContractVersions.Hash(v.Get(n)!.Types)); Assert.Equal(h, v.Get(n)!.ContentHash);
+        Assert.Equal("landed_cost_allocation_base_not_permitted", v.CheckCharge("FREIGHT", AllocationBase.Explicit));
+    }
 }

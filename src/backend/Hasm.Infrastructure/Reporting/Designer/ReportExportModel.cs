@@ -23,7 +23,25 @@ public static class ReportExportModel
     public const string RowShapeInvalid = "export_row_shape_invalid";
     public const string CellTypeUnsupported = "export_cell_type_unsupported";
 
-    public static string Neutralize(string text) => text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + text : text;
+    /// <summary>
+    /// Spreadsheet formula-injection guard. A value is prefixed with an apostrophe when its first character is TAB, CR or LF, or when, after any leading
+    /// whitespace (space, NBSP, ideographic space, ...) and invisible format characters (LRM/RLM, bidi embeddings and isolates, BOM, zero-width), the first
+    /// character is = + - @ or the fullwidth forms of those four. Whether a given spreadsheet application evaluates every such variant is NOT VERIFIED; the guard is conservative.
+    /// Renderer contract (note, not a value change): the apostrophe is part of the neutral text; an XLSX writer using typed string cells or the PDF renderer will show it literally, so exported values are unchanged beyond this guard.
+    /// </summary>
+    public static string Neutralize(string text)
+    {
+        if (text.Length == 0) return text;
+        if (text[0] is '\t' or '\r' or '\n') return "'" + text;
+        foreach (var c in text)
+        {
+            if (char.IsWhiteSpace(c) || IsInvisibleFormat(c)) continue;
+            return c is '=' or '+' or '-' or '@' or '\uFF1D' or '\uFF0B' or '\uFF0D' or '\uFF20' ? "'" + text : text;
+        }
+        return text;
+    }
+
+    private static bool IsInvisibleFormat(char c) => c is '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\uFEFF' or (>= '\u200B' and <= '\u200D');
 
     public static ExportGridResult Build(DesignResult result)
     {

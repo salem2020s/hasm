@@ -13,7 +13,7 @@ public static class ReservationAuditDetails
         var sb = new StringBuilder();
         foreach (var c in reason ?? "")
         {
-            if (char.IsControl(c)) continue;
+            if (char.IsControl(c) || System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format) continue;   // Cc and Cf: bidi overrides/isolates and zero-width characters cannot spoof a reviewed reason
             sb.Append(c);
             if (sb.Length >= MaxReasonLength) break;
         }
