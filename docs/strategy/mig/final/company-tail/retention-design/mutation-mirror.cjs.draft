@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Node mirror of the five unit facts of MigrationEvidenceSchemaTests.cs.draft (same conditions, same regexes) plus a mutation run over the SQL candidate. Usage: node mutation-mirror.cjs.draft [sql] [dictionary.cs]
+// It is evidence only (no dotnet is used); a mutation is "killed by unit" when at least one mirrored fact fails. Mutations that the unit facts cannot see are listed with the PostgreSQL fact that is meant to kill them (NOT run).
+const fs = require("fs");
+const sqlFile = process.argv[2] || "0086_company_migration_evidence.sql.candidate", csFile = process.argv[3] || "CompanySchema.MigrationEvidence.cs.candidate";
+const cs = fs.readFileSync(csFile, "utf8"), base = fs.readFileSync(sqlFile, "utf8");
+const N = {}; for (const c of cs.matchAll(/public static class (\w+)\s*\{([\s\S]*?)\n    \}/g)) for (const k of c[2].matchAll(/const string (\w+) = "([^"]+)"/g)) N[`${c[1]}.${k[1]}`] = k[2];
+const I = (n) => N["MigrationEvidenceItem." + n], H = (n) => N["MigrationEvidenceHold." + n];
+// existing names (0024 attachment, 0085 stage) as in the dictionaries
+const ex = { SubjectKind: "c_9b5672bf", SubjectId: "c_88621505", State: "c_24b87a8d", Sensitivity: "c_91e3f5ff", Sha256: "c_5b654f92", SizeBytes: "c_8eae406a", Table: "t_f3dfaa38" };
+const stg = (n) => ({ State: "c_978b0867", PlanHash: "c_7b085575", EvidenceDigest: "c_9c34c901", Id: null }[n]);
+function facts(raw) {
+  const code = raw.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n"), res = {};
+  const fn = (name) => { const m = code.match(new RegExp(`CREATE FUNCTION ${name}\\(\\).*?\\n\\$\\$;`, "s")); if (!m) throw new Error("fn " + name); return m[0]; };
+  const fot = (t) => { const m = code.match(new RegExp(`CREATE TRIGGER ${t} .*? EXECUTE FUNCTION (f_[0-9a-f]{8})\\(\\)`)); if (!m) throw new Error("trg " + t); return m[1]; };
+  const body = (f) => ((f.match(/BEGIN\n([\s\S]*)\nEND;/) || [])[1] || "").trim();
+  const t = (f) => { try { return !!f(); } catch (e) { return false; } };
+  res.U1 = t(() => !/\b(interval|months?|years?|retain_?until|expires?|expiry|purge_?after)\b/i.test(code) && !code.includes("INSERT INTO") && !code.includes("DELETE FROM") && !code.includes("COPY ") && !/\b(DROP|ALTER|GRANT|REVOKE)\b/.test(code)
+    && (code.match(/CREATE TABLE /g) || []).length === 2 && (code.match(/CREATE TRIGGER /g) || []).length === 7 && (code.match(/CREATE FUNCTION /g) || []).length === 5
+    && [I("TrRow"), H("TrRow")].every((r) => body(fn(fot(r))).startsWith("IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION '")) && [I("FnRefuse"), H("FnRefuse")].every((r) => /^RAISE EXCEPTION '[^']*';$/.test(body(fn(r))))
+    && !/UNIQUE INDEX/.test(code) && code.includes(`UNIQUE (${I("AttachmentId")})`));
+  res.U2 = t(() => !/SECURITY DEFINER/i.test(code) && [[I("TrRow"), I("TrDelete"), I("TrTruncate"), I("Table"), I("FnRefuse")], [H("TrRow"), H("TrDelete"), H("TrTruncate"), H("Table"), H("FnRefuse")]].every(([r, d, tr, tb, rf]) =>
+    new RegExp(`CREATE TRIGGER ${r} BEFORE INSERT OR UPDATE ON ${tb} FOR EACH ROW EXECUTE FUNCTION f_[0-9a-f]{8}\\(\\);`).test(code) && new RegExp(`CREATE TRIGGER ${d} BEFORE DELETE ON ${tb} FOR EACH ROW EXECUTE FUNCTION ${rf}\\(\\);`).test(code) && new RegExp(`CREATE TRIGGER ${tr} BEFORE TRUNCATE ON ${tb} FOR EACH STATEMENT EXECUTE FUNCTION ${rf}\\(\\);`).test(code)));
+  res.U3 = t(() => { const g = fn(fot(I("TrRow"))); const tbl = code.match(new RegExp(`CREATE TABLE ${I("Table")} \\(.*?\\n\\);`, "s"))[0];
+    const asg = new Set([...g.matchAll(/NEW\.(c_[0-9a-f]{8}) := ([^;]+);/g)].map((m) => m[1] + "=" + m[2]));
+    const want = new Set([`${I("ContentSha256")}=att.${ex.Sha256}`, `${I("SizeBytes")}=att.${ex.SizeBytes}`, `${I("PlanHash")}=stg.${stg("PlanHash")}`, `${I("EvidenceDigest")}=stg.${stg("EvidenceDigest")}`, `${I("RecordedAtUtc")}=now()`]);
+    return new RegExp(`stg\\.${stg("State")} NOT IN \\(2, 3, 4, 5\\) THEN RAISE EXCEPTION`).test(g) && new RegExp(`WHERE x\\.[a-z0-9_]+ = NEW\\.${I("StageId")} FOR NO KEY UPDATE;`).test(g)
+      && new RegExp(`IF NOT FOUND OR att\\.${ex.SubjectKind} <> 'migration_evidence' OR att\\.${ex.SubjectId} <> NEW\\.${I("StageId")} THEN`).test(g) && new RegExp(`att\\.${ex.State} <> 1 THEN RAISE EXCEPTION`).test(g) && new RegExp(`att\\.${ex.Sensitivity} <> 2 THEN RAISE EXCEPTION`).test(g)
+      && asg.size === want.size && [...want].every((w) => asg.has(w)) && tbl.includes(`${I("Role")} IN (1, 2)`) && tbl.includes(`((${I("Role")} = 1) = (${I("TemplateCode")} IS NOT NULL))`); });
+  res.U4 = t(() => { const g = fn(fot(H("TrRow")));
+    return new RegExp(`IF NEW\\.${H("Action")} = 1 AND last_action = 1 THEN RAISE EXCEPTION`).test(g) && new RegExp(`IF NEW\\.${H("Action")} = 2 AND last_action IS DISTINCT FROM 1 THEN RAISE EXCEPTION`).test(g) && new RegExp(`IF NEW\\.${H("Action")} = 2 AND NEW\\.${H("Actor")} = last_actor THEN RAISE EXCEPTION`).test(g)
+      && g.includes("IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION") && g.includes(`NEW.${H("Seq")} := coalesce(last_seq, 0) + 1;`) && g.includes("FOR NO KEY UPDATE;") && g.includes(`ORDER BY y.${H("Seq")} DESC LIMIT 1`) && code.includes(`UNIQUE (${H("StageId")}, ${H("Seq")})`); });
+  res.U5 = t(() => new RegExp(`CREATE TRIGGER ${I("TrAttachmentRemoval")} BEFORE UPDATE ON ${ex.Table} FOR EACH ROW WHEN \\(OLD\\.${ex.State} IS DISTINCT FROM NEW\\.${ex.State} AND OLD\\.${ex.SubjectKind} = 'migration_evidence'\\) EXECUTE FUNCTION ${I("FnAttachmentGuard")}\\(\\);`).test(code)
+    && /^RAISE EXCEPTION '[^']*';$/.test(body(fn(I("FnAttachmentGuard")))) && !code.includes("c_6903efdb"));
+  return res;
+}
+const rep = (a, b) => (s) => { if (!s.includes(a)) throw new Error("mutation anchor missing: " + a); return s.replace(a, b); };
+const reg = (re, b) => (s) => { if (!re.test(s)) throw new Error("mutation anchor missing: " + re); return s.replace(re, b); };
+const muts = [
+  ["stage-state set widened (add 1)", rep("NOT IN (2, 3, 4, 5) THEN", "NOT IN (1, 2, 3, 4, 5) THEN"), "unit U3"],
+  ["stage-state check disabled", rep("NOT IN (2, 3, 4, 5) THEN RAISE", "NOT IN (0) THEN RAISE"), "unit U3"],
+  ["subject check dropped", reg(/ OR att\.c_88621505 <> NEW\.\w+ THEN/, " THEN"), "unit U3"],
+  ["kind check inverted", rep("<> 'migration_evidence' OR att", "= 'migration_evidence' OR att"), "unit U3"],
+  ["sensitivity check disabled", rep(" <> 2 THEN RAISE EXCEPTION 'evidence_attachment_not_encrypted", " <> 99 THEN RAISE EXCEPTION 'evidence_attachment_not_encrypted"), "unit U3"],
+  ["active-state check disabled", rep(" <> 1 THEN RAISE EXCEPTION 'evidence_attachment_removed", " <> 99 THEN RAISE EXCEPTION 'evidence_attachment_removed"), "unit U3"],
+  ["ContentSha256 trusts caller (coalesce)", reg(/NEW\.(c_\w+) := att\.c_5b654f92;/, "NEW.$1 := coalesce(NEW.$1, att.c_5b654f92);"), "unit U3"],
+  ["EvidenceDigest trusts caller (coalesce)", reg(/NEW\.(c_\w+) := stg\.c_9c34c901;/, "NEW.$1 := coalesce(NEW.$1, stg.c_9c34c901);"), "unit U3"],
+  ["stage row lock removed", rep(" FOR NO KEY UPDATE;\n    IF NOT FOUND THEN RAISE EXCEPTION 'evidence_stage_unknown", ";\n    IF NOT FOUND THEN RAISE EXCEPTION 'evidence_stage_unknown"), "unit U3"],
+  ["item UPDATE allowed (guard no longer refuses non-INSERT)", reg(/IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'migration evidence items are append-only'; END IF;/, "-- removed"), "unit U1 (comment-stripped: the line is gone)"],
+  ["hold guard refuses nothing but INSERT removed", rep("IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'legal hold events are append-only'; END IF;", "IF false THEN NULL; END IF;"), "unit U1"],
+  ["item refuse function returns instead of raising", reg(/RAISE EXCEPTION 'migration evidence is append-only and is never deleted[^;]*;/, "RETURN NULL;"), "unit U1"],
+  ["TRUNCATE trigger dropped (item)", reg(/CREATE TRIGGER \w+ BEFORE TRUNCATE ON t_b604542a[^;]*;\n/, ""), "unit U2"],
+  ["SECURITY DEFINER added", rep("CREATE FUNCTION f_024d8607() RETURNS trigger LANGUAGE plpgsql AS", "CREATE FUNCTION f_024d8607() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS"), "unit U2"],
+  ["hold alternation disabled (place)", rep("AND last_action = 1 THEN RAISE EXCEPTION 'legal_hold_already_placed", "AND false THEN RAISE EXCEPTION 'legal_hold_already_placed"), "unit U4"],
+  ["release-needs-active disabled", rep("last_action IS DISTINCT FROM 1 THEN RAISE", "false THEN RAISE"), "unit U4"],
+  ["release by the placer allowed (actor comparison disabled)", reg(/AND NEW\.c_\w+ = last_actor/, "AND false"), "unit U4"],
+  ["hold isolation check removed", reg(/IF current_setting\('transaction_isolation'\) <> 'read committed' THEN RAISE EXCEPTION 'hold_lock[^;]*; END IF;\n/, ""), "unit U4"],
+  ["attachment trigger WHEN narrowed (no SubjectKind)", rep(" AND OLD.c_9b5672bf = 'migration_evidence')", ")"), "unit U5"],
+  ["attachment trigger made snapshot-dependent (the reviewed H-1 shape)", reg(/RAISE EXCEPTION 'evidence_attachment_not_removable[^;]*;/, "IF EXISTS (SELECT 1 FROM t_b604542a z WHERE z.c_5130b725 = OLD.c_65bde0b1) THEN RAISE EXCEPTION 'evidence_attachment_not_removable'; END IF; RETURN NEW;"), "unit U5"],
+  ["attachment trigger refuses key re-wrap too", rep("WHEN (OLD.c_24b87a8d IS DISTINCT FROM NEW.c_24b87a8d AND", "WHEN (OLD.c_6903efdb IS DISTINCT FROM NEW.c_6903efdb OR OLD.c_24b87a8d IS DISTINCT FROM NEW.c_24b87a8d) AND ("), "unit U5 (WHEN text differs)"],
+  ["retention interval column added", rep("    c_5130b725 uuid NOT NULL,", "    c_5130b725 uuid NOT NULL, retain_until timestamptz NULL,"), "unit U1"],
+  ["a unique index added (invented rule)", rep("CREATE INDEX", "CREATE UNIQUE INDEX"), "unit U1"],
+];
+const baseRes = facts(base); console.log("baseline:", JSON.stringify(baseRes));
+if (!Object.values(baseRes).every(Boolean)) { console.error("baseline fails"); process.exit(1); }
+let killed = 0, surv = 0;
+for (const [name, f, by] of muts) {
+  let m; try { m = f(base); } catch (e) { console.log("ANCHOR-MISSING  " + name + " (" + e.message.slice(0, 60) + ")"); continue; }
+  const r = facts(m), failing = Object.keys(r).filter((k) => !r[k]);
+  if (failing.length) { killed++; console.log("KILLED by " + failing.join(",") + "  " + name); } else { surv++; console.log("SURVIVES unit  " + name + "  (expected killer: " + by + ")"); }
+}
+console.log(`killed ${killed}, survive ${surv}`);

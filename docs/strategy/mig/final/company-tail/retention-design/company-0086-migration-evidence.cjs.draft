@@ -24,10 +24,11 @@ run({
 -- SHA-256 and size (copied from the attachment by the guard), the plan hash and the evidence digest of the stage at the time (copied from the stage by the guard); (2) the append-only LEGAL HOLD FLAG of the evidence of a stage: place and
 -- release events, the current flag is the newest event; a hold is released by a user other than the one who placed it, with a written reason (the convention of the legal holds of company 0031).
 -- RETENTION: NO retention period is encoded anywhere (periods are an owner decision per jurisdiction, D-082 and design line 198) and NO purge path exists: there is no DELETE or TRUNCATE (PostgreSQL refuses both), no removal state, no expiry column;
--- an attachment that an evidence item references can never be removed (the new trigger on the attachment table refuses the removal state), so the removal-based purge of company 0031 never applies to it. A future, separately authorized
+-- an attachment of kind migration_evidence can never be removed (the new trigger on the attachment table refuses the removal state, depending only on the row itself and so at every isolation level), so the removal-based purge of company 0031 never applies to it. A future, separately authorized
 -- migration would have to add any purge, and must consult the hold flag. The hold flag has NO effect on anything else today: there is nothing to block.
--- Invariants enforced by PostgreSQL: evidence items and hold events are append-only; an item is accepted only for a stage that has a plan hash and evidence digest (Prepared, Approved, Applied or Accepted) and only for an ACTIVE, SENSITIVE
--- (encrypted) attachment of kind migration_evidence whose subject is that stage; the attachment row and the stage row are locked while the item is checked, so a concurrent removal or withdrawal cannot slip in between.
+-- Invariants enforced by PostgreSQL: evidence items and hold events are append-only; an item is accepted only for a stage IN STATE Prepared, Approved, Applied or Accepted (2 to 5; a Rejected or Cancelled stage accepts none, although it keeps its hash and digest) and only for an ACTIVE, SENSITIVE
+-- (encrypted) attachment of kind migration_evidence whose subject is that stage; the stage row is locked while the item is checked. Role 2 items are additional evidence: any number of reports may be recorded; the EvidenceDigest copied
+-- onto an item is the digest OF THE STAGE (design 5.4), while the bytes of the file itself are bound by ContentSha256.
 -- The database does NOT know whether the stored bytes decrypt (key availability is the application and the key backup, D-061/D-085), nor the content of the report; hashes are stored as given by the attachment row and never recomputed.
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0086-migration-evidence.cjs (logical dictionary: CompanySchema.MigrationEvidence.cs). Do not edit by hand: re-run the generator.
 
@@ -47,15 +48,13 @@ CREATE TABLE ${I} (
     CONSTRAINT ${i("FkStage")} FOREIGN KEY (${i("StageId")}) REFERENCES ${S} (${st("Id")}),
     CONSTRAINT ${i("FkAttachment")} FOREIGN KEY (${i("AttachmentId")}) REFERENCES ${A} (${a("Id")}),
     CONSTRAINT ${i("UqAttachment")} UNIQUE (${i("AttachmentId")}),
-    -- role 1 = original source file (needs the template code of the plan), role 2 = canonical reconciliation report (no template code)
+    -- role 1 = original source file (needs the template code of the plan), role 2 = a reconciliation report (no template code); the role set is closed: a merged CHECK is permanent
     CONSTRAINT ${i("CkValues")} CHECK (${i("Role")} IN (1, 2) AND ${i("SizeBytes")} > 0 AND ${i("RecordedBy")} <> ${Z}
         AND ${hex(i("ContentSha256"))} AND ${hex(i("PlanHash"))} AND ${hex(i("EvidenceDigest"))}
         AND ((${i("Role")} = 1) = (${i("TemplateCode")} IS NOT NULL))
         AND (${i("TemplateCode")} IS NULL OR ${i("TemplateCode")} ~ '^[a-z][a-z0-9_]{1,39}$'))
 );
--- at most one original per template code and plan hash, and one report per evidence digest, for a stage (a re-prepared plan has a new hash and may be evidenced again; the old items stay)
-CREATE UNIQUE INDEX ${i("UqOriginal")} ON ${I} (${i("StageId")}, ${i("PlanHash")}, ${i("TemplateCode")}) WHERE ${i("Role")} = 1;
-CREATE UNIQUE INDEX ${i("UqReport")} ON ${I} (${i("StageId")}, ${i("EvidenceDigest")}) WHERE ${i("Role")} = 2;
+-- uniqueness is only one item per attachment (UqAttachment); no rule about how many originals or reports a stage may have is invented here
 CREATE INDEX ${i("IxStage")} ON ${I} (${i("StageId")});
 
 CREATE TABLE ${H} (
@@ -75,9 +74,9 @@ CREATE TABLE ${H} (
 );
 
 -- ---- guards.
--- Evidence item: append-only; the stage row is locked (FOR NO KEY UPDATE, the lock of the 0085 event guard) and must hold a plan hash and evidence digest (state 2 to 5); the attachment row is locked FOR SHARE and must be active, sensitive
+-- Evidence item: append-only; the stage row is locked (FOR NO KEY UPDATE, the lock of the 0085 event guard; the attachment is not locked: its removal is impossible for this kind, see the trigger below) and must be in state 2 to 5 (these states hold a plan hash and evidence digest); the attachment must be active, sensitive
 -- (encrypted) and of kind migration_evidence with this stage as its subject. The hash, size, plan hash and evidence digest are COPIED (whatever the caller supplies is replaced), so an item can never contradict its attachment or its stage.
--- Under REPEATABLE READ or SERIALIZABLE a concurrent change of either row makes PostgreSQL raise a serialization failure instead of acting on a stale row; nothing else is needed.
+-- Under REPEATABLE READ or SERIALIZABLE a concurrent change of the stage row makes PostgreSQL raise a serialization failure instead of acting on a stale row; the attachment side needs no lock (see the trigger below).
 CREATE FUNCTION ${i("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     stg ${S}%ROWTYPE;
@@ -86,8 +85,8 @@ BEGIN
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'migration evidence items are append-only'; END IF;
     SELECT * INTO stg FROM ${S} x WHERE x.${st("Id")} = NEW.${i("StageId")} FOR NO KEY UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'evidence_stage_unknown: the migration stage does not exist'; END IF;
-    IF stg.${st("State")} NOT IN (2, 3, 4, 5) THEN RAISE EXCEPTION 'evidence_stage_state: evidence is recorded only for a stage that holds a plan hash and an evidence digest'; END IF;
-    SELECT * INTO att FROM ${A} y WHERE y.${a("Id")} = NEW.${i("AttachmentId")} FOR SHARE;
+    IF stg.${st("State")} NOT IN (2, 3, 4, 5) THEN RAISE EXCEPTION 'evidence_stage_state: evidence is recorded only for a stage in state Prepared, Approved, Applied or Accepted'; END IF;
+    SELECT * INTO att FROM ${A} y WHERE y.${a("Id")} = NEW.${i("AttachmentId")};
     IF NOT FOUND OR att.${a("SubjectKind")} <> 'migration_evidence' OR att.${a("SubjectId")} <> NEW.${i("StageId")} THEN
         RAISE EXCEPTION 'evidence_attachment_mismatch: the attachment is not migration evidence of this stage'; END IF;
     IF att.${a("State")} <> 1 THEN RAISE EXCEPTION 'evidence_attachment_removed: a removed attachment cannot be evidence'; END IF;
@@ -109,19 +108,17 @@ CREATE TRIGGER ${i("TrRow")} BEFORE INSERT OR UPDATE ON ${I} FOR EACH ROW EXECUT
 CREATE TRIGGER ${i("TrDelete")} BEFORE DELETE ON ${I} FOR EACH ROW EXECUTE FUNCTION ${i("FnRefuse")}();
 CREATE TRIGGER ${i("TrTruncate")} BEFORE TRUNCATE ON ${I} FOR EACH STATEMENT EXECUTE FUNCTION ${i("FnRefuse")}();
 
--- The attachment that an evidence item references never leaves the active state (a removed attachment is the only kind the retention purge of company 0031 can consider); re-wrapping its key id stays allowed (key rotation, D-082).
--- The evidence item is inserted under a FOR SHARE lock of the attachment row, and this trigger fires after the removing UPDATE has locked the row, so the two cannot interleave.
+-- An attachment of kind migration_evidence never leaves the active state (a removed attachment is the only kind the retention purge of company 0031 can consider); re-wrapping its key id stays allowed (key rotation).
+-- The rule depends ONLY on the row being updated (its kind is immutable under the 0024 guard, and the item guard accepts only that kind), never on another table or a snapshot, so it holds at every isolation level and under any concurrency.
+-- Consequence: an evidence-kind upload that was never referenced by an item is not removable either (preservation default).
 CREATE FUNCTION ${i("FnAttachmentGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM ${I} z WHERE z.${i("AttachmentId")} = OLD.${a("Id")}) THEN
-        RAISE EXCEPTION 'evidence_attachment_not_removable: an attachment that is migration evidence is retained and never removed';
-    END IF;
-    RETURN NEW;
+    RAISE EXCEPTION 'evidence_attachment_not_removable: an attachment of kind migration_evidence is retained and never removed';
 END;
 $$;
-CREATE TRIGGER ${i("TrAttachmentRemoval")} BEFORE UPDATE ON ${A} FOR EACH ROW WHEN (OLD.${a("State")} IS DISTINCT FROM NEW.${a("State")}) EXECUTE FUNCTION ${i("FnAttachmentGuard")}();
+CREATE TRIGGER ${i("TrAttachmentRemoval")} BEFORE UPDATE ON ${A} FOR EACH ROW WHEN (OLD.${a("State")} IS DISTINCT FROM NEW.${a("State")} AND OLD.${a("SubjectKind")} = 'migration_evidence') EXECUTE FUNCTION ${i("FnAttachmentGuard")}();
 
--- Legal hold flag: append-only events per stage; the sequence is assigned here (1, 2, ... without gaps, under the stage row lock); a hold is placed only when none is active and released only while one is active, by a user other than
+-- Legal hold flag: append-only events per stage; the sequence is assigned here (1, 2, ... without gaps, under the stage row lock; every isolation level but READ COMMITTED is refused, the 0085 style, because a lock-only wait gives no serialization failure); a hold is placed only when none is active and released only while one is active, by a user other than
 -- the one who placed it. The current flag of a stage is "the newest event is a place".
 CREATE FUNCTION ${h("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -130,6 +127,7 @@ DECLARE
     last_actor uuid;
 BEGIN
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'legal hold events are append-only'; END IF;
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'hold_lock_needs_read_committed: legal hold events are recorded under READ COMMITTED only (a snapshot taken before the wait for the stage lock would be stale)'; END IF;
     PERFORM 1 FROM ${S} x WHERE x.${st("Id")} = NEW.${h("StageId")} FOR NO KEY UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'hold_stage_unknown: the migration stage does not exist'; END IF;
     SELECT y.${h("Seq")}, y.${h("Action")}, y.${h("Actor")} INTO last_seq, last_action, last_actor FROM ${H} y WHERE y.${h("StageId")} = NEW.${h("StageId")} ORDER BY y.${h("Seq")} DESC LIMIT 1;

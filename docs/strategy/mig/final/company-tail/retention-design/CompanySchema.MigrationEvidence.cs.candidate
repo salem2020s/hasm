@@ -23,8 +23,6 @@ public static partial class CompanySchema
         public const string FkAttachment = "k_3748d8e4";
         public const string UqAttachment = "k_ef4380c8";
         public const string CkValues = "k_38c0e7d9";
-        public const string UqOriginal = "k_019f83c9";
-        public const string UqReport = "k_405ee0e0";
         public const string IxStage = "k_13a6e712";
         public const string FnGuard = "f_56f16588";
         public const string FnRefuse = "f_443e0916";
@@ -75,8 +73,6 @@ public static partial class CompanySchema
         ["MigrationEvidenceItem.FkAttachment"] = MigrationEvidenceItem.FkAttachment,
         ["MigrationEvidenceItem.UqAttachment"] = MigrationEvidenceItem.UqAttachment,
         ["MigrationEvidenceItem.CkValues"] = MigrationEvidenceItem.CkValues,
-        ["MigrationEvidenceItem.UqOriginal"] = MigrationEvidenceItem.UqOriginal,
-        ["MigrationEvidenceItem.UqReport"] = MigrationEvidenceItem.UqReport,
         ["MigrationEvidenceItem.IxStage"] = MigrationEvidenceItem.IxStage,
         ["MigrationEvidenceHold"] = MigrationEvidenceHold.Table,
         ["MigrationEvidenceHold.Id"] = MigrationEvidenceHold.Id,
