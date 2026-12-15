@@ -323,30 +323,32 @@ public sealed class RetentionService
                 }
                 catch (NpgsqlException) { holdCode = "hold_check_failed"; }
             }
-            // company 0084 (Phase 3.27 M8): the migration evidence legal hold (append-only place/release events per stage). A stage whose NEWEST event is a place keeps every run (attachment_hold), the same fail-closed reading as
-            // the Phase R hold; a company below that migration level has no table and no hold; a missing table at that level or later, or an unreadable one, keeps everything (hold_check_failed)
-            if (holdCode is null)
-            {
-                try
-                {
-                    await using var exists = new NpgsqlCommand($"SELECT to_regclass('public.{MEH.Table}') IS NOT NULL", db);
-                    if ((bool)(await exists.ExecuteScalarAsync(ct))!)
-                    {
-                        await using var active = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {MEH.Table} y WHERE y.{MEH.Action} = 1 AND y.{MEH.Seq} = (SELECT max(z.{MEH.Seq}) FROM {MEH.Table} z WHERE z.{MEH.StageId} = y.{MEH.StageId}))", db);
-                        if ((bool)(await active.ExecuteScalarAsync(ct))!) holdCode = "attachment_hold";
-                    }
-                    else
-                    {
-                        await using var level = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.MigrationJournalTable} WHERE version >= @v)", db);
-                        level.Parameters.AddWithValue("v", EvidenceHoldMigrationVersion);
-                        if ((bool)(await level.ExecuteScalarAsync(ct))!) holdCode = "hold_check_failed";
-                    }
-                }
-                catch (NpgsqlException) { holdCode = "hold_check_failed"; }
-            }
+            if (holdCode is null) holdCode = await ReadEvidenceHoldCodeAsync(db, EvidenceHoldMigrationVersion, null, ct);
             return new RetentionCompany(companyId, true, zone, years, holdCode);
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or InvalidCastException) { return new RetentionCompany(companyId, false, null, []); }
+    }
+
+    /// <summary>
+    /// company 0084 (Phase 3.27 M8): the migration evidence legal hold (append-only place/release events per stage). A stage whose NEWEST event is a place keeps every run (attachment_hold), the same fail-closed
+    /// reading as the Phase R hold; a company below the migration level that creates the table has no table and no hold; a missing table at that level or later, or an unreadable one, keeps everything
+    /// (hold_check_failed). Returns null when there is no active hold. The level is a parameter so a PostgreSQL fact can prove the below-level branch without editing the journal.
+    /// </summary>
+    internal static async Task<string?> ReadEvidenceHoldCodeAsync(NpgsqlConnection db, int tableMigrationVersion, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        try
+        {
+            await using var exists = new NpgsqlCommand($"SELECT to_regclass('public.{MEH.Table}') IS NOT NULL", db, tx);
+            if ((bool)(await exists.ExecuteScalarAsync(ct))!)
+            {
+                await using var active = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {MEH.Table} y WHERE y.{MEH.Action} = 1 AND y.{MEH.Seq} = (SELECT max(z.{MEH.Seq}) FROM {MEH.Table} z WHERE z.{MEH.StageId} = y.{MEH.StageId}))", db, tx);
+                return (bool)(await active.ExecuteScalarAsync(ct))! ? "attachment_hold" : null;
+            }
+            await using var level = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.MigrationJournalTable} WHERE version >= @v)", db, tx);
+            level.Parameters.AddWithValue("v", tableMigrationVersion);
+            return (bool)(await level.ExecuteScalarAsync(ct))! ? "hold_check_failed" : null;
+        }
+        catch (NpgsqlException) { return "hold_check_failed"; }
     }
 
     /// <summary>The company-schema hold tables retention reads (review H2 of #134); any OTHER table whose logical name contains "Hold" trips the fail-closed tripwire.</summary>
