@@ -1,7 +1,8 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+index 7f592f8cf..dd8961943 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -159,6 +159,8 @@
+@@ -159,6 +159,8 @@ jobs:
          run: node tools/schema/company-0081-fx-rate-sources.cjs --check
        - name: Verify the company 0082 (indexed audit evidence source, V-58) generated schema is current
          run: node tools/schema/company-0082-audit-upload-evidence.cjs --check
@@ -11,7 +12,7 @@ diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-index 7773daddf..3504ca838 100644
+index 7773daddf..30ee88a09 100644
 --- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 @@ -264,6 +264,11 @@ public static class CompanyRuntimePrivileges
@@ -26,11 +27,12 @@ index 7773daddf..3504ca838 100644
      ];
  
      /// <summary>
-@@ -295,6 +300,11 @@ public static class CompanyRuntimePrivileges
+@@ -295,6 +300,12 @@ public static class CompanyRuntimePrivileges
          (CompanySchema.FxRateSource.Table, [CompanySchema.FxRateSource.NameAr, CompanySchema.FxRateSource.NameEn, CompanySchema.FxRateSource.Description, CompanySchema.FxRateSource.IsActive, CompanySchema.FxRateSource.Revision, CompanySchema.FxRateSource.UpdatedAtUtc]),
          // Company 0081: the decision columns of a sourced rate: needed for the proposed-to-confirmed/rejected and confirmed-to-superseded transitions only; PostgreSQL refuses any later change of decided_by, decided_at and the decision note (review M-3) and any change of the content columns
          (CompanySchema.FxSourcedRate.Table, [CompanySchema.FxSourcedRate.Status, CompanySchema.FxSourcedRate.DecidedBy, CompanySchema.FxSourcedRate.DecidedAtUtc, CompanySchema.FxSourcedRate.DecisionNote, CompanySchema.FxSourcedRate.SupersededBy, CompanySchema.FxSourcedRate.ExchangeRateId, CompanySchema.FxSourcedRate.Revision]),
-+//    CutoverPeriodOpenAtApply, PostApplyReconciliationPassed: they are granted by the later activation migration; the guard refuses them anyway):
++        // Company 0083: the transition columns of a migration stage (NOT Id, Kind, Profile, PreparedBy, CreatedAtUtc, and NOT the apply/accept columns AppliedBy, AcceptedBy, ApplyEvidenceDigest, BackupVerified, RecoveryRehearsed,
++        // CutoverPeriodOpenAtApply, PostApplyReconciliationPassed: they are granted by the later activation migration; the guard refuses them anyway) and the decision columns of a duty profile request
 +        (CompanySchema.MigrationStage.Table, [CompanySchema.MigrationStage.State, CompanySchema.MigrationStage.Revision, CompanySchema.MigrationStage.CutoverDate, CompanySchema.MigrationStage.TimezoneId, CompanySchema.MigrationStage.PlanHash,
 +            CompanySchema.MigrationStage.EvidenceDigest, CompanySchema.MigrationStage.ApprovedBy, CompanySchema.MigrationStage.UpdatedAtUtc]),
 +        (CompanySchema.MigrationDutyProfileRequest.Table, [CompanySchema.MigrationDutyProfileRequest.Status, CompanySchema.MigrationDutyProfileRequest.DecidedBy, CompanySchema.MigrationDutyProfileRequest.DecidedAtUtc,

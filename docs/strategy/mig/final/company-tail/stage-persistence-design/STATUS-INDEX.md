@@ -1,3 +1,5 @@
+> RENUMBERED 2026-12-15 (owner accepted in principle; D-671): in the authorization package r9 this item is company **0083** (was provisional 0085). Hashes of files in this directory are of the OLD numbering and are void for authorization; the final bytes are under `../tail1/` (`../OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r9.md`).
+
 # Stage persistence M4b (provisional company 0085): candidate artifacts, status and protected-change list
 
 Status 2026-12-15 (revision 4, after the delta reviews of de4260c6 and 7769521c; revision 3 followed the first review of 440bcccf): CANDIDATE ONLY. Not authorized, not applied, **never run against PostgreSQL**, tests not compiled or run, not independently reviewed. Numbering provisional (0085). Design: `DESIGN.md` (Revision 2 at the top). Open owner questions: Q1/Q2 (Q-MIG-009 profile defaults and first-version provisioning; the schema supports both answers, nothing is seeded).

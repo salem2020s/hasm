@@ -1,3 +1,5 @@
+> RENUMBERED 2026-12-15 (owner accepted in principle; D-671): in the authorization package r9 this item is company **0084** (was provisional 0086). Hashes of files in this directory are of the OLD numbering and are void for authorization; the final bytes are under `../tail1/` (`../OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r9.md`).
+
 # Migration evidence retention M8 (provisional company 0086): candidate artifacts, status and protected-change list
 
 Status 2026-12-15 (revision 2, after the independent Opus review of 9a5974ce: 1 High, 4 Medium, 4 Low, all addressed, DESIGN section 10): CANDIDATE ONLY. Not authorized, not applied, **never run against PostgreSQL**, tests not compiled or run, not independently re-reviewed after the fixes. Numbering provisional (0086; a renumber voids every hash below). Design: `DESIGN.md`. Open OWNER questions: DESIGN section 8 (OQ-1 retention periods per jurisdiction, OQ-2 legal-hold semantics, OQ-3 whether any purge may exist, OQ-4 key custody policy, OQ-5 scan/quota); the schema encodes none of them (no period, no seed, no purge path).

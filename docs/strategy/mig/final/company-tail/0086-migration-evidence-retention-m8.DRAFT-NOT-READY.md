@@ -1,3 +1,5 @@
+> RENUMBERED 2026-12-15 (owner accepted in principle; D-671): in the authorization package r9 this item is company **0084** (was provisional 0086). Hashes of files in this directory are of the OLD numbering and are void for authorization; the final bytes are under `../tail1/` (`../OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r9.md`).
+
 # Company 0086: migration evidence retention, encrypted originals, legal hold (T-MIG-006 slice M8)
 
 Status: **DRAFT-NOT-READY** (design stub; NO SQL candidate exists). Provisional number company 0086 (D-668; was 0085 per D-660) (`docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md`). Nothing here is authorized, applied or a decision; no accounting rule is invented. Prepared 2026-12-15 on `claude/mig-system-final`. PostgreSQL: NOT RUN.

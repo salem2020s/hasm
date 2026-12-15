@@ -10,8 +10,69 @@ diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
        - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
+diff --git a/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs b/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs
+index 9d2d81a1a..d37915e31 100644
+--- a/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs
++++ b/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs
+@@ -9,6 +9,7 @@ using Npgsql;
+ using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
+ using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
+ using LH = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LegalHold;
++using MEH = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold;
+ using H = Hasm.Infrastructure.SystemDatabase.SystemSchema.BackupLegalHold;
+ using P = Hasm.Infrastructure.SystemDatabase.SystemSchema.BackupRetentionPin;
+ using ST = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Settings;
+@@ -322,13 +323,34 @@ public sealed class RetentionService
+                 }
+                 catch (NpgsqlException) { holdCode = "hold_check_failed"; }
+             }
++            // company 0084 (Phase 3.27 M8): the migration evidence legal hold (append-only place/release events per stage). A stage whose NEWEST event is a place keeps every run (attachment_hold), the same fail-closed reading as
++            // the Phase R hold; a company below that migration level has no table and no hold; a missing table at that level or later, or an unreadable one, keeps everything (hold_check_failed)
++            if (holdCode is null)
++            {
++                try
++                {
++                    await using var exists = new NpgsqlCommand($"SELECT to_regclass('public.{MEH.Table}') IS NOT NULL", db);
++                    if ((bool)(await exists.ExecuteScalarAsync(ct))!)
++                    {
++                        await using var active = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {MEH.Table} y WHERE y.{MEH.Action} = 1 AND y.{MEH.Seq} = (SELECT max(z.{MEH.Seq}) FROM {MEH.Table} z WHERE z.{MEH.StageId} = y.{MEH.StageId}))", db);
++                        if ((bool)(await active.ExecuteScalarAsync(ct))!) holdCode = "attachment_hold";
++                    }
++                    else
++                    {
++                        await using var level = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.MigrationJournalTable} WHERE version >= @v)", db);
++                        level.Parameters.AddWithValue("v", EvidenceHoldMigrationVersion);
++                        if ((bool)(await level.ExecuteScalarAsync(ct))!) holdCode = "hold_check_failed";
++                    }
++                }
++                catch (NpgsqlException) { holdCode = "hold_check_failed"; }
++            }
+             return new RetentionCompany(companyId, true, zone, years, holdCode);
+         }
+         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or InvalidCastException) { return new RetentionCompany(companyId, false, null, []); }
+     }
+ 
+     /// <summary>The company-schema hold tables retention reads (review H2 of #134); any OTHER table whose logical name contains "Hold" trips the fail-closed tripwire.</summary>
+-    internal static readonly IReadOnlySet<string> KnownHoldTables = new HashSet<string>(StringComparer.Ordinal) { "LegalHold" };
++    internal static readonly IReadOnlySet<string> KnownHoldTables = new HashSet<string>(StringComparer.Ordinal) { "LegalHold", "MigrationEvidenceHold" };
+ 
+     /// <summary>The company migration that creates the Phase R LegalHold table (derived from the embedded scripts, never a fixed number).</summary>
+     internal static int LegalHoldMigrationVersion => legalHoldMigration.Value;
+@@ -336,6 +358,12 @@ public sealed class RetentionService
+     private static readonly Lazy<int> legalHoldMigration = new(() =>
+         Hasm.Infrastructure.SystemDatabase.MigrationScript.LoadEmbeddedCompany().First(s => s.Sql.Contains($"CREATE TABLE {LH.Table} ", StringComparison.Ordinal)).Version);
+ 
++    /// <summary>The company migration that creates the migration evidence hold table (derived from the embedded scripts, never a fixed number).</summary>
++    internal static int EvidenceHoldMigrationVersion => evidenceHoldMigration.Value;
++
++    private static readonly Lazy<int> evidenceHoldMigration = new(() =>
++        Hasm.Infrastructure.SystemDatabase.MigrationScript.LoadEmbeddedCompany().First(s => s.Sql.Contains($"CREATE TABLE {MEH.Table} ", StringComparison.Ordinal)).Version);
++
+     internal static bool UnknownHoldTables() =>
+         CompanySchema.Map.Keys.Any(k => !k.Contains('.') && k.Contains("Hold", StringComparison.OrdinalIgnoreCase) && !KnownHoldTables.Contains(k));
+ 
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-index 3504ca838..17cbd146d 100644
+index 30ee88a09..2cbdb8f4d 100644
 --- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 @@ -269,6 +269,9 @@ public static class CompanyRuntimePrivileges
@@ -20,13 +81,13 @@ index 3504ca838..17cbd146d 100644
          (CompanySchema.MigrationDutyProfileVersion.Table, ["SELECT", "INSERT"]),   // append-only duty profile versions
 +        // Phase 3.27 M8 (company 0084): migration evidence retention. Append-only evidence items (references to encrypted attachments) and the append-only legal hold flag events; no purge path; inert until the wiring slice.
 +        (CompanySchema.MigrationEvidenceItem.Table, ["SELECT", "INSERT"]),   // append-only; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
-+        (CompanySchema.MigrationEvidenceRetain.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
++        (CompanySchema.MigrationEvidenceHold.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
      ];
  
      /// <summary>
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.MigrationEvidence.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.MigrationEvidence.cs
 new file mode 100644
-index 000000000..185e2397d
+index 000000000..966af9bca
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.MigrationEvidence.cs
 @@ -0,0 +1,102 @@
@@ -65,25 +126,25 @@ index 000000000..185e2397d
 +        public const string TrAttachmentRemoval = "r_bd5e8169";
 +    }
 +
-+    public static class MigrationEvidenceRetain
++    public static class MigrationEvidenceHold
 +    {
-+        public const string Table = "t_618c7f67";
-+        public const string Id = "c_63f32823";
-+        public const string StageId = "c_231a05d3";
-+        public const string Seq = "c_903119a7";
-+        public const string Action = "c_a3907e22";
-+        public const string Actor = "c_f01c5e15";
-+        public const string Reason = "c_7cd8197e";
-+        public const string AtUtc = "c_9d8037f8";
-+        public const string Pk = "k_ea0a94de";
-+        public const string FkStage = "k_c1539943";
-+        public const string UqSeq = "k_989b6f7f";
-+        public const string CkValues = "k_1de09422";
-+        public const string FnGuard = "f_61748210";
-+        public const string FnRefuse = "f_20e9274a";
-+        public const string TrRow = "r_34d3e2f5";
-+        public const string TrDelete = "r_a57aaf79";
-+        public const string TrTruncate = "r_24b9650e";
++        public const string Table = "t_fcff1145";
++        public const string Id = "c_323bd526";
++        public const string StageId = "c_0bed300d";
++        public const string Seq = "c_80775819";
++        public const string Action = "c_64a6fc6f";
++        public const string Actor = "c_e5eafce5";
++        public const string Reason = "c_f4c6eed2";
++        public const string AtUtc = "c_0b2fc4b7";
++        public const string Pk = "k_c19b9d1d";
++        public const string FkStage = "k_53944a35";
++        public const string UqSeq = "k_41ce715a";
++        public const string CkValues = "k_5169a65d";
++        public const string FnGuard = "f_425efbb2";
++        public const string FnRefuse = "f_6dd54b01";
++        public const string TrRow = "r_009fb6e2";
++        public const string TrDelete = "r_8be0fe0e";
++        public const string TrTruncate = "r_564efbb0";
 +    }
 +
 +    private static IReadOnlyDictionary<string, string> MigrationEvidenceMap { get; } = new Dictionary<string, string>
@@ -106,18 +167,18 @@ index 000000000..185e2397d
 +        ["MigrationEvidenceItem.UqAttachment"] = MigrationEvidenceItem.UqAttachment,
 +        ["MigrationEvidenceItem.CkValues"] = MigrationEvidenceItem.CkValues,
 +        ["MigrationEvidenceItem.IxStage"] = MigrationEvidenceItem.IxStage,
-+        ["MigrationEvidenceRetain"] = MigrationEvidenceRetain.Table,
-+        ["MigrationEvidenceRetain.Id"] = MigrationEvidenceRetain.Id,
-+        ["MigrationEvidenceRetain.StageId"] = MigrationEvidenceRetain.StageId,
-+        ["MigrationEvidenceRetain.Seq"] = MigrationEvidenceRetain.Seq,
-+        ["MigrationEvidenceRetain.Action"] = MigrationEvidenceRetain.Action,
-+        ["MigrationEvidenceRetain.Actor"] = MigrationEvidenceRetain.Actor,
-+        ["MigrationEvidenceRetain.Reason"] = MigrationEvidenceRetain.Reason,
-+        ["MigrationEvidenceRetain.AtUtc"] = MigrationEvidenceRetain.AtUtc,
-+        ["MigrationEvidenceRetain.Pk"] = MigrationEvidenceRetain.Pk,
-+        ["MigrationEvidenceRetain.FkStage"] = MigrationEvidenceRetain.FkStage,
-+        ["MigrationEvidenceRetain.UqSeq"] = MigrationEvidenceRetain.UqSeq,
-+        ["MigrationEvidenceRetain.CkValues"] = MigrationEvidenceRetain.CkValues,
++        ["MigrationEvidenceHold"] = MigrationEvidenceHold.Table,
++        ["MigrationEvidenceHold.Id"] = MigrationEvidenceHold.Id,
++        ["MigrationEvidenceHold.StageId"] = MigrationEvidenceHold.StageId,
++        ["MigrationEvidenceHold.Seq"] = MigrationEvidenceHold.Seq,
++        ["MigrationEvidenceHold.Action"] = MigrationEvidenceHold.Action,
++        ["MigrationEvidenceHold.Actor"] = MigrationEvidenceHold.Actor,
++        ["MigrationEvidenceHold.Reason"] = MigrationEvidenceHold.Reason,
++        ["MigrationEvidenceHold.AtUtc"] = MigrationEvidenceHold.AtUtc,
++        ["MigrationEvidenceHold.Pk"] = MigrationEvidenceHold.Pk,
++        ["MigrationEvidenceHold.FkStage"] = MigrationEvidenceHold.FkStage,
++        ["MigrationEvidenceHold.UqSeq"] = MigrationEvidenceHold.UqSeq,
++        ["MigrationEvidenceHold.CkValues"] = MigrationEvidenceHold.CkValues,
 +        ["MigrationEvidenceItem.FnGuard"] = MigrationEvidenceItem.FnGuard,
 +        ["MigrationEvidenceItem.FnRefuse"] = MigrationEvidenceItem.FnRefuse,
 +        ["MigrationEvidenceItem.TrRow"] = MigrationEvidenceItem.TrRow,
@@ -125,11 +186,11 @@ index 000000000..185e2397d
 +        ["MigrationEvidenceItem.TrTruncate"] = MigrationEvidenceItem.TrTruncate,
 +        ["MigrationEvidenceItem.FnAttachmentGuard"] = MigrationEvidenceItem.FnAttachmentGuard,
 +        ["MigrationEvidenceItem.TrAttachmentRemoval"] = MigrationEvidenceItem.TrAttachmentRemoval,
-+        ["MigrationEvidenceRetain.FnGuard"] = MigrationEvidenceRetain.FnGuard,
-+        ["MigrationEvidenceRetain.FnRefuse"] = MigrationEvidenceRetain.FnRefuse,
-+        ["MigrationEvidenceRetain.TrRow"] = MigrationEvidenceRetain.TrRow,
-+        ["MigrationEvidenceRetain.TrDelete"] = MigrationEvidenceRetain.TrDelete,
-+        ["MigrationEvidenceRetain.TrTruncate"] = MigrationEvidenceRetain.TrTruncate,
++        ["MigrationEvidenceHold.FnGuard"] = MigrationEvidenceHold.FnGuard,
++        ["MigrationEvidenceHold.FnRefuse"] = MigrationEvidenceHold.FnRefuse,
++        ["MigrationEvidenceHold.TrRow"] = MigrationEvidenceHold.TrRow,
++        ["MigrationEvidenceHold.TrDelete"] = MigrationEvidenceHold.TrDelete,
++        ["MigrationEvidenceHold.TrTruncate"] = MigrationEvidenceHold.TrTruncate,
 +    };
 +}
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
@@ -147,7 +208,7 @@ index c225baad7..23eeb3896 100644
      {
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql
 new file mode 100644
-index 000000000..bf5f61532
+index 000000000..0d53209d6
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql
 @@ -0,0 +1,131 @@
@@ -192,20 +253,20 @@ index 000000000..bf5f61532
 +-- uniqueness is only one item per attachment (UqAttachment); no rule about how many originals or reports a stage may have is invented here
 +CREATE INDEX k_13a6e712 ON t_b604542a (c_9f285a3e);
 +
-+CREATE TABLE t_618c7f67 (
-+    c_63f32823 uuid NOT NULL,
-+    c_231a05d3 uuid NOT NULL,
-+    c_903119a7 bigint NOT NULL,
-+    c_a3907e22 smallint NOT NULL,
-+    c_f01c5e15 uuid NOT NULL,
-+    c_7cd8197e text NOT NULL,
-+    c_9d8037f8 timestamptz NOT NULL,
-+    CONSTRAINT k_ea0a94de PRIMARY KEY (c_63f32823),
-+    CONSTRAINT k_c1539943 FOREIGN KEY (c_231a05d3) REFERENCES t_9505570f (c_9698fc1e),
-+    CONSTRAINT k_989b6f7f UNIQUE (c_231a05d3, c_903119a7),
++CREATE TABLE t_fcff1145 (
++    c_323bd526 uuid NOT NULL,
++    c_0bed300d uuid NOT NULL,
++    c_80775819 bigint NOT NULL,
++    c_64a6fc6f smallint NOT NULL,
++    c_e5eafce5 uuid NOT NULL,
++    c_f4c6eed2 text NOT NULL,
++    c_0b2fc4b7 timestamptz NOT NULL,
++    CONSTRAINT k_c19b9d1d PRIMARY KEY (c_323bd526),
++    CONSTRAINT k_53944a35 FOREIGN KEY (c_0bed300d) REFERENCES t_9505570f (c_9698fc1e),
++    CONSTRAINT k_41ce715a UNIQUE (c_0bed300d, c_80775819),
 +    -- action 1 = place the hold, 2 = release it
-+    CONSTRAINT k_1de09422 CHECK (c_903119a7 >= 1 AND c_a3907e22 IN (1, 2) AND c_f01c5e15 <> '00000000-0000-0000-0000-000000000000'::uuid
-+        AND c_7cd8197e = btrim(c_7cd8197e) AND char_length(c_7cd8197e) BETWEEN 1 AND 500)
++    CONSTRAINT k_5169a65d CHECK (c_80775819 >= 1 AND c_64a6fc6f IN (1, 2) AND c_e5eafce5 <> '00000000-0000-0000-0000-000000000000'::uuid
++        AND c_f4c6eed2 = btrim(c_f4c6eed2) AND char_length(c_f4c6eed2) BETWEEN 1 AND 500)
 +);
 +
 +-- ---- guards.
@@ -255,7 +316,7 @@ index 000000000..bf5f61532
 +
 +-- Legal hold flag: append-only events per stage; the sequence is assigned here (1, 2, ... without gaps, under the stage row lock; every isolation level but READ COMMITTED is refused, the 0083 style, because a lock-only wait gives no serialization failure); a hold is placed only when none is active and released only while one is active, by a user other than
 +-- the one who placed it. The current flag of a stage is "the newest event is a place".
-+CREATE FUNCTION f_61748210() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION f_425efbb2() RETURNS trigger LANGUAGE plpgsql AS $$
 +DECLARE
 +    last_seq bigint;
 +    last_action smallint;
@@ -263,25 +324,25 @@ index 000000000..bf5f61532
 +BEGIN
 +    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'legal hold events are append-only'; END IF;
 +    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'hold_lock_needs_read_committed: legal hold events are recorded under READ COMMITTED only (a snapshot taken before the wait for the stage lock would be stale)'; END IF;
-+    PERFORM 1 FROM t_9505570f x WHERE x.c_9698fc1e = NEW.c_231a05d3 FOR NO KEY UPDATE;
++    PERFORM 1 FROM t_9505570f x WHERE x.c_9698fc1e = NEW.c_0bed300d FOR NO KEY UPDATE;
 +    IF NOT FOUND THEN RAISE EXCEPTION 'hold_stage_unknown: the migration stage does not exist'; END IF;
-+    SELECT y.c_903119a7, y.c_a3907e22, y.c_f01c5e15 INTO last_seq, last_action, last_actor FROM t_618c7f67 y WHERE y.c_231a05d3 = NEW.c_231a05d3 ORDER BY y.c_903119a7 DESC LIMIT 1;
-+    IF NEW.c_a3907e22 = 1 AND last_action = 1 THEN RAISE EXCEPTION 'legal_hold_already_placed: the evidence of this stage is already under legal hold'; END IF;
-+    IF NEW.c_a3907e22 = 2 AND last_action IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'legal_hold_not_placed: the evidence of this stage is not under legal hold'; END IF;
-+    IF NEW.c_a3907e22 = 2 AND NEW.c_f01c5e15 = last_actor THEN RAISE EXCEPTION 'legal_hold_release_needs_another_user: a hold is released by a user other than the one who placed it'; END IF;
-+    NEW.c_903119a7 := coalesce(last_seq, 0) + 1;
-+    NEW.c_9d8037f8 := now();
++    SELECT y.c_80775819, y.c_64a6fc6f, y.c_e5eafce5 INTO last_seq, last_action, last_actor FROM t_fcff1145 y WHERE y.c_0bed300d = NEW.c_0bed300d ORDER BY y.c_80775819 DESC LIMIT 1;
++    IF NEW.c_64a6fc6f = 1 AND last_action = 1 THEN RAISE EXCEPTION 'legal_hold_already_placed: the evidence of this stage is already under legal hold'; END IF;
++    IF NEW.c_64a6fc6f = 2 AND last_action IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'legal_hold_not_placed: the evidence of this stage is not under legal hold'; END IF;
++    IF NEW.c_64a6fc6f = 2 AND NEW.c_e5eafce5 = last_actor THEN RAISE EXCEPTION 'legal_hold_release_needs_another_user: a hold is released by a user other than the one who placed it'; END IF;
++    NEW.c_80775819 := coalesce(last_seq, 0) + 1;
++    NEW.c_0b2fc4b7 := now();
 +    RETURN NEW;
 +END;
 +$$;
-+CREATE FUNCTION f_20e9274a() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION f_6dd54b01() RETURNS trigger LANGUAGE plpgsql AS $$
 +BEGIN
 +    RAISE EXCEPTION 'legal hold events are append-only and are never deleted or truncated';
 +END;
 +$$;
-+CREATE TRIGGER r_34d3e2f5 BEFORE INSERT OR UPDATE ON t_618c7f67 FOR EACH ROW EXECUTE FUNCTION f_61748210();
-+CREATE TRIGGER r_a57aaf79 BEFORE DELETE ON t_618c7f67 FOR EACH ROW EXECUTE FUNCTION f_20e9274a();
-+CREATE TRIGGER r_24b9650e BEFORE TRUNCATE ON t_618c7f67 FOR EACH STATEMENT EXECUTE FUNCTION f_20e9274a();
++CREATE TRIGGER r_009fb6e2 BEFORE INSERT OR UPDATE ON t_fcff1145 FOR EACH ROW EXECUTE FUNCTION f_425efbb2();
++CREATE TRIGGER r_8be0fe0e BEFORE DELETE ON t_fcff1145 FOR EACH ROW EXECUTE FUNCTION f_6dd54b01();
++CREATE TRIGGER r_564efbb0 BEFORE TRUNCATE ON t_fcff1145 FOR EACH STATEMENT EXECUTE FUNCTION f_6dd54b01();
 diff --git a/tools/schema/company-0024-attachments.cjs b/tools/schema/company-0024-attachments.cjs
 index 30f506784..3e4676b97 100644
 --- a/tools/schema/company-0024-attachments.cjs
@@ -308,7 +369,7 @@ index 955a9c7fc..4d46aa250 100644
    template: (MIGRATION) => `-- Migration ${MIGRATION}: migration stage persistence (Phase 3.27 slice M4b). Forward-only and ADDITIVE: FOUR new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded;
 diff --git a/tools/schema/company-0084-migration-evidence.cjs b/tools/schema/company-0084-migration-evidence.cjs
 new file mode 100644
-index 000000000..6687fecc3
+index 000000000..3764ee9dc
 --- /dev/null
 +++ b/tools/schema/company-0084-migration-evidence.cjs
 @@ -0,0 +1,151 @@
@@ -321,8 +382,8 @@ index 000000000..6687fecc3
 +// NOTE: like the 0044, 0045, 0049, 0066, 0067, 0069, 0074 and 0083 functions, the guard functions are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds no CREATE and no TEMP
 +// privilege (CompanyRuntimePrivileges reports a violation otherwise).
 +const { run } = require("./lib-b6-generator.cjs");
-+const I = "{{MigrationEvidenceItem}}", H = "{{MigrationEvidenceRetain}}";
-+const i = (n) => `{{MigrationEvidenceItem.${n}}}`, h = (n) => `{{MigrationEvidenceRetain.${n}}}`;
++const I = "{{MigrationEvidenceItem}}", H = "{{MigrationEvidenceHold}}";
++const i = (n) => `{{MigrationEvidenceItem.${n}}}`, h = (n) => `{{MigrationEvidenceHold.${n}}}`;
 +const S = "[[MigrationStage.Table]]", st = (n) => `[[MigrationStage.${n}]]`;
 +const A = "[[Attachment.Table]]", a = (n) => `[[Attachment.${n}]]`;
 +const Z = "'00000000-0000-0000-0000-000000000000'::uuid";

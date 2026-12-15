@@ -268,7 +268,7 @@ index 24cc6c1f7..3aba9522f 100644
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs b/tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs
 new file mode 100644
-index 000000000..528e50965
+index 000000000..4f06a49d8
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs
 @@ -0,0 +1,189 @@
@@ -284,7 +284,7 @@ index 000000000..528e50965
 +using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage;
 +using Ev = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent;
 +using Ei = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceItem;
-+using Eh = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceRetain;
++using Eh = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold;
 +
 +namespace Hasm.Database.IntegrationTests;
 +
@@ -499,14 +499,14 @@ index 3a641918d..459defe91 100644
          Assert.Equal(branchRowsBefore, await Count(legacy, Br.Table));
          Assert.Equal(0L, await Count(legacy, Wh.Table));                          // nothing is seeded
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
-index 60898f3a8..449f6e1e6 100644
+index 60898f3a8..2b4179f44 100644
 --- a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
 +++ b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
 @@ -275,6 +275,7 @@ public class ConfigurationSchemaContractTests
          CompanySchema.BankStatementImport.Table, CompanySchema.BankStatementLine.Table, CompanySchema.BankLineReview.Table, CompanySchema.BankReconciliationSession.Table, CompanySchema.BankMatch.Table, CompanySchema.BankMatchFlag.Table,   // B6 draft (migration 0074, owner-authorized SQL bytes): bank statement import, lines (copied statement amounts, evidence only), reviews, reconciliation sessions, matches and flags; reconciliation never posts or changes a ledger balance
          CompanySchema.PrintTemplate.Table, CompanySchema.PrintTemplateVersion.Table, CompanySchema.PrintTemplateSeal.Table,   // B6 draft (migration 0075, owner-authorized SQL bytes): print templates, their versions and seals (presentation only, no amount, no ledger effect)
          CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register: quantities and base amounts COPIED from the sealed invoice line and the receipt valuation, the journal entry id and the declared GRNI account; inert until the wiring slice
-+        CompanySchema.MigrationEvidenceItem.Table, CompanySchema.MigrationEvidenceRetain.Table,   // company 0084 (Phase 3.27 M8 migration evidence retention: append-only references to encrypted attachments and the legal hold flag; no amount, no balance, no posting, no financial history)
++        CompanySchema.MigrationEvidenceItem.Table, CompanySchema.MigrationEvidenceHold.Table,   // company 0084 (Phase 3.27 M8 migration evidence retention: append-only references to encrypted attachments and the legal hold flag; no amount, no balance, no posting, no financial history)
          CompanySchema.MigrationStage.Table, CompanySchema.MigrationStageEvent.Table, CompanySchema.MigrationDutyProfileRequest.Table, CompanySchema.MigrationDutyProfileVersion.Table,   // company 0083 (Phase 3.27 M4b migration stage persistence; INERT, apply and accept refused by the database; no amount, no balance, no posting, no financial history)
          CompanySchema.FxRateSource.Table, CompanySchema.FxRateKind.Table, CompanySchema.FxSourcedRate.Table, CompanySchema.FxAccountClassification.Table,   // company 0081
          CompanySchema.RecurringTemplate.Table, CompanySchema.RecurringRunSkip.Table,   // company 0079
@@ -525,7 +525,7 @@ index 48974904a..b5c46a949 100644
      }
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationEvidenceSchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationEvidenceSchemaTests.cs
 new file mode 100644
-index 000000000..51b42c9bd
+index 000000000..757049692
 --- /dev/null
 +++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationEvidenceSchemaTests.cs
 @@ -0,0 +1,78 @@
@@ -540,7 +540,7 @@ index 000000000..51b42c9bd
 +using At = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 +using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage;
 +using Ei = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceItem;
-+using Eh = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceRetain;
++using Eh = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold;
 +
 +namespace Hasm.Infrastructure.Tests;
 +
@@ -607,3 +607,19 @@ index 000000000..51b42c9bd
 +        Assert.DoesNotContain(At.KeyId, Code);                                                              // re-wrapping the key id is not touched
 +    }
 +}
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/RetentionExecutorTests.cs b/tests/unit/Hasm.Infrastructure.Tests/RetentionExecutorTests.cs
+index afc02bb2d..00d912757 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/RetentionExecutorTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/RetentionExecutorTests.cs
+@@ -78,6 +78,11 @@ public sealed class RetentionExecutorTests : IDisposable
+         // review H2 of #134: the exact R1 keys retention reads; a rename or a new hold table breaks this test (and the build of the reader) instead of failing open
+         Assert.Equal("t_282abaa0", Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map["LegalHold"]);
+         Assert.Equal("c_71754c89", Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map["LegalHold.ReleasedAtUtc"]);
++        // company 0084 (migration evidence legal hold): the keys the reader of retention uses for it; a rename breaks this test instead of failing open
++        Assert.Equal("t_fcff1145", Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map["MigrationEvidenceHold"]);
++        Assert.Contains("MigrationEvidenceHold", RetentionService.KnownHoldTables);
++        Assert.Contains($"CREATE TABLE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold.Table} ",
++            Hasm.Infrastructure.SystemDatabase.MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == RetentionService.EvidenceHoldMigrationVersion).Sql);
+         var holdTables = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map.Keys.Where(k => !k.Contains('.') && k.Contains("Hold", StringComparison.OrdinalIgnoreCase)).ToHashSet();
+         Assert.True(holdTables.SetEquals(RetentionService.KnownHoldTables), string.Join(", ", holdTables));
+         Assert.False(RetentionService.UnknownHoldTables());
