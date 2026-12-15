@@ -61,19 +61,56 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
         Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.Require(file)).Code);
     }
 
-    [Fact]
-    public void Every_Program_cs_command_is_classified_exactly_once_guarded_by_default_or_on_the_read_only_allow_list()
+    private sealed class FakeFs : UpdateOpenMarkerGuard.IStateFileSystem
     {
+        public readonly HashSet<string> Dirs = [], Files = []; public readonly HashSet<string> Unlistable = [];
+        public readonly Dictionary<string, List<string>> Entries = [];                           // directory -> entry names (also names of dirs the caller cannot traverse)
+        public bool DirectoryExists(string p) => Dirs.Contains(p);
+        public bool FileExists(string p) => Files.Contains(p);
+        public IReadOnlyList<string> EntryNames(string d) => Unlistable.Contains(d) ? throw new UnauthorizedAccessException() : Entries.GetValueOrDefault(d) ?? [];
+    }
+
+    [Fact]
+    public void D3_an_inaccessible_state_directory_or_ancestor_fails_closed_and_only_a_proven_absence_means_not_open()
+    {
+        var parent = Path.GetFullPath(Path.Combine(dir, "p")); var state = Path.Combine(parent, "state");
+        // Directory.Exists answers false for a path the caller may not traverse, but the parent lists it: it exists -> unreadable
+        var fs = new FakeFs(); fs.Dirs.Add(parent); fs.Entries[parent] = ["state"];
+        Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.IsOpen(state, fs)).Code);
+        // an inaccessible ANCESTOR: the nearest existing directory lists the first missing component
+        var deep = Path.Combine(state, "x", "y");
+        Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.IsOpen(deep, fs)).Code);
+        // proven absence (the parent lists nothing of that name) is not open
+        var absent = new FakeFs(); absent.Dirs.Add(parent); absent.Entries[parent] = ["other"];
+        Assert.False(UpdateOpenMarkerGuard.IsOpen(state, absent));
+        // the parent itself cannot be listed
+        var locked = new FakeFs(); locked.Dirs.Add(parent); locked.Unlistable.Add(parent);
+        Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.IsOpen(state, locked)).Code);
+        // an existing, listable state directory with and without the marker
+        var ok = new FakeFs(); ok.Dirs.Add(state); ok.Entries[state] = [];
+        Assert.False(UpdateOpenMarkerGuard.IsOpen(state, ok));
+        ok.Files.Add(Path.Combine(state, UpdateFileSteps.MarkerName));
+        Assert.True(UpdateOpenMarkerGuard.IsOpen(state, ok));
+    }
+
+    [Fact]
+    public void D1_every_ApprovalRouting_AdminCommands_key_is_classified_exactly_once_and_every_Program_cs_case_label_is_covered()
+    {
+        var admin = Hasm.Infrastructure.Approvals.ApprovalRouting.AdminCommands.Keys.ToHashSet(StringComparer.Ordinal);
+        Assert.True(admin.Count >= 82);
+        var guarded = UpdateOpenMarkerGuard.GuardRequired; var readOnly = UpdateOpenMarkerGuard.ReadOnly; var own = UpdateOpenMarkerGuard.UpdateOwn;
+        Assert.Equal(guarded.Count, guarded.Distinct().Count());
+        Assert.Empty(guarded.Intersect(readOnly.Keys)); Assert.Empty(guarded.Intersect(own.Keys)); Assert.Empty(readOnly.Keys.Intersect(own.Keys));
+        Assert.All(readOnly.Concat(own), kv => Assert.False(string.IsNullOrWhiteSpace(kv.Value)));                     // a stated reason for every exemption
+        var classified = guarded.Concat(readOnly.Keys).Concat(own.Keys).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(admin.OrderBy(c => c, StringComparer.Ordinal), classified.OrderBy(c => c, StringComparer.Ordinal));    // a new command fails until classified; a stale name fails too
+        Assert.Contains("provision-company", guarded);                                                                      // creates and migrates a company database
+        foreach (var k in new[] { "audit-keygen", "encryption-keygen", "backup-recovery-keygen", "identity-tag", "update-preflight" }) Assert.Contains(k, guarded);
+        // cross-check: every `case "<command>"` label of Program.cs is a classified command (the dispatch cannot add a command outside the register)
         var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
-        var commands = System.Text.RegularExpressions.Regex.Matches(program, "case \"([a-z][a-z0-9-]*)\"")
-            .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
-        Assert.NotEmpty(commands);
-        var guarded = UpdateOpenMarkerGuard.GuardRequired; var readOnly = UpdateOpenMarkerGuard.ReadOnly;
-        Assert.Empty(guarded.Intersect(readOnly));                                              // never both
-        Assert.Equal(guarded.Count, guarded.Distinct().Count()); Assert.Equal(readOnly.Count, readOnly.Distinct().Count());
-        var classified = guarded.Concat(readOnly).ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(commands.OrderBy(c => c, StringComparer.Ordinal), classified.OrderBy(c => c, StringComparer.Ordinal));   // a new command fails until classified; a name that is not a command fails too
-        Assert.DoesNotContain("provision-company", classified);
+        var labels = System.Text.RegularExpressions.Regex.Matches(program, "case \"([a-z][a-z0-9-]*)\"").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(labels);
+        Assert.Empty(labels.Except(classified));
         foreach (var w in UpdateOpenMarkerGuard.WiredCommands) Assert.Contains(w, guarded);
     }
 

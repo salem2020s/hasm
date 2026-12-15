@@ -5,7 +5,7 @@ namespace Hasm.Infrastructure.Updates;
 
 /// <summary>
 /// The one new database operation of the trial migration: a STREAMED copy (<c>pg_dump | pg_restore</c>, no dump file at rest) of <paramref name="live"/> into the NEW database <paramref name="trialName"/>. The source is only read: no session is terminated,
-/// no <c>ALLOW_CONNECTIONS</c> change, no downtime. <c>CREATE DATABASE ... TEMPLATE</c> is NOT used here (it needs a session-free source; D-628) and belongs to the D-175 apply window only. Refuses <c>copy_exists</c>; a failure leaves nothing behind that the caller does not drop.
+/// no <c>ALLOW_CONNECTIONS</c> change, no downtime. <c>CREATE DATABASE ... TEMPLATE</c> is NOT used here (it needs a session-free source; D-628) and belongs to the D-175 apply window only. Refuses <c>copy_exists</c>. CONTRACT (D-5): on ANY failure the copier removes its OWN half copy (the real one does, including on cancellation); the caller drops only a copy the copier RETURNED or one carrying this update's mark, so a half copy whose own cleanup failed stays and is reported <c>trial_copy_not_owned</c> (never dropped by name).
 /// </summary>
 public interface IUpdateTrialCopier
 {
@@ -64,11 +64,12 @@ public static class UpdateTrialSchemaGate
 /// LB-1 (a): preflight check 4 and the check-6 role comparison (D-173). For every target: a streamed disposable copy, the NEW trial migrator on the copy, the schema gate and audit-verify on the copy (M-5), and the drop of the copy (success, failure and cancellation).
 /// The roles are read before the first copy and after the last drop and compared with <see cref="UpdateRoleSnapshotCheck"/>; a difference refuses with <c>role_changed_by_update</c>. H-1: the applied migration names of every LIVE target are read before the first copy and
 /// after the last drop; any change refuses <c>trial_touched_live</c>. Only a copy this run created or that carries this update's ownership mark is ever dropped (M-1): a database that merely carries the trial NAME is never ours and is left alone.
-/// The live databases are never altered, quiesced or terminated. Inert until Cloud wires it (REQUEST-004).
+/// The live databases are never altered, quiesced or terminated. SCOPE of the live-untouched proof (D-6): it sees only the applied-migration journal rows and detects AFTER the fact (it is not prevention); an unreadable live journal is refused <c>trial_live_unreadable</c>.
+/// Prevention rests on the separate <see cref="IUpdateTrialMigrator"/> port and the Cloud adapter, which MUST refuse any database name that is not a <c>hupdt...</c> trial name (REQUEST-004). Inert until Cloud wires it.
 /// </summary>
 public static class UpdateTrialMigration
 {
-    public const string TrialFailedCode = "trial_migration_failed", TouchedLiveCode = "trial_touched_live", AuditVerifyCode = "trial_audit_verify", NotOwnedCode = "trial_copy_not_owned";
+    public const string TrialFailedCode = "trial_migration_failed", TouchedLiveCode = "trial_touched_live", AuditVerifyCode = "trial_audit_verify", NotOwnedCode = "trial_copy_not_owned", LiveUnreadableCode = "trial_live_unreadable";
 
     public static async Task<UpdatePreflightReport> RunAsync(IUpdateDatabaseOps ops, IUpdateTrialCopier copier, IUpdateTrialMigrator migrator, IUpdateTrialProofs proofs, UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct)
     {
@@ -120,7 +121,10 @@ public static class UpdateTrialMigration
         findings.AddRange(UpdateRoleSnapshotCheck.Compare(before, after).Findings);
         var liveAfter = await ReadLiveNamesAsync(ops, targets, ct);
         for (var i = 0; i < targets.Count; i++)
-            if (!SameNames(liveBefore[i], liveAfter[i])) findings.Add(new(TouchedLiveCode, targets[i].Tag));
+        {
+            if (liveBefore[i] is null || liveAfter[i] is null) findings.Add(new(LiveUnreadableCode, targets[i].Tag));      // D-6: an unreadable live journal proves nothing, never "unchanged"
+            else if (!SameNames(liveBefore[i], liveAfter[i])) findings.Add(new(TouchedLiveCode, targets[i].Tag));
+        }
         return new(findings.Count == 0, findings);
     }
 
@@ -138,7 +142,7 @@ public static class UpdateTrialMigration
         return r;
     }
 
-    private static bool SameNames(IReadOnlyList<string>? a, IReadOnlyList<string>? b) => (a is null && b is null) || (a is not null && b is not null && a.SequenceEqual(b, StringComparer.Ordinal));
+    private static bool SameNames(IReadOnlyList<string>? a, IReadOnlyList<string>? b) => a is not null && b is not null && a.SequenceEqual(b, StringComparer.Ordinal);
 
     /// <summary>M-2: drops every trial copy of the targets that carries THIS update's ownership mark (rollback compensation and the release sweep); never a database that merely has the name. Returns the number dropped.</summary>
     public static async Task<int> SweepOwnedTrialCopiesAsync(IUpdateDatabaseOps ops, string updateId, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct)
@@ -156,7 +160,7 @@ public static class UpdateTrialMigration
 /// <summary>
 /// The trial-migration preflight step (check 4). Per D-173 the AUTHORITATIVE repeat of the checks runs AFTER quiesce in the apply (M-6, lead decision): a trial before quiesce is advisory and never replaces it. The live databases are only read.
 /// The trial copies are dropped by the check itself on every normal path; after a crash (M-2) the compensation of this step and the release sweep drop every copy that carries this update's ownership mark.
-/// RESIDUAL (documented): a crash between the end of the streamed copy and the ownership mark leaves an UNMARKED <c>hupdt...</c> copy that no automatic sweep may touch (a database that merely carries the name is never ours); a re-run of the same update id is then refused <c>copy_exists</c> and the operator drops that one named copy.
+/// RESIDUALS (documented): (1) a copier whose own cleanup failed after a failed copy leaves an unmarked half copy, reported <c>trial_copy_not_owned</c> and left alone; (2) a crash between the end of the streamed copy and the ownership mark leaves an UNMARKED <c>hupdt...</c> copy that no automatic sweep may touch (a database that merely carries the name is never ours); a re-run of the same update id is then refused <c>copy_exists</c> and the operator drops that one named copy.
 /// </summary>
 public static class UpdateTrialSteps
 {

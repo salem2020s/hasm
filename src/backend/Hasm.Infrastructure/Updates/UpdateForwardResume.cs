@@ -57,7 +57,7 @@ public static class UpdateForwardResume
             UpdateRunResult result;
             try
             {
-                if (ports.WindowLocks is not null) ports.WindowLocks.EnsureHeldForAsync(journal.Observe(), CancellationToken.None).GetAwaiter().GetResult();     // M-3: the window locks are held again before anything runs
+                UpdateWindowLockHolder.EnsureForResumeAsync(ports.WindowLocks, journal.Observe(), CancellationToken.None).GetAwaiter().GetResult();     // M-3: the window locks are held again before anything runs
                 result = new UpdateApplyEngine(journal, ports.Plan()).ResumeAsync(ctx).GetAwaiter().GetResult();
             }
             finally { if (ports.WindowLocks is not null) { try { ports.WindowLocks.ReleaseAllAsync().GetAwaiter().GetResult(); } catch (UpdateApplyException) { /* the process ends; the locks die with their connections */ } } }

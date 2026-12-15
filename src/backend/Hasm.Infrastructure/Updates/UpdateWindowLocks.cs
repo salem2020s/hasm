@@ -47,9 +47,23 @@ public sealed class UpdateWindowLockHolder(IUpdateWindowLocks locks) : IAsyncDis
     public async Task EnsureHeldForAsync(UpdateJournalState journal, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(journal);
-        var open = journal.IntentSteps.Contains(UpdateWindowLockSteps.AcquireName) && !journal.RolledBackSteps.Contains(UpdateWindowLockSteps.AcquireName) && !journal.DoneSteps.Contains(UpdateWindowLockSteps.ReleaseName);
-        if (!open || held.Count == Enum.GetValues<UpdateWindowLockKind>().Length) return;
+        if (!IsWindowOpen(journal) || held.Count == Enum.GetValues<UpdateWindowLockKind>().Length) return;
         await AcquireAllAsync(ct);
+    }
+
+    /// <summary>The window is logically open: the acquire step has an intent, is not compensated and the release step is not Done.</summary>
+    public static bool IsWindowOpen(UpdateJournalState journal) =>
+        journal.IntentSteps.Contains(UpdateWindowLockSteps.AcquireName) && !journal.RolledBackSteps.Contains(UpdateWindowLockSteps.AcquireName) && !journal.DoneSteps.Contains(UpdateWindowLockSteps.ReleaseName);
+
+    /// <summary>
+    /// D-2, FAIL CLOSED entry for rollback and forward resume: with a holder it re-takes the locks (<see cref="EnsureHeldForAsync"/>); WITHOUT a holder (a composition that forgot <c>UpdateApplyPorts.WindowLocks</c>) a journal that shows an open window is
+    /// refused <c>window_locks_unavailable</c> before anything is compensated or resumed. A journal without a window needs no holder.
+    /// </summary>
+    public static async Task EnsureForResumeAsync(UpdateWindowLockHolder? holder, UpdateJournalState journal, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        if (holder is not null) { await holder.EnsureHeldForAsync(journal, ct); return; }
+        if (IsWindowOpen(journal)) throw new UpdateApplyException("window_locks_unavailable");
     }
 
     /// <summary>Releases in reverse order; a failing release does not stop the others (the first failure is rethrown afterwards).</summary>

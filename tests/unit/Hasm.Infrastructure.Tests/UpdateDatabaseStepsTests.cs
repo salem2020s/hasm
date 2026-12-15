@@ -171,9 +171,9 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     {
         public required FakeOps Ops; public required FakeMigrator Migrator; public required FakeAudit Audit; public required OkBackup Backup;
         public required string State; public required string Install; public required string Id; public required string Package;
-        public bool Healthy = true; public IUpdateApprovalGate? Gate;
+        public bool Healthy = true; public IUpdateApprovalGate? Gate; public UpdateWindowLockHolder? Locks;
         public UpdateApplyPorts Ports() => new(Backup, Healthy ? new UpdateDatabaseHealthCheck(Ops) : new Health(false),
-            UpdateDatabaseSteps.Quiesce(Ops, Audit), UpdateDatabaseSteps.Copies(Ops, FakeOps.All), UpdateDatabaseSteps.Migrate(Ops, Migrator, FakeOps.All), UpdateDatabaseSteps.OnApplied(Audit), UpdateDatabaseSteps.Reopen(Ops, FakeOps.All), Gate, Audit);
+            UpdateDatabaseSteps.Quiesce(Ops, Audit), UpdateDatabaseSteps.Copies(Ops, FakeOps.All), UpdateDatabaseSteps.Migrate(Ops, Migrator, FakeOps.All), UpdateDatabaseSteps.OnApplied(Audit), UpdateDatabaseSteps.Reopen(Ops, FakeOps.All), Gate, Audit, Locks);
     }
 
     private Rig NewRig(string previous = "1.1.0")
@@ -525,6 +525,75 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         r.Ops.OnCall = null;
         Assert.Equal(UpdateForwardResume.Ok, UpdateForwardResume.Run(ResumeArgs(r), new StringWriter(), new StringWriter(), r.Ports()));
         Assert.True(r.Ops.Roles["rt_sys"].Login);
+    }
+
+    private sealed class CountingLocks : IUpdateWindowLocks
+    {
+        public int Taken, Freed;
+        public Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct) { Taken++; return Task.FromResult<IUpdateWindowLock?>(new L(this, kind)); }
+        private sealed class L(CountingLocks o, UpdateWindowLockKind k) : IUpdateWindowLock { public UpdateWindowLockKind Kind => k; public ValueTask DisposeAsync() { o.Freed++; return ValueTask.CompletedTask; } }
+    }
+
+    private static string[] RollbackArgs(Rig r) => ["update-rollback", "--state-dir", r.State, "--install-dir", r.Install];
+
+    [Fact]
+    public async Task D2_the_forward_resume_command_takes_the_four_window_locks_before_the_engine_and_releases_them()
+    {
+        var r = NewRig(); var first = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(first);
+        var reopened = false;
+        r.Audit.OnWrite = code => { if (code == UpdateAuditEvents.UpdateApplied) reopened = true; };
+        r.Ops.OnCall = op => { if (reopened && op == "set-role") throw new UpdateApplyException(UpdateDbCodes.ReopenFailed); };
+        Assert.Equal(UpdateRunResult.ForwardFailed, await Engine(r).RunAsync(Ctx(r)));
+        Assert.Equal(4, first.Taken);
+        await r.Locks.DisposeAsync();                                                   // the first process died: its lock sessions are gone
+        r.Ops.OnCall = null;
+        var second = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(second);
+        Assert.Equal(UpdateForwardResume.Ok, UpdateForwardResume.Run(ResumeArgs(r), new StringWriter(), new StringWriter(), r.Ports()));
+        Assert.Equal(4, second.Taken);                                                  // re-taken by the NEW process BEFORE the engine ran
+        Assert.Equal(4, second.Freed);                                                  // and released when the command ended
+    }
+
+    [Fact]
+    public async Task D2_the_rollback_command_takes_the_four_window_locks_before_compensating()
+    {
+        var r = NewRig(); var first = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(first);
+        r.Ops.CrashAtCall = 20;
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        r.Ops.CrashAtCall = 0;
+        await r.Locks.DisposeAsync();
+        var second = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(second);
+        UpdateApplyCommands.Run(RollbackArgs(r), new StringWriter(), new StringWriter(), r.Ports());
+        Assert.Equal(UpdateOutcome.RolledBack, new UpdateApplyJournal(r.State).Observe().Outcome);
+        Assert.Equal(4, second.Taken);
+        Assert.Equal(4, second.Freed);
+    }
+
+    [Fact]
+    public async Task D2_rollback_and_resume_refuse_window_locks_unavailable_when_the_journal_shows_a_window_but_no_holder_is_composed()
+    {
+        var r = NewRig(); r.Locks = new UpdateWindowLockHolder(new CountingLocks());
+        r.Ops.CrashAtCall = 20;
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        r.Ops.CrashAtCall = 0; await r.Locks.DisposeAsync(); r.Locks = null;
+        var calls = r.Ops.Log.Count;
+        using var e1 = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(RollbackArgs(r), new StringWriter(), e1, r.Ports()));
+        Assert.Contains("window_locks_unavailable", e1.ToString());
+        Assert.Equal(calls, r.Ops.Log.Count);                                           // nothing compensated
+        Assert.NotEqual(UpdateOutcome.RolledBack, new UpdateApplyJournal(r.State).Observe().Outcome);
+        // the forward resume: a journal past the point of no return with an open window
+        var r2 = NewRig(); r2.Locks = new UpdateWindowLockHolder(new CountingLocks());
+        var reopened = false;
+        r2.Audit.OnWrite = code => { if (code == UpdateAuditEvents.UpdateApplied) reopened = true; };
+        r2.Ops.OnCall = op => { if (reopened && op == "set-role") throw new UpdateApplyException(UpdateDbCodes.ReopenFailed); };
+        Assert.Equal(UpdateRunResult.ForwardFailed, await Engine(r2).RunAsync(Ctx(r2)));
+        r2.Ops.OnCall = null; await r2.Locks.DisposeAsync(); r2.Locks = null;
+        var calls2 = r2.Ops.Log.Count;
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(ResumeArgs(r2), new StringWriter(), e2, r2.Ports()));
+        Assert.Contains("window_locks_unavailable", e2.ToString());
+        Assert.Equal(calls2, r2.Ops.Log.Count);
+        Assert.Equal(UpdateOutcome.ForwardFailed, new UpdateApplyJournal(r2.State).Observe().Outcome);
     }
 
     [Fact]
