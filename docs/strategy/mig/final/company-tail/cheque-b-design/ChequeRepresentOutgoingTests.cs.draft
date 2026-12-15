@@ -1,0 +1,268 @@
+// CANDIDATE PostgreSQL facts for company migration 0084 (cheque re-presentation, outgoing Returned, Stopped). Destination once authorized:
+// tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs, on the base class of ChequeRegisterTests (CommercialTestBase: Prepare, NewBranchId, Sql, Sql<T>, Options) plus the FailMessage(IsolationLevel, params string[]) helper of B6TestBase
+// (statements of ONE transaction; returns the refusal text, null = committed): the helper must be shared or copied when wiring. NO Skip. NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED.
+// Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh. Expected counts to register (DP-02, from source discovery): 17 [PostgresFact] + 1 [PostgresRoleFact] = 18.
+// Conventions: raw SQL only (the guards are the unit under test, no service is involved); a transition is ONE transaction: the log row FIRST, then the cheque UPDATE (revision + 1); the cheque row guard compares the transaction id the log guard stamps.
+//
+// MUTATION LIST (each must fail at least the named fact; the unit draft ChequeRepresentOutgoingSchemaTests covers the text-level mutations):
+//  P1  cycle guard ignores the setting or treats "no row" as enabled                      -> Representation_is_refused_without_setting_and_with_a_disabled_newest_version
+//  P2  cycle guard reads the OLDEST setting version instead of the newest                 -> A_later_disabling_version_closes_representation_again
+//  P3  the setting CHECK lets an enabled version without legal reference or same approver -> The_setting_table_is_versioned_append_only_and_an_enabled_version_needs_reference_and_a_second_person
+//  P4  cycle number or sequence number not enforced                                       -> Cycle_and_sequence_numbers_are_enforced_and_an_idempotency_key_cannot_repeat
+//  P5  the old log keeps accepting rows after a re-presentation                           -> After_a_representation_the_original_log_is_frozen_for_that_cheque_and_a_deposit_cannot_repeat_within_a_cycle
+//  P6  register guard accepts a state change with no record, or a record of another transaction -> A_cheque_state_change_needs_its_record_of_the_same_transaction_in_either_log
+//  P7  consistency function misses a log row kept after a rollback to a savepoint         -> A_cycle_row_kept_after_a_savepoint_rollback_fails_at_commit
+//  P8  max count not enforced                                                              -> The_maximum_number_of_representations_is_enforced
+//  P9  outgoing 4 to 0 or incoming 0 to 4 becomes legal                                    -> Outgoing_returned_needs_a_reason_and_no_other_new_edge_exists
+//  P10 stop mark allowed for an incoming cheque, outside the cancelling transaction, twice, or with a blank reason -> The_stop_mark_* (two facts)
+//  P11 the replaced row guard stops freezing a column (for example a 0083 identity column reverted by this replacement) -> The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time
+//  P12 legacy edge broken by the replacement (0071 consistency branch)                    -> Legacy_first_cycle_transitions_behave_exactly_as_before
+//  P13 runtime role may UPDATE, DELETE or TRUNCATE a new table                              -> The_runtime_role_can_only_select_and_insert_the_new_tables
+//  P14 a writer other than the cheque + cycle log + setting tables is touched by a re-presentation (any ledger or stock table) -> A_representation_writes_only_the_register_and_the_cycle_log
+using System.Data;
+using Npgsql;
+using Ch = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Cheque;
+using Tr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeTransition;
+using Cy = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeCycleTransition;
+using Sm = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeStopMark;
+using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRepresentSetting;
+
+namespace Hasm.Database.IntegrationTests;
+
+public class ChequeRepresentOutgoingTests : CommercialTestBase
+{
+    private const IsolationLevel RC = IsolationLevel.ReadCommitted;
+    private static readonly Guid U1 = Guid.NewGuid(), U2 = Guid.NewGuid();
+    private Guid branch; private int n;
+    private static string M(string? m) => m ?? "(committed)";
+    // AsRuntime(statement) is the B6TestBase helper that runs a statement as the runtime role and returns the refusal text (null = succeeded); signature to be confirmed when wiring.
+    private async Task<Dictionary<string, long>> Footprint()
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)); await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT c.relname, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', c.relname), false, true, '')))[1]::text::bigint FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE s.nspname = 'public' AND c.relkind = 'r' ORDER BY 1", conn);
+        var map = new Dictionary<string, long>(); await using var r = await cmd.ExecuteReaderAsync(); while (await r.ReadAsync()) map[r.GetString(0)] = r.GetInt64(1); return map;
+    }
+    private async Task<List<string>> Rows(string query)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)); await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(query, conn); var list = new List<string>(); await using var r = await cmd.ExecuteReaderAsync(); while (await r.ReadAsync()) list.Add(r.GetString(0)); return list;
+    }
+    private string Key() => $"key-{++n:000000}xx";
+    private static readonly string Hash = new('a', 64);
+
+    private async Task Setup() { await Prepare(); branch = await NewBranchId("CQ84"); }
+
+    /// <summary>A registered cheque (direction 1 incoming, 2 outgoing) in Portfolio at revision 1; returns its id.</summary>
+    private async Task<Guid> NewCheque(int dir = 1)
+    {
+        var id = Guid.NewGuid();
+        await Sql($"INSERT INTO {Ch.Table} ({Ch.Id},{Ch.Direction},{Ch.State},{Ch.BranchId},{Ch.BankName},{Ch.ChequeNumber},{Ch.PartyId},{Ch.CurrencyCode},{Ch.Amount},{Ch.IssueDate},{Ch.DueDate},{Ch.Revision},{Ch.IdempotencyKey},{Ch.PayloadHash},{Ch.CreatedBy},{Ch.CreatedAtUtc},{Ch.UpdatedAtUtc}) " +
+            $"VALUES ('{id}',{dir},0,'{branch}','Bank 84','N-{++n:000000}',NULL,'JOD',100,'2026-03-01','2026-04-01',1,'{Key()}','{Hash}','{U1}',now(),now())");
+        return id;
+    }
+    /// <summary>Statements of one transition recorded in the ORIGINAL log: the log row, then the register change.</summary>
+    private string[] Old(Guid id, long rev, int from, int to, string? note = null) =>
+        [$"INSERT INTO {Tr.Table} ({Tr.Id},{Tr.ChequeId},{Tr.FromState},{Tr.ToState},{Tr.IdempotencyKey},{Tr.PayloadHash},{Tr.ActorId},{Tr.OccurredAtUtc},{Tr.Note},{Tr.TxId}) VALUES ('{Guid.NewGuid()}','{id}',{from},{to},'{Key()}','{Hash}','{U1}',now(),{(note is null ? "NULL" : $"'{note}'")},0)",
+         $"UPDATE {Ch.Table} SET {Ch.State}={to},{Ch.Revision}={rev},{Ch.UpdatedAtUtc}=now() WHERE {Ch.Id}='{id}'"];
+    private string CycRow(Guid id, long seq, int cycle, int from, int to, string? reason = null, string? key = null, string setting = "NULL") =>
+        $"INSERT INTO {Cy.Table} ({Cy.Id},{Cy.ChequeId},{Cy.SeqNo},{Cy.CycleNo},{Cy.FromState},{Cy.ToState},{Cy.IdempotencyKey},{Cy.PayloadHash},{Cy.ActorId},{Cy.OccurredAtUtc},{Cy.Reason},{Cy.SettingVersion},{Cy.TxId}) VALUES ('{Guid.NewGuid()}','{id}',{seq},{cycle},{from},{to},'{key ?? Key()}','{Hash}','{U1}',now(),{(reason is null ? "NULL" : $"'{reason}'")},{setting},0)";
+    private static string Reg(Guid id, long rev, int to) => $"UPDATE {Ch.Table} SET {Ch.State}={to},{Ch.Revision}={rev},{Ch.UpdatedAtUtc}=now() WHERE {Ch.Id}='{id}'";
+    /// <summary>A transition recorded in the CYCLE log (log row first, then the register change); setting version is stamped by the database for a re-presentation.</summary>
+    private string[] Cyc(Guid id, long rev, long seq, int cycle, int from, int to, string? reason = null) => [CycRow(id, seq, cycle, from, to, reason), Reg(id, rev, to)];
+    private async Task Run(params string[][] transitions) { foreach (var t in transitions) Assert.Null(await FailMessage(RC, t)); }
+    private Task AddSetting(long version, bool enabled, short? max = null, bool valid = true) => Sql($"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.MaxRepresentCount},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) " +
+        $"VALUES ({version},{(enabled ? "true" : "false")},{(enabled ? "'legal review LV-1'" : "NULL")},{(max is null ? "NULL" : max.ToString())},'{U1}',{(enabled ? $"'{U2}'" : "NULL")},'{Key()}','{Hash}',now())");
+    /// <summary>An incoming cheque returned in its first cycle (0 to 1 to 4), revision 3, state 4.</summary>
+    private async Task<Guid> Returned()
+    {
+        var id = await NewCheque(); await Run(Old(id, 2, 0, 1), Old(id, 3, 1, 4)); return id;
+    }
+
+    [PostgresFact] public async Task Representation_is_refused_without_setting_and_with_a_disabled_newest_version()
+    {
+        await Setup(); var id = await Returned();
+        Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "customer re-presents"))));
+        await AddSetting(1, false);
+        Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "customer re-presents"))));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal(4, await Sql<int>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
+    }
+
+    [PostgresFact] public async Task The_setting_table_is_versioned_append_only_and_an_enabled_version_needs_reference_and_a_second_person()
+    {
+        await Setup();
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {St.Table}"));   // nothing seeded: empty means disabled
+        Assert.Contains("contiguous", M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.RecordedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (2,false,'{U1}','{Key()}','{Hash}',now())")));
+        // enabled without legal reference, without approver, approver = recorder: the CHECK refuses each
+        foreach (var (legal, approver) in new[] { ("NULL", $"'{U2}'"), ("'LV'", "NULL"), ("'LV'", $"'{U1}'") })
+            Assert.Contains(St.CkValues, M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (1,true,{legal},'{U1}',{approver},'{Key()}','{Hash}',now())")));
+        await AddSetting(1, true, 3);
+        foreach (var stmt in new[] { $"UPDATE {St.Table} SET {St.Enabled}=false", $"DELETE FROM {St.Table}", $"TRUNCATE {St.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+    }
+
+    [PostgresFact] public async Task A_later_disabling_version_closes_representation_again()
+    {
+        await Setup(); var id = await Returned(); await AddSetting(1, true); await AddSetting(2, false);
+        Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r"))));
+        await AddSetting(3, true);
+        Assert.Null(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r")));
+        Assert.Equal(3L, await Sql<long>($"SELECT {Cy.SettingVersion} FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));   // the database stamped the version it relied on
+    }
+
+    [PostgresFact] public async Task A_representation_moves_a_returned_incoming_cheque_to_portfolio_and_a_second_cycle_completes_with_a_gapless_log()
+    {
+        await Setup(); var id = await Returned(); await AddSetting(1, true);
+        await Run(Cyc(id, 4, 1, 1, 4, 0, "customer paid the fee"), Cyc(id, 5, 2, 2, 0, 1), Cyc(id, 6, 3, 2, 1, 3));
+        Assert.Equal(3, await Sql<int>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'")); Assert.Equal(6L, await Sql<long>($"SELECT {Ch.Revision} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
+        Assert.Equal(3L, await Sql<long>($"SELECT count(*) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
+        // Collected is terminal in the second cycle as in the first
+        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(id, 7, 4, 2, 3, 1))));
+    }
+
+    [PostgresFact] public async Task Representation_needs_a_reason_the_returned_state_and_an_incoming_cheque()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        Assert.Contains(Cy.CkValues, M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, null))));   // no reason
+        var deposited = await NewCheque(); await Run(Old(deposited, 2, 0, 1));
+        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(deposited, 3, 1, 1, 1, 0, "r"))));   // not Returned
+        var outgoing = await NewCheque(2); await Run(Old(outgoing, 2, 0, 4, "bank refused"));
+        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(outgoing, 3, 1, 1, 4, 0, "r"))));   // outgoing Returned is terminal
+        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(await Returned(), 4, 1, 1, 4, 5, "r"))));
+    }
+
+    [PostgresFact] public async Task Cycle_and_sequence_numbers_are_enforced_and_an_idempotency_key_cannot_repeat()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        Assert.Contains("gapless", M(await FailMessage(RC, Cyc(id, 4, 2, 1, 4, 0, "r"))));
+        Assert.Contains("cycle number", M(await FailMessage(RC, Cyc(id, 4, 1, 2, 4, 0, "r"))));
+        Assert.Null(await FailMessage(RC, CycRow(id, 1, 1, 4, 0, "r", key: "fixed-key-0001"), Reg(id, 4, 0)));
+        Assert.Contains("cycle number", M(await FailMessage(RC, Cyc(id, 5, 2, 1, 0, 1))));   // after one representation the next row is cycle 2
+        Assert.Contains(Cy.UqIdempotency, M(await FailMessage(RC, CycRow(id, 2, 2, 0, 1, key: "fixed-key-0001"), Reg(id, 5, 1))));   // a repeated bank notification or retried request writes no second row
+    }
+
+    [PostgresFact] public async Task After_a_representation_the_original_log_is_frozen_for_that_cheque_and_a_deposit_cannot_repeat_within_a_cycle()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        await Run(Cyc(id, 4, 1, 1, 4, 0, "r"), Cyc(id, 5, 2, 2, 0, 1));
+        Assert.Contains("cycle transition log", M(await FailMessage(RC, Old(id, 6, 1, 2))));   // the 0071 log takes no more rows (its unused from state 2 would otherwise slip through)
+        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(id, 6, 3, 2, 0, 1))));   // deposit twice: not the current state / unique cycle+from
+        Assert.Contains("gapless", M(await FailMessage(RC, Cyc(id, 6, 5, 2, 1, 2))));
+    }
+
+    [PostgresFact] public async Task The_maximum_number_of_representations_is_enforced()
+    {
+        await Setup(); await AddSetting(1, true, 1); var id = await Returned();
+        await Run(Cyc(id, 4, 1, 1, 4, 0, "r"), Cyc(id, 5, 2, 2, 0, 1), Cyc(id, 6, 3, 2, 1, 4));
+        Assert.Contains("maximum", M(await FailMessage(RC, Cyc(id, 7, 4, 2, 4, 0, "r2"))));
+        await AddSetting(2, true, 2);   // a later version raises the limit
+        Assert.Null(await FailMessage(RC, Cyc(id, 7, 4, 2, 4, 0, "r2")));
+    }
+
+    [PostgresFact] public async Task A_cheque_state_change_needs_its_record_of_the_same_transaction_in_either_log()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        Assert.Contains("only together with its transition record", M(await FailMessage(RC, Reg(id, 4, 0))));   // no record at all
+        await Run(Cyc(id, 4, 1, 1, 4, 0, "r"));
+        // a record committed in an EARLIER transaction does not license a later register change (Portfolio to Deposited has no record of THIS transaction), and the revision must advance by one
+        Assert.Contains("only together with its transition record", M(await FailMessage(RC, Reg(id, 5, 1))));
+        Assert.Contains("revision by exactly one", M(await FailMessage(RC, Reg(id, 7, 1))));
+        // original log cannot carry a transition into Portfolio (its CHECK), so the register change has no admissible record there
+        Assert.Contains(Tr.CkValues, M(await FailMessage(RC, Old(await Returned(), 4, 4, 0))));
+    }
+
+    [PostgresFact] public async Task A_cycle_row_kept_after_a_savepoint_rollback_fails_at_commit()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        var message = await FailMessage(RC, CycRow(id, 1, 1, 4, 0, "r"), "SAVEPOINT s1", Reg(id, 4, 0), "ROLLBACK TO SAVEPOINT s1");
+        Assert.Contains("revision does not match", M(message));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
+    }
+
+    [PostgresFact] public async Task Outgoing_returned_needs_a_reason_and_no_other_new_edge_exists()
+    {
+        await Setup(); var a = await NewCheque(2);
+        Assert.Contains("needs a reason", M(await FailMessage(RC, Old(a, 2, 0, 4))));
+        Assert.Null(await FailMessage(RC, Old(a, 2, 0, 4, "bank refused the cheque")));
+        foreach (var to in new[] { 1, 2, 3, 5 }) Assert.Contains("illegal", M(await FailMessage(RC, Old(a, 3, 4, to))));
+        var i = await NewCheque(1);
+        Assert.Contains("illegal", M(await FailMessage(RC, Old(i, 2, 0, 4, "x"))));   // incoming 0 to 4 stays illegal
+        foreach (var to in new[] { 3 }) Assert.Null(await FailMessage(RC, Old(await NewCheque(2), 2, 0, to)));   // legacy outgoing 0 to 3
+    }
+
+    [PostgresFact] public async Task The_stop_mark_turns_an_outgoing_cancellation_into_a_stop_in_the_same_transaction_only()
+    {
+        await Setup(); var a = await NewCheque(2);
+        var mark = $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{a}','payment stopped before presentation','{U1}',now())";
+        Assert.Contains("belongs to a cancelled outgoing cheque", M(await FailMessage(RC, mark)));   // still in Portfolio
+        Assert.Null(await FailMessage(RC, [.. Old(a, 2, 0, 5), mark]));
+        Assert.Contains(Sm.Pk, M(await FailMessage(RC, mark)));   // one mark per cheque
+        foreach (var stmt in new[] { $"UPDATE {Sm.Table} SET {Sm.Reason}='x'", $"DELETE FROM {Sm.Table}", $"TRUNCATE {Sm.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+        // a cancellation committed earlier cannot be marked later (the mark belongs to the transaction of the cancellation)
+        var b = await NewCheque(2); await Run(Old(b, 2, 0, 5));
+        Assert.Contains("transaction of the cancellation", M(await FailMessage(RC, mark.Replace(a.ToString(), b.ToString()))));
+    }
+
+    [PostgresFact] public async Task The_stop_mark_is_refused_for_incoming_cheques_and_blank_reasons_and_a_rolled_back_cancellation_never_commits()
+    {
+        await Setup(); var inc = await NewCheque(1); await Run(Old(inc, 2, 0, 5));
+        Assert.Contains("belongs to a cancelled outgoing cheque", M(await FailMessage(RC, $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{inc}','r','{U1}',now())")));
+        var a = await NewCheque(2);
+        Assert.Contains(Sm.CkValues, M(await FailMessage(RC, [.. Old(a, 2, 0, 5), $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{a}','  ','{U1}',now())"])));
+        var b = await NewCheque(2); var o = Old(b, 2, 0, 5);
+        var msg = await FailMessage(RC, o[0], "SAVEPOINT s1", o[1], $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{b}','r','{U1}',now())", "ROLLBACK TO SAVEPOINT s1");
+        Assert.Contains("revision does not match", M(msg));   // the log row kept after the register change was rolled back never commits (the mark, written after the cancellation, is rolled back with it; its own deferred check is defence in depth)
+    }
+
+    [PostgresFact] public async Task Legacy_first_cycle_transitions_behave_exactly_as_before()
+    {
+        await Setup(); var a = await NewCheque(); await Run(Old(a, 2, 0, 1), Old(a, 3, 1, 2), Old(a, 4, 2, 3));
+        Assert.Contains("illegal", M(await FailMessage(RC, Old(a, 5, 3, 4))));
+        var b = await NewCheque(); Assert.Null(await FailMessage(RC, Old(b, 2, 0, 5)));
+        var c = await NewCheque(2); Assert.Null(await FailMessage(RC, Old(c, 2, 0, 3)));
+        var d = await NewCheque(2); Assert.Contains("illegal", M(await FailMessage(RC, Old(d, 2, 0, 1))));
+        var e = await NewCheque(); Assert.Contains("illegal", M(await FailMessage(RC, Old(e, 2, 0, 0))));   // no transition into Portfolio from Portfolio
+        var f = await Returned(); Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(f, 4, 1, 1, 4, 0, "r"))));
+        Assert.Contains("only together", M(await FailMessage(RC, Reg(f, 4, 0))));   // default OFF: no way around it by writing the register alone
+    }
+
+    [PostgresFact] public async Task The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time()
+    {
+        await Setup(); var id = await NewCheque();
+        var cols = await Rows($"SELECT column_name || '|' || data_type FROM information_schema.columns WHERE table_name = '{Ch.Table}' ORDER BY ordinal_position");
+        Assert.NotEmpty(cols);
+        foreach (var col in cols.Select(c => c.Split('|')).Where(c => c[0] != Ch.State && c[0] != Ch.Revision && c[0] != Ch.UpdatedAtUtc))
+        {
+            var changed = col[1] switch
+            {
+                "uuid" => "gen_random_uuid()", "date" => $"{col[0]} + 1", "numeric" => $"{col[0]} + 1", "smallint" => $"{col[0]} + 1", "bigint" => $"{col[0]} + 1",
+                "timestamp with time zone" => $"{col[0]} + interval '1 second'", "character" => $"repeat('b', 64)", _ => $"{col[0]} || 'x'"
+            };
+            Assert.Contains("only the state of a registered cheque changes", M(await FailMessage(RC, $"UPDATE {Ch.Table} SET {col[0]} = {changed} WHERE {Ch.Id}='{id}'")));   // a column added by a LATER migration (cheque identity 0083) must appear here too
+        }
+    }
+
+    [PostgresFact] public async Task A_representation_writes_only_the_register_and_the_cycle_log()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        var before = await Footprint(); await Run(Cyc(id, 4, 1, 1, 4, 0, "r")); var after = await Footprint();
+        Assert.Equal(new[] { Ch.Table, Cy.Table }.OrderBy(x => x), after.Where(kv => !before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).OrderBy(x => x));   // no journal, stock, receivable or bank table
+    }
+
+    [PostgresFact] public async Task Two_concurrent_representations_of_one_cheque_serialise_and_exactly_one_commits()
+    {
+        await Setup(); await AddSetting(1, true); var id = await Returned();
+        var results = await Task.WhenAll(FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r")), FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r")));
+        Assert.Equal(1, results.Count(r => r is null)); Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
+    }
+
+    [PostgresRoleFact] public async Task The_runtime_role_can_only_select_and_insert_the_new_tables()
+    {
+        await Setup();
+        foreach (var table in new[] { St.Table, Cy.Table, Sm.Table })
+        {
+            foreach (var stmt in new[] { $"UPDATE {table} SET {(table == St.Table ? St.Enabled : table == Cy.Table ? Cy.Reason : Sm.Reason)} = {(table == St.Table ? "true" : "'x'")}", $"DELETE FROM {table}", $"TRUNCATE {table}" })
+                Assert.Contains("permission denied", M(await AsRuntime(stmt)));
+            Assert.Null(await AsRuntime($"SELECT count(*) FROM {table}"));
+        }
+        Assert.Contains("permission denied", M(await AsRuntime($"UPDATE {Ch.Table} SET {Ch.Amount} = 1")));   // unchanged: only the state is updatable (0071 grants the table, the guard limits the columns)
+    }
+}
