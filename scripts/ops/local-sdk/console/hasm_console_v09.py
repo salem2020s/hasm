@@ -360,6 +360,7 @@ def supervised_setup(args, here=None):
     s = {'supervised': True, 'cwd': cwd, 'linux': linux, 'distro': distro, 'task': hm.group(1), 'base': base, 'allowed': allowed, 'commands': cmds,
             'brief': need['TASK.md'].read_text(encoding='utf-8-sig'), 'finish': finish.read_text(encoding='utf-8').strip() if finish.is_file() else None}
     s['phase_manifest'] = load_phase_manifest(s)
+    if 'real-backend-e2e' in s['phase_manifest']['capabilities']: e2e_runner(s)
     return s
 
 
@@ -634,9 +635,37 @@ def _dotnet_rule(s, a):
     return None
 
 
+E2E_ALIAS = re.compile(r'hasm-e2e (smoke|v4|all)')
+E2E_KIT = 'run-local-v4-e2e.sh'
+
+
+def e2e_alias(s, cmd):
+    """Only these three exact virtual commands; no arbitrary invocation, args or path."""
+    m = E2E_ALIAS.fullmatch(cmd) if isinstance(cmd,str) else None
+    if not m or s.get('task') != 'LW-V4' or 'real-backend-e2e' not in s.get('phase_manifest',{}).get('capabilities',[]):
+        return None
+    return m.group(1)
+
+
+def e2e_runner(s):
+    """An owner-installed file outside the repo. Refuse missing, symlink or changed bytes."""
+    p=Path(s['cwd']).parent/'kit'/E2E_KIT
+    receipt=p.with_suffix('.sha256')
+    if p.is_symlink() or receipt.is_symlink() or not p.is_file() or not receipt.is_file() or p.stat().st_size>131072:
+        raise RuntimeError('owner-installed E2E runner/receipt missing or invalid')
+    import hashlib
+    actual=hashlib.sha256(p.read_bytes()).hexdigest()
+    if receipt.read_text(encoding='ascii').strip().lower()!=actual:
+        raise RuntimeError('E2E runner hash mismatch')
+    return str(p)
+
+
 def bash_decision(s, cmd):
     """Supervised Bash guard, FAIL CLOSED: auto-allow only simple allow-listed commands; hard-deny network, privilege, secret and outside paths; anything else -> ask the owner (/run)."""
     if not isinstance(cmd, str) or not cmd.strip(): return False, 'empty command'
+    if e2e_alias(s,cmd):
+        try: e2e_runner(s); return True,''
+        except Exception as exc: return False,str(exc)
     if hard_denied(cmd): return False, 'HARD-DENIED (network, privilege, credentials, git remote/config, or a path outside the workdir); not available even through /run'
     try: segs = shell_words(cmd)
     except ValueError as exc: return False, f'not a simple command ({exc}); ask the owner to run it with /run <command>'
@@ -671,7 +700,20 @@ def is_pg_wrapper_command(cmd):
 async def supervised_guard_async(s, data):
     out = await worker_guard_async(s, data)
     if out == {} and isinstance(data, dict) and data.get('tool_name') == 'Bash':
-        inp = dict(data['tool_input']); orig = inp['command']; inp['command'] = bash_prefix(s) + orig; inp['timeout'] = PG_TIMEOUT_MS if is_pg_wrapper_command(orig) or orig in ('npm --prefix src/frontend run qa:screens', 'npm --prefix src/frontend run test:geometry', 'npm --prefix src/frontend run test', 'npm --prefix src/frontend run build') else 600000
+        inp = dict(data['tool_input']); orig = inp['command']
+        suite=e2e_alias(s,orig)
+        if suite:
+            import shlex
+            try: runner=e2e_runner(s)
+            except Exception as exc:
+                return {'hookSpecificOutput': {'hookEventName':'PreToolUse','permissionDecision':'deny','permissionDecisionReason':str(exc)}}
+            # Fixed command, clean environment, no model-controlled path or extra arguments.
+            argv=['/usr/bin/env','-i','HOME=/home/salem','USER=salem','LOGNAME=salem','PATH=/usr/local/bin:/usr/bin:/bin','LANG=C.UTF-8','TZ=UTC','/bin/bash','--noprofile','--norc',runner,'LW-V4',suite]
+            inp['command']=shlex.join(argv)
+            inp['timeout']=PG_TIMEOUT_MS
+        else:
+            inp['command'] = bash_prefix(s) + orig
+            inp['timeout'] = PG_TIMEOUT_MS if is_pg_wrapper_command(orig) or orig in ('npm --prefix src/frontend run qa:screens', 'npm --prefix src/frontend run test:geometry', 'npm --prefix src/frontend run test', 'npm --prefix src/frontend run build') else 600000
         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'updatedInput': inp}}
     return out
 
@@ -757,7 +799,7 @@ def supervised_prompt_text(s):
             'PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
             'ask the owner to run it with /run (the owner may approve it while you work: it then runs between your turns and its output reaches you as the next message). Never read or print secrets. Never claim a test passed unless you saw its output. '
             'Completion: only when EVERY authorized parent is DONE or DELIVERED-VALIDATED and final evidence exists may your last line be ALL_TASKS_COMPLETE. BLOCKED and BLOCKED-PARTIAL are NOT completion. When all remaining work genuinely depends on external inputs, record the exact blocker per parent, evidence and next action, then end with WAITING_DEPENDENCIES on its own last line. Do not invent busywork or repeatedly reclassify unchanged tasks. '
-            'never use either marker as the last line of a checkpoint, quote or example.\n\n' + brief + '\n\nV09 OWNER RUNTIME POLICY: completion is measured against the pinned full-phase manifest, not V3 parent IDs. You own the full authorized vertical phase; plan and execute its internal milestones autonomously; do not ask for routine approvals already granted. Run preauthorized commands directly. Maintain docs/evidence/lw-v4/STATE.md with one table row per pinned phase: | phase ID | status | evidence or N-number references |. Use separate PLAN.md for self-managed internal tasks. Each blocked phase must reference a named N-number row in NEEDS.md, and all eligible milestones must be exhausted before waiting. FINAL.md and METRICS.md are required and all authorized work must be committed before waiting or completion. Do not declare a phase done without implemented features and observed required test evidence. The following phase IDs and test capabilities are authoritative: ' + json.dumps(s.get('phase_manifest', {}), ensure_ascii=False) + '. All task scope, approvals, security and accounting restrictions remain binding.')
+            'never use either marker as the last line of a checkpoint, quote or example.\n\n' + brief + '\n\nV09 OWNER RUNTIME POLICY: completion is measured against the pinned full-phase manifest, not V3 parent IDs. You own the full authorized vertical phase; plan and execute its internal milestones autonomously; do not ask for routine approvals already granted. Run preauthorized commands directly. If real-backend-e2e capability is present, use the exact virtual Bash commands hasm-e2e smoke (existing E2E-001), hasm-e2e v4 (new V4 specs only, requires nonzero discovery), and hasm-e2e all (entire real-backend suite). The console resolves these to the owner-installed unprivileged wrapper. Never invoke arbitrary shell paths, use root, or print test credentials. A failure is not completion; fix authorized defects and rerun. Maintain docs/evidence/lw-v4/STATE.md with one table row per pinned phase: | phase ID | status | evidence or N-number references |. Use separate PLAN.md for self-managed internal tasks. Each blocked phase must reference a named N-number row in NEEDS.md, and all eligible milestones must be exhausted before waiting. FINAL.md and METRICS.md are required and all authorized work must be committed before waiting or completion. Do not declare a phase done without implemented features and observed required test evidence. The following phase IDs and test capabilities are authoritative: ' + json.dumps(s.get('phase_manifest', {}), ensure_ascii=False) + '. All task scope, approvals, security and accounting restrictions remain binding.')
 
 
 def supervised_system_prompt(s):
@@ -808,7 +850,7 @@ def final_signal(text):
 
 PHASE_MANIFEST = 'docs/local-worker/v4/V4-PHASE-MANIFEST.json'
 PHASE_ID = re.compile(r'P-[A-Z0-9][A-Z0-9-]{0,47}')
-PHASE_CAPABILITIES = {'frontend-browser', 'linux-fixtures'}
+PHASE_CAPABILITIES = {'frontend-browser', 'linux-fixtures', 'real-backend-e2e'}
 
 
 def parse_phase_manifest(text, task):
