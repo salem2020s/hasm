@@ -11,3 +11,5 @@ Note: a rollback-only process (`update-rollback`) should also acquire the holder
 **CORRECTION (M-3, M-7):** supply `UpdateApplyPorts.WindowLocks` (the holder) so rollback and resume re-take the locks before compensating; the pre-update backup runs on the held BackupRun session (no second lock).
 
 **RESIDUAL (delta-2 E-3):** forward `update-apply` without a holder runs the window unlocked (`Plan()` adds the lock steps only when `WindowLocks` is set) and `UpdateDatabasePorts.CreateAsync` has no holder parameter. It is fail-closed ONLY through `UpdateApplyReadiness` item `run_retention_restore_provisioning_locks`. Remove that item only together with a `CreateAsync` that REQUIRES the holder; the pin test `E3_the_apply_stays_fail_closed_...` enforces this. The state directory must be a local fixed path (E-4: an absent or inaccessible drive/share root fails closed).
+
+**NOTE (F-2):** the same state-directory and installation-tree paths feed `UpdateOutputPathGuard.ProtectedRoots`; the output-path wiring sites are listed in REQUEST-001 (WIRING REQUEST).

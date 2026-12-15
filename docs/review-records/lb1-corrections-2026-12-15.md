@@ -47,3 +47,12 @@ Executed: build 0 errors; `FullyQualifiedName~Update` 290 passed, 0 failed, 0 sk
 | E-3 LOW | pin test: the readiness item may be removed only when `CreateAsync` requires the holder; documented in REQUEST-002 | `E3_...` | item removed: KILLED (1) |
 | E-4 LOW | no existing ancestor -> `update_state_unreadable` | `E4_...` | reverted to return false: KILLED (1) |
 | E-5 LOW | classification of update-resume/commit/release noted in REQUEST-007 | n/a | n/a |
+
+## Round 4: delta-3 follow-ups F-1..F-4 (branch `claude/lb1-followups`, from origin/feature/batch-1-2-cloud @ 69ea478a)
+| Finding | Acceptance criterion | Change | Test | Mutation (executed) |
+|---|---|---|---|---|
+| F-1 LOW | the E-3 pin must reject a nullable or defaulted holder parameter | predicate `IsRequiredNonNullableHolder` (no default AND `NullabilityInfoContext` `WriteState == NotNull`) used by the E-3 pin | `F1_the_holder_requirement_predicate_...` (required passes; nullable, defaulted, other type fail) | nullability condition removed: KILLED (1) |
+| F-2 LOW (narrow) | report/export output paths inside the update state directory, the installation tree or the journal/marker/lock files are refused; fail closed on traversal and unresolvable paths | new inert component `UpdateOutputPathGuard` (+ `IOutputPathFileSystem` seam, `RealOutputPathFileSystem` with link resolution and bounded loop depth); wiring is a Cloud request naming each command site (REQUEST-001) | `UpdateOutputPathGuardTests` (24 cases: inside, siblings, dotdot, empty, NUL, unresolvable path and root, relative, fake symlink in and out, case, Windows drive and UNC shapes, ProtectedRoots, Require, real symlink and link loop) | prefix match to equality only: KILLED (12); prefix without separator: KILLED (3); case rule ignored: KILLED (2); dotdot check removed: KILLED (3); unresolvable root skipped: KILLED (1); link resolution off: KILLED (1); marker file dropped from ProtectedRoots: KILLED (1) |
+| F-3 LOW | the audit-readiness reason names every effect | reason now also lists the open-for-write check of each existing checkpoint file (no byte written) and the deletion of probe files older than one hour | pin test unchanged (text) | n/a |
+| F-4 LOW | comment on the right assertion | moved to the `provision-company` assertion | n/a | n/a |
+Known limit of the output guard: raw `..` segments are refused outright (conservative, not resolved), the check is advisory (administrator-level, race after check) and Windows behaviour (junctions, UNC) is covered only by the fake seam: NOT VERIFIED on Windows.
