@@ -16,7 +16,7 @@ public class ClosingRateConfirmationTests
     private static Task<RateWorkflowResult> Propose(ClosingRateConfirmationService s, SourcedRateInput? i, Guid actor, Guid? company = null) => s.ProposeAsync(company ?? C1, Base, i, actor, default);
 
     [Fact]
-    public async Task Proposal_requires_valid_rate_and_source_label()
+    public async Task Proposal_requires_valid_rate_source_and_evidence()
     {
         var s = Svc();
         Assert.Equal("invalid_exchange_rate", (await Propose(s, In(rate: 0m), A)).Code);
@@ -42,7 +42,7 @@ public class ClosingRateConfirmationTests
     }
 
     [Fact]
-    public async Task Estimated_rate_needs_a_note_and_other_kinds_drop_it()
+    public async Task Estimated_rate_needs_a_note_and_other_kinds_refuse_it()
     {
         var s = Svc();
         Assert.Equal("estimate_note_required", (await Propose(s, In(RateKind.Estimated), A)).Code);
@@ -84,6 +84,11 @@ public class ClosingRateConfirmationTests
         var spot = (await Propose(s, In(RateKind.Spot, cur: "eur"), A)).Rate!.Id;
         Assert.Equal("spot_rate_confirmation_not_supported", (await s.ConfirmAsync(C1, spot, B, default)).Code);
         Assert.Equal("rate_not_confirmed", (await s.RequireUsableForClosingAsync(C1, spot, default)).Code);
+        var store = new InMemorySourcedRateStore();
+        var s2 = new ClosingRateConfirmationService(store, TimeProvider.System);
+        var spot2 = (await Propose(s2, In(RateKind.Spot), A)).Rate!.Id;
+        Assert.True((await store.TryConfirmAsync(C1, spot2, B, DateTimeOffset.UtcNow, default)).Ok);
+        Assert.Equal("rate_kind_not_closing", (await s2.RequireUsableForClosingAsync(C1, spot2, default)).Code);
     }
 
     [Fact]
@@ -112,6 +117,21 @@ public class ClosingRateConfirmationTests
         Assert.Equal("closing_rate_already_confirmed", (await store.TryConfirmAsync(C1, b.Id, B, DateTimeOffset.UtcNow, default)).Code);
         var c = (await Propose(s, In(), A)).Rate!; // closing, same currency and as-of: a different kind is a different key
         Assert.True((await store.TryConfirmAsync(C1, c.Id, B, DateTimeOffset.UtcNow, default)).Ok);
+    }
+
+    [Fact]
+    public void Kind_codes_mirror_the_0082_candidate()
+        => Assert.Equal(new[] { 1, 2, 3 }, new[] { RateKind.Spot, RateKind.Closing, RateKind.Estimated }.Select(x => (int)x));
+
+    [Fact]
+    public async Task Length_bounds_and_empty_source_are_enforced()
+    {
+        var s = Svc();
+        Assert.True((await Propose(s, In(evidence: new string('e', 200)), A)).Ok);
+        Assert.Equal("evidence_too_long", (await Propose(s, In(evidence: new string('e', 201)), A)).Code);
+        Assert.True((await Propose(s, In(RateKind.Estimated, note: new string('n', 2000)), A)).Ok);
+        Assert.Equal("estimate_note_too_long", (await Propose(s, In(RateKind.Estimated, note: new string('n', 2001)), A)).Code);
+        Assert.Equal("source_required", (await Propose(s, In(src: Guid.Empty), A)).Code);
     }
 
     [Fact]

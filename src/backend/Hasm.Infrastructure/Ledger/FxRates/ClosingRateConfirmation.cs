@@ -3,12 +3,13 @@ using Hasm.Infrastructure.Ledger;
 namespace Hasm.Infrastructure.Ledger.FxRates;
 
 /// <summary>Rate kind (PHASE-3.18 slice c). Inert: nothing selects or invents a rate automatically.</summary>
-public enum RateKind { Spot, Closing, Estimated }
+/// <summary>Mirrors the 0082 kind table codes: 1 spot, 2 closing, 3 estimated.</summary>
+public enum RateKind { Spot = 1, Closing = 2, Estimated = 3 }
 
 /// <summary>Mirrors the 0082 candidate status codes: 1 proposed, 2 confirmed, 3 superseded, 4 rejected. Superseding and rejecting are NOT implemented (0082 names no permission code for them): fail-closed gap, see FX-CLOSING-RATE-RECONCILIATION-2026-12-15.md.</summary>
 public enum RateRecordStatus { Proposed = 1, Confirmed = 2, Superseded = 3, Rejected = 4 }
 
-/// <summary>A rate record with its source label/reference, scoped to one company. Closing rates are immutable once confirmed.</summary>
+/// <summary>A rate record with its source id/reference and evidence, scoped to one company. Closing rates are immutable once confirmed.</summary>
 public sealed record SourcedRate(
     Guid Id, Guid CompanyId, string CurrencyCode, RateKind Kind, decimal Rate, DateOnly AsOf,
     Guid? SourceId, string? SourceReference, string EvidenceReference, string? EstimateNote,
@@ -74,7 +75,7 @@ public sealed class InMemorySourcedRateStore : ISourcedRateStore
 /// Records a closing/spot/estimated rate with a mandatory documented source (id of a 0082 rate source) and evidence reference and has it confirmed by an independent user (never the enterer).
 /// Boundary codes (inert, not enforced): entering = <c>company.exchangerates.create</c>, confirming a closing rate = <c>company.exchangerates.closing.approve</c>.
 /// Rules aligned to the 0082 candidate (observed rate: source and evidence, no estimate note; estimated rate: note and evidence; only a confirmed closing rate is usable; spot confirmation needs the posting-rate link of 0008, not modelled, so it is refused fail closed; one confirmed rate per currency, kind and as-of; superseding and rejecting are a documented gap). Rules (intake review M-2): the currency must differ from the company's base currency; the as-of may not be in the future; an Estimated rate (21.19A) needs a 57A note
-/// and can NOT be confirmed and is never usable for closing until the owner decides Q-FX-006 (fail closed); one confirmed closing rate per (company, currency, as-of);
+/// and can NOT be confirmed and is never usable for closing until the owner decides Q-FX-006 (fail closed); one confirmed rate per (company, currency, kind, as-of);
 /// confirm is an atomic compare-and-set in the store and is company scoped. Confirmed rows are immutable. Stable codes.
 /// </summary>
 public sealed class ClosingRateConfirmationService(ISourcedRateStore store, TimeProvider clock)
