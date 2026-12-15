@@ -22,9 +22,9 @@ public class PrivilegedAccessTests
         // review L1 of PR #172: an explicit expected list, not a rule derived from the table under test. Changing the classification is a deliberate, reviewed change to THIS list.
         Assert.Equal(
             ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.approvalpolicies", "company.attachmentquota", "company.attachmentretention", "company.attachmentssensitive", "company.backdatedposting",
-             "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.journalsoftclosed", "company.ledgersettings", "company.migration", "company.purchasemappings", "company.purchasing.pricing", "company.reconciliation", "company.recurring", "company.settings", "company.stockexpiry", "company.stockreassignment", "company.stocktracking"],
+             "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.fxclassification", "company.journalsoftclosed", "company.ledgersettings", "company.migration", "company.migration.profile", "company.purchasemappings", "company.purchasing.pricing", "company.reconciliation", "company.recurring", "company.settings", "company.stockexpiry", "company.stockreassignment", "company.stocktracking"],
             PrivilegedAccess.PrivilegedResources.OrderBy(x => x, StringComparer.Ordinal).ToArray());
-        Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.imports.configure", "company.printtemplates.publish", "company.printtemplates.retire", "company.purchasing.update", "company.sales.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.cheques.stop", "company.imports.configure", "company.printtemplates.publish", "company.printtemplates.retire", "company.purchasing.update", "company.sales.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(
             [PermissionAction.Approve, PermissionAction.FinalClose, PermissionAction.NegativeException, PermissionAction.Override, PermissionAction.Reopen],
             PrivilegedAccess.PrivilegedActions.OrderBy(a => a.ToString(), StringComparer.Ordinal).ToArray());
@@ -104,9 +104,8 @@ public class PrivilegedAccessTests
             Assert.True(c.TryGet(code, out var p), code);
             Assert.Equal(scope, p.Resource.Scope);
         }
-        Assert.False(c.TryGet("company.commercialdocs.flow", out _));   // not created (D-638)
+        Assert.True(c.TryGet("company.commercialdocs.flow", out _));    // created by CU-1 (D-642), ordinary
         Assert.DoesNotContain(c.All, p => p.Code.StartsWith("company.reservations.", StringComparison.Ordinal) && p.Code.EndsWith(".override", StringComparison.Ordinal));
-        Assert.DoesNotContain(c.All, p => p.Code.StartsWith("company.reportdesigner.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -124,16 +123,54 @@ public class PrivilegedAccessTests
             Assert.Equal(privileged, PrivilegedAccess.IsPrivilegedPermission(code));
         }
         // the resource sets are exactly the pinned ones (no code beyond the six exists for these resources)
-        Assert.Equal(["company.migration.analyze"], c.All.Where(p => p.Code.StartsWith("company.migration.", StringComparison.Ordinal)).Select(p => p.Code).ToArray());
+        Assert.Contains("company.migration.analyze", c.All.Select(p => p.Code));   // CU-1 (D-642) adds prepare/approve/apply/accept and profile.request/approve: pinned in the D-642 test
         Assert.Equal(["company.reservations.create", "company.reservations.release", "company.reservations.view"], c.All.Where(p => p.Code.StartsWith("company.reservations.", StringComparison.Ordinal)).Select(p => p.Code).OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(["company.exchangerates.closing.approve"], c.All.Where(p => p.Code.StartsWith("company.exchangerates.closing.", StringComparison.Ordinal)).Select(p => p.Code).ToArray());
         Assert.Equal(["company.backdatedposting.override"], c.All.Where(p => p.Code.StartsWith("company.backdatedposting.", StringComparison.Ordinal)).Select(p => p.Code).ToArray());
-        // deliberately NOT created (D-639): FX run request/approval and account classification (T-FX-003/Q-FX-004/005), Q-FX-006 codes, prepare/apply migration codes (slice M4), reservation override (Q-R7)
-        foreach (var code in new[] { "company.exchangerates.confirm", "company.fxrevaluation.request", "company.fxrevaluation.approve", "company.fxclassification.configure", "company.migration.apply", "company.migration.approve", "company.reservations.override" })
+        // deliberately NOT created (D-639, D-642): the provisional `exchangerates.confirm` (it is closing.approve), reservation override (Q-R7); the FX run and migration duty codes were created later by D-642
+        foreach (var code in new[] { "company.exchangerates.confirm", "company.reservations.override" })
             Assert.False(c.TryGet(code, out _), code);
         // no preset holds any of them and the Company Administrator is not widened
         foreach (var code in new[] { "company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.exchangerates.closing.approve", "company.backdatedposting.override" })
             Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
+    }
+
+    [Fact]
+    public void The_cu1_codes_of_d642_have_the_decided_scope_class_and_no_extras_and_are_held_by_no_preset()
+    {
+        var c = PermissionCatalog.Default;
+        (string Code, ScopeKind Scope, bool Privileged)[] expected =
+        [
+            ("company.migration.prepare", ScopeKind.Company, true), ("company.migration.approve", ScopeKind.Company, true), ("company.migration.apply", ScopeKind.Company, true), ("company.migration.accept", ScopeKind.Company, true),
+            ("company.migration.profile.request", ScopeKind.Company, true), ("company.migration.profile.approve", ScopeKind.Company, true),
+            ("company.fxrevaluation.request", ScopeKind.Company, false), ("company.fxrevaluation.approve", ScopeKind.Company, true), ("company.fxclassification.configure", ScopeKind.Company, true),
+            ("company.reportdesigner.design", ScopeKind.Company, false), ("company.reportdesigner.run", ScopeKind.Company, false), ("company.reportdesigner.share", ScopeKind.Company, false),
+            ("company.stockdocs.print", ScopeKind.Warehouse, false), ("company.stocktake.print", ScopeKind.Warehouse, false), ("company.cashtransfers.print", ScopeKind.Branch, false),
+            ("company.commercialdocs.flow", ScopeKind.Branch, false),
+            ("company.cheques.create", ScopeKind.Branch, false), ("company.cheques.cancel", ScopeKind.Branch, false), ("company.cheques.settle", ScopeKind.Branch, false), ("company.cheques.stop", ScopeKind.Branch, true),
+            ("company.recurring.create", ScopeKind.Company, true), ("company.recurring.update", ScopeKind.Company, true), ("company.recurring.skip", ScopeKind.Company, true),
+        ];
+        foreach (var (code, scope, privileged) in expected)
+        {
+            Assert.True(c.TryGet(code, out var p), code);
+            Assert.Equal(scope, p.Resource.Scope);
+            Assert.Equal(privileged, PrivilegedAccess.IsPrivilegedPermission(code));
+            Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
+        }
+        Assert.Equal(23, expected.Length);
+        // the resource sets are exactly the pinned ones
+        string[] Of(string prefix) => c.All.Where(p => p.Code.StartsWith(prefix, StringComparison.Ordinal)).Select(p => p.Code).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["company.migration.accept", "company.migration.analyze", "company.migration.apply", "company.migration.approve", "company.migration.prepare", "company.migration.profile.approve", "company.migration.profile.request"], Of("company.migration."));
+        Assert.Equal(["company.fxrevaluation.approve", "company.fxrevaluation.request"], Of("company.fxrevaluation."));
+        Assert.Equal(["company.fxclassification.configure"], Of("company.fxclassification."));
+        Assert.Equal(["company.reportdesigner.design", "company.reportdesigner.run", "company.reportdesigner.share"], Of("company.reportdesigner."));
+        Assert.Equal(["company.cheques.cancel", "company.cheques.create", "company.cheques.settle", "company.cheques.stop", "company.cheques.view"], Of("company.cheques."));
+        Assert.Equal(["company.recurring.create", "company.recurring.retry", "company.recurring.skip", "company.recurring.update", "company.recurring.view"], Of("company.recurring."));
+        // Q-FX-006 (OPEN) and the reconciliation close (V-36/V-37 design OPEN) get no code
+        Assert.DoesNotContain(c.All, p => p.Code.StartsWith("company.fx", StringComparison.Ordinal) && !p.Code.StartsWith("company.fxrevaluation.", StringComparison.Ordinal) && !p.Code.StartsWith("company.fxclassification.", StringComparison.Ordinal));
+        Assert.False(c.TryGet("company.reconciliation.close", out _));
+        // every code of this decision is excluded from the Company Administrator seed (equal to its seed, not widened)
+        foreach (var (code, _, _) in expected) Assert.DoesNotContain(code, PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
     }
 
     [Fact]
