@@ -53,8 +53,8 @@ public static class UpdateOpenMarkerGuard
         "backup-retention-plan", "backup-retention-apply", "backup-hold-place",
     ];
 
-    /// <summary>The guarded commands that already call <see cref="Require"/> (Cloud adds each in the change that wires it and its refusal test).</summary>
-    public static IReadOnlyList<string> WiredCommands { get; } = [];
+    /// <summary>The guarded commands that already call <see cref="Require"/> (wired centrally by UpdateMarkerCommandGate).</summary>
+    public static IReadOnlyList<string> WiredCommands => GuardRequired;      // C01: the single gate (UpdateMarkerCommandGate) runs before every dispatch in Hasm.Admin
 
     /// <summary>The guarded commands whose call is still MISSING.</summary>
     public static IReadOnlyList<string> PendingCommands => GuardRequired.Where(c => !WiredCommands.Contains(c)).ToList();

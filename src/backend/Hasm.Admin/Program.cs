@@ -236,6 +236,27 @@ var auditOptions = AuditOptions.FromConfiguration(configuration);
 // Phase 4.4 (LW-M1 engine; CT-1 database steps): update-status is read-only. update-apply and update-rollback are INERT by default: without the explicit activation switch Hasm__Update__ApplyEnabled=true (set by the installer phase 4.5, never by default)
 // the ports stay null and both refuse (update_apply_not_wired) before any change. With it, the real ports are built after the database configuration is loaded (UpdateCommandAsync below); the D-232 named MFA-verified administrator and
 // the independent approval are consumed BEFORE any change.
+// CLOUD-OPS-1 C01 (REQUEST-001, D-175 step 2): FIRST gate before any command dispatch: while an update is open every mutating command refuses and changes nothing; the state directory comes from configuration, never from an argument.
+if (UpdateMarkerCommandGate.Evaluate(command, configuration[UpdateMarkerCommandGate.StateDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal)) is { } markerRefusal)
+{
+    Console.Error.WriteLine($"Refused: {markerRefusal}. Nothing was changed.");
+    return Failed;
+}
+// CLOUD-OPS-1 C02 (REQUEST-001 F-2): the report and export commands that write an operator-chosen file refuse a path inside the update state or installation tree BEFORE anything is created.
+var outputPathOfCommand = command switch
+{
+    "support-bundle" => bundleOutDir,
+    "identity-audit-report" => args.Length >= 3 ? args[2] : null,
+    "encryption-key-retirement-report" or "backup-retention-plan" => planJson,
+    "audit-export" => auditExportArgs?.OutPath,
+    "audit-copy" => auditCopyArgs?.Destination,
+    _ => null,
+};
+if (UpdateOutputPathCommandGate.Evaluate(command, outputPathOfCommand, configuration[UpdateMarkerCommandGate.StateDirectoryKey], configuration[UpdateOutputPathCommandGate.InstallDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal)) is { } outputRefusal)
+{
+    Console.Error.WriteLine($"Refused: {outputRefusal}. Nothing was written.");
+    return Failed;
+}
 var updateGate = UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName]);
 var updateWired = command is "update-apply" or "update-rollback" && updateGate.Wire;
 if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is { } notReady)

@@ -133,4 +133,93 @@ public sealed class UpdateOutputPathGuardTests : IDisposable
         Directory.CreateSymbolicLink(loopA, loopB); Directory.CreateSymbolicLink(loopB, loopA);
         Assert.Equal(UpdateOutputPathGuard.UnresolvableCode, UpdateOutputPathGuard.Check(Path.Combine(loopA, "x.txt"), roots));              // a link loop proves nothing
     }
+
+    // ---- CLOUD-OPS-1 C02: closes G-1..G-4 of docs/review-records/lb1-followups-opus-review-2026-12-15.md ----
+
+    [Fact]
+    public void G1_a_link_whose_target_lies_beneath_itself_is_unresolvable_through_the_depth_bound_not_a_stack_overflow()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var state = Path.Combine(tmp, "state"); var outside = Path.Combine(tmp, "outside"); Directory.CreateDirectory(state); Directory.CreateDirectory(outside);
+        var a = Path.Combine(outside, "a");
+        Directory.CreateSymbolicLink(a, Path.Combine(a, "sub"));                                    // a -> a/sub: each resolution re-enters a (the depth bound is the only stop)
+        Assert.Equal(UpdateOutputPathGuard.UnresolvableCode, UpdateOutputPathGuard.Check(Path.Combine(a, "x.txt"), [state]));
+    }
+
+    [Fact]
+    public void G2_the_final_component_is_the_directory_entry_a_planted_final_link_is_judged_by_where_the_entry_lives()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var state = Path.Combine(tmp, "state"); var outside = Path.Combine(tmp, "outside"); Directory.CreateDirectory(state); Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "target.txt"), "x");
+        File.CreateSymbolicLink(Path.Combine(state, "x"), Path.Combine(outside, "target.txt"));   // an existing link INSIDE the state dir that points outside
+        // an overwrite renames over the entry: the new file would be created INSIDE the state directory, so it is refused (the old resolve-through semantics accepted it)
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathGuard.Check(Path.Combine(state, "x"), [state]));
+        // a link OUTSIDE the state dir pointing into it: the entry itself lives outside, CreateNew fails on it and an overwrite replaces the link, never the target
+        File.CreateSymbolicLink(Path.Combine(outside, "into"), Path.Combine(state, "journal.jsonl"));
+        Assert.Null(UpdateOutputPathGuard.Check(Path.Combine(outside, "into"), [state]));
+        // the parent directory is still fully resolved
+        var dirLink = Path.Combine(outside, "dl"); Directory.CreateSymbolicLink(dirLink, state);
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathGuard.Check(Path.Combine(dirLink, "y"), [state]));
+    }
+
+    [Theory]
+    [InlineData(@"\\?\D:\Hasm\State\x")]
+    [InlineData(@"\\.\D:\Hasm\State\x")]
+    [InlineData(@"D:\HASM~1\State\x")]
+    [InlineData(@"D:\Hasm\State\x:stream")]
+    [InlineData(@"D:\Hasm\State.\x")]
+    [InlineData(@"D:\Hasm\State \x")]
+    [InlineData(@"D:\Hasm\NUL")]
+    [InlineData(@"D:\Hasm\com1.txt")]
+    public void G3_windows_aliases_the_text_comparison_cannot_canonicalise_are_refused_not_guessed(string path) =>
+        Assert.Equal(UpdateOutputPathGuard.UnresolvableCode, UpdateOutputPathGuard.Check(path, [@"D:\Hasm\State"], new Fs(true)));
+
+    [Fact]
+    public void G3_the_alias_refusal_is_a_windows_rule_only_and_ordinary_windows_paths_are_not_caught()
+    {
+        Assert.Null(UpdateOutputPathGuard.Check("/home/a~1/out.txt", Roots, new Fs(false)));                       // a Linux file name that merely contains ~1
+        Assert.Null(UpdateOutputPathGuard.Check(@"E:\Reports\audit.json", [@"D:\Hasm\State"], new Fs(true)));
+        Assert.Null(UpdateOutputPathGuard.Check(@"E:\Reports\console.txt", [@"D:\Hasm\State"], new Fs(true)));    // "console" is not a device name
+    }
+
+    [Fact]
+    public void G4_a_protected_root_of_slash_or_a_drive_root_refuses_everything_below_it()
+    {
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathGuard.Check("/etc/x", ["/"], new Fs(false)));
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathGuard.Check("/", ["/"], new Fs(false)));
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathGuard.Check(@"D:\any\x", [@"D:\"], new Fs(true)));
+        Assert.Null(UpdateOutputPathGuard.Check(@"E:\any\x", [@"D:\"], new Fs(true)));
+    }
+
+    [Fact]
+    public void C02_the_command_gate_refuses_only_the_five_writing_commands_for_a_path_in_the_configured_roots()
+    {
+        var fs = new Fs(false);
+        foreach (var c in UpdateOutputPathCommandGate.Commands)
+        {
+            Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathCommandGate.Evaluate(c, "/var/hasm/state/o.txt", "/var/hasm/state", "/opt/hasm/install", false, fs));
+            Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathCommandGate.Evaluate(c, "/opt/hasm/install/o.txt", "/var/hasm/state", "/opt/hasm/install", true, fs));
+            Assert.Null(UpdateOutputPathCommandGate.Evaluate(c, "/home/admin/o.txt", "/var/hasm/state", "/opt/hasm/install", true, fs));
+            Assert.Null(UpdateOutputPathCommandGate.Evaluate(c, null, "/var/hasm/state", "/opt/hasm/install", true, fs));          // no output requested
+        }
+        Assert.Null(UpdateOutputPathCommandGate.Evaluate("backup-status", "/var/hasm/state/o.txt", "/var/hasm/state", "/opt/hasm/install", true, fs));
+        // unconfigured: nothing to protect, except that the activation switch makes a missing root fail closed
+        Assert.Null(UpdateOutputPathCommandGate.Evaluate("audit-export", "/var/hasm/state/o.txt", null, null, false, fs));
+        Assert.Equal(UpdateMarkerCommandGate.NotConfiguredCode, UpdateOutputPathCommandGate.Evaluate("audit-export", "/home/a/o.txt", null, null, true, fs));
+        Assert.Equal(UpdateMarkerCommandGate.NotConfiguredCode, UpdateOutputPathCommandGate.Evaluate("audit-export", "/home/a/o.txt", "/var/hasm/state", null, true, fs));
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathCommandGate.Evaluate("audit-export", "/var/hasm/state/o.txt", "/var/hasm/state", null, false, fs));   // a single configured root still protects
+    }
+
+    [Fact]
+    public void C02_Program_cs_evaluates_the_output_path_gate_before_dispatch_with_every_writing_command_mapped()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "CLAUDE.md"))) d = d.Parent;
+        var program = File.ReadAllText(Path.Combine(d!.FullName, "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
+        var gate = program.IndexOf("UpdateOutputPathCommandGate.Evaluate(command, outputPathOfCommand", StringComparison.Ordinal);
+        Assert.True(gate > 0);
+        foreach (var later in new[] { "if (command == \"support-bundle\")", "switch (command)", "if (command is \"audit-export-verify\" or \"audit-copy\")" }) Assert.True(gate < program.IndexOf(later, StringComparison.Ordinal), later);
+        foreach (var c in UpdateOutputPathCommandGate.Commands) Assert.Contains($"\"{c}\"", program[program.IndexOf("var outputPathOfCommand", StringComparison.Ordinal)..gate]);
+    }
 }
