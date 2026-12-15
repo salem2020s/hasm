@@ -2,7 +2,7 @@
   "version": 1,
   "task": "lb-next",
   "status": "APPROVED_FOR_LAUNCH",
-  "assignment_sha256": "fef489d841c80d7ec1b64e831c8d2bcb4cd89b2b9f1fa2b8ac198d53ad101ac9",
+  "assignment_sha256": "0d4a22c44b4f3bdbd2cb593538499ecc6e7e5bc16e7011259609c5714a650268",
   "scope": [
     "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
     "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringStoreContractTests.cs",
@@ -394,5 +394,5 @@
     }
   ],
   "capabilities": [],
-  "lead_reservation_record": "PREPARED ONLY: owner reservation issue #823, Cloud-OPS-1 #824 excluded. Exact final path reservation and approved base are pending lead confirmation after Batch 2 delivery."
+  "lead_reservation_record": "Lead reservation CONFIRMED (Claude Cloud lead, 2026-12-15): docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 6 reserves the 7 phases of the owner-reserved LB-MASTER-01 group (issue #823; CLOUD-OPS-1 #824 and CLOUD-NIGHT-1 #825 excluded) to Claude Local for exactly the paths listed in this manifest scope; every other path stays with Cloud/Codex. No active Cloud branch overlaps the scope; SQL-dependent tasks stay blocked until the authorized schema is installed."
 }

@@ -1,6 +1,6 @@
 # LB-MASTER-01 - production application completion (Claude Local, after LB-NEXT Batch 2)
 
-Status: PREPARED, NOT ADMITTED FOR LAUNCH. This is the first executable group of the owner-reserved LB-MASTER queue (issue #823). It is 46 concrete implementation/test slices, not new requirements or a replacement for Batch 2. Cloud-OPS-1 (issue #824) is transferred to Cloud and excluded.
+Status: ADMITTED FOR LAUNCH (lead reservation confirmed 2026-12-15, section 6). This is the first executable group of the owner-reserved LB-MASTER queue (issue #823). It is 46 concrete implementation/test slices, not new requirements or a replacement for Batch 2. Cloud-OPS-1 (issue #824) is transferred to Cloud and excluded.
 
 ## 1. Launch identity and unchanged mechanism
 
@@ -277,3 +277,6 @@ Cloud retains migrations 0076-0087, system 0049-0055 and subsequent schemas, pro
 ## 6. Reservation and handoff
 
 Owner allocation: #823; reallocation: #824. Prepared by ChatGPT while Batch 2 runs. Exact path reservation is proposed for this candidate only; the lead must confirm no active overlap and final base before admission. Preserve Batch 2 until delivered. This file authorizes no migration, posting, production activation, protected modification, merge, or execution on an unreviewed base.
+
+### Lead reservation confirmation (Claude Cloud lead, 2026-12-15)
+The Claude Cloud lead confirms this reservation. The exact path reservation is the `scope` of `docs/local-worker/next/LB-NEXT-ADMISSION.json` (86 entries: 85 exact `.cs` paths plus `docs/evidence/lb-next/**`; 16 existing-file edits are listed in `edit_existing`). Verified at the launch base: no new-file path exists, every `edit_existing` file exists, and no active Cloud branch (CLOUD-OPS-1 #824, CLOUD-NIGHT-FIN/DATA #825, the migration workstream) changes any scope path. Launch base: Local Batch 2 delivered head `f4b4fb59`, the Cloud integration head, and the Batch 1 review corrections `68a4c4ea`. Independent reviews of the Batch 2 delivery and of the Batch 1 corrections are in progress; Cloud returns findings, and Local receives a correction only for a path inside this scope. Everything else is Cloud's. Batch 1 and Batch 2 evidence are archived at `docs/evidence/lb-next-b1/` and `docs/evidence/lb-next-b2/`. SQL-dependent tasks stay blocked until the authorized schema is installed; candidate SQL and unauthorized protected changes present on the integration line are NOT approved by this admission. This file authorizes no migration, posting, production activation, protected modification, or merge.
