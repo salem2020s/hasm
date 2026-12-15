@@ -1,6 +1,6 @@
 # Allocation read surface (Phase 3.17, LW-M14 M-F)
 
-Status: IMPLEMENTED as functions; NOT WIRED (Cloud calls `AddHasmAllocationRead()` after `AddHasmReceivablesRead()` and `MapAllocationReadEndpoints()`); NOT OPERATIONAL.
+Status: IMPLEMENTED as functions; routes MAPPED and registered since C1b/D-638 (`Program.cs:64` AddHasmAllocationRead, `:204` endpoints, migration 0070); production composes `NoAllocatableDocumentTypes` (`AllocationReadEndpoints.cs:12-18`) and no allocation write route exists, so no allocation record can exist: NOT OPERATIONAL (the earlier text read NOT WIRED).
 
 READ ONLY. No request, approve or un-allocate route exists here: those need allocation permission codes that are not in the catalog (reserve R-1). Nothing is written, posted or audited by these routes.
 
@@ -28,4 +28,4 @@ Response: `allocatableTypes`, `direction`, `partyId`, `currency`, `sourceOpenAmo
 `401` no session; `403 forbidden`; `400 validation_failed {fields}`; `404 not_found | allocation_source_not_found`; `409 allocation_voucher_party_missing`.
 
 ## ACTIVATION BOUNDARY
-Permission used now: `company.receivables.view` (branch). Proposed for Cloud/owner review: a dedicated `company.allocations.view` (not privileged, branch scope) so the read of allocation records is separable from the receivables view. Routes remain functions only until the decision. The request/approve/un-allocate workflow is NOT built.
+Permission used now: `company.receivables.view` (branch). Proposed for Cloud/owner review: a dedicated `company.allocations.view` (not privileged, branch scope) so the read of allocation records is separable from the receivables view. The routes are mapped but remain NOT OPERATIONAL (no record can exist, see Status) until the decision and a write path. The request/approve/un-allocate workflow is NOT built.
