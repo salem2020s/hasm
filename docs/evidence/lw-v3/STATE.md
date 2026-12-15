@@ -43,7 +43,7 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-RPT-002 | BLOCKED-PARTIAL | V3OperationalReportDefinitionsTests 7/7; no contract for more definitions |
 | T-RPT-005, 006 | BLOCKED-PARTIAL | design engine refuses mixed currency (existing tests); persistence 0078 unauthorized |
 | T-PRT-001 | BLOCKED-PARTIAL | V3PrintLabelResolverFailClosedTests 9/9; Cloud wiring/P20 review |
-| T-PRT-002 | BLOCKED-PARTIAL | I02 slice delivered; remainder Cloud |
+| T-PRT-002 | BLOCKED-PARTIAL | I02 slice delivered; review fix: SweepAsync null element reported Failed (RecurringSchedulerTests 17/17); starvation = caller re-offers Deferred per approved contract, no durable cursor (Cloud lease/table); remainder Cloud |
 | T-PRT-003 | BLOCKED-PARTIAL | V3PrintDictionaryCoverageTests 12/12; Lw26 print-library/report-designs pages and tests already pass in the full web run; no further feature-local contract in repo; Cloud preview/permission registration pending |
 | T-QA-001, 002, 003 | BLOCKED | N-13 |
 | T-QA-005, 006 | BLOCKED | N-10 |
@@ -54,12 +54,12 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-UPD-003 | BLOCKED | needs UPD-002 contract (N-9) |
 | T-LNX-001 | BLOCKED-PARTIAL | I01 slice delivered; native host evidence external (N-5) |
 | T-LNX-002 | BLOCKED-PARTIAL | `server_tokens off` + V3LinuxTlsEdgeNegativeTests (Lw20 38/38); real TLS external |
-| T-LNX-003 | IN-PROGRESS | smoke script hardened (review items 1-4, 8 done in code); owner-observed stub run 11/0 for the earlier suite; extended suites await owner run N-8 |
+| T-LNX-003 | BLOCKED-PARTIAL | every local child done (secret-scan fixtures, backslash refusal, manifest tests, runbook, smoke hardening + ~30 negative checks). Only dependency: owner `/run` of test-linux-package.sh and V3-health-smoke-test.sh (N-8; Local cannot run bash scripts). Earlier 11-check suite owner-observed 11/0 (stub only). No runnable child remains. |
 | T-LNX-004 | BLOCKED-PARTIAL | V3LinuxBackupUnitsPinTests 7/7; real backup/restore external |
 | T-LNX-005 | BLOCKED | needs update contract (N-9) |
-| T-UI-002, 003, 004, 006 | BLOCKED-PARTIAL | I04 slice delivered; full web run 3018 passed / 3 failed (3 failures, baseline comparison pending, so NOT yet shown to be pre-existing: messages.test lwb1.* keys incl. 5 lwb1.entity.*, errorCodes x2: Cloud catalog/error-code registration), api-client 118/118, ui 445/445; entity lookup adapters and catalog registration are Cloud (N-4) |
+| T-UI-002, 003, 004, 006 | BLOCKED-PARTIAL | I04 slice delivered; EntityFilter now bounded (50 options/50 selections, client-side; Cloud to confirm number; no-message UX needs a Cloud-registered key); full web run 3020 passed / 3 failed (3 failures, baseline comparison pending, so NOT yet shown to be pre-existing: messages.test lwb1.* keys incl. 5 lwb1.entity.*, errorCodes x2: Cloud catalog/error-code registration), api-client 118/118, ui 445/445; entity lookup adapters and catalog registration are Cloud (N-4) |
 | T-UI-005 | BLOCKED | N-13 |
 | T-WIN-001 | BLOCKED (external, Cloud-reserved) | no local work permitted |
 
 ## Notes
-Sweep sources and per-area findings are recorded in the commit history and NEEDS.md (N-1..N-13). No NOT-STARTED or IN-PROGRESS rows remain.
+Sweep sources and per-area findings are recorded in the commit history and NEEDS.md (N-1..N-13). No NOT-STARTED or IN-PROGRESS rows remain (T-LNX-003 reclassified after the review-fix pass: all local work done, owner run pending). Whole assignment is NOT complete: BLOCKED-PARTIAL/BLOCKED parents await NEEDS N-1..N-13.
