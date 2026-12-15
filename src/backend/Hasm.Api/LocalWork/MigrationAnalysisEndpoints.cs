@@ -12,11 +12,13 @@ namespace Hasm.Api.LocalWork;
 /// LW-M19 M-A (inert, UNMAPPED, fail closed; Cloud wires it, see docs/evidence/lw-batch1/lw-m19/WIRING-REQUEST.md): POST /api/v1/company/data-migration/analysis, multipart form with the optional files
 /// <c>trialBalance</c>, <c>receivables</c>, <c>payables</c>, <c>stock</c> and the query <c>cutover</c> (yyyy-MM-dd, required). Order: 401, 409 company_not_selected, 403 forbidden BEFORE any input is read, 400 for a malformed
 /// cutover or an unknown form part, then <see cref="MigrationAnalysisRunner"/>: 409 <c>migration_analysis_not_enabled</c> (the gate defaults OFF) and 409 <c>migration_context_not_available</c> are the production answers today.
-/// The permission <c>company.migration.analyze</c> of design 8 (OQ-2) does not exist: the TEMPORARY fail-closed boundary is <c>company.imports.approve</c> (company scope); the real code is Cloud's/the owner's decision
-/// (PERMISSION-NOTES.md). Read-only: nothing is written, applied or audited by this route (the analysis audit event of pilot P1 is a wiring item). The answer never contains file content, only codes, rows, fields and totals.
+/// The boundary is the final catalogue code <c>company.migration.analyze</c> (D-639, company scope, privileged, in no preset: PERMISSION-NOTES.md). Read-only: nothing is written, applied or audited by this route (the analysis audit event of pilot P1 is a wiring item). The answer never contains file content, only codes, rows, fields and totals.
 /// </summary>
 public static class MigrationAnalysisEndpoints
 {
+    /// <summary>Final catalogue code (D-639; privileged, in no preset, so nobody holds it until the owner authorizes a grant: the route stays closed to everyone).</summary>
+    public const string AnalyzeCode = "company.migration.analyze";
+
     private static readonly string[] Parts = ["trialBalance", "receivables", "payables", "stock"];
 
     public static void MapMigrationAnalysisEndpoints(this WebApplication app)
@@ -43,7 +45,7 @@ public static class MigrationAnalysisEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         http.Response.Headers.CacheControl = "no-store";
-        if (!await access.IsAllowedAsync(actor!.UserId, actor.CompanyId, PermissionCatalog.Codes.ImportsApprove, ScopeTarget.Company, http.RequestAborted)) return CompanyConfigurationEndpoints.Error(403, "forbidden");
+        if (!await access.IsAllowedAsync(actor!.UserId, actor.CompanyId, AnalyzeCode, ScopeTarget.Company, http.RequestAborted)) return CompanyConfigurationEndpoints.Error(403, "forbidden");
         if (ChequeReadEndpoints.Unknown(http.Request, ["cutover"]) is { } u) return Invalid(u);
         if (!ChequeReadEndpoints.TryDate(http.Request.Query["cutover"].ToString(), out var cutover) || cutover is null) return Invalid("cutover");
         if (!http.Request.HasFormContentType) return Invalid("body");

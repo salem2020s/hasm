@@ -70,6 +70,16 @@ public class OpenItemsReportDocumentsTests
     }
 
     [Fact]
+    public void As_of_is_accepted_only_for_today_and_the_header_says_current_at()
+    {
+        Assert.True(OpenItemsExportService.AsOfSupported(Day, Day));
+        Assert.False(OpenItemsExportService.AsOfSupported(Day.AddDays(-1), Day));
+        Assert.False(OpenItemsExportService.AsOfSupported(Day.AddDays(1), Day));
+        var doc = OpenItemsReportDocuments.Build(ReceivablesReadService.Receivable, Day, []);
+        Assert.Equal("Current at", doc.Header[0].LabelEn);
+    }
+
+    [Fact]
     public void Every_column_has_arabic_and_english_titles_and_unique_keys()
     {
         Assert.All(OpenItemsReportDocuments.Columns, c => { Assert.False(string.IsNullOrWhiteSpace(c.TitleAr)); Assert.False(string.IsNullOrWhiteSpace(c.TitleEn)); });

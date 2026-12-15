@@ -12,6 +12,7 @@ Proposed table (opaque physical naming per company schema convention):
 - Immutability: trigger refusing UPDATE other than proposed->confirmed (sets confirmed_by/at only) and refusing DELETE.
 - Index (currency_code, kind, as_of).
 
-Catalog-only permissions (proposals, owner decides): `company.fx.rates.enter`, `company.fx.rates.confirm` (separate from enter).
+Permissions (FINAL, in the catalogue, in no preset, not enforced; the provisional names `company.fx.rates.enter/confirm` are NOT adopted, D-639/D-642): entering a rate = `company.exchangerates.create`, confirming a closing rate = `company.exchangerates.closing.approve` (privileged, separate from enter).
+Port rules added after the intake review (M-2): every store operation is company scoped; `TryConfirmAsync` is ONE atomic compare-and-set (Proposed to Confirmed) that also enforces a unique partial index on confirmed closing rows per (currency, kind, as-of); currency must differ from base; as-of not in the future; Estimated rates cannot be confirmed and are never usable for closing until Q-FX-006 is decided; confirmer differs from enterer.
 Open owner questions: PHASE-3.18-OPEN-QUESTIONS items 1-5 remain open; this slice invents no source/selection/fallback.
 No PG test class is added until the migration exists (P-05).

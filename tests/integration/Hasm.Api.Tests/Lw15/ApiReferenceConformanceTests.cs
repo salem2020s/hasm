@@ -64,6 +64,65 @@ public class ApiReferenceConformanceTests(WebApplicationFactory<Program> factory
         Assert.True(unknown.Count == 0, "Permission codes not in PermissionCatalog (a code that is not a permission must not be written as one):\n" + string.Join("\n", unknown));
     }
 
+    private static readonly System.Text.RegularExpressions.Regex Literal = new(@"""(company\.[a-z0-9_.]+)""", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex ConstRef = new(@"Codes\.([A-Za-z0-9_]+)", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex Gate = new(@"if\s*\(.*(IsAllowedAsync|HoldsAsync|HoldsExportAsync|\.Has\(|RequireAsync|IsForbidden|CanView)", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex MethodStart = new(@"^    (?:\[[^\]]*\]\s*)?(?:public|private|internal|protected)\s", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Text of the named method of the endpoint class (from its declaration to the next member at class level); null when the source cannot be located.</summary>
+    private static string? HandlerSource(string root, Type declaring, string method)
+    {
+        var simple = declaring.Name;
+        var apiDir = Path.Combine(root, "src", "backend", "Hasm.Api");
+        var file = Directory.GetFiles(apiDir, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.Combine("bin", ""), StringComparison.Ordinal) && !f.Contains(Path.Combine("obj", ""), StringComparison.Ordinal))
+            .FirstOrDefault(f => File.ReadAllText(f).Contains($"class {simple}", StringComparison.Ordinal));
+        if (file is null) return null;
+        var lines = File.ReadAllLines(file);
+        var start = Array.FindIndex(lines, l => MethodStart.IsMatch(l) && l.Contains($" {method}(", StringComparison.Ordinal));
+        if (start < 0) return null;
+        var end = start + 1;
+        while (end < lines.Length && !MethodStart.IsMatch(lines[end])) end++;
+        return string.Join('\n', lines[start..end]);
+    }
+
+    [Fact]
+    public void The_permission_documented_for_a_route_is_the_one_its_handler_references_when_the_handler_names_a_code_directly()
+    {
+        var root = RepoRoot();
+        var constants = typeof(PermissionCatalog.Codes).GetFields().Where(f => f.IsLiteral && f.FieldType == typeof(string)).ToDictionary(f => f.Name, f => (string)f.GetRawConstantValue()!, StringComparer.Ordinal);
+        var all = RealRouteHandlers();
+        var checkedRoutes = 0; var delegated = 0; var unlocated = 0;
+        var wrong = new List<string>();
+        foreach (var row in DocumentedRows().Where(r => r.Permissions.Count > 0))
+        {
+            if (!all.TryGetValue(row.Key, out var m) || m.DeclaringType is null || m.Name.Contains('<', StringComparison.Ordinal)) { unlocated++; continue; }
+            var src = HandlerSource(root, m.DeclaringType, m.Name);
+            if (src is null) { unlocated++; continue; }
+            // only lines that CHECK a permission count (a handler may also list codes to compute capability flags for the response)
+            src = string.Join('\n', src.Split('\n').Where(l => Gate.IsMatch(l)));
+            var direct = Literal.Matches(src).Select(x => x.Groups[1].Value).Concat(ConstRef.Matches(src).Select(x => constants.GetValueOrDefault(x.Groups[1].Value)).OfType<string>()).ToHashSet(StringComparer.Ordinal);
+            if (direct.Count == 0) { delegated++; continue; }   // the permission is enforced in the service layer: not checkable from the handler text
+            checkedRoutes++;
+            var missing = row.Permissions.Where(p => !direct.Contains(p)).ToList();
+            if (missing.Count > 0) wrong.Add($"{row.File}:{row.Line} {row.Key} documents [{string.Join(", ", missing)}] but the handler {m.DeclaringType.Name}.{m.Name} names [{string.Join(", ", direct.OrderBy(x => x, StringComparer.Ordinal))}]");
+        }
+        output.WriteLine($"ENFORCEMENT checked={checkedRoutes} delegated_to_service={delegated} handler_not_located={unlocated}");
+        Assert.True(wrong.Count == 0, "Documented permission differs from the code the handler names directly:\n" + string.Join("\n", wrong));
+        Assert.True(checkedRoutes > 0);
+    }
+
+    private Dictionary<string, System.Reflection.MethodInfo> RealRouteHandlers()
+    {
+        var d = new Dictionary<string, System.Reflection.MethodInfo>(StringComparer.Ordinal);
+        foreach (var e in factory.Services.GetServices<EndpointDataSource>().SelectMany(s => s.Endpoints).OfType<RouteEndpoint>())
+        {
+            var mi = e.Metadata.GetMetadata<System.Reflection.MethodInfo>();
+            if (mi is null) continue;
+            foreach (var m in e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? AllMethods) d[$"{m.ToUpperInvariant()} {ReferenceDocParser.Normalise(e.RoutePattern.RawText ?? "")}"] = mi;
+        }
+        return d;
+    }
+
     [Fact]
     public void A_deliberately_wrong_row_is_rejected_and_an_unmapped_route_is_detected()
     {

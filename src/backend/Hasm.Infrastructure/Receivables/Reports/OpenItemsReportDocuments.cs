@@ -59,7 +59,7 @@ public static class OpenItemsReportDocuments
         {
             ReportId = receivable ? ReceivablesOpenItemsId : PayablesOpenItemsId,
             TitleAr = receivable ? "البنود المفتوحة للذمم المدينة" : "البنود المفتوحة للذمم الدائنة", TitleEn = receivable ? "Receivables open items" : "Payables open items",
-            Header = [new("بتاريخ", "As of", D(asOf))],
+            Header = [new("الوضع الحالي بتاريخ", "Current at", D(asOf))],
             Columns = Columns, RowCount = rows.Count, Rows = ct => ToAsync(rows, ct),
             FiltersSummary = $"kind={kind};asOf={D(asOf)};party={partyId?.ToString() ?? "-"};branch={branchId?.ToString() ?? "-"}",
         };

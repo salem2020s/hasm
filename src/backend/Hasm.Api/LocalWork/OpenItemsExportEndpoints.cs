@@ -43,7 +43,9 @@ public static class OpenItemsExportEndpoints
         if (columns is { Length: > 500 }) return Invalid("columns");
         if (lang is not null && lang is not ("ar" or "en")) return Invalid("lang");
         if (!LedgerReportEndpoints.IsExport(format)) return CompanyConfigurationEndpoints.Error(400, "format_required");
-        var day = asOf ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        if (asOf is { } given && given != today) return Invalid("asOf");   // no historical computation exists: current amounts only (intake M-1)
+        var day = today;
         return await LedgerReportEndpoints.ExportAsync(http, exporter, actor.CompanyId, actor.UserId, format!, columns, $"{kind}-open-items-{day:yyyy-MM-dd}",
             () => svc.BuildAsync(actor.UserId, actor.CompanyId, kind, day, party, branch, http.RequestAborted), lang);
     }
