@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { TableViewport } from "./TableViewport";
+import type { RowNavigation } from "./useRowFocus";
 
 /**
  * The shared table (UI roadmap slice 3a): one implementation of the scroll wrapper, header, sort indication, empty and loading states, used first by the journal lines grid.
@@ -47,16 +48,22 @@ export interface DataTableProps {
   /** When true (and not loading) `empty` is shown instead of the rows. */
   isEmpty?: boolean;
   empty?: ReactNode;
+  /**
+   * Opt-in keyboard row navigation (DS-16 section 6; ARIA grid row pattern). Pass the `table` object of `useRowFocus`: the table becomes `role="grid"` with ONE tab stop
+   * (the active row, roving tabindex), Up/Down/Home/End move row focus, Space toggles selection, Enter calls `onActivate`. Screens render each row with `rowProps(key)`.
+   * Left/Right are never used for rows, so RTL and LTR behave identically. Omitted: the table renders exactly as before.
+   */
+  rowNavigation?: RowNavigation;
 }
 
 const nextSort = (key: string, current?: TableSort | null): TableSort => ({ key, direction: current?.key === key && current.direction === "asc" ? "desc" : "asc" });
 
-export function DataTable({ columns, label, children, footer, testId, className = "", wrapClassName = "", tour, density = "comfortable", stickyHeader = true, workspaceRail = stickyHeader, responsiveRows = false, sort, onSortChange, loading = false, loadingText, isEmpty = false, empty }: DataTableProps) {
+export function DataTable({ columns, label, children, footer, testId, className = "", wrapClassName = "", tour, density = "comfortable", stickyHeader = true, workspaceRail = stickyHeader, responsiveRows = false, sort, onSortChange, loading = false, loadingText, isEmpty = false, empty, rowNavigation }: DataTableProps) {
   const span = columns.length;
   const wrap = ["dt-wrap", stickyHeader ? "sticky-head" : "", `dt-${density}`, wrapClassName].filter(Boolean).join(" ");
   return (
     <TableViewport className={wrap} data-tour={tour} label={label} workspaceRail={workspaceRail}>
-      <table role={responsiveRows ? "table" : undefined} className={`data-table dt ${className}`.trim()} data-testid={testId} aria-busy={loading || undefined}>
+      <table role={responsiveRows ? "table" : undefined} className={`data-table dt ${className}`.trim()} data-testid={testId} aria-busy={loading || undefined} {...rowNavigation}>
         <thead>
           <tr>
             {columns.map((c) => {
@@ -88,10 +95,15 @@ export function DataTable({ columns, label, children, footer, testId, className 
 }
 
 /** Optional row-selection state for screens that need it (the journal lines grid does not). Keys are the screen's own stable row ids. */
-export function useRowSelection() {
+export type RowSelectionMode = "multi" | "single";
+/** `mode: "single"` keeps at most one key (toggle replaces; `setAll(keys, true)` selects the first key only). The default `"multi"` is unchanged. */
+export function useRowSelection({ mode = "multi" }: { mode?: RowSelectionMode } = {}) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const toggle = useCallback((key: string) => setSelected((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; }), []);
-  const setAll = useCallback((keys: string[], on: boolean) => setSelected(on ? new Set(keys) : new Set()), []);
+  const toggle = useCallback((key: string) => setSelected((s) => {
+    if (mode === "single") return s.has(key) ? new Set<string>() : new Set([key]);
+    const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n;
+  }), [mode]);
+  const setAll = useCallback((keys: string[], on: boolean) => setSelected(on ? new Set(mode === "single" ? keys.slice(0, 1) : keys) : new Set()), [mode]);
   const clear = useCallback(() => setSelected(new Set()), []);
-  return useMemo(() => ({ selected, isSelected: (k: string) => selected.has(k), toggle, setAll, clear }), [selected, toggle, setAll, clear]);
+  return useMemo(() => ({ mode, selected, isSelected: (k: string) => selected.has(k), toggle, setAll, clear }), [mode, selected, toggle, setAll, clear]);
 }

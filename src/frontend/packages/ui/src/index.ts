@@ -20,6 +20,7 @@ export * from "./ServerPreferenceStore";
 export * from "./DisplayPreferences";
 export * from "./Pagination";
 export * from "./DataTable";
+export * from "./useRowFocus";
 export * from "./HorizontalScrollRail";
 export * from "./TableViewport";
 export * from "./fieldSizing";
