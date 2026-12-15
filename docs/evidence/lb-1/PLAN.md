@@ -1,0 +1,16 @@
+# LB-1 PLAN (phase 4.4 update-apply readiness components)
+
+Base: 2224d4f0b. Order (assignment): (g), (d), (c), (b), (a), (e), (f), (h). Every slice gets a review checkpoint (REVIEW-REQUEST.md with SHA range).
+
+| Slice | Item | State |
+|---|---|---|
+| g | rollback-failure audit (event 2036, UpdateRollbackFailed) | DONE locally (unit green) |
+| d | `UpdateOpenMarkerGuard` + pending-set pin test | next |
+| c | `IUpdateWindowLocks` + step, fakes | queued |
+| b | `UpdatePreflightRunner` + apply step | queued |
+| a | trial migration on streamed copies, role comparison (PG facts via local-pg-test.sh) | queued |
+| e | `UpdateDatabaseHealthCheck` extension via ports | queued |
+| f | forward-resume command class | queued |
+| h | commit / release components | queued |
+
+Cloud-owned (never edited here): `runtime_grants_after_migration`, final emptying of `UnbuiltPrerequisites`, Program.cs wiring.

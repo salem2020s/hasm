@@ -18,7 +18,6 @@ public static class UpdateApplyReadiness
         "update_open_marker_in_other_commands",      // only update-apply and update-rollback check the marker; grant-company-runtime, provision-company, register-company, approvals, backups are not stopped
         "full_health_check",                         // D-175 step 8: schema gate, catalog privilege proof, audit-verify heads, key ids, new-binary health mode (only the migration-name comparison exists)
         "forward_resume_command",                    // after a failure in reopen or an ambiguous stop in the point of no return the roles stay NOLOGIN and no command resumes forward
-        "rollback_failure_audit",                    // no audit event when a rollback itself fails (rollback_grants_failed)
         "runtime_grants_after_migration",            // the privilege part of grant-company-runtime / grant-system-runtime needs a no-LOGIN mode; tables added by an update are not granted to the runtime roles
         "update_commit_and_release",                 // update-commit (trust-list hook) and update-release (journal archive, marker removal, copies release)
     ];

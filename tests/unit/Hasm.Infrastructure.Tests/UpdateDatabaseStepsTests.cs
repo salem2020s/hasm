@@ -660,6 +660,47 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         AssertRestored(r);
     }
 
+    [Fact]
+    public void A_rollback_that_itself_fails_during_update_apply_is_audited_with_step_and_code_and_never_as_rolled_back()
+    {
+        var r = NewRig(); r.Gate = new FakeGate(); r.Migrator.FailTag = "system"; r.Ops.CorruptRestoredFacts = true;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(ApplyArgs(r), o, e, r.Ports()));
+        Assert.Equal([UpdateAuditEvents.UpdateStarted, UpdateAuditEvents.UpdateRollbackFailed], r.Audit.Events.Select(x => x.Code));
+        var detail = r.Audit.Events[1].Detail;
+        var begin = new UpdateApplyJournal(r.State).Read().Records[0].Detail.Split(';')[0];
+        Assert.StartsWith(begin + ";step=", detail);
+        Assert.Contains($"code={UpdateDbCodes.RollbackGrantsFailed}", detail);
+        Assert.DoesNotContain("password", detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(r.State, detail);
+    }
+
+    [Fact]
+    public async Task A_rollback_failure_in_the_update_rollback_command_is_audited_and_an_audit_outage_does_not_change_the_settled_state()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system"; r.Ops.CorruptRestoredFacts = true;
+        Assert.Equal(UpdateRunResult.RollbackFailed, await Engine(r).RunAsync(Ctx(r)));
+        Assert.DoesNotContain(r.Audit.Events, x => x.Code == UpdateAuditEvents.UpdateRollbackFailed);   // the engine itself never audits
+        r.Audit.FailOnCode = UpdateAuditEvents.UpdateRollbackFailed;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(["update-rollback", "--state-dir", r.State, "--install-dir", r.Install], o, e, r.Ports()));
+        Assert.Contains("audit_write_failed", e.ToString());
+        Assert.Equal(UpdateOutcome.RollbackFailed, new UpdateApplyJournal(r.State).Observe().Outcome);
+        Assert.False(r.Ops.Roles["rt_sys"].Login || r.Ops.Roles["rt_c1"].Login);      // roles stay blocked
+        r.Audit.FailOnCode = null;
+        UpdateApplyCommands.Run(["update-rollback", "--state-dir", r.State, "--install-dir", r.Install], new StringWriter(), new StringWriter(), r.Ports());
+        Assert.Contains(r.Audit.Events, x => x.Code == UpdateAuditEvents.UpdateRollbackFailed && x.Detail.Contains($"code={UpdateDbCodes.RollbackGrantsFailed}"));
+    }
+
+    [Fact]
+    public void The_rollback_failed_event_code_is_in_the_free_range_and_distinct()
+    {
+        Assert.Equal(2036, UpdateAuditEvents.UpdateRollbackFailed);
+        Assert.True(UpdateAuditEvents.IsUpdateEvent(UpdateAuditEvents.UpdateRollbackFailed));
+        short[] used = [UpdateAuditEvents.UpdateStarted, UpdateAuditEvents.UpdateApplied, UpdateAuditEvents.UpdateRolledBack, UpdateAuditEvents.UpdateCommitted, UpdateAuditEvents.UpdateReleased, UpdateAuditEvents.UpdateRefused];
+        Assert.DoesNotContain(UpdateAuditEvents.UpdateRollbackFailed, used);
+    }
+
     // ---------------------------------------------------------------- pins
 
     [Fact]
@@ -687,7 +728,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.Equal("update_apply_prerequisites_unbuilt", asked.RefusalCode);               // M-4: refused with the list while anything is unbuilt
         // the list is pinned: an item leaves it only in the change that builds it (and updates this test and docs/PHASE-4.4.md)
         Assert.Equal(["trial_migration_on_copies", "preflight_rerun_at_apply", "run_retention_restore_provisioning_locks", "update_open_marker_in_other_commands", "full_health_check", "forward_resume_command",
-            "rollback_failure_audit", "runtime_grants_after_migration", "update_commit_and_release"], UpdateApplyReadiness.UnbuiltPrerequisites);
+            "runtime_grants_after_migration", "update_commit_and_release"], UpdateApplyReadiness.UnbuiltPrerequisites);
         // and the tool calls it before wiring anything: the default path passes null ports
         var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
         Assert.Contains("UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName])", source);
