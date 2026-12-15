@@ -8,7 +8,7 @@
 # It sends no credential, ignores proxy environment variables and curlrc, follows no redirect. NOT VERIFIED on a real host.
 set -euo pipefail
 
-base="${1:-http://127.0.0.1:5000}"
+base="${1-http://127.0.0.1:5000}"   # default only when NO argument is given: an explicit empty string is refused by the URL check below
 allow_remote="${2:-}"
 if [ "$#" -gt 2 ]; then echo "refused: too many arguments" >&2; exit 4; fi
 if [ -n "$allow_remote" ] && [ "$allow_remote" != "--allow-remote" ]; then echo "refused: unknown option" >&2; exit 4; fi
