@@ -22,6 +22,29 @@ Session and company (`ResolveActor`), then for changing routes the `If-Match` he
 ## Account body (`Body`, `AccountEndpoints.cs:50-58`)
 Fields: `id`, `code`, `nameAr`, `nameEn`, `parentId`, `type`, `nature` (lower-case enum names), `statement` (`balance_sheet` | `profit_and_loss`), `isGroup`, `isActive`, `postable`, `hasChildren`, `currencyPolicy`, `currencyCode`, `template`, `revision`, `createdAtUtc`, `updatedAtUtc`. Revision is also the `ETag`.
 
+## Request fields (validators in `ChartModel.cs`; errors answer `400 validation_failed` with `fields[{field,code}]`; absent body gives `body` `required`)
+Enums (lower-case in JSON): `type` asset, liability, equity, revenue, expense; `nature` debit, credit; `currencyPolicy` base, any, specific. Types 1-3 are Balance Sheet, 4-5 Profit and Loss; assets and expenses default to debit, the others to credit (`:7-15`, `:127`).
+
+### Create POST (`AccountInput`, `TryNormalizeAccount`, `:161-189`)
+| Field | Rule and codes |
+|---|---|
+| `code` | optional (assigned automatically when absent); trimmed, Arabic-Indic digits mapped to Latin, upper-cased; shape `^[A-Z0-9][A-Z0-9._-]{0,29}$` (`invalid_format`, `:96`, `:102-111`) |
+| `nameAr`, `nameEn` | at least one required (both fields report `name_required`); at most 200 characters each (`too_long`) |
+| `type` | optional when a parent is given (inherited); other text `invalid_value` |
+| `nature` | optional (default by type); other text `invalid_value` |
+| `parentId` | optional GUID; the parent and the inherited type are resolved by the service from the stored chart (conflict codes NOT enumerated here) |
+| `isGroup` | optional boolean, default false |
+| `currencyPolicy`, `currencyCode` | policy default `base`; other text `invalid_value`. `specific` needs `currencyCode` (`required`, or `invalid_format` unless three letters A-Z); any other policy with a `currencyCode` gives `not_allowed` (`:144-158`). Enabled-currency checks are in the service |
+
+### Update PUT (`AccountDetailsInput`, `TryNormalizeAccountDetails`, `:191-210`)
+`nameAr`/`nameEn` (same rule), `nature`, `isGroup` (nullable boolean, null = unchanged) and `currencyPolicy`/`currencyCode` (same rule). The type and identity never change. Nature, group flag and currency policy freeze once the account has posting history; because no real posting probe is registered `usageChecksImplemented` stays false (`:52-87`).
+
+### Recode POST (`AccountCodeInput {code}`) and move POST (`AccountMoveInput {parentId}`)
+`code` is normalised by the same function as create; the recode and move service rules (duplicate code, cycles, group parents) are in `ChartOfAccountsService` and were NOT re-read here.
+
+### Settings PUT (`ChartSettingsInput`, `TryNormalizeChartSettings`, `:212-222`)
+`segmentWidth` required (`required`), 1 to 4 (`out_of_range`); `autoCodes` required boolean (`required`). Defaults when unconfigured: width 2, auto codes on (`:39-43`).
+
 ## Gated or inert
 `usageChecksImplemented` reports whether every account-usage probe exists (`:76-77`); the endpoint never presents "no history" as verified while it is false. Business-type templates and spreadsheet import are stated by the code comment as not delivered (`:74`).
 
