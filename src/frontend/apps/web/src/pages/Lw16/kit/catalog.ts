@@ -4,6 +4,7 @@ import { dailyAr, dailyEn } from "../../../messages.lwb1.daily";
 import { flowAr, flowEn } from "../../../messages.lwb1.flow";
 import { numregAr, numregEn } from "../../../messages.lwb1.numreg";
 import { reportsAr, reportsEn } from "../../../messages.lwb1.reports";
+import { trkAr, trkEn } from "../../../messages.lwb1.tracking";
 
-export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr };
-export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn };
+export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr, ...trkAr };
+export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn, ...trkEn };
