@@ -13,7 +13,10 @@ Status: WIRED (`MapStockTrackingEndpoints`, `src/backend/Hasm.Api/Company/StockT
 | GET | /api/v1/company/stock-tracking/trace/line | `company.stocktracking.view` | 200 `{documentId,number,docType,status,lineNo,itemId,itemCode,baseQuantity,posted,reversed,total,items[]}` | 400 validation_failed, 403, 404 | query `documentId,lineNo,skip,take` (`:138-156`) |
 
 ## Notes
-- Paging is `skip` and `take` (default 50) here, not `offset` and `limit`; they are parsed as digits only and a bad value is `400 validation_failed` with `invalid_value` (`:54-69`). The maximum `take` is enforced in the service: NOT DETERMINABLE from this file.
+- Paging is `skip` and `take` (default 50) here, not `offset` and `limit`; they are parsed as digits only and a bad value is `400 validation_failed` with `invalid_value` (`:54-69`). The maximum `take` is 200 and the minimum 1 (a value outside gives `take` `out_of_range`; `TrackingBalanceRead.cs:117`, `:126`, `TrackingTraceRead.cs:42`, `:48`).
+
+## Request fields
+This group has ONE write body: PUT settings `{expiringSoonDays}` (`TrackingBalanceRead.cs:55-100`). `expiringSoonDays` must be an integer from 0 to 365 (`out_of_range`, `:56`, `:86`); the default while never changed is 30 (revision 0, `isDefault` true); `If-Match` is the settings revision; an unchanged value causes no revision bump and no audit event (`:94`). Everything else is a query parameter listed in the routes table. The query validators answer `400 validation_failed` with `invalid_value` for a malformed value.
 - Nothing here posts, activates or reassigns anything (`:31`).
 
 ## Sources
