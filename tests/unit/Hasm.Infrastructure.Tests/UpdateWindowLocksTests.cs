@@ -136,4 +136,62 @@ public sealed class UpdateWindowLocksTests : IDisposable
         }
         Assert.Empty(l.Held);                                                    // ... until the command ends and disposes the holder
     }
+
+    [Fact]
+    public async Task Acquire_is_all_or_nothing_a_busy_third_lock_refuses_window_lock_busy_and_the_first_two_are_released()
+    {
+        var l = new FakeLocks(); l.Busy.Add(UpdateWindowLockKind.Restore); var h = new UpdateWindowLockHolder(l);
+        var ex = await Assert.ThrowsAsync<UpdateApplyException>(() => h.AcquireAllAsync(CancellationToken.None));
+        Assert.Equal(UpdateWindowLockHolder.BusyCode, ex.Code);
+        Assert.Equal(0, h.HeldCount);
+        Assert.Empty(l.Held);
+        Assert.Equal(["take:BackupRun", "take:Retention", "busy:Restore", "free:Retention", "free:BackupRun"], l.Log);
+    }
+
+    private async Task<(FakeLocks Locks, int[] HeldDuringCompensation)> InterruptedRunAsync()
+    {
+        var l = new FakeLocks(); var h = new UpdateWindowLockHolder(l);
+        var journal = new UpdateApplyJournal(state);
+        journal.Fault = (n, before) => { if (n == 5 && before) throw new UpdateJournalException("journal_write_failed"); };
+        var plan = new List<IUpdateStep> { UpdateWindowLockSteps.Acquire(h), Work("work"), UpdateWindowLockSteps.Release(h) };
+        Assert.Equal(UpdateRunResult.Stopped, await new UpdateApplyEngine(journal, plan).RunAsync(Ctx()));
+        await h.DisposeAsync();                                                  // the dead process loses its connections
+        return (l, [0]);
+    }
+
+    [Fact]
+    public async Task A_rollback_in_a_new_process_takes_the_four_window_locks_BEFORE_compensating()
+    {
+        await InterruptedRunAsync();
+        var l2 = new FakeLocks(); var h2 = new UpdateWindowLockHolder(l2); var during = -1;
+        var plan2 = new List<IUpdateStep> { UpdateWindowLockSteps.Acquire(h2),
+            new UpdateDelegateStep("work", _ => "", (_, _) => Task.CompletedTask, (_, _, _) => { during = l2.Held.Count; return Task.CompletedTask; }), UpdateWindowLockSteps.Release(h2) };
+        await h2.EnsureHeldForAsync(new UpdateApplyJournal(state).Observe(), CancellationToken.None);
+        Assert.Equal(4, h2.HeldCount);
+        Assert.Equal(UpdateRunResult.RolledBack, await Engine(plan2).RollbackAsync(Ctx()));
+        Assert.Equal(4, during);                                                 // the compensation of the work step ran under all four locks
+        Assert.Empty(l2.Held);                                                   // the compensation of the acquire step released them
+    }
+
+    [Fact]
+    public async Task A_rollback_in_a_new_process_is_refused_window_lock_busy_when_another_owner_holds_a_lock_and_nothing_is_taken()
+    {
+        await InterruptedRunAsync();
+        var l2 = new FakeLocks(); l2.Busy.Add(UpdateWindowLockKind.Retention); var h2 = new UpdateWindowLockHolder(l2);
+        var ex = await Assert.ThrowsAsync<UpdateApplyException>(() => h2.EnsureHeldForAsync(new UpdateApplyJournal(state).Observe(), CancellationToken.None));
+        Assert.Equal(UpdateWindowLockHolder.BusyCode, ex.Code);
+        Assert.Empty(l2.Held);
+    }
+
+    [Fact]
+    public async Task EnsureHeld_takes_nothing_when_the_window_has_no_acquire_or_is_already_released()
+    {
+        var l = new FakeLocks(); var h = new UpdateWindowLockHolder(l);
+        await h.EnsureHeldForAsync(new UpdateApplyJournal(state).Observe(), CancellationToken.None);       // empty journal
+        Assert.Equal(0, h.HeldCount);
+        var plan = new List<IUpdateStep> { UpdateWindowLockSteps.Acquire(h), Work("work"), UpdateWindowLockSteps.Release(h) };
+        Assert.Equal(UpdateRunResult.Applied, await Engine(plan).RunAsync(Ctx()));
+        await h.EnsureHeldForAsync(new UpdateApplyJournal(state).Observe(), CancellationToken.None);       // the release is Done: the window is closed
+        Assert.Equal(0, h.HeldCount);
+    }
 }

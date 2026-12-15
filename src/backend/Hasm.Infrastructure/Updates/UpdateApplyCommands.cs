@@ -2,7 +2,7 @@ namespace Hasm.Infrastructure.Updates;
 
 /// <summary>The ports the installer phase (4.5) supplies; until then nothing creates this, so <c>update-apply</c> and <c>update-rollback</c> refuse (<c>update_apply_not_wired</c>). Every list is optional and ordered as in D-175.</summary>
 public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHealthCheck Health, IReadOnlyList<IUpdateStep> Quiesce, IReadOnlyList<IUpdateStep> Copies, IReadOnlyList<IUpdateStep> Migrate, Func<UpdateRunContext, CancellationToken, Task>? OnApplied = null,
-    IReadOnlyList<IUpdateStep>? Reopen = null, IUpdateApprovalGate? Approval = null, IUpdateAuditWriter? Audit = null)
+    IReadOnlyList<IUpdateStep>? Reopen = null, IUpdateApprovalGate? Approval = null, IUpdateAuditWriter? Audit = null, UpdateWindowLockHolder? WindowLocks = null)
 {
     /// <summary>D-175 order: marker, stage (verify and extract), quiesce, pre-update backup, copies, install, switch, migrate, health, applied, reopen (forward only).</summary>
     public IReadOnlyList<IUpdateStep> Plan() =>
@@ -203,7 +203,13 @@ public static class UpdateApplyCommands
         var st = journal.Observe();
         if (st.Outcome is UpdateOutcome.Applied or UpdateOutcome.Committed || st.PastPointOfNoReturn) throw new UpdateApplyException("rollback_not_offered");
         var ctx = new UpdateRunContext(id, state, install, "", new UpdateTrust(1, [])   /* rollback verifies nothing: it only compensates from the journal */, null, "", UpdateActivePointer.Read(install));
-        var result = new UpdateApplyEngine(journal, ports.Plan()).RollbackAsync(ctx).GetAwaiter().GetResult();
+        UpdateRunResult result;
+        try
+        {
+            if (ports.WindowLocks is not null) ports.WindowLocks.EnsureHeldForAsync(st, CancellationToken.None).GetAwaiter().GetResult();     // M-3: compensate under the window locks, also in a new process
+            result = new UpdateApplyEngine(journal, ports.Plan()).RollbackAsync(ctx).GetAwaiter().GetResult();
+        }
+        finally { if (ports.WindowLocks is not null) { try { ports.WindowLocks.ReleaseAllAsync().GetAwaiter().GetResult(); } catch (UpdateApplyException) { /* the process ends; the locks die with their connections */ } } }
         AuditRollbackOutcome(result, ports, journal, id, e);
         return Report(result, o, e);
     }

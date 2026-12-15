@@ -54,7 +54,13 @@ public static class UpdateForwardResume
             var refusal = Decide(journal.Observe());
             if (refusal is not null) return Refuse(error, refusal);
             var ctx = new UpdateRunContext(id, state, install, "", new UpdateTrust(1, []), null, "", UpdateActivePointer.Read(install));
-            var result = new UpdateApplyEngine(journal, ports.Plan()).ResumeAsync(ctx).GetAwaiter().GetResult();
+            UpdateRunResult result;
+            try
+            {
+                if (ports.WindowLocks is not null) ports.WindowLocks.EnsureHeldForAsync(journal.Observe(), CancellationToken.None).GetAwaiter().GetResult();     // M-3: the window locks are held again before anything runs
+                result = new UpdateApplyEngine(journal, ports.Plan()).ResumeAsync(ctx).GetAwaiter().GetResult();
+            }
+            finally { if (ports.WindowLocks is not null) { try { ports.WindowLocks.ReleaseAllAsync().GetAwaiter().GetResult(); } catch (UpdateApplyException) { /* the process ends; the locks die with their connections */ } } }
             switch (result)
             {
                 case UpdateRunResult.Applied: output.WriteLine("The update was resumed forward and completed. Run the health checks, then commit."); return Ok;
