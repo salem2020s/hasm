@@ -22,12 +22,12 @@ All 72 parent IDs are examined and classified in STATE.md: no NOT-STARTED or IN-
 | T-CASH-006 V3BankReopenWorkflowResidualTests | 7/7 |
 | T-RPT-002 V3OperationalReportDefinitionsTests | 7/7 |
 | T-PRT-003 V3PrintDictionaryCoverageTests | 12/12 |
-| T-LNX-003 V3-health-smoke.sh + test | written, NOT RUN (N-8) |
+| T-LNX-003 V3-health-smoke.sh + test | owner-observed stub-server run of the earlier suite: passed=11 failed=0 (loopback python stub; NOT native deployment validation). Script since hardened (exact JSON status, strict URL, curl rc, proxy/curlrc isolation) with ~30 new negative checks: that extended suite is NOT YET RUN (N-8) |
 | T-CDF-001/002/003/005 strict local PG | CogsReclassEffect 12, CommercialDeliveryRevenueEffect 13, CogsReclassPostGuard 9, CommercialCogsPending 4, RecoveryRecheckSeparateEffects 3, CommercialRevenueEffect 18, CommercialRevenueEffectAtomicity 11; all executed==expected, 0 skipped |
 | Lw15 ReferenceConformanceTests | 12/12 |
 
 ## Frontend baseline (this phase)
-Web 3018 passed / 3 failed (messages.test lwb1.* catalog keys incl. the 5 lwb1.entity.*; errorCodes.test x2): Cloud catalog/error-code registration, not edited here. api-client 118/118, ui 445/445.
+Web 3018 passed / 3 failed (NOT yet compared with the original base; attribution to Cloud registration is a hypothesis until Cloud/owner baseline proves it) (messages.test lwb1.* catalog keys incl. the 5 lwb1.entity.*; errorCodes.test x2): Cloud catalog/error-code registration, not edited here. api-client 118/118, ui 445/445.
 
 ## External / owner items
 See NEEDS.md: N-4/N-5 (lookup adapters, human Arabic, native host), N-6 (INV-001 mapping), N-7 (AllocationEndpointsInertTests reservation), N-8 (owner-run smoke test and package test), N-9 (UPD-002), N-10 (e2e), N-11 (SAL-004/CASH-002/PUR-001), N-12 (MIG-005/009), N-13 (AR-005/007, CASH-003, UI-005, QA-001..003, ADM-005). Native Linux/Windows, screenshots, human Arabic and independent accounting/security signoff remain external.

@@ -5,7 +5,8 @@
 | Base HEAD | c73d06c20e1d9c54bc91c9dd43c542b78846b0a4 |
 | N-1 cleared by owner `dotnet restore` (exit 0). Commands: `dotnet test --no-restore --no-build -v q --filter FullyQualifiedName~<Class> tests/unit/Hasm.Infrastructure.Tests/Hasm.Infrastructure.Tests.csproj` (build step before it compiled the changes) | |
 | LinuxDeploymentFilesTests | Passed 26, Failed 0, Skipped 0 |
-| RecurringSchedulerTests | Passed 15, Failed 0, Skipped 0 |
+| RecurringSchedulerTests | Passed 17, Failed 0, Skipped 0 (was 15; +2 null-element tests, after the SweepAsync null fix) |
+| Shell suites after review fixes (synthetic secret fixtures, backslash refusal, extra manifest tests, hardened health smoke) | NOT RUN by Local (bash scripts are not allowed); owner `/run` pending (N-8). Owner-observed earlier health-smoke stub run: passed=11 failed=0 (stub only). |
 | CostOfSalesDerivationTests | Passed 9, Failed 0, Skipped 0 |
 | Shell suite test-linux-package.sh | owner run 1: passed=36 failed=2 (valid-package dry-run; bug found and fixed in install-layout.sh); owner run 2 after fix: passed=38 failed=0, exit 0 |
 | Continuous phase (base 078a9dea3) results seen | RealizedFxSettlementPlannerTests 17/17; Lw22 filter 23/23; OpenItemsReportDocumentsTests 10/10; NegativeStockObligationAlertSourceTests 7/7; V3PurchaseReturnLineageResidualTests 9/9; V3MigrationReconciliationResidualTests 6/6; Lw20 filter 38/38; V3LinuxBackupUnitsPinTests 7/7. Examined with no genuine gap found (already covered): CostOfSalesDerivation (I03), LandedCostAllocator (12 tests), LogRedactor (116 refs), MigrationReconciliation M1 (16 tests, residual added), cheque register/receivables UI (exists as cr.* screens outside Lw dirs). |

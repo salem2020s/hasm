@@ -54,10 +54,10 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-UPD-003 | BLOCKED | needs UPD-002 contract (N-9) |
 | T-LNX-001 | BLOCKED-PARTIAL | I01 slice delivered; native host evidence external (N-5) |
 | T-LNX-002 | BLOCKED-PARTIAL | `server_tokens off` + V3LinuxTlsEdgeNegativeTests (Lw20 38/38); real TLS external |
-| T-LNX-003 | BLOCKED-PARTIAL | smoke script + test written, UNVERIFIED, owner run N-8 |
+| T-LNX-003 | IN-PROGRESS | smoke script hardened (review items 1-4, 8 done in code); owner-observed stub run 11/0 for the earlier suite; extended suites await owner run N-8 |
 | T-LNX-004 | BLOCKED-PARTIAL | V3LinuxBackupUnitsPinTests 7/7; real backup/restore external |
 | T-LNX-005 | BLOCKED | needs update contract (N-9) |
-| T-UI-002, 003, 004, 006 | BLOCKED-PARTIAL | I04 slice delivered; full web run 3018 passed / 3 failed (the 3 known baseline failures: messages.test lwb1.* keys incl. 5 lwb1.entity.*, errorCodes x2: Cloud catalog/error-code registration), api-client 118/118, ui 445/445; entity lookup adapters and catalog registration are Cloud (N-4) |
+| T-UI-002, 003, 004, 006 | BLOCKED-PARTIAL | I04 slice delivered; full web run 3018 passed / 3 failed (3 failures, baseline comparison pending, so NOT yet shown to be pre-existing: messages.test lwb1.* keys incl. 5 lwb1.entity.*, errorCodes x2: Cloud catalog/error-code registration), api-client 118/118, ui 445/445; entity lookup adapters and catalog registration are Cloud (N-4) |
 | T-UI-005 | BLOCKED | N-13 |
 | T-WIN-001 | BLOCKED (external, Cloud-reserved) | no local work permitted |
 
