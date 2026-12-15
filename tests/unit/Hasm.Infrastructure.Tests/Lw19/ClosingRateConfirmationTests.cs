@@ -135,6 +135,19 @@ public class ClosingRateConfirmationTests
     }
 
     [Fact]
+    public async Task Undefined_kind_is_refused_at_proposal_and_never_confirmable()
+    {
+        var s = Svc();
+        Assert.Equal("rate_kind_invalid", (await Propose(s, In(default(RateKind)), A)).Code);
+        Assert.Equal("rate_kind_invalid", (await Propose(s, In((RateKind)4), A)).Code);
+        var store = new InMemorySourcedRateStore();
+        var s2 = new ClosingRateConfirmationService(store, TimeProvider.System);
+        var id = Guid.NewGuid();
+        await store.AddAsync(new SourcedRate(id, C1, "USD", default, 0.7m, Past, Src, null, "ev", null, A, DateTimeOffset.UtcNow, RateRecordStatus.Proposed, null, null), default);
+        Assert.Equal("rate_kind_not_confirmable", (await s2.ConfirmAsync(C1, id, B, default)).Code);
+    }
+
+    [Fact]
     public void Status_codes_mirror_the_0082_candidate()
         => Assert.Equal(new[] { 1, 2, 3, 4 }, new[] { RateRecordStatus.Proposed, RateRecordStatus.Confirmed, RateRecordStatus.Superseded, RateRecordStatus.Rejected }.Select(x => (int)x));
 
