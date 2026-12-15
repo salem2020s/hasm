@@ -3,8 +3,9 @@ import { commonAr, commonEn } from "../../../messages.lwb1.common";
 import { dailyAr, dailyEn } from "../../../messages.lwb1.daily";
 import { flowAr, flowEn } from "../../../messages.lwb1.flow";
 import { numregAr, numregEn } from "../../../messages.lwb1.numreg";
+import { opAr, opEn } from "../../../messages.lwb1.operational";
 import { reportsAr, reportsEn } from "../../../messages.lwb1.reports";
 import { trkAr, trkEn } from "../../../messages.lwb1.tracking";
 
-export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr, ...trkAr };
-export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn, ...trkEn };
+export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr, ...trkAr, ...opAr };
+export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn, ...trkEn, ...opEn };
