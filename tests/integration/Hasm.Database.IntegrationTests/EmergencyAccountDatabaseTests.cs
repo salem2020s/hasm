@@ -174,9 +174,30 @@ public class EmergencyAccountDatabaseTests : ApprovalToolTestBase
     {
         await PrepareAsync();
         await using var s = Svc(); var login = await Login(s); var row = (await Row(login))!;
-        await Exec($"UPDATE {U.Table} SET {U.IsIdentityAdministrator} = true WHERE {U.Id} = @i", ("i", row.Id));
+        await using (var owner = new NpgsqlConnection(Owner))
+        {
+            await owner.OpenAsync();
+            await using var up = new NpgsqlCommand($"UPDATE {U.Table} SET {U.IsIdentityAdministrator} = true WHERE {U.Id} = @i", owner);   // NOT Exec: Exec re-tags users (IdentityTestBase.AfterExecAsync) and would bless the forged row; a direct owner connection is a write without the key
+            up.Parameters.AddWithValue("i", row.Id);
+            Assert.Equal(1, await up.ExecuteNonQueryAsync());
+        }
+        var forged = (await Row(login))!;
+        Assert.True(forged.IsAdministrator); Assert.False(forged.IsValid(TestIdentityKeys.Instance));   // the arrangement: a covered field changed WITHOUT the key
         Assert.Equal("emergency_row_not_authentic", (await s.ActivateAsync(5, "x", EmergencyAuthorization.Token("OK"), Ex)).Cause);
         Assert.Equal("emergency_row_not_authentic", (await s.RotateAsync(EmergencyAuthorization.Token("OK"), Ex)).Cause);
+        Assert.Equal((short)UserState.Disabled, (await Row(login))!.State);
+    }
+
+    [PostgresFact]
+    public async Task An_authentic_administrator_flagged_emergency_row_is_never_activated_or_rotated_defence_in_depth()
+    {
+        await PrepareAsync();
+        await using var s = Svc(); var login = await Login(s); var row = (await Row(login))!;
+        await Exec($"UPDATE {U.Table} SET {U.IsIdentityAdministrator} = true WHERE {U.Id} = @i", ("i", row.Id));   // THROUGH Exec: the identity hook re-tags the row, as if a keyed writer had made it an administrator
+        var authentic = (await Row(login))!;
+        Assert.True(authentic.IsAdministrator); Assert.True(authentic.IsValid(TestIdentityKeys.Instance));
+        Assert.Equal("emergency_is_administrator", (await s.ActivateAsync(5, "x", EmergencyAuthorization.Token("OK"), Ex)).Cause);
+        Assert.Equal("emergency_is_administrator", (await s.RotateAsync(EmergencyAuthorization.Token("OK"), Ex)).Cause);
         Assert.Equal((short)UserState.Disabled, (await Row(login))!.State);
     }
 
