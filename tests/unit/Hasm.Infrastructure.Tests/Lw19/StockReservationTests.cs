@@ -61,9 +61,9 @@ public class StockReservationTests
     [Fact]
     public async Task Fail_closed_preconditions()
     {
-        Assert.Equal("invalid", (await Svc().CreateAsync(U, Company, Req(0))).Fields![0].Code);
-        Assert.Equal("expiry_invalid", (await Svc().CreateAsync(U, Company, Req(1, h: 31m * 24m))).Fields![0].Code);
-        Assert.Equal("required", (await Svc().CreateAsync(U, Company, Req() with { Reason = " " })).Fields![0].Code);
+        { var f = (await Svc().CreateAsync(U, Company, Req(0))).Fields![0]; Assert.Equal(("quantity", "invalid"), (f.Field, f.Code)); }
+        { var f = (await Svc().CreateAsync(U, Company, Req(1, h: 31m * 24m))).Fields![0]; Assert.Equal(("hours", "expiry_invalid"), (f.Field, f.Code)); }
+        { var f = (await Svc().CreateAsync(U, Company, Req() with { Reason = " " })).Fields![0]; Assert.Equal(("reason", "required"), (f.Field, f.Code)); }
         _store.Facts = new(true, true, true, false);
         Assert.Equal(ReservationCodes.TrackingNotSupported, (await Svc().CreateAsync(U, Company, Req())).Code);
         _store.Facts = new(true, true, false, true);
@@ -88,7 +88,7 @@ public class StockReservationTests
     public async Task Release_is_idempotent_and_requires_reason()
     {
         var a = (await Svc().CreateAsync(U, Company, Req())).Value!;
-        Assert.Equal("required", (await Svc().ReleaseAsync(U, Company, a.Id, null)).Fields![0].Code);
+        { var f = (await Svc().ReleaseAsync(U, Company, a.Id, null)).Fields![0]; Assert.Equal(("reason", "required"), (f.Field, f.Code)); }
         var r1 = await Svc().ReleaseAsync(U, Company, a.Id, "x");
         var r2 = await Svc().ReleaseAsync(Other, Company, a.Id, "y");
         Assert.Equal(r1.Value!.ReleasedAtUtc, r2.Value!.ReleasedAtUtc);
