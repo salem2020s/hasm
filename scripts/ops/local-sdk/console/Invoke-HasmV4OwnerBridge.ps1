@@ -5,6 +5,7 @@ param(
     [ValidateSet('Stage','Publish','Wake')][string]$Mode = 'Stage',
     [string]$ApprovedHead,
     [string]$ApprovedBase,
+    [string]$ApprovedScopeFile,
     [string[]]$Resolved = @(),
     [switch]$Watch,
     [ValidateRange(30,3600)][int]$IntervalSeconds = 120
@@ -30,6 +31,54 @@ function Win-Git { param([string[]]$Arguments) Invoke-Checked 'git' (@('-C',$rep
 function Assert-Sha([string]$Value) {
     if ($Value -cnotmatch '^[0-9a-f]{40}$') { throw 'Expected an exact full commit SHA' }
 }
+# Optional independent owner-side scope audit. The approved scope must come
+# from the final handoff, not from the model-editable worker at runtime.
+$ownerScope = @()
+$ownerScopeHash = ''
+if ($ApprovedScopeFile) {
+    Assert-Sha $ApprovedBase
+    $scopeItem = Get-Item -LiteralPath $ApprovedScopeFile
+    if ($scopeItem.PSIsContainer -or ($scopeItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Scope must be an ordinary owner-side file' }
+    if ($scopeItem.FullName -notmatch '^[A-Za-z]:\\') { throw 'Scope must be on the Windows owner filesystem' }
+    $ownerScopeHash = (Get-FileHash -LiteralPath $scopeItem.FullName -Algorithm SHA256).Hash
+    $ownerScope = @(Get-Content -LiteralPath $scopeItem.FullName | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if (-not $ownerScope.Count) { throw 'Owner scope is empty' }
+    foreach ($g in $ownerScope) {
+        if ($g -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._/*-]*$' -or $g.Contains('..')) { throw "Unsupported owner scope pattern: $g" }
+    }
+}
+function Assert-OwnerHistory([string]$Base,[string]$Head) {
+    if (-not $ApprovedScopeFile) { return }
+    if ($Base -cne $ApprovedBase) { throw 'Intake base differs from owner-approved base' }
+    if ((Get-FileHash -LiteralPath $ApprovedScopeFile -Algorithm SHA256).Hash -cne $ownerScopeHash) { throw 'Owner scope changed; restart required' }
+    $null = Win-Git @('merge-base','--is-ancestor',$Base,$Head)
+    if ((Win-Git @('rev-list','--merges',"$Base..$Head")).Trim()) { throw 'Merge commit in delivery history' }
+    $commits = @((Win-Git @('rev-list','--reverse',"$Base..$Head")) -split '\r?\n' | Where-Object { $_ })
+    if (-not $commits.Count) { throw 'No local history to audit' }
+    $protected = '^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|docs/COORDINATION\.md|docs/INTEGRATION-STATUS\.md|docs/DECISIONS\.md|scripts/ops/local-sdk(/|$)|scripts/ops/local-worker(/|$)|docs/local-worker(/|$))|(^|/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules|CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.claude)(/|$)'
+    foreach ($commit in $commits) {
+        Assert-Sha $commit
+        $ids = @((Win-Git @('show','-s','--format=%an <%ae>%n%cn <%ce>',$commit)) -split '\r?\n')
+        if ($ids.Count -ne 2 -or @($ids | Where-Object { $_ -cne 'Claude Local <claude-local@hasm.invalid>' }).Count) { throw "Unexpected commit identity: $commit" }
+        $rows = @((Win-Git @('diff-tree','--no-commit-id','--raw','--no-abbrev','--no-renames','-r',$commit)) -split '\r?\n' | Where-Object { $_ })
+        foreach ($row in $rows) {
+            if ($row -cnotmatch '^:([0-9]{6}) ([0-9]{6}) [0-9a-f]{40} [0-9a-f]{40} ([AM])\t([A-Za-z0-9_][A-Za-z0-9._/-]*)$') { throw "Unsupported history change: $commit" }
+            $oldMode=$Matches[1]; $newMode=$Matches[2]; $status=$Matches[3]; $p=$Matches[4]
+            if ($p.Contains('..') -or $p -match $protected -or $newMode -ne '100644' -or ($status -eq 'M' -and $oldMode -ne $newMode)) { throw "Protected, unsafe or mode-changing history path: $p" }
+            $allowed=$false
+            foreach ($g in $ownerScope) {
+                if ($p -cmatch ('^'+[regex]::Escape($g).Replace('\*','.*')+'$')) { $allowed=$true; break }
+            }
+            if (-not $allowed) { throw "History path outside owner scope: $p ($commit)" }
+        }
+    }
+    # Structural history restrictions only; never content, secret, accounting
+    # or independent product review.
+    $audit=[ordered]@{task='LW-V4';base=$Base;head=$Head;commits=$commits.Count;scopeSha256=$ownerScopeHash;result='STRUCTURAL_HISTORY_PASS';review='PENDING'}
+    $auditPath=Join-Path $backup "$Head.audit.json"
+    $audit | ConvertTo-Json | Set-Content -LiteralPath $auditPath -Encoding UTF8
+    Write-Host "OWNER_HISTORY_AUDIT_OK $Head ($($commits.Count) commits; independent review pending)"
+}
 function Get-WorkerState {
     $head = (Wsl-Git @('rev-parse','HEAD')).Trim()
     Assert-Sha $head
@@ -39,6 +88,11 @@ function Get-WorkerState {
     Assert-Sha $base
     $null = Wsl-Run @('cmp',"$kit/tasks/LW-V4.base","$worker/.local-worker/BASE_SHA")
     $null = Wsl-Run @('cmp',"$kit/tasks/LW-V4.allowed","$worker/.local-worker/allowed-paths.txt")
+    if ($ApprovedScopeFile) {
+        if ($base -cne $ApprovedBase) { throw 'Worker base differs from owner-approved base' }
+        $actual=@((Wsl-Run @('cat',"$kit/tasks/LW-V4.allowed")) -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if (($actual -join [Environment]::NewLine) -cne ($ownerScope -join [Environment]::NewLine)) { throw 'Worker scope differs from Windows owner scope' }
+    }
     [pscustomobject]@{ Head=$head; Base=$base; Dirty=[bool]((Wsl-Git @('status','--porcelain','--untracked-files=all')).Trim()) }
 }
 function Get-RemoteHead {
@@ -92,6 +146,7 @@ function Stage-Delivery {
     $dst = Confirm-Backup $s.Head
     $null = Win-Git @('fetch','--no-tags',$dst,"$($branch):$($ref)")
     if ((Win-Git @('rev-parse',$ref)).Trim() -cne $s.Head) { throw 'Intake ref mismatch' }
+    Assert-OwnerHistory $s.Base $s.Head
     Write-Host "STAGED $($s.Head) $dst"
     Write-Host "REVIEW: git -C '$repo' diff '$($s.Base)..$($s.Head)'"
 }
@@ -101,6 +156,7 @@ function Publish-Delivery {
     $null = Confirm-Backup $ApprovedHead
     $ref = "refs/hasm-intake/LW-V4/$ApprovedHead"
     if ((Win-Git @('rev-parse',$ref)).Trim() -cne $ApprovedHead) { throw 'Intake ref mismatch' }
+    if ($ApprovedScopeFile) { Assert-OwnerHistory $ApprovedBase $ApprovedHead }
     $remote = Get-RemoteHead
     if ($remote -ceq $ApprovedHead) { Write-Host "ALREADY_PUBLISHED $remote"; return }
     if ($remote) {
