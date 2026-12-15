@@ -75,6 +75,17 @@ public sealed class StatementSourcePipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_statement_number_not_evidenced_verbatim_in_every_raw_record_is_refused_and_nothing_is_retained()
+    {
+        // the quoted field A"B parses to A"B while the raw record carries A""B (the quoted-value case of ReconciliationSessionManagerTests C3)
+        var ex = await Assert.ThrowsAsync<StatementPipelineException>(() => Pipe().RunAsync(company, B("date,amount,currency,statement_no\n2026-03-01,10,USD,\"A\"\"B\"\n"), SourceFormats.Csv, default));
+        Assert.Equal("statement_number_not_evidenced", ex.Code);
+        Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        // an evidenced number still passes (the plain case)
+        Assert.Equal("STMT-1", (await Pipe().RunAsync(company, B(Csv), SourceFormats.Csv, default)).CsvStatementNo);
+    }
+
+    [Fact]
     public async Task Unsupported_formats_empty_input_and_an_empty_company_are_refused()
     {
         var p = Pipe();
