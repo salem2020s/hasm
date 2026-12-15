@@ -1,0 +1,30 @@
+# LB-NEXT assignment: seven phases, immediate executable scope (Claude Local)
+
+Owner-controlled launch. Base: `feature/batch-1-2-cloud` @ `69ea478a11144c12199ef24145a00bebcbb2f822` plus this launch commit (the two files under `docs/local-worker/next/` only). Your work branch is `local/lb-next`. The machine-verified scope is the `scope` list of `docs/local-worker/next/LB-NEXT-ADMISSION.json` (exact `.cs` files plus `docs/evidence/lb-next/**`); nothing else may be written. Per-task detail: `docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md` section 1 (N1=P-REC, N2=P-RPT, N3=P-RES, N4=P-FXS, N5=P-PUR, N6=P-SAL, N7=P-QA) and `docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md`.
+
+## 1. What you build (admitted now; no migration, no owner answer needed)
+- P-REC (N1-T1,T2,T4): recurring template model, validator, port `IRecurringTemplateStore` with in-memory fake, template service (create/pause/resume/skip/claim/retry), scheduler tick and catch-up window in `RecurringScheduler.cs`. Read `docs/strategy/mig/final/company/0079_company_recurring_template.sql.candidate` for the frozen/mutable columns; copy no invented rules.
+- P-RPT (N2-T1,T2,T4): audit the store port against the 0077 candidate (gap list in evidence), bring the in-memory store to exact parity (immutable contiguous versions, disabled design, never deleted), formula safety and read-only export/render over existing producers only.
+- P-RES (N3-T1,T2,T3): reservation store port + in-memory fake mirroring the 0078 candidate rules; request/approval workflow on the existing resolution model (selected set frozen at the request, maker-checker, stale, replay); D-667 atomic approval+reversal ports with failure injection (fakes only; the real poster is Cloud).
+- P-FXS (N4-T1,T2,T4): rate-source model, decision, supersede order, write-once classification; fail-closed approval seam while FXQ-6 codes are unregistered; adopt `FxRateKind` in `ClosingRateConfirmation` (D-666). No revaluation, no FX posting, no remeasurement.
+- P-PUR (N5-T2,T3,T4): purchase-return planner/lineage completion as plans only; landed-cost allocation (D-258/D-313 are the source, rounding per the recorded configurable rule); expected-tax seam failing closed where no regime is configured.
+- P-SAL (N6-T1,T2,T3 limited to Sales/): tracked-line delivery/return planning over existing tracking services (non-posting), credit-limit seam completion (D-595 only).
+- P-QA (N7-T4, invariants): new invariant tests under `tests/integration/Hasm.Database.IntegrationTests/Invariants/` and mutation proofs and counts for every phase in `docs/evidence/lb-next/n7/PROGRESS.md`.
+- REQUEST documents for Cloud (type registration, permission codes, wiring, R-CAT-1 code usage, MIGRATION-REQUESTs) go under `docs/evidence/lb-next/nN/REQUEST-*.md` (inside the evidence scope).
+
+## 2. Deferred (queued; do not write now, record as `PENDING-CLOUD` in STATE.md/NEEDS.md)
+SQL stores that need an installed schema: N1-T3 (0079), N2-T3 (0077), N3-T4 (0078), N4-T3 (0081), the PostgreSQL part of N5-T1 (0076); N7-T1..T3. Also deferred because the admitted path set is backend-only: the inert API contract and `Api/LocalWork` endpoints (N1-T5), the Receivables allocation seam (N6-T3), any file named `*Setup.cs`, `*Gate.cs`, `*Foundation.cs`, `Program.cs`, DI wiring. They return when Cloud widens the admission.
+
+## 3. Excluded and protected
+UI/Playwright/Tauri; posting, activation and D-214/D-569/D-587 gates; migrations and generators (you write MIGRATION-REQUESTs only, never SQL); N6-T4 statement source (fail-closed, OA-23); cheque and retention items 0083..0087; system migrations; every protected path (`CLAUDE.md`, `.github/**`, `tools/verify/**`, `tools/schema/**`, Migrations dirs, `PermissionCatalog`, `PrivilegedAccess`, presets, `docs/SESSION-ROTATION.md`, `docs/CLAUDE-OPERATIONS-REFERENCE.md`). Components stay inert: nothing is registered or mapped.
+
+## 4. How to work
+- Move freely between eligible tasks; when a task waits for a test run or a dependency start another. Do not wait for Cloud. Order of value: P-RES, P-REC, then P-RPT, P-FXS, P-PUR, P-SAL, P-QA. Ordinary technical decisions are yours; record them in the task evidence. A missing business rule or a conflict with an approved decision: write it once as a row in `docs/evidence/lb-next/NEEDS.md` (`| N-1 | exact blocker | evidence path | Cloud or Owner | next action |`), mark the phase `BLOCKED-PARTIAL`, and continue with the rest. Never invent accounting rules: cite the decision register or the migration candidate for every rule.
+- Tests: unit project locally (`nice`, one build at a time); any PostgreSQL run only via `scripts/test-pg/local-pg-test.sh` class-exact with the strict TRX gate (executed equals expected, skipped zero); never `Skip`, `[Ignore]`, `[Explicit]`, `Assert.Skip`. Mutation-prove every new guard or accounting rule. All results are LOCAL EVIDENCE.
+- Commit often; interrupted work as `wip(...)`; the owner's delivery mechanism pushes `local/lb-next`. Cloud performs independent review (Opus for P-RES, P-FXS, P-PUR landed cost, P-REC concurrency), hosted CI and merge.
+
+## 5. Records you maintain in `docs/evidence/lb-next/`
+`STATE.md` (one table row per phase: `| P-REC | IN-PROGRESS | one-line state |`, statuses NOT-STARTED, IN-PROGRESS, BLOCKED-PARTIAL, BLOCKED, DELIVERED-VALIDATED, DONE; a BLOCKED row cites an `N-n` id), `NEEDS.md`, `PROGRESS.md` per phase under `n1`..`n7`, `FINAL.md` and `METRICS.md` at the end. Finish with `WAITING_DEPENDENCIES` only when just external blockers remain, `ALL_TASKS_COMPLETE` only when every phase is DONE or DELIVERED-VALIDATED and FINAL.md/METRICS.md exist.
+
+## 6. Lead reservation record
+Claude Cloud lead, 2026-12-15: reserves P-REC, P-RPT, P-RES, P-FXS, P-PUR, P-SAL and P-QA to Claude Local for exactly the paths in the admission manifest scope. Purchasing and sales are limited to non-posting tasks. Every other path stays with Cloud/Codex. Cloud writes protected migrations, wiring, the real poster, independent review and merging. This record authorizes no migration, no activation and no merge.

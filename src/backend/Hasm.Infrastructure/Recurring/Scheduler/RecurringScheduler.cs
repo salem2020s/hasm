@@ -53,6 +53,9 @@ public enum RecurringTemplateOutcome { Ran, LeaseHeldElsewhere, Failed, Deferred
 
 public sealed record RecurringTemplateReport(Guid TemplateId, RecurringTemplateOutcome Outcome, RecurringPassResult? Pass, string? Detail = null);
 
+/// <summary>The result of one tick: the per-template reports of the sweep and the number of paused templates that were not offered to the engine.</summary>
+public sealed record RecurringTickReport(IReadOnlyList<RecurringTemplateReport> Reports, int PausedSkipped);
+
 /// <summary>
 /// LW-M25 M-A: one scheduler sweep over a company's templates (INERT, no hosted service, nothing wired). Per template it takes a lease, runs <see cref="RecurringRunEngine.RunDueAsync(Guid, Guid, RecurringTemplateState, TimeZoneInfo?, CancellationToken)"/>
 /// and releases the lease. A template whose lease is held elsewhere is reported, never run twice in parallel here; if two workers nevertheless ran the same cycle the ledger's unique (template, cycle) claim makes the second one lose (<see cref="RecurringCycleResult.AlreadyClaimed"/>).
@@ -66,6 +69,28 @@ public sealed class RecurringScheduler(RecurringRunEngine engine, IRecurringLeas
     public const string NullTemplateDetail = "null_template";
 
     public static string LeaseKey(Guid companyId, Guid templateId) => $"{LeaseKeyPrefix}{companyId:N}:{templateId:N}";
+
+    // In-process fairness only (no durable cursor, no invented policy): templates reported Deferred by the previous tick are offered first in the next one.
+    private readonly object _tickGate = new();
+    private List<Guid> _deferredLastTick = [];
+
+    /// <summary>
+    /// One scheduler TICK over the stored templates (N1-T4): loads them from the template port, leaves paused templates alone (no lease, no engine call; counted in <see cref="RecurringTickReport.PausedSkipped"/>),
+    /// offers previously deferred templates first, then runs <see cref="SweepAsync"/>. The engine must be built over <c>RecurringTemplateService.GuardedRunStore</c> so claims and retries obey pause and skip (0079 triggers). The catch-up window
+    /// and the 30-minute stale claim are engine policy (<see cref="RecurringRunPolicy"/>); nothing here creates a document.
+    /// </summary>
+    public async Task<RecurringTickReport> TickAsync(Guid actor, Guid companyId, Template.IRecurringTemplateStore store, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var all = await store.ListAsync(ct);
+        var active = all.Where(t => !t.Paused).ToList();
+        List<Guid> previous; lock (_tickGate) previous = _deferredLastTick;
+        // previously deferred templates keep their deferral order (so a template at the back of the queue is never re-deferred behind one that already ran), the rest by creation
+        var ordered = active.OrderBy(t => previous.IndexOf(t.Id) is var i and >= 0 ? i : int.MaxValue).ThenBy(t => t.CreatedAtUtc).ThenBy(t => t.Id).Select(t => t.ToState()).ToList();
+        var reports = await SweepAsync(actor, companyId, ordered, ct);
+        lock (_tickGate) _deferredLastTick = reports.Where(r => r.Outcome == RecurringTemplateOutcome.Deferred).Select(r => r.TemplateId).ToList();
+        return new RecurringTickReport(reports, all.Count - active.Count);
+    }
 
     public async Task<IReadOnlyList<RecurringTemplateReport>> SweepAsync(Guid actor, Guid companyId, IReadOnlyList<RecurringTemplateState> templates, CancellationToken ct = default)
     {
