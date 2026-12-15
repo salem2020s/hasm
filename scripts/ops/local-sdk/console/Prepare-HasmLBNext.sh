@@ -45,7 +45,9 @@ if (set(m["scope"])&existing)!=edits: raise SystemExit("New-only/old scope colli
 print("ADMISSION_VALIDATED")
 PY
 # Preserve the old bootstrap worktree. Setup from a detached temporary clone.
-git clone --no-hardlinks --no-tags --no-checkout "$bootstrap" "$tmp/bootstrap"
+git init -q "$tmp/bootstrap"
+git -C "$tmp/bootstrap" fetch --no-tags "$bootstrap" "$base"
+git -C "$tmp/bootstrap" update-ref refs/heads/lb-next-approved "$base"
 git -C "$tmp/bootstrap" checkout --detach "$base"
 args=()
 while IFS= read -r g; do [ -n "$g" ] && args+=(--allowed "$g"); done < "$tmp/scope.txt"
