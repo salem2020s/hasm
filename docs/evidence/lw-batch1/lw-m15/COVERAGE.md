@@ -2,7 +2,7 @@
 
 How measured: `node docs/evidence/lw-batch1/lw-m15/tools/gen-coverage.js` scans `src/backend/Hasm.Api/**/*Endpoints.cs` for `MapGroup(...)` and `Map<Verb>(...)` calls (plain string patterns, groups followed through local variables) and compares each route (verb plus path with parameter names ignored) with the route tables of `docs/api-reference/*/*.md`. It is an ESTIMATE: a route registered by a helper, a loop or a variable path is not seen. The authoritative figure is the report-only output of `ApiReferenceConformanceTests` (requires the owner-run restore, see NEEDS N-1). The same method found the numbers below at the time of writing.
 
-Routes found by the scan: 486. Documented: 397. Not documented: 89. Rows in the reference tables: 397 distinct verb and path pairs.
+Routes found by the scan: 488. Documented: 397. Not documented: 91. Rows in the reference tables: 397 distinct verb and path pairs.
 
 "Covered by an existing contract" is not measured here: contract files under `docs/api-contracts/` were not cross-checked route by route.
 
@@ -46,11 +46,13 @@ Routes found by the scan: 486. Documented: 397. Not documented: 89. Rows in the 
 | InventoryEndpoints.cs | 25 | 25 | 0 |  |
 | JournalEndpoints.cs | 13 | 13 | 0 |  |
 | LedgerReportEndpoints.cs | 6 | 6 | 0 |  |
+| MigrationAnalysisEndpoints.cs | 1 | 0 | 1 | none found |
 | MigrationTemplateEndpoints.cs | 2 | 0 | 2 | none found |
 | MinStockEndpoints.cs | 4 | 4 | 0 |  |
 | NegativeStockEndpoints.cs | 8 | 8 | 0 |  |
 | NumberingEndpoints.cs | 2 | 2 | 0 |  |
 | NumberingRegisterEndpoints.cs | 2 | 0 | 2 | numbering-register.md |
+| OpenItemsExportEndpoints.cs | 1 | 0 | 1 | none found |
 | OperationalReportEndpoints.cs | 3 | 0 | 3 | operational-reports.md |
 | PartyEndpoints.cs | 13 | 13 | 0 |  |
 | PartyRoleEndpoints.cs | 6 | 6 | 0 |  |
@@ -80,7 +82,7 @@ Routes found by the scan: 486. Documented: 397. Not documented: 89. Rows in the 
 | TrackingReportEndpoints.cs | 3 | 0 | 3 | tracking-reports.md |
 | WarehouseEndpoints.cs | 6 | 6 | 0 |  |
 
-Undocumented routes whose endpoint file has an existing contract of the same topic: 55 of 89.
+Undocumented routes whose endpoint file has an existing contract of the same topic: 55 of 91.
 
 ## Routes found and not documented
 
@@ -135,6 +137,9 @@ Undocumented routes whose endpoint file has an existing contract of the same top
 ### InterBranchEndpoints.cs
 - GET /api/v1/company/inter-branch/clearing-balance
 
+### MigrationAnalysisEndpoints.cs
+- POST /api/v1/company/data-migration/analysis
+
 ### MigrationTemplateEndpoints.cs
 - GET /api/v1/company/data-migration/templates
 - GET /api/v1/company/data-migration/templates/{code}
@@ -142,6 +147,9 @@ Undocumented routes whose endpoint file has an existing contract of the same top
 ### NumberingRegisterEndpoints.cs
 - GET /api/v1/company/numbering-register
 - GET /api/v1/company/numbering-register/summary
+
+### OpenItemsExportEndpoints.cs
+- GET /api/v1/company/receivables/open-items/export
 
 ### OperationalReportEndpoints.cs
 - GET /api/v1/company/reports/branch-summary

@@ -6,7 +6,7 @@ Status: produced by LW-BATCH1 / LW-M15 (T-ADM-004). Documentation only. Every fa
 - One file per route group under `docs/api-reference/<module>/<group>.md`. Modules: `ledger`, `cash`, `inventory`, `parties`, `commercial`, `documents`, `company`.
 - Each file starts with a machine-checked route table, one row per route:
   `| METHOD | /api/v1/... | permission code(s) and scope | success status and body | error codes with status | notes |`.
-  The conformance tests (`tests/integration/Hasm.Api.Tests/Lw15/`) check that every row names a route that exists in the real endpoint table, that no route is documented twice, and that every permission code exists in `PermissionCatalog`.
+  The conformance tests (`tests/integration/Hasm.Api.Tests/Lw15/`) check that every row names a route that exists in the real endpoint table, that no route is documented twice, and that every permission code exists in `PermissionCatalog`. A further check (intake review M-4) compares the permission documented for a route with the code its HANDLER text checks directly (`if (... IsAllowedAsync/HoldsAsync/Has ...)`); it covers only handlers that name a code in a guard (17 routes at the time of writing) and CANNOT verify routes whose permission is enforced inside a service (the large majority): for those the permission column is documentation read from source, not machine-proven. Undocumented routes are only counted (COVERAGE.md).
 - Shared behaviour is documented once in [CONVENTIONS.md](CONVENTIONS.md) and not repeated per route.
 - A new group file follows [TEMPLATE.md](TEMPLATE.md).
 

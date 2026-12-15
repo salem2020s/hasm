@@ -22,6 +22,6 @@ Method: DS-01 registry rows (`docs/strategy/design/specs/DS-01-REPORT-REGISTRY.m
 ## Gaps for CLOUD-REQUESTS.md
 - G-1 ageing and open-items permissions are in no preset role.
 - G-2 statement source not registered: the UI can only show the gated state.
-- G-3 report routes not wired (movement, daily, bank-reconciliation report, tracking, numbering register, document flow): slices there may only be tested with mocks.
+- G-3 STALE (refresh 2026-12-15, R-2): the LW-M14 report routes ARE wired on the refreshed base (C1b/D-638) with export gates `company.documentreports.export`, `company.numbering.export`, `company.reconciliation.export`; the table rows above marked NOT WIRED predate it and are re-audited in lw-m16/REAUDIT-2026-12-15.md. Superseded text: report routes not wired (movement, daily, bank-reconciliation report, tracking, numbering register, document flow): slices there may only be tested with mocks.
 - G-4 DS-01 rows for commercial reconciliation, inter-branch balance, ageing, statement and cheque report carry stale status text.
 - G-5 No registered view ids or launcher entries (SP-1, SP-3) and no LEAD-UNLOCK naming a screen exists, so no slice (M-B onward) starts.

@@ -27,7 +27,7 @@ Notes are quoted or paraphrased from the catalog comments only. "No preset" mean
 | `company.fiscalperiods` | company | close, finalclose, reopen | soft closing, reopening a soft close and final closing are separate permissions (`:100`, `:102`) |
 | `company.fiscalreopen` | company | view, create, approve | approval workflow for exceptional reopening: create = request, approve = approve and execute; approve is in no preset except Fiscal Approver; self-approval is refused by the service and by PostgreSQL (`:103-105`) |
 | `company.accounts` | company | view, create, update, activate, recode, restructure, configure | `:108` |
-| `company.numbering` | company | view, configure | `:110` |
+| `company.numbering` | company | view, configure, export | export (D-638) is the gate of the numbering register export, in no preset |
 | `company.exchangerates` | company | view, create | entering a rate is the only write, append-only history (`:111-112`) |
 | `company.costcenters` | company | view, create, update, activate, recode, restructure | `:114` |
 | `company.approvalpolicies` | company | view, create, update, activate | configuration only (`:115-116`) |
@@ -50,7 +50,7 @@ Notes are quoted or paraphrased from the catalog comments only. "No preset" mean
 | `company.stockdocs` | warehouse | view, create, update, submit, approve, cancel, post, reverse, negativeexception | a transfer needs the permission on BOTH warehouses; the approver is never the submitter (`:141-146`) |
 | `company.stockbalance` | warehouse | view, export | export is in no preset; the export endpoint requires BOTH view and export per warehouse (`:147-149`) |
 | `company.stockexpiry` | company | correct | privileged; no preset holds it (`:150-152`) |
-| `company.stocktracking` | company | view, configure | privileged; no preset holds either code (`:153-155`) |
+| `company.stocktracking` | company | view, configure, export | privileged; no preset holds any of the codes; export (D-638) gates the tracking report exports |
 | `company.stockreassignment` | company | view, create, submit, approve | privileged; no preset holds any of the four (`:156-158`) |
 | `company.compensationplans` | warehouse | create, approve, execute | privileged; no preset holds a code (`:159-161`) |
 | `company.stocktake` | warehouse | view, create, update, submit, approve, cancel | `:162-163` |
@@ -59,7 +59,7 @@ Notes are quoted or paraphrased from the catalog comments only. "No preset" mean
 | `company.partyroles` | company | view, configure | `:170` |
 | `company.salesreps` | company | view, configure | `:171` |
 | `company.pricing` | company | view, configure, override | `:172` |
-| `company.commercialdocs` | branch | view, create, update, submit, approve, cancel, close | approve is not in the Company Administrator preset; close = the short-close action (`:173-174`) |
+| `company.commercialdocs` | branch | view, create, update, submit, approve, cancel, close, flow | approve is not in the Company Administrator preset; close = the short-close action; flow (D-642) = the document-flow view, in no preset |
 | `company.attachments` | company | view, upload, delete | `:175` |
 | `company.attachmentssensitive` | company | view, upload | `:176` |
 | `company.attachmentquota` | company | configure | granted to no preset role (`:177`) |
@@ -72,11 +72,22 @@ Notes are quoted or paraphrased from the catalog comments only. "No preset" mean
 | `company.purchasing.pricing` | branch | update | privileged resource (`:196`) |
 | `company.sales` | branch | view, update | update is privileged; in no preset (`:197-199`) |
 | `company.purchasemappings` | company | view, configure, approve | catalog only at the time of the comment; no preset (`:200-202`) |
-| `company.cheques` | branch | view | no preset (`:203-205`) |
+| `company.cheques` | branch | view, register, transition | no preset; register is ordinary, transition is PRIVILEGED (D-642, Q-CASH-007 open: settling or returning has a money effect); no route enforces register or transition yet |
 | `company.receivables` | branch | view | no preset (`:206-208`) |
 | `company.flowmode` | company | view, configure, approve | privileged; no preset (`:209-212`) |
-| `company.reconciliation` | company | view, import, match, review, acknowledge | privileged company resource; no preset (`:213-216`) |
-| `company.recurring` | company | view, retry | company-scoped; no preset (`:217-218`) |
+| `company.reconciliation` | company | view, import, match, review, acknowledge, export | privileged company resource; no preset; export (D-638) gates the reconciliation report export; no close, reject or reopen code exists (design open) |
+| `company.recurring` | company | view, retry, create, update, skip | company-scoped; no preset; create, update (edit, pause, resume) and skip (one cycle) are D-642 template-administration codes, privileged, not enforced yet |
+| `company.documentreports` | branch | export | D-637/D-638: complete csv/xlsx/pdf export of the document movement and daily transaction reports; in no preset |
+| `company.allocations` | branch | view, allocate | D-637/D-638, catalogue only, no preset; only view has a (read) route |
+| `company.allocations.unallocate` | branch | request, approve | D-637/D-638; request ordinary, approve privileged (by action); the approver is never the requester |
+| `company.migration` | company | analyze, prepare, approve, apply, accept | D-639/D-642, privileged resource (Q-MIG-002), no preset; duties of the migration matrix (D-578) |
+| `company.migration.profile` | company | request, approve | D-642, privileged; the requester differs from the approver |
+| `company.reservations` | warehouse | view, create, release | D-639, ordinary, no preset; deliberately no override code (Q-R7) |
+| `company.exchangerates.closing` | company | approve | D-639, privileged by action: independent confirmation of a closing rate (entering stays `company.exchangerates.create`) |
+| `company.backdatedposting` | company | override | D-639, privileged; never bypasses a closed period |
+| `company.fxrevaluation` | company | request, approve | D-642; approve is privileged |
+| `company.fxclassification` | company | configure | D-642, privileged |
+| `company.reportdesigner` | company | design, run, share | D-642, privileged resource; run also needs the base report's permission |
 | `company.printtemplates` | company | design, publish, retire, print | no preset; publish and retire are privileged (`:219-221`) |
 | `company.commercialaccounting` | company | view, configure, approve, recreate | privileged; no preset; `recreate` is the manual re-creation of a cancelled cost-of-goods-sold reclassification journal (`:222-226`) |
 
@@ -137,6 +148,7 @@ One row per permission code of the catalog. Columns:
 | `company.accounts.configure` | no | company-administrator | ledger/accounts.md (1) |
 | `company.numbering.view` | no | company-administrator | ledger/rates-and-numbering.md (1) |
 | `company.numbering.configure` | no | company-administrator | ledger/rates-and-numbering.md (1) |
+| `company.numbering.export` | no | none | none documented |
 | `company.exchangerates.view` | no | company-administrator | ledger/rates-and-numbering.md (3) |
 | `company.exchangerates.create` | no | company-administrator | ledger/rates-and-numbering.md (1) |
 | `company.costcenters.view` | no | company-administrator | company/cost-centers.md (2) |
@@ -211,6 +223,7 @@ One row per permission code of the catalog. Columns:
 | `company.stockexpiry.correct` | yes | none | none documented |
 | `company.stocktracking.view` | yes | none | inventory/stock-tracking.md (5) |
 | `company.stocktracking.configure` | yes | none | inventory/stock-tracking.md (1) |
+| `company.stocktracking.export` | yes | none | none documented |
 | `company.stockreassignment.view` | yes | none | none documented |
 | `company.stockreassignment.create` | yes | none | none documented |
 | `company.stockreassignment.submit` | yes | none | none documented |
@@ -245,6 +258,7 @@ One row per permission code of the catalog. Columns:
 | `company.commercialdocs.approve` | yes | commercial-approver | commercial/commercial-documents.md (2) |
 | `company.commercialdocs.cancel` | no | company-administrator | commercial/commercial-documents.md (1) |
 | `company.commercialdocs.close` | no | commercial-document-closer | commercial/commercial-documents.md (1) |
+| `company.commercialdocs.flow` | no | none | none documented |
 | `company.attachments.view` | no | company-administrator | company/attachments.md (2) |
 | `company.attachments.upload` | no | company-administrator | company/attachments.md (1) |
 | `company.attachments.delete` | no | company-administrator | company/attachments.md (1) |
@@ -284,7 +298,32 @@ One row per permission code of the catalog. Columns:
 | `company.purchasemappings.configure` | yes | none | none documented |
 | `company.purchasemappings.approve` | yes | none | none documented |
 | `company.cheques.view` | no | none | none documented |
+| `company.cheques.register` | no | none | none documented |
+| `company.cheques.transition` | yes | none | none documented |
 | `company.receivables.view` | no | none | none documented |
+| `company.documentreports.export` | no | none | none documented |
+| `company.allocations.view` | no | none | none documented |
+| `company.allocations.allocate` | no | none | none documented |
+| `company.allocations.unallocate.request` | no | none | none documented |
+| `company.allocations.unallocate.approve` | yes | none | none documented |
+| `company.migration.analyze` | yes | none | none documented |
+| `company.migration.prepare` | yes | none | none documented |
+| `company.migration.approve` | yes | none | none documented |
+| `company.migration.apply` | yes | none | none documented |
+| `company.migration.accept` | yes | none | none documented |
+| `company.reservations.view` | no | none | none documented |
+| `company.reservations.create` | no | none | none documented |
+| `company.reservations.release` | no | none | none documented |
+| `company.exchangerates.closing.approve` | yes | none | none documented |
+| `company.backdatedposting.override` | yes | none | none documented |
+| `company.migration.profile.request` | yes | none | none documented |
+| `company.migration.profile.approve` | yes | none | none documented |
+| `company.fxrevaluation.request` | no | none | none documented |
+| `company.fxrevaluation.approve` | yes | none | none documented |
+| `company.fxclassification.configure` | yes | none | none documented |
+| `company.reportdesigner.design` | yes | none | none documented |
+| `company.reportdesigner.run` | yes | none | none documented |
+| `company.reportdesigner.share` | yes | none | none documented |
 | `company.flowmode.view` | yes | none | commercial/flow-mode.md (4) |
 | `company.flowmode.configure` | yes | none | commercial/flow-mode.md (4) |
 | `company.flowmode.approve` | yes | none | commercial/flow-mode.md (2) |
@@ -293,8 +332,12 @@ One row per permission code of the catalog. Columns:
 | `company.reconciliation.match` | yes | none | none documented |
 | `company.reconciliation.review` | yes | none | none documented |
 | `company.reconciliation.acknowledge` | yes | none | none documented |
+| `company.reconciliation.export` | yes | none | none documented |
 | `company.recurring.view` | yes | none | none documented |
 | `company.recurring.retry` | yes | none | none documented |
+| `company.recurring.create` | yes | none | none documented |
+| `company.recurring.update` | yes | none | none documented |
+| `company.recurring.skip` | yes | none | none documented |
 | `company.printtemplates.design` | no | none | none documented |
 | `company.printtemplates.publish` | yes | none | none documented |
 | `company.printtemplates.retire` | yes | none | none documented |

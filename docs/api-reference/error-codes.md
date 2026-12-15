@@ -8,7 +8,7 @@ Columns: HTTP status = the status the same literal pattern states (`Error(NNN, .
 
 This file is machine-checked by `ErrorCodesReferenceConformanceTests` (every code in the table is a string literal in `src/backend`). Codes found in source but absent here are counted in `docs/evidence/lw-batch1/lw-m15/COVERAGE.md` and do not fail a test.
 
-Scanned 722 source files; 316 distinct codes.
+Scanned 737 source files; 316 distinct codes.
 
 | Code | HTTP status | Kind | Emitted by |
 |---|---|---|---|
@@ -108,8 +108,8 @@ Scanned 722 source files; 316 distinct codes.
 | `flag_invalid` | 400 | service result | 1 file: `Infrastructure/BankReconciliation/BankReconciliationService.cs` |
 | `flow_mode_draft_not_found` | 404 | service result | 1 file: `Infrastructure/FlowMode/FlowModePolicyService.cs` |
 | `flow_not_activated` | 404 | service result | 1 file: `Infrastructure/FlowMode/FlowModePolicyService.cs` |
-| `forbidden` | 403 | endpoint, service result | 90 files: `Api/Access/AccessEndpoints.cs`, `Api/Auth/AuthEndpoints.cs`, `Api/Company/AggregationEndpoints.cs`, ... |
-| `format_required` | 400 | endpoint | 4 files: `Api/Company/ChequeReportEndpoints.cs`, `Api/Company/ReceivablesStatementEndpoints.cs`, `Api/Company/ReportDesignerEndpoints.cs`, ... |
+| `forbidden` | 403 | endpoint, service result | 95 files: `Api/Access/AccessEndpoints.cs`, `Api/Auth/AuthEndpoints.cs`, `Api/Company/AggregationEndpoints.cs`, ... |
+| `format_required` | 400 | endpoint | 5 files: `Api/Company/ChequeReportEndpoints.cs`, `Api/Company/ReceivablesStatementEndpoints.cs`, `Api/Company/ReportDesignerEndpoints.cs`, ... |
 | `idempotency_key_invalid` | 400 | field validation | 4 files: `Infrastructure/Cheques/ChequePolicyService.cs`, `Infrastructure/Cheques/ChequeRegisterService.cs`, `Infrastructure/Commercial/DocumentLinkService.ShortClose.cs`, ... |
 | `idempotency_key_reserved` | 400 | field validation | 1 file: `Infrastructure/Commercial/DocumentLinkService.cs` |
 | `idempotency_key_reused` | 409 | service result | 8 files: `Infrastructure/Cash/CashTransferService.cs`, `Infrastructure/Cash/CashVoucherService.cs`, `Infrastructure/Cheques/ChequePolicyService.cs`, ... |
@@ -154,7 +154,7 @@ Scanned 722 source files; 316 distinct codes.
 | `invalid_period_end` | 400 | endpoint | 1 file: `Api/Company/NegativeStockEndpoints.cs` |
 | `invalid_range` | 400 | endpoint, field validation | 11 files: `Api/Company/AggregationEndpoints.cs`, `Api/Company/FinancialStatementEndpoints.cs`, `Api/Company/LedgerReportEndpoints.cs`, ... |
 | `invalid_replay_input` | 409 | service result | 1 file: `Infrastructure/Costing/CostFlowSnapshot.Preview.cs` |
-| `invalid_request` | 400 | endpoint, field validation, service result | 25 files: `Api/Access/AccessEndpoints.cs`, `Api/Auth/AuthEndpoints.cs`, `Api/Company/AggregationEndpoints.cs`, ... |
+| `invalid_request` | 400 | endpoint, field validation, service result | 27 files: `Api/Access/AccessEndpoints.cs`, `Api/Auth/AuthEndpoints.cs`, `Api/Company/AggregationEndpoints.cs`, ... |
 | `invalid_row` | 400 | field validation | 1 file: `Infrastructure/Imports/ImportService.DryRun.cs` |
 | `invalid_scope` | 400 | endpoint, service result | 3 files: `Api/Notes/PersonalNoteEndpoints.cs`, `Api/Preferences/PreferenceEndpoints.cs`, `Infrastructure/Access/AccessService.cs` |
 | `invalid_selection` | 400 | endpoint, field validation, service result | 2 files: `Api/Company/AggregationEndpoints.cs`, `Infrastructure/Reporting/AggregationReport.cs` |
@@ -166,7 +166,7 @@ Scanned 722 source files; 316 distinct codes.
 | `invalid_value` | 400 | endpoint, field validation | 14 files: `Api/Company/AttachmentRetentionEndpoints.cs`, `Api/Company/NumberingRegisterEndpoints.cs`, `Api/Company/StockTrackingEndpoints.cs`, ... |
 | `invalid_view` | 400 | endpoint | 1 file: `Api/Company/DocumentMovementEndpoints.cs` |
 | `invalid_worksheet` | 400 | field validation | 1 file: `Infrastructure/Imports/ImportService.cs` |
-| `invariant_violation` | 409 | service result | 12 files: `Infrastructure/Attachments/AttachmentRetentionService.cs`, `Infrastructure/Attachments/AttachmentService.cs`, `Infrastructure/Cheques/ChequeRegisterService.cs`, ... |
+| `invariant_violation` | 409 | service result | 13 files: `Infrastructure/Attachments/AttachmentRetentionService.cs`, `Infrastructure/Attachments/AttachmentService.cs`, `Infrastructure/Cheques/ChequeRegisterService.cs`, ... |
 | `item_not_found` | 400, 404 | field validation, service result | 2 files: `Infrastructure/Commercial/CommercialDocumentService.cs`, `Infrastructure/Inventory/InventoryManagementService.cs` |
 | `journal_entry_not_found` | 404 | service result | 1 file: `Infrastructure/Ledger/JournalManagementService.cs` |
 | `last_administrator` | 409 | service result | 1 file: `Infrastructure/Access/AccessService.cs` |
