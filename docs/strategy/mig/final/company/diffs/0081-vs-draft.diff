@@ -1,4 +1,4 @@
 1c1
 < -- DRAFT NOT AUTHORIZED. Proposed migration 0081 (renumbered from the occupied 0067): reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md, reworked after review). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md.
 ---
-> -- DRAFT NOT AUTHORIZED. Proposed company migration 0081 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; renumbered from the occupied 0067): reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md, reworked after review). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md.
+> -- Migration 0081: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
