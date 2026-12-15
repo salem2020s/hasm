@@ -35,7 +35,7 @@ The other test files changed by that commit (BranchTests, ChartTests, CompanyCon
 Unit project `Hasm.Infrastructure.Tests`: 6674 passed, 0 failed, 0 skipped (Release). Integration project: compiled, 0 errors, not executed. Every `tools/schema/company-00*.cjs --check` passes. Patch series applies cleanly in order to `ad1ea8f198dc00171863f346588b929d473dbb7a` (r8-run-b) and reproduces the tested tree except the registry lines.
 
 ## 5. Heads
-Tested tree: branch `claude/mig-tail-work` (base r8-run-b `ad1ea8f1`): head recorded in the hand-back and in `tail1/OWNER-AUTHORIZATION-TAIL1-2026-12-15.md`.
+Tested tree: branch `claude/mig-tail-work` head `f431ec3d43278b3f24f441b7a325e3e2c89d81e7` (base r8-run-b `ad1ea8f198dc00171863f346588b929d473dbb7a`; code identical to the patch series; its backend.yml carries the registry lines of section 3).
 
 ## 6. Owner decisions genuinely required (each with a recommended default)
 1. Exact-hash authorization of r8 set + patch 0000 + 0083 + 0084 (recommended: yes after the Run A, TAIL-1 and delta review gates).
