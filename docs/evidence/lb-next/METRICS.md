@@ -1,15 +1,13 @@
-# LB-NEXT METRICS (LOCAL EVIDENCE; measured on this branch, nothing deployed)
+# LB-NEXT-2 METRICS (LOCAL EVIDENCE)
 
-| metric | value | how measured |
-|---|---|---|
-| Whole unit project | 6986 passed, 0 failed, 0 skipped | dotnet test tests/unit/Hasm.Infrastructure.Tests --no-build |
-| Recurring tests (new folder) | 123 | filter Tests.Recurring |
-| Reservations tests (new folder) | 142 | filter Tests.Reservations |
-| Reporting tests (new folder) | 79 | filter Tests.Reporting |
-| FX (FxRates + Lw19 + FxContract) | 112 | filter |
-| Purchasing (+ landed cost, expected tax) | 145 | filter |
-| Sales (+ return, credit limit) | 73 | filter |
-| PG RecurringRunLedgerInvariantTests | executed 5, passed 5, skipped 0 | local-pg-test.sh strict gate |
-| ReservationResolutionInvariantTests | 5 passed on the in-memory store (not PostgreSQL) | local-pg-test.sh strict gate; PG run PENDING-CLOUD |
-| Mutation proofs applied and caught | N1, N2, N3 (one each at least), N4 (2), N5 (2), N6 (2), N7 (1) | per phase PROGRESS.md |
-| Commits on local/lb-next for this work | see `git log` (one per slice) | |
+| phase | tasks | production files | unit/PG result |
+|---|---|---|---|
+| P-REC | 6 | 6 | Recurring namespace 202 passed |
+| P-RPT | 5 | 5 | Reporting namespace 160 passed |
+| P-RES | 6 | 6 | Reservations namespace 195 passed |
+| P-FXS | 5 | 5 | FxRates namespace 113 passed |
+| P-PUR | 7 | 6 (+1 test-only scan) | Purchasing namespace 116 passed |
+| P-SAL | 7 | 7 | Sales namespace 111 passed |
+| P-QA | 2 | 0 (2 PG test classes) | PG 3/3 and 2/2, skipped 0 |
+
+Totals: 38 tasks; 35 production files; full unit project 7438 passed, 0 failed, 0 skipped; 5 PostgreSQL facts passed through the strict gate. Skip/Ignore/Explicit used: none.

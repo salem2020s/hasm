@@ -1,11 +1,13 @@
-# LB-NEXT STATE (LOCAL EVIDENCE; nothing here is deployment, activation or merge)
+# LB-NEXT-2 (Batch 2) state
+
+LOCAL EVIDENCE only. DELIVERED-VALIDATED = all LOCAL-owned acceptance work implemented, tested and committed; Cloud review, wiring and activation are separate and not claimed.
 
 | phase ID | status | evidence or N-number references |
 |---|---|---|
-| P-REC | DELIVERED-VALIDATED | n1/PROGRESS.md; N1-T1, T2, T4 unit-green and committed; N1-T3 SQL store and N1-T5 API PENDING-CLOUD |
-| P-RPT | DELIVERED-VALIDATED | n2/PROGRESS.md; N2-T1, T2, T4 unit-green and committed; N2-T3 SQL store PENDING-CLOUD |
-| P-RES | DELIVERED-VALIDATED | n3/PROGRESS.md; N3-T1, T2, T3 committed and unit-green; N3-T4 SQL store PENDING-CLOUD (0078 not installed) |
-| P-FXS | DELIVERED-VALIDATED | n4/PROGRESS.md; N4-T1, T2, T4 committed, 112 unit tests green; N-1 (FXQ-6 owner answer keeps classification approval and spot/estimated confirmation refused); N4-T3 SQL PENDING-CLOUD |
-| P-PUR | DELIVERED-VALIDATED | n5/PROGRESS.md; N5-T2, T3, T4 committed, 145 unit tests green; N5-T1 PG part PENDING-CLOUD (0076) |
-| P-SAL | DELIVERED-VALIDATED | n6/PROGRESS.md; N6-T1, T2 committed, 73 unit tests green; N-2 (D-595 citation mismatch, seam unchanged); N6-T3 PENDING-CLOUD |
-| P-QA | DELIVERED-VALIDATED | n7/PROGRESS.md; RecurringRunLedgerInvariantTests PG 5/5 strict; ReservationResolutionInvariantTests 5/5 on the fake, PG run PENDING-CLOUD (0078); N7-T1..T3 PENDING-CLOUD |
+| P-REC | DELIVERED-VALIDATED | commit 037e79440; Recurring namespace 202 unit tests passed, 0 skipped; n1b/PROGRESS.md; SqlRecurringTemplateStore (0079) PENDING-CLOUD |
+| P-RPT | DELIVERED-VALIDATED | commit 56ae4f96a; Reporting namespace 160 passed, 0 skipped; n2b/PROGRESS.md; SqlReportDesignStore (0077) PENDING-CLOUD |
+| P-RES | DELIVERED-VALIDATED | commit 50d852499; Reservations namespace 195 passed, 0 skipped; n3b/PROGRESS.md and REQUEST-warehouse-deactivation-wiring.md; SqlReservationStore (0078) PENDING-CLOUD |
+| P-FXS | DELIVERED-VALIDATED | commit d151632cc; FxRates namespace 113 passed, 0 skipped; n4b/PROGRESS.md; SqlFxRateSourceStore (0081) PENDING-CLOUD |
+| P-PUR | DELIVERED-VALIDATED | commit e63c31de5; Purchasing namespace 116 passed, 0 skipped; n5b/PROGRESS.md; PostgreSQL clearing register (0076) PENDING-CLOUD |
+| P-SAL | DELIVERED-VALIDATED | commit 88483aea1; Sales namespace 111 passed, 0 skipped; n6b/PROGRESS.md |
+| P-QA | DELIVERED-VALIDATED | commits a93247d1a (3/3) and c009c781a (2/2); strict PG gate executed=expected, 0 skipped, 0 failed; n7b/PROGRESS.md |

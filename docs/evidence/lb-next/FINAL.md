@@ -1,16 +1,22 @@
-# LB-NEXT FINAL (LOCAL EVIDENCE; nothing here is deployment, activation, wiring or merge)
+# LB-NEXT-2 (Batch 2) FINAL (LOCAL EVIDENCE, not a Cloud validation)
 
-Branch `local/lb-next`. Everything is inert: nothing registered, mapped, wired or posted. Whole unit project: 6986 passed, 0 failed, 0 skipped (METRICS.md).
+All seven phases are DELIVERED-VALIDATED: every LOCAL-owned acceptance item is implemented, tested and committed. Nothing is registered, mapped, wired or activated; no Batch 1 file, migration, protected path or existing file was edited.
 
-| phase | status | delivered (LOCAL-owned) | Cloud-owned follow-up (not blockers) |
-|---|---|---|---|
-| P-REC | DELIVERED-VALIDATED | template model, validator, store port and fake, service, scheduler tick and catch-up (0079 rules) | N1-T3 SQL store, N1-T5 API (admission), REQUEST in n1/REQUEST-cloud.md |
-| P-RPT | DELIVERED-VALIDATED | in-memory designer store at 0077 parity, formula safety, read-only export | N2-T3 SQL store |
-| P-RES | DELIVERED-VALIDATED | store port and fake (0078 rules), workflow tests, D-667 atomic reversal port with failure injection | N3-T4 SQL store, the real poster, R-CAT-1 |
-| P-FXS | DELIVERED-VALIDATED | source model, decision, supersede order, write-once classification, FXQ-6 fail-closed seam, FxRateKind adoption | N-1 (owner answer FXQ-6), N4-T3 SQL store, retire legacy `RateKind` |
-| P-PUR | DELIVERED-VALIDATED | return series completion proofs, landed-cost property tests, fail-closed expected-tax seam | N5-T1 PG part (0076), type registration, permission codes |
-| P-SAL | DELIVERED-VALIDATED | tracked delivery planner, tracked return lineage planner, credit-limit seam pinned | N-2 (D-595 citation), N6-T3 Receivables seam, expiry-on-return question |
-| P-QA | DELIVERED-VALIDATED | RecurringRunLedgerInvariantTests (PG 5/5 strict), ReservationResolutionInvariantTests (contract; 5/5 on the fake) | PG run of the reservation invariants after 0078; N7-T1..T3 |
+## Results
+- Full unit project `tests/unit/Hasm.Infrastructure.Tests` (final run): 7438 passed, 0 failed, 0 skipped.
+- Per-namespace unit counts: Reservations 195, Recurring 202, FxRates 113, Purchasing 116, Sales 111, Reporting 160.
+- PostgreSQL (strict TRX gate via scripts/test-pg/local-pg-test.sh, class-exact, explicit --expect): RecurringClaimRaceInvariantTests executed 3 passed 3; StockLedgerReconcileInvariantTests executed 2 passed 2; skipped 0, failed 0.
+- A cross-check run found that the pre-existing `ReportDesignerFormulaTests.No_floating_point_and_no_io_surface_in_the_designer_sources` flagged the words "double, float" in a code comment of my ReportExportModel.cs; the comment was reworded and the full run is green.
 
-Open owner/Cloud questions: NEEDS.md N-1 (FXQ-6) and N-2 (D-595 citation). Neither blocks a LOCAL-owned acceptance test.
-Not claimed: any PostgreSQL result for 0077/0078/0079/0081 (not installed), any activation, any Cloud validation or review.
+## Commits (local/lb-next)
+037e79440 P-REC, 50d852499 P-RES, d151632cc P-FXS, e63c31de5 P-PUR, 88483aea1 P-SAL, 56ae4f96a P-RPT (reworded comment committed with the evidence), a93247d1a B2-QA-1, c009c781a B2-QA-2, then the evidence commit.
+
+## Decisions to confirm in Cloud review
+- charge_source_total_mismatch (charge register) is my technical guard, not a contract rule.
+- Representative seal: only Draft may change, other statuses fail closed.
+- Expiry planner is classification only (0078 does not define the runtime-role grant for the expired write).
+- RPT-4: ReportDesignService already has an equivalent guard, so no service change was needed.
+- Estimated closing rates need a method note and an independent confirmer.
+
+## Cloud-owned requests (not local blockers)
+See NEEDS.md: Sql stores 0079/0077/0078/0081 and the 0076 PG register (PENDING-CLOUD), warehouse deactivation wiring REQUEST, sales override permission code, OQ-B2-1 and OQ-B2-2 (kept fail-closed), independent review, hosted CI, merge and activation. Activation is not claimed.
