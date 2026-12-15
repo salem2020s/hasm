@@ -13,7 +13,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-INV-002 | IN-PROGRESS | child: TrackedReturnRule precedence/trim/boundary/expiry/null tests (Lw22 23/23, commit dd32e26be) |
 | T-INV-003 | NOT-STARTED | |
 | T-INV-010 | IN-PROGRESS | I03 slice delivered earlier |
-| T-PUR-001, T-PUR-002 | NOT-STARTED | |
+| T-PUR-001 | NOT-STARTED | needs approved 0076 for persistence; service-boundary fixtures to examine |
+| T-PUR-002 | IN-PROGRESS | child: return-lineage pool exhaustion/boundary/no-split tests (V3PurchaseReturnLineageResidualTests 9/9, fe0e34322); pure matching/landed-cost engines already well covered by existing tests |
 | T-SAL-001 | NOT-STARTED | |
 | T-SAL-002 | IN-PROGRESS | child: SalesReturnEligibility precedence/sequential/replay tests (Lw22 23/23, dd32e26be) |
 | T-SAL-003, T-SAL-004 | NOT-STARTED | |
@@ -23,7 +24,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-FX-001 | NOT-STARTED | |
 | T-FX-002 | IN-PROGRESS | child: planner rounding/balance/exact-residual/refusal tests (17/17, aaf1e1a66) |
 | T-CASH-002..006 | NOT-STARTED | |
-| T-MIG-001..009 | NOT-STARTED | |
+| T-MIG-003, T-MIG-004 | IN-PROGRESS | child: opening validators/reconciliation residual refusals (V3MigrationReconciliationResidualTests 6/6) |
+| T-MIG-001, 002, 005..009 | NOT-STARTED | |
 | T-ADM-004..006 | NOT-STARTED | |
 | T-RPT-001, 002, 005, 006, 007 | NOT-STARTED | |
 | T-PRT-001, T-PRT-003 | NOT-STARTED | |
