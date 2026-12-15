@@ -1,0 +1,150 @@
+// CANDIDATE PostgreSQL facts for company migration 0085 (migration stage persistence). Destination once authorized:
+// tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs (extends B6TestBase of B6DraftMigrationTests.cs: PrepareB6, Sql<T>, FailMessage, AsRuntime, TryRt). NO Skip.
+// NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED. Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh. Expected count to register (DP-02): 16 facts.
+using System.Data;
+using Npgsql;
+using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage;
+using Ev = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent;
+using Rq = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileRequest;
+using Vr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileVersion;
+
+namespace Hasm.Database.IntegrationTests;
+
+public class MigrationStagePersistenceTests : B6TestBase
+{
+    private static readonly Guid P = Guid.NewGuid(), A = Guid.NewGuid(), X = Guid.NewGuid(), C = Guid.NewGuid();
+    private const string Plan = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Digest = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    private static string NewStage(Guid id, int profile = 1) => $"INSERT INTO {St.Table} ({St.Id},{St.Kind},{St.State},{St.Revision},{St.Profile},{St.CutoverDate},{St.TimezoneId},{St.PreparedBy},{St.CreatedAtUtc},{St.UpdatedAtUtc}) VALUES ('{id}',1,1,1,{profile},DATE '2026-01-01','Asia/Riyadh','{P}',now(),now())";
+    private static string Event(Guid stage, int rev, int action, int from, int to, Guid actor, string? plan = null, string? digest = null) =>
+        $"INSERT INTO {Ev.Table} ({Ev.Id},{Ev.StageId},{Ev.Revision},{Ev.Action},{Ev.FromState},{Ev.ToState},{Ev.Actor},{Ev.AtUtc},{Ev.PlanHash},{Ev.EvidenceDigest},{Ev.TxId}) VALUES ('{Guid.NewGuid()}','{stage}',{rev},{action},{from},{to},'{actor}',now()," +
+        $"{(plan is null ? "NULL" : $"'{plan}'")},{(digest is null ? "NULL" : $"'{digest}'")},0)";
+    private static string Prepare(Guid id) => $"UPDATE {St.Table} SET {St.State}=2,{St.Revision}=2,{St.PlanHash}='{Plan}',{St.EvidenceDigest}='{Digest}' WHERE {St.Id}='{id}'";
+    private static string Approve(Guid id, Guid by) => $"UPDATE {St.Table} SET {St.State}=3,{St.Revision}=3,{St.ApprovedBy}='{by}' WHERE {St.Id}='{id}'";
+    private async Task<Guid> Prepared() { await PrepareB6(); var id = Guid.NewGuid(); Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, NewStage(id))); Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Event(id, 2, 1, 1, 2, P, Plan, Digest), Prepare(id))); return id; }
+
+    [PostgresFact] public async Task A_stage_walks_draft_prepared_approved_with_one_logged_event_per_change_and_the_log_is_append_only()
+    {
+        var id = await Prepared();
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 2, 2, 3, A, Plan, Digest), Approve(id, A)));
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.StageId}='{id}'"));
+        foreach (var stmt in new[] { $"UPDATE {Ev.Table} SET {Ev.Note}='x'", $"DELETE FROM {Ev.Table}", $"TRUNCATE {Ev.Table}" }) Assert.Contains("append-only", await FailMessage(IsolationLevel.ReadCommitted, stmt) ?? "");
+    }
+    [PostgresFact] public async Task A_stage_change_without_its_event_or_an_event_without_its_stage_change_is_refused()
+    {
+        var id = await Prepared();
+        Assert.Contains("logged event", await FailMessage(IsolationLevel.ReadCommitted, Approve(id, A)) ?? "");
+        Assert.Contains("same transaction", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 2, 2, 3, A, Plan, Digest)) ?? "");
+    }
+    [PostgresFact] public async Task The_revision_fence_and_the_logged_state_must_match_the_stage()
+    {
+        var id = await Prepared();
+        Assert.Contains("stale_revision", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 5, 2, 2, 3, A, Plan, Digest)) ?? "");
+        Assert.Contains("invalid_transition", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 2, 1, 3, A, Plan, Digest)) ?? "");
+    }
+    [PostgresFact] public async Task The_preparer_never_approves_or_rejects_and_only_the_preparer_prepares_edits_and_withdraws()
+    {
+        var id = await Prepared();
+        Assert.Contains("self_approval_forbidden", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 2, 2, 3, P, Plan, Digest)) ?? "");
+        Assert.Contains("self_approval_forbidden", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 3, 2, 6, P)) ?? "");
+        Assert.Contains("not_stage_preparer", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 8, 2, 1, A)) ?? "");
+    }
+    [PostgresFact] public async Task Approve_with_another_plan_hash_or_evidence_digest_is_refused()
+    {
+        var id = await Prepared();
+        Assert.Contains("plan_changed_since_approval", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 2, 2, 3, A, new string('c', 64), Digest)) ?? "");
+        Assert.Contains("evidence_changed_since_approval", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 2, 2, 3, A, Plan, new string('c', 64))) ?? "");
+    }
+    [PostgresFact] public async Task Plan_hash_evidence_digest_cutover_and_timezone_cannot_be_changed_after_prepare_except_through_withdraw()
+    {
+        var id = await Prepared();
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 7, 2, 2, P), $"UPDATE {St.Table} SET {St.Revision}=3,{St.PlanHash}='{new string('c', 64)}' WHERE {St.Id}='{id}'"));
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, $"UPDATE {St.Table} SET {St.PlanHash}='{new string('c', 64)}' WHERE {St.Id}='{id}'"));
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 8, 2, 1, P), $"UPDATE {St.Table} SET {St.State}=1,{St.Revision}=3,{St.PlanHash}=NULL,{St.EvidenceDigest}=NULL WHERE {St.Id}='{id}'"));
+        Assert.Equal(Plan, await Sql<string>($"SELECT {Ev.PlanHash} FROM {Ev.Table} WHERE {Ev.StageId}='{id}' AND {Ev.Action}=8"));       // the withdrawn hash survives in the log
+    }
+    [PostgresFact] public async Task Identity_kind_profile_and_preparer_never_change_and_a_stage_is_never_deleted()
+    {
+        var id = await Prepared();
+        foreach (var set in new[] { $"{St.Profile}=2", $"{St.PreparedBy}='{A}'", $"{St.Kind}=1,{St.Id}='{Guid.NewGuid()}'" })
+            Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 7, 2, 2, P), $"UPDATE {St.Table} SET {set},{St.Revision}=3 WHERE {St.Id}='{id}'"));
+        Assert.Contains("never deleted", await FailMessage(IsolationLevel.ReadCommitted, $"DELETE FROM {St.Table}") ?? "");
+        Assert.Contains("never deleted", await FailMessage(IsolationLevel.ReadCommitted, $"TRUNCATE {St.Table}") ?? "");
+    }
+    [PostgresFact] public async Task Apply_and_accept_are_refused_by_the_database_even_with_an_approved_stage_and_complete_evidence()
+    {
+        var id = await Prepared(); Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 2, 2, 3, A, Plan, Digest), Approve(id, A)));
+        Assert.Contains("apply_not_authorized", await FailMessage(IsolationLevel.ReadCommitted, Event(id, 4, 4, 3, 4, X, Plan, Digest)) ?? "");
+        Assert.Contains("apply_not_authorized", await FailMessage(IsolationLevel.ReadCommitted, $"UPDATE {St.Table} SET {St.State}=4,{St.Revision}=4,{St.AppliedBy}='{X}',{St.ApplyEvidenceDigest}='{Digest}',{St.BackupVerified}=true,{St.RecoveryRehearsed}=true,{St.CutoverPeriodOpenAtApply}=true WHERE {St.Id}='{id}'") ?? "x apply_not_authorized");
+        Assert.Equal(3L, await Sql<long>($"SELECT {St.State} FROM {St.Table} WHERE {St.Id}='{id}'"));
+    }
+    [PostgresFact] public async Task The_duty_separation_check_holds_for_both_profiles_against_direct_writes()
+    {
+        await PrepareB6();
+        var four = Guid.NewGuid(); var two = Guid.NewGuid();
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, NewStage(four, 1)));      // no version exists: the profile in force is FourPerson (1)
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, NewStage(two, 2)));    // a TwoPerson stage needs a TwoPerson profile in force
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, $"UPDATE {St.Table} SET {St.State}=3,{St.ApprovedBy}='{P}' WHERE {St.Id}='{four}'"));
+    }
+    [PostgresFact] public async Task A_duty_profile_request_is_decided_once_by_another_user_and_only_one_request_is_pending()
+    {
+        await PrepareB6(); var r1 = Guid.NewGuid();
+        string Req(Guid id) => $"INSERT INTO {Rq.Table} ({Rq.Id},{Rq.RequestedProfile},{Rq.CurrentProfileAtRequest},{Rq.RequestedBy},{Rq.RequestedAtUtc},{Rq.Reason},{Rq.Status}) VALUES ('{id}',2,1,'{P}',now(),'small company',1)";
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Req(r1)));
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, Req(Guid.NewGuid())));                                       // second pending refused
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, $"UPDATE {Rq.Table} SET {Rq.Status}=2,{Rq.DecidedBy}='{P}',{Rq.DecidedAtUtc}=now(),{Rq.EligibleUsersAtDecision}=2 WHERE {Rq.Id}='{r1}'"));   // self approval
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, $"UPDATE {Rq.Table} SET {Rq.Status}=2,{Rq.DecidedBy}='{A}',{Rq.DecidedAtUtc}=now(),{Rq.EligibleUsersAtDecision}=2 WHERE {Rq.Id}='{r1}'"));
+        Assert.Contains("never changes", await FailMessage(IsolationLevel.ReadCommitted, $"UPDATE {Rq.Table} SET {Rq.DecisionNote}='x' WHERE {Rq.Id}='{r1}'") ?? "");
+    }
+    [PostgresFact] public async Task An_origin_one_version_needs_its_approved_request_and_copies_both_actors_from_it()
+    {
+        await PrepareB6(); var r = Guid.NewGuid();
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, $"INSERT INTO {Rq.Table} ({Rq.Id},{Rq.RequestedProfile},{Rq.CurrentProfileAtRequest},{Rq.RequestedBy},{Rq.RequestedAtUtc},{Rq.Reason},{Rq.Status}) VALUES ('{r}',2,1,'{P}',now(),'x',1)"));
+        string Ver(string? req, int origin = 1) => $"INSERT INTO {Vr.Table} ({Vr.SeqNo},{Vr.Profile},{Vr.Origin},{Vr.RequestId},{Vr.RecordedBy},{Vr.EffectiveAtUtc}) VALUES (1,2,{origin},{(req is null ? "NULL" : $"'{req}'")},'{A}',now())";
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, Ver(r)));                                                     // still pending
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, $"UPDATE {Rq.Table} SET {Rq.Status}=2,{Rq.DecidedBy}='{A}',{Rq.DecidedAtUtc}=now(),{Rq.EligibleUsersAtDecision}=2 WHERE {Rq.Id}='{r}'", Ver(r)));
+        Assert.Equal(P, await Sql<Guid>($"SELECT {Vr.RequestedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
+        Assert.Equal(A, await Sql<Guid>($"SELECT {Vr.DecidedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
+        foreach (var stmt in new[] { $"UPDATE {Vr.Table} SET {Vr.Profile}=1", $"DELETE FROM {Vr.Table}", $"TRUNCATE {Vr.Table}" }) Assert.Contains("append-only", await FailMessage(IsolationLevel.ReadCommitted, stmt) ?? "");
+    }
+    [PostgresFact] public async Task Origin_two_is_refused_with_a_request_link_and_after_the_first_version_and_origin_one_without_a_link_is_refused()
+    {
+        await PrepareB6();
+        string Ver(long seq, int origin, string? req) => $"INSERT INTO {Vr.Table} ({Vr.SeqNo},{Vr.Profile},{Vr.Origin},{Vr.RequestId},{Vr.RecordedBy},{Vr.EffectiveAtUtc}) VALUES ({seq},1,{origin},{(req is null ? "NULL" : $"'{req}'")},'{A}',now())";
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, Ver(1, 1, null)));
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, Ver(1, 2, Guid.NewGuid().ToString())));
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Ver(1, 2, null)));
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, Ver(2, 2, null)));                                            // origin 2 only as the first version
+    }
+    [PostgresFact] public async Task A_profile_version_is_refused_while_a_stage_is_draft_prepared_approved_and_allowed_when_only_final_stages_exist()
+    {
+        var id = await Prepared();                                                                                                    // Prepared
+        string Ver(long seq) => $"INSERT INTO {Vr.Table} ({Vr.SeqNo},{Vr.Profile},{Vr.Origin},{Vr.RecordedBy},{Vr.EffectiveAtUtc}) VALUES ({seq},2,2,'{A}',now())";
+        Assert.Contains("profile_change_during_migration", await FailMessage(IsolationLevel.ReadCommitted, Ver(1)) ?? "");
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Event(id, 3, 6, 2, 7, P), $"UPDATE {St.Table} SET {St.State}=7,{St.Revision}=3 WHERE {St.Id}='{id}'"));     // Cancelled
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, Ver(1)));
+    }
+    [PostgresFact] public async Task A_stage_freezes_the_profile_in_force_and_a_stage_of_another_profile_is_refused()
+    {
+        await PrepareB6();
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, $"INSERT INTO {Vr.Table} ({Vr.SeqNo},{Vr.Profile},{Vr.Origin},{Vr.RecordedBy},{Vr.EffectiveAtUtc}) VALUES (1,2,2,'{A}',now())"));
+        Assert.Null(await FailMessage(IsolationLevel.ReadCommitted, NewStage(Guid.NewGuid(), 2)));
+        Assert.NotNull(await FailMessage(IsolationLevel.ReadCommitted, NewStage(Guid.NewGuid(), 1)));
+    }
+    [PostgresFact] public async Task The_migration_creates_four_empty_tables_and_the_runtime_role_holds_exactly_the_candidate_grants()
+    {
+        await PrepareB6();
+        foreach (var t in new[] { St.Table, Ev.Table, Rq.Table, Vr.Table }) Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {t}"));
+        await using var rt = await AsRuntime();
+        foreach (var t in new[] { St.Table, Ev.Table, Rq.Table, Vr.Table }) { Assert.NotNull(await TryRt(rt, $"DELETE FROM {t}")); Assert.NotNull(await TryRt(rt, $"TRUNCATE {t}")); }
+        Assert.NotNull(await TryRt(rt, $"UPDATE {Ev.Table} SET {Ev.Note}='x'"));
+        Assert.NotNull(await TryRt(rt, $"UPDATE {Vr.Table} SET {Vr.Profile}=1"));
+        Assert.NotNull(await TryRt(rt, $"UPDATE {St.Table} SET {St.Kind}=1"));                                                      // no UPDATE on the identity columns (column privileges)
+        Assert.NotNull(await TryRt(rt, $"UPDATE {St.Table} SET {St.AppliedBy}='{X}'"));                                              // apply columns are not granted before activation
+    }
+    [PostgresFact] public async Task One_applied_or_accepted_stage_per_kind_is_the_structure_of_the_index_and_unreachable_states_leave_it_unused()
+    {
+        await PrepareB6();
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_indexes WHERE tablename = '{St.Table}' AND indexdef ILIKE '%UNIQUE%' AND indexdef ILIKE '%WHERE%state%IN (4, 5)%'".Replace("state", St.State)));
+    }
+}

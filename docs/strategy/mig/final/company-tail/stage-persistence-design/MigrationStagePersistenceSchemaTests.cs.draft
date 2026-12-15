@@ -1,0 +1,121 @@
+// CANDIDATE unit tests (no PostgreSQL) for company migration 0085, migration stage persistence. Destination once authorized:
+// tests/unit/Hasm.Infrastructure.Tests/MigrationStagePersistenceSchemaTests.cs (reads Migrations/0085_company_migration_stage.sql and CompanySchema.MigrationStage.cs). Not compiled, not run: NOT VERIFIED.
+using System.Text.RegularExpressions;
+using Hasm.Infrastructure.CompanyDatabase;
+using Hasm.Infrastructure.DataMigration;
+
+namespace Hasm.Infrastructure.Tests;
+
+/// <summary>The database twin of the pure <see cref="MigrationStageMachine"/> (design stage-persistence-design/DESIGN.md section 5). Pure parity checks of what the SQL says against what the machine decides.</summary>
+public sealed class MigrationStagePersistenceSchemaTests
+{
+    private static string Sql => File.ReadAllText(Path.Combine(FindRoot(), "src", "backend", "Hasm.Infrastructure", "CompanyDatabase", "Migrations", "0085_company_migration_stage.sql"));
+    private static string FindRoot() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !File.Exists(Path.Combine(d.FullName, "CLAUDE.md"))) d = d.Parent; return d!.FullName; }
+    private static readonly Guid[] Users = Enumerable.Range(1, 4).Select(i => new Guid(i, 0, 0, [0, 0, 0, 0, 0, 0, 0, 0])).ToArray();
+    private static readonly IReadOnlySet<string> All = new HashSet<string> { MigrationPermissions.Prepare, MigrationPermissions.Approve, MigrationPermissions.Apply, MigrationPermissions.Accept };
+
+    [Fact]
+    public void The_state_and_action_catalogues_of_the_schema_equal_the_enums()
+    {
+        Assert.Equal(Enumerable.Range(1, 7).Select(i => (short)i), Enum.GetValues<MigrationStageState>().Select(s => (short)s).Order());
+        Assert.Equal(Enumerable.Range(1, 8).Select(i => (short)i), Enum.GetValues<MigrationAction>().Select(a => (short)a).Order());
+        Assert.Equal(new short[] { 1, 2 }, Enum.GetValues<MigrationDutyProfile>().Select(p => (short)p).Order());
+        var sql = Sql;
+        Assert.Contains($"{CompanySchema.MigrationStage.State} BETWEEN 1 AND 7", sql);
+        Assert.Contains($"{CompanySchema.MigrationStageEvent.Action} BETWEEN 1 AND 8", sql);
+        Assert.Contains($"{CompanySchema.MigrationStage.Profile} IN (1, 2)", sql);
+    }
+
+    [Fact]
+    public void The_edges_the_guard_allows_are_exactly_the_edges_of_the_machine_except_apply_and_accept()
+    {
+        // machine edges: every (action, from, to) that some actor can take with every precondition satisfied; Apply uses the DEFAULT policy (apply not authorized), Accept is unreachable without Applied
+        var edges = new SortedSet<(int Action, int From, int To)>();
+        foreach (var state in Enum.GetValues<MigrationStageState>())
+        foreach (var profile in Enum.GetValues<MigrationDutyProfile>())
+        foreach (var action in Enum.GetValues<MigrationAction>())
+        {
+            var stage = new MigrationStageSnapshot(state, 5, "plan", Users[0], Users[1], state is MigrationStageState.Applied or MigrationStageState.Accepted ? Users[2] : null, state == MigrationStageState.Accepted ? Users[3] : null, "ev", profile);
+            var r = MigrationStageMachine.Evaluate(stage, new MigrationTransitionRequest(action, Users[action == MigrationAction.Approve || action == MigrationAction.Reject ? 1 : 0], 5, "plan", true, true, true, true, true,
+                EvidenceDigest: "ev", CompanyProfile: profile, Permissions: All));
+            if (r.Allowed) edges.Add(((int)action, (int)state, (int)r.NextState));
+        }
+        // the guard allows (action, from, to): Prepare 1-2, Approve 2-3, Reject 2-6, Cancel 1/2/3-7, Edit 1-1, Withdraw 2/3-1 (Approve and Reject are taken by another actor than the preparer in this probe)
+        var expected = new SortedSet<(int, int, int)> { (1, 1, 2), (2, 2, 3), (3, 2, 6), (6, 1, 7), (6, 2, 7), (6, 3, 7), (7, 1, 1), (8, 2, 1), (8, 3, 1) };
+        Assert.Equal(expected, edges);
+        var sql = Sql; var ev = CompanySchema.MigrationStageEvent.Action;
+        foreach (var (a, f, t) in expected.Where(x => x.Item1 != 6 && x.Item1 != 8))
+            Assert.Matches(new Regex($@"NEW\.{ev} = {a} AND NEW\.{CompanySchema.MigrationStageEvent.FromState} = {f} AND NEW\.{CompanySchema.MigrationStageEvent.ToState} = {t}"), sql);
+        Assert.Contains($"NEW.{ev} = 6 AND NEW.{CompanySchema.MigrationStageEvent.FromState} IN (1, 2, 3) AND NEW.{CompanySchema.MigrationStageEvent.ToState} = 7", sql);
+        Assert.Contains($"NEW.{ev} = 8 AND NEW.{CompanySchema.MigrationStageEvent.FromState} IN (2, 3) AND NEW.{CompanySchema.MigrationStageEvent.ToState} = 1", sql);
+    }
+
+    [Fact]
+    public void The_apply_gate_refuses_apply_and_accept_in_the_event_guard()
+    {
+        var sql = Sql;
+        Assert.Contains($"NEW.{CompanySchema.MigrationStageEvent.Action} IN (4, 5) OR NEW.{CompanySchema.MigrationStageEvent.ToState} IN (4, 5) THEN RAISE EXCEPTION 'apply_not_authorized", sql);
+        Assert.False(MigrationPolicy.Current.ApplyAuthorized);
+        var r = MigrationStageMachine.Evaluate(new MigrationStageSnapshot(MigrationStageState.Approved, 5, "p", Users[0], Users[1], null, null, "e", MigrationDutyProfile.TwoPerson),
+            new MigrationTransitionRequest(MigrationAction.Apply, Users[0], 5, "p", true, true, true, true, EvidenceDigest: "e", CompanyProfile: MigrationDutyProfile.TwoPerson, Permissions: All));
+        Assert.Contains("apply_not_authorized", r.Refusals);
+    }
+
+    [Fact]
+    public void The_duty_pair_check_of_the_schema_agrees_with_the_machine_for_every_assignment_of_four_users_to_the_four_duties()
+    {
+        foreach (var profile in Enum.GetValues<MigrationDutyProfile>())
+        foreach (var p in Users) foreach (var a in Users) foreach (var x in Users) foreach (var c in Users)
+        {
+            // what the schema CHECK (CkDuties) says
+            bool Ne(Guid l, Guid r) => l != r;
+            var schemaOk = Ne(p, a) && Ne(a, x) && Ne(x, c) && Ne(p, c) && (profile != MigrationDutyProfile.FourPerson || (Ne(p, x) && Ne(a, c)));
+            // what the machine says for the chain approve, apply (policy authorised only in this probe), accept
+            var policy = new MigrationPolicy(ApplyAuthorized: true);
+            var prepared = new MigrationStageSnapshot(MigrationStageState.Prepared, 1, "p", p, null, null, null, "e", profile);
+            var approve = MigrationStageMachine.Evaluate(prepared, new(MigrationAction.Approve, a, 1, "p", EvidenceDigest: "e", CompanyProfile: profile, Permissions: All), policy);
+            var approved = new MigrationStageSnapshot(MigrationStageState.Approved, 2, "p", p, a, null, null, "e", profile);
+            var apply = MigrationStageMachine.Evaluate(approved, new(MigrationAction.Apply, x, 2, "p", true, true, true, true, EvidenceDigest: "e", CompanyProfile: profile, Permissions: All), policy);
+            var applied = new MigrationStageSnapshot(MigrationStageState.Applied, 3, "p", p, a, x, null, "e", profile);
+            var accept = MigrationStageMachine.Evaluate(applied, new(MigrationAction.Accept, c, 3, CompanyProfile: profile, PostApplyReconciliationPassed: true, Permissions: All), policy);
+            Assert.Equal(approve.Allowed && apply.Allowed && accept.Allowed, schemaOk);
+        }
+    }
+
+    [Fact]
+    public void The_minimum_distinct_users_of_each_profile_is_the_smallest_assignment_the_schema_check_accepts()
+    {
+        foreach (var profile in Enum.GetValues<MigrationDutyProfile>())
+        {
+            var best = int.MaxValue;
+            foreach (var p in Users) foreach (var a in Users) foreach (var x in Users) foreach (var c in Users)
+            {
+                bool Ne(Guid l, Guid r) => l != r;
+                if (Ne(p, a) && Ne(a, x) && Ne(x, c) && Ne(p, c) && (profile != MigrationDutyProfile.FourPerson || (Ne(p, x) && Ne(a, c)))) best = Math.Min(best, new[] { p, a, x, c }.Distinct().Count());
+            }
+            Assert.Equal(MigrationDutyProfileRules.MinimumUsers(profile), best);
+        }
+    }
+
+    [Fact]
+    public void The_profile_version_origin_check_ties_the_request_link_to_the_origin_and_origin_two_is_only_the_first_version()
+    {
+        var sql = Sql; var v = CompanySchema.MigrationDutyProfileVersion.Origin;
+        Assert.Contains($"{v} IN (1, 2)", sql);
+        Assert.Matches(new Regex($@"\({v} = 1 AND {CompanySchema.MigrationDutyProfileVersion.RequestId} IS NOT NULL"), sql);
+        Assert.Matches(new Regex($@"\({v} = 2 AND {CompanySchema.MigrationDutyProfileVersion.RequestId} IS NULL .*{CompanySchema.MigrationDutyProfileVersion.SeqNo} = 1\)"), sql);
+        Assert.Contains("profile_change_during_migration", sql);
+        // the open states of D-578 equal the states of MigrationDutyProfileRules.EvaluateChange
+        var open = Enum.GetValues<MigrationStageState>().Where(s => MigrationDutyProfileRules.EvaluateChange(new(MigrationDutyProfile.FourPerson, MigrationDutyProfile.TwoPerson, Users[0], Users[1], new HashSet<string> { MigrationPermissions.ProfileRequest }, new HashSet<string> { MigrationPermissions.ProfileApprove }, [s], 4)).Contains("profile_change_during_migration")).Select(s => (int)s).Order();
+        Assert.Equal([1, 2, 3, 4], open);
+        Assert.Contains($"{CompanySchema.MigrationStage.State} IN (1, 2, 3, 4)", sql);
+    }
+
+    [Fact]
+    public void Nothing_is_seeded_nothing_is_dropped_and_no_runtime_grant_or_delete_path_exists_in_the_migration()
+    {
+        var code = string.Join('\n', Sql.Split('\n').Where(l => !l.TrimStart().StartsWith("--")));
+        Assert.DoesNotMatch(new Regex(@"\b(INSERT\s+INTO|DROP|ALTER\s+TABLE|GRANT|REVOKE|DELETE\s+FROM|TRUNCATE\s+TABLE)\b", RegexOptions.IgnoreCase), code);
+        Assert.Equal(4, Regex.Matches(code, @"CREATE TABLE").Count);
+    }
+}
