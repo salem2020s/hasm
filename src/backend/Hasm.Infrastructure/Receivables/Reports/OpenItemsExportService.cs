@@ -19,7 +19,7 @@ public sealed class OpenItemsExportService(AccessService access, OpenItemReader 
     {
         var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.ReceivablesView)) return ConfigResult<ReportDocument>.Fail(ConfigStatus.Forbidden, "forbidden");
-        if (!AsOfSupported(asOf, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))) return ConfigResult<ReportDocument>.Invalid([new FieldError("asOf", "as_of_not_supported")]);
+        if (!AsOfSupported(asOf, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))) return ConfigResult<ReportDocument>.Invalid([new FieldError("asOf", "invalid")]);
         var docTypes = kind switch { ReceivablesReadService.Receivable => types.Receivable, ReceivablesReadService.Payable => types.Payable, _ => null };
         if (docTypes is null) return ConfigResult<ReportDocument>.Invalid([new FieldError("kind", "invalid")]);
         try

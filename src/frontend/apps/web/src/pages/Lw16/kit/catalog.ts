@@ -1,0 +1,7 @@
+// LW-M16 index of the per-area catalogs (messages.lwb1.*.ts). Cloud merges it into messages.ts: `Object.assign(catalog.ar, lwb1Ar)` (registration line in CLOUD-REQUESTS.md). One import per slice.
+import { commonAr, commonEn } from "../../../messages.lwb1.common";
+import { numregAr, numregEn } from "../../../messages.lwb1.numreg";
+import { reportsAr, reportsEn } from "../../../messages.lwb1.reports";
+
+export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr };
+export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn };
