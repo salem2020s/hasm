@@ -114,9 +114,9 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
         var gets = DiscoveredGets();
         Assert.True(gets.Count > 100, $"the route table looks incomplete: {gets.Count} GET company routes");
         Assert.True(gets.Count(g => g.Contains("/company/stock-tracking/", StringComparison.Ordinal)) >= 3, "the stock-tracking read routes are not discovered:\n" + string.Join("\n", gets.Where(g => g.Contains("stock-tracking", StringComparison.Ordinal))));
-        string[] lwm14 = ["/company/document-reports/movement", "/company/document-reports/daily-transactions", "/company/print/standard-templates", "/company/print/standard-templates/{documentType}/{paper}/{language}", "/company/bank-reconciliation/accounts/{bankAccountId:guid}/report",
+        string[] lwm14 = ["/company/document-reports/movement", "/company/document-reports/daily-transactions", "/company/print/standard-templates/", "/company/print/standard-templates/{documentType}/{paper}/{language}", "/company/bank-reconciliation/accounts/{bankAccountId:guid}/report",
             "/company/receivables/allocation-suggestion", "/company/receivables/allocations/{id}", "/company/receivables/documents/{documentId}/allocations", "/company/stock-tracking/reports/balances", "/company/stock-tracking/reports/expiry-register",
-            "/company/stock-tracking/reports/trace", "/company/numbering-register", "/company/numbering-register/summary", "/company/commercial-documents/{id}/flow"];
+            "/company/stock-tracking/reports/trace", "/company/numbering-register/", "/company/numbering-register/summary", "/company/commercial-documents/{id}/flow"];
         foreach (var route in lwm14) Assert.Contains(gets, g => g.StartsWith("GET /api/v1", StringComparison.Ordinal) && g.EndsWith(route, StringComparison.Ordinal));   // LW-M14 wiring (D-638): the 14 GET routes are mapped, hence covered by the 401, 403 and non-member checks below
         Assert.Empty(OpenToAnyMember.Keys.Except(gets));                                                                   // an exemption never outlives its route
     }
