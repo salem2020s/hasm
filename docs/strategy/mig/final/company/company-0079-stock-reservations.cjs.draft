@@ -64,6 +64,7 @@ BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.${s("Status")} <> 1 OR NEW.${s("Revision")} <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
         IF NEW.${s("CreatedAtUtc")} > transaction_timestamp() THEN RAISE EXCEPTION 'the creation time of a reservation is not in the future (review L-5: the 30-day maximum is measured from a real instant)'; END IF;
+        IF NEW.${s("ExpiresAtUtc")} <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;
         SELECT i.[[Item.ItemType]], i.[[Item.IsLot]], i.[[Item.IsSerial]], i.[[Item.HasExpiry]], i.[[Item.IsActive]] INTO goods, is_lot, is_serial, has_expiry, item_active FROM [[Item.Table]] i WHERE i.[[Item.Id]] = NEW.${s("ItemId")};
         IF goods IS DISTINCT FROM 1 OR item_active IS NOT TRUE THEN RAISE EXCEPTION 'only an active goods item can be reserved'; END IF;
         IF is_lot OR is_serial OR has_expiry THEN RAISE EXCEPTION 'tracked items (lot, serial, expiry) cannot be reserved'; END IF;

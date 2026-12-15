@@ -6,3 +6,5 @@
 <   template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration ${MIGRATION} (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): stock reservations.
 ---
 >   template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations.
+66a67
+>         IF NEW.${s("ExpiresAtUtc")} <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;

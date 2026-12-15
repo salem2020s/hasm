@@ -27,6 +27,21 @@ public static partial class CompanySchema
         public const string TrTruncate = "r_243d5da0";
     }
 
+    public static class FxRateKind
+    {
+        public const string Table = "t_31412a78";
+        public const string Code = "c_a382ada6";
+        public const string NameEn = "c_6ca72508";
+        public const string FeedsPostingRate = "c_94d0e971";
+        public const string IsEstimate = "c_3d3ac95e";
+        public const string Pk = "k_a45f7430";
+        public const string CkValues = "k_5b0bb63e";
+        public const string FnRefuse = "f_df3c9151";
+        public const string TrUpdate = "r_906d09ae";
+        public const string TrDelete = "r_f07b912a";
+        public const string TrTruncate = "r_0cd79334";
+    }
+
     public static class FxSourcedRate
     {
         public const string Table = "t_9832beb9";
@@ -50,11 +65,11 @@ public static partial class CompanySchema
         public const string Revision = "c_4908fc48";
         public const string Pk = "k_2643f98e";
         public const string FkCurrency = "k_57a79d88";
+        public const string FkKind = "k_82553111";
         public const string FkSource = "k_02de4b9b";
         public const string FkSuperseder = "k_740643d8";
         public const string FkExchangeRate = "k_6bbe86ff";
         public const string CkValues = "k_6fb637c4";
-        public const string CkKind = "k_eb85eb0e";
         public const string CkLink = "k_81b79199";
         public const string CkDecision = "k_574e0029";
         public const string UqActive = "k_76150834";
@@ -109,6 +124,17 @@ public static partial class CompanySchema
         ["FxRateSource.TrRow"] = FxRateSource.TrRow,
         ["FxRateSource.TrDelete"] = FxRateSource.TrDelete,
         ["FxRateSource.TrTruncate"] = FxRateSource.TrTruncate,
+        ["FxRateKind"] = FxRateKind.Table,
+        ["FxRateKind.Code"] = FxRateKind.Code,
+        ["FxRateKind.NameEn"] = FxRateKind.NameEn,
+        ["FxRateKind.FeedsPostingRate"] = FxRateKind.FeedsPostingRate,
+        ["FxRateKind.IsEstimate"] = FxRateKind.IsEstimate,
+        ["FxRateKind.Pk"] = FxRateKind.Pk,
+        ["FxRateKind.CkValues"] = FxRateKind.CkValues,
+        ["FxRateKind.FnRefuse"] = FxRateKind.FnRefuse,
+        ["FxRateKind.TrUpdate"] = FxRateKind.TrUpdate,
+        ["FxRateKind.TrDelete"] = FxRateKind.TrDelete,
+        ["FxRateKind.TrTruncate"] = FxRateKind.TrTruncate,
         ["FxSourcedRate"] = FxSourcedRate.Table,
         ["FxSourcedRate.Id"] = FxSourcedRate.Id,
         ["FxSourcedRate.CurrencyCode"] = FxSourcedRate.CurrencyCode,
@@ -130,11 +156,11 @@ public static partial class CompanySchema
         ["FxSourcedRate.Revision"] = FxSourcedRate.Revision,
         ["FxSourcedRate.Pk"] = FxSourcedRate.Pk,
         ["FxSourcedRate.FkCurrency"] = FxSourcedRate.FkCurrency,
+        ["FxSourcedRate.FkKind"] = FxSourcedRate.FkKind,
         ["FxSourcedRate.FkSource"] = FxSourcedRate.FkSource,
         ["FxSourcedRate.FkSuperseder"] = FxSourcedRate.FkSuperseder,
         ["FxSourcedRate.FkExchangeRate"] = FxSourcedRate.FkExchangeRate,
         ["FxSourcedRate.CkValues"] = FxSourcedRate.CkValues,
-        ["FxSourcedRate.CkKind"] = FxSourcedRate.CkKind,
         ["FxSourcedRate.CkLink"] = FxSourcedRate.CkLink,
         ["FxSourcedRate.CkDecision"] = FxSourcedRate.CkDecision,
         ["FxSourcedRate.UqActive"] = FxSourcedRate.UqActive,

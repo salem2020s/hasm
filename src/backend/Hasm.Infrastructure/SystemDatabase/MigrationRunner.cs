@@ -34,6 +34,19 @@ public sealed class MigrationRunner(string connectionString)
     /// <summary>Where the override warning goes (default: the standard error stream of the administrative tool).</summary>
     public Action<string>? Log { get; init; }
 
+    /// <summary>Default command timeout of ONE migration script, in seconds (30 minutes). The Npgsql default of 30 seconds would cancel and roll back a long but legitimate script (for example the build of an index on a large append-only audit table) on every retry, so the company could never be upgraded past it (independent review M-2 of the 0087 candidate).</summary>
+    public const int DefaultScriptCommandTimeoutSeconds = 1800;
+
+    /// <summary>Environment variable that overrides the script command timeout (whole seconds, 1 to 86400; 0 is refused because it means unbounded in Npgsql).</summary>
+    public const string ScriptCommandTimeoutEnvironmentVariable = "HASM_MIGRATION_COMMAND_TIMEOUT_SECONDS";
+
+    /// <summary>Command timeout applied to every migration script command (the journal and safeguard queries keep their own defaults). Defaults to the environment variable or <see cref="DefaultScriptCommandTimeoutSeconds"/>.</summary>
+    public int ScriptCommandTimeoutSeconds { get; init; } = ResolveScriptCommandTimeout(Environment.GetEnvironmentVariable(ScriptCommandTimeoutEnvironmentVariable));
+
+    /// <summary>Parses the override; a missing, empty, non-numeric or out-of-range value yields the default (fail to the generous default, never to an unbounded or tiny value).</summary>
+    public static int ResolveScriptCommandTimeout(string? raw) =>
+        int.TryParse(raw, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var s) && s is >= 1 and <= 86400 ? s : DefaultScriptCommandTimeoutSeconds;
+
     public async Task<MigrationResult> ApplyAsync(IReadOnlyList<MigrationScript> scripts, CancellationToken ct = default)
     {
         MigrationScript.Validate(scripts);
@@ -74,7 +87,7 @@ public sealed class MigrationRunner(string connectionString)
                 await using var tx = await conn.BeginTransactionAsync(ct);
                 var roleBefore = await ReplicationRole(conn, tx, ct);
                 var triggersBefore = await Triggers(conn, tx, ct);
-                await using (var run = new NpgsqlCommand(script.Sql, conn, tx)) await run.ExecuteNonQueryAsync(ct);
+                await using (var run = new NpgsqlCommand(script.Sql, conn, tx) { CommandTimeout = ScriptCommandTimeoutSeconds }) await run.ExecuteNonQueryAsync(ct);
                 await using (var journal = new NpgsqlCommand(
                     $"INSERT INTO {SystemSchema.MigrationJournalTable} (version, name, checksum, applied_at) VALUES (@v, @n, @c, now())", conn, tx))
                 {

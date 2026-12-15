@@ -93,10 +93,10 @@ index 000000000..cf638e663
 +}
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0079_company_stock_reservations.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0079_company_stock_reservations.sql
 new file mode 100644
-index 000000000..808b54e96
+index 000000000..0e3d3a057
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0079_company_stock_reservations.sql
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,86 @@
 +-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration 0079 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations.
 +-- Forward-only and ADDITIVE: ONE new table, its guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 +-- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
@@ -154,6 +154,7 @@ index 000000000..808b54e96
 +    IF TG_OP = 'INSERT' THEN
 +        IF NEW.c_0ecd553e <> 1 OR NEW.c_9ca283f4 <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
 +        IF NEW.c_47a14ac6 > transaction_timestamp() THEN RAISE EXCEPTION 'the creation time of a reservation is not in the future (review L-5: the 30-day maximum is measured from a real instant)'; END IF;
++        IF NEW.c_283c196a <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;
 +        SELECT i.c_74e6031c, i.c_5a28ea5e, i.c_f913e227, i.c_6617f8f5, i.c_18451cd8 INTO goods, is_lot, is_serial, has_expiry, item_active FROM t_2f2a7184 i WHERE i.c_be51f22e = NEW.c_81d57a41;
 +        IF goods IS DISTINCT FROM 1 OR item_active IS NOT TRUE THEN RAISE EXCEPTION 'only an active goods item can be reserved'; END IF;
 +        IF is_lot OR is_serial OR has_expiry THEN RAISE EXCEPTION 'tracked items (lot, serial, expiry) cannot be reserved'; END IF;
@@ -184,10 +185,10 @@ index 000000000..808b54e96
 +CREATE TRIGGER r_4c0b18cf BEFORE TRUNCATE ON t_b28f67a5 FOR EACH STATEMENT EXECUTE FUNCTION f_68291f09();
 diff --git a/tools/schema/company-0079-stock-reservations.cjs b/tools/schema/company-0079-stock-reservations.cjs
 new file mode 100644
-index 000000000..0b45fcddb
+index 000000000..d7e92d711
 --- /dev/null
 +++ b/tools/schema/company-0079-stock-reservations.cjs
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,97 @@
 +#!/usr/bin/env node
 +// PREPARED GENERATOR DRAFT (NOT authorized, NOT under tools/schema, NOT wired into CI, NOT RUN): deterministic generator for COMPANY migration 0079, stock reservations (T-INV-003; docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md sections 4, 5, 9).
 +// Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0079 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
@@ -254,6 +255,7 @@ index 000000000..0b45fcddb
 +    IF TG_OP = 'INSERT' THEN
 +        IF NEW.${s("Status")} <> 1 OR NEW.${s("Revision")} <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
 +        IF NEW.${s("CreatedAtUtc")} > transaction_timestamp() THEN RAISE EXCEPTION 'the creation time of a reservation is not in the future (review L-5: the 30-day maximum is measured from a real instant)'; END IF;
++        IF NEW.${s("ExpiresAtUtc")} <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;
 +        SELECT i.[[Item.ItemType]], i.[[Item.IsLot]], i.[[Item.IsSerial]], i.[[Item.HasExpiry]], i.[[Item.IsActive]] INTO goods, is_lot, is_serial, has_expiry, item_active FROM [[Item.Table]] i WHERE i.[[Item.Id]] = NEW.${s("ItemId")};
 +        IF goods IS DISTINCT FROM 1 OR item_active IS NOT TRUE THEN RAISE EXCEPTION 'only an active goods item can be reserved'; END IF;
 +        IF is_lot OR is_serial OR has_expiry THEN RAISE EXCEPTION 'tracked items (lot, serial, expiry) cannot be reserved'; END IF;
