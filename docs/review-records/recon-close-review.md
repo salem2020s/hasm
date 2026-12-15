@@ -1,7 +1,7 @@
 # Independent review record
 
 * **Pull request:** none (branch origin/claude/recon-close reviewed against origin/feature/batch-1-2-cloud; prompt: full-diff independent review of D-648 reconciliation close/reopen design and inert code)
-* **Head SHA reviewed (full 40 characters):** 67d924bc5b238fab0bf6fec2ea9e64b897a0be85
+* **Head SHA reviewed (full 40 characters):** d267044321bbcd81772902b99cb87092baa6503c (final head after delta; the first review covered 67d924bc5b238fab0bf6fec2ea9e64b897a0be85)
 * **Reviewer context:** separate Claude agent (model family Sonnet 5.5), not the author's context; independent
 * **Scope read:** full diff merge-base..head: docs/strategy/RECONCILIATION-CLOSE-REOPEN-DESIGN.md, docs/api-contracts/bank-reconciliation.md, docs/DECISIONS.md (D-648), src/backend/Hasm.Infrastructure/BankReconciliation/ReconciliationReopenWorkflow.cs (also holds ReconciliationEvidenceSeal), tests/unit/Hasm.Infrastructure.Tests/ReconciliationReopenWorkflowTests.cs; plus migration 0074 closed-session triggers and CurrencyDifference for context.
 * **Checks run (commands and results):** git diff --name-only showed no migration, workflow, tools/verify or CLAUDE.md change (protected files untouched); grep confirmed no DI/route registration of the workflow; dotnet test tests/unit/Hasm.Infrastructure.Tests --filter FullyQualifiedName~ReconciliationReopenWorkflowTests: 12 passed, 0 failed. No PostgreSQL run.
@@ -14,3 +14,12 @@ Note: the two Medium findings are listed as follow-ups for the migration-request
 
 ## Design fidelity
 no UI effect (documentation and inert backend code only); design gate not applicable.
+
+## Delta re-review of claude/recon-close @d2670443 (independent, Sonnet 5.5; full diff vs origin/feature/batch-1-2-cloud read: workflow, tests, design, contract, DECISIONS)
+- Commands run: dotnet test tests/unit/Hasm.Infrastructure.Tests --filter ReconciliationReopenWorkflowTests (unit only, no PostgreSQL): 18 passed, 0 failed.
+- M-1 closed: TryTransition is a compare-and-set used by Decide (expected Pending), Cancel (expected current), Execute (expected Approved); TryInsert is atomic and Request maps a false result to reopen_already_requested; design section 10 lists unique supersedes_session_id (S3b), the partial unique live-request index (S2b) and the concurrency facts as future PostgreSQL tests, not claimed as passing.
+- M-2 closed: ExpireStale runs before HasLiveRequest, which is expiry-aware; Cancel exists with permission, note and audit; tests cover expired-not-blocking, cancel, cancelled-not-executable, lost race.
+- Lows closed: seal input validation (64 hex, three-letter currency) with tests; design status line updated.
+- New Low L-1: Execute calls CreateSuccessorSession before the compare-and-set, so a lost race could leave an orphan successor in a naive port. Follow-up: the PostgreSQL port must perform successor creation and TryTransition in one transaction (the unique supersedes index also blocks a second successor); add a note and a test fact at migration time. New Low L-2: Cancel does not check expiry, so an expired Approved request cancelled by hand ends as Cancelled instead of Expired (harmless, terminal either way).
+- Open Critical/High: none. NOT VERIFIED: any PostgreSQL behaviour, hosted CI, design fidelity (no UI).
+- Verdict: approve.
