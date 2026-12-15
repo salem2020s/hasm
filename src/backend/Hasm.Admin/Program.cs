@@ -242,7 +242,14 @@ var auditOptions = AuditOptions.FromConfiguration(configuration);
 // the ports stay null and both refuse (update_apply_not_wired) before any change. With it, the real ports are built after the database configuration is loaded (UpdateCommandAsync below); the D-232 named MFA-verified administrator and
 // the independent approval are consumed BEFORE any change.
 // CLOUD-OPS-1 C01 (REQUEST-001, D-175 step 2): FIRST gate before any command dispatch: while an update is open every mutating command refuses and changes nothing; the state directory comes from configuration, never from an argument.
-if (UpdateMarkerCommandGate.Evaluate(command, configuration[UpdateMarkerCommandGate.StateDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal)) is { } markerRefusal)
+var commandStateDir = command switch
+{
+    "update-apply" or "update-rollback" => UpdateApplyCommands.StateDirOf(args),
+    "update-resume" => UpdateForwardResume.Parse(args)?.StateDir,
+    "update-commit" or "update-release" => UpdateCommitRelease.Parse(args)?.StateDir,
+    _ => null,
+};
+if (UpdateMarkerCommandGate.Evaluate(command, configuration[UpdateMarkerCommandGate.StateDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal), configuration[UpdateMarkerCommandGate.ChildOfKey], commandStateDir) is { } markerRefusal)
 {
     Console.Error.WriteLine($"Refused: {markerRefusal}. Nothing was changed.");
     return Failed;

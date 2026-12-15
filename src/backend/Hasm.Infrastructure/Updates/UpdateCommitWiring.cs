@@ -9,38 +9,57 @@ namespace Hasm.Infrastructure.Updates;
 /// </summary>
 public static class UpdateCandidateTrustFile
 {
-    public static string NameFor(string updateId) => $"update-candidate-trust-{updateId}.json";
+    public static string NameFor(string updateId) => $"update-candidate-manifest-{updateId}.json";
+    public static string SignatureNameFor(string updateId) => $"update-candidate-manifest-{updateId}.json.sig";
 
     private sealed record Doc(int Version, IReadOnlyList<TrustedUpdateKey> Keys);
     private static JsonSerializerOptions Options => UpdateTrust.StrictOptions;                 // the SAME options the reader uses: the round trip is symmetric by construction
 
-    /// <summary>The trust-file JSON of a trust list (the format <see cref="UpdateTrust.Parse"/> reads).</summary>
+    /// <summary>The trust-file JSON of a trust list (the format <see cref="UpdateTrust.Parse"/> reads); used by the installer.</summary>
     public static byte[] Serialize(UpdateManifestTrust trust) => JsonSerializer.SerializeToUtf8Bytes(new Doc(trust.Version, trust.Keys), Options);
 
-    public static void Write(string stateDirectory, string updateId, UpdateManifestTrust trust)
+    /// <summary>
+    /// M2 (review of group A): the candidate is NOT a free-standing list. The stage step keeps the package's SIGNED manifest bytes and signature (owner-only, atomic); <see cref="Read"/> re-verifies the signature under the INSTALLED trust, so only a list that a
+    /// trusted publisher key signed can ever be installed (a tampered file fails <c>signature_invalid</c>/<c>trust_list_invalid</c>; it can neither add a key nor replace one).
+    /// </summary>
+    public static void Write(string stateDirectory, string updateId, byte[] manifestBytes, byte[] signatureBytes)
     {
         if (!UpdateWorkspace.IsSafeId(updateId)) throw new UpdateApplyException("update_id_invalid");
-        UpdateAtomicFile.Write(Path.Combine(stateDirectory, NameFor(updateId)), Serialize(trust));
+        UpdateAtomicFile.Write(Path.Combine(stateDirectory, NameFor(updateId)), manifestBytes, UpdateAtomicFile.Mode.OwnerOnly);
+        UpdateAtomicFile.Write(Path.Combine(stateDirectory, SignatureNameFor(updateId)), signatureBytes, UpdateAtomicFile.Mode.OwnerOnly);
     }
 
-    /// <summary>The candidate of update <paramref name="updateId"/>; null when the file does not exist (a package that carried none was never staged by this version).</summary>
-    public static UpdateTrust? Read(string stateDirectory, string updateId)
+    /// <summary>The verified candidate of update <paramref name="updateId"/>; null when no candidate was staged. Any inconsistency (one file missing, bad signature, signer mismatch, signer not valid at creation) refuses.</summary>
+    public static UpdateTrust? Read(string stateDirectory, string updateId, UpdateTrust installed)
     {
         if (!UpdateWorkspace.IsSafeId(updateId)) throw new UpdateApplyException("update_id_invalid");
-        var path = Path.Combine(stateDirectory, NameFor(updateId));
-        return File.Exists(path) ? UpdateTrust.Parse(File.ReadAllBytes(path)) : null;
+        ArgumentNullException.ThrowIfNull(installed);
+        var mp = Path.Combine(stateDirectory, NameFor(updateId)); var sp = Path.Combine(stateDirectory, SignatureNameFor(updateId));
+        if (!File.Exists(mp) && !File.Exists(sp)) return null;
+        if (!File.Exists(mp) || !File.Exists(sp)) throw new UpdatePackageException("trust_list_invalid");
+        var manifestBytes = File.ReadAllBytes(mp);
+        var key = installed.Verify(manifestBytes, UpdateSignature.Parse(File.ReadAllBytes(sp)));          // signature BEFORE anything is parsed
+        var manifest = UpdatePackageVerifier.ParseManifestBytes(manifestBytes);
+        if (manifest.SigningKeyId != key.KeyId) throw new UpdatePackageException("signing_key_mismatch");
+        UpdateTrust.EnsureValidAt(key, manifest.CreatedUtc);
+        return new UpdateTrust(manifest.Trust.Version, manifest.Trust.Keys);
     }
 
     public static void Delete(string stateDirectory, string updateId)
     {
-        if (UpdateWorkspace.IsSafeId(updateId)) { try { File.Delete(Path.Combine(stateDirectory, NameFor(updateId))); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        if (!UpdateWorkspace.IsSafeId(updateId)) return;
+        foreach (var n in new[] { NameFor(updateId), SignatureNameFor(updateId) })
+            try { File.Delete(Path.Combine(stateDirectory, n)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }
 
 /// <summary>Atomic, durable file replacement: write a sibling temporary file, flush it to disk, rename over the target (an atomic replace on one volume), flush the directory. A reader sees the old or the new content, never a mixture.</summary>
 internal static class UpdateAtomicFile
 {
-    public static void Write(string path, byte[] content)
+    public enum Mode { OwnerOnly, PreserveExisting }
+
+    /// <summary>L2: a NEW file is owner-only from creation; with <see cref="Mode.PreserveExisting"/> a replacement keeps the mode of the file it replaces (Unix; on Windows the ACL is inherited from the directory, NOT VERIFIED) and is owner-only when none existed.</summary>
+    public static void Write(string path, byte[] content, Mode mode = Mode.OwnerOnly)
     {
         var full = Path.GetFullPath(path);
         var dir = Path.GetDirectoryName(full)!;
@@ -48,11 +67,12 @@ internal static class UpdateAtomicFile
         var temp = Path.Combine(dir, "." + Path.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var fs = new FileStream(temp, UpdateWorkspace.PrivateFile(FileMode.CreateNew, FileAccess.Write, FileShare.None)))
             {
                 fs.Write(content);
                 fs.Flush(flushToDisk: true);
             }
+            if (mode == Mode.PreserveExisting && !OperatingSystem.IsWindows() && File.Exists(full)) File.SetUnixFileMode(temp, File.GetUnixFileMode(full));
             File.Move(temp, full, overwrite: true);
             UpdateRoleSnapshotFile.FlushDirectory(dir);
         }
@@ -69,7 +89,7 @@ public sealed class UpdateFileTrustInstaller(string trustFilePath) : IUpdateTrus
         var bytes = UpdateCandidateTrustFile.Serialize(new UpdateManifestTrust(candidate.Version, [.. candidate.Entries]));
         UpdateTrust.Parse(bytes);                                                                                  // never write a list the reader would refuse
         if (File.Exists(trustFilePath) && File.ReadAllBytes(trustFilePath).AsSpan().SequenceEqual(bytes)) return Task.CompletedTask;      // idempotent re-run
-        UpdateAtomicFile.Write(trustFilePath, bytes);
+        UpdateAtomicFile.Write(trustFilePath, bytes, UpdateAtomicFile.Mode.PreserveExisting);
         return Task.CompletedTask;
     }
 }
@@ -88,6 +108,6 @@ public static class UpdateCommitWiring
         var id = first.Detail.Split(';')[0].Replace("id=", "", StringComparison.Ordinal);
         if (!UpdateWorkspace.IsSafeId(id)) throw new UpdateJournalException("journal_corrupt");
         var installed = UpdateTrust.Parse(File.ReadAllBytes(installedTrustFile));
-        return new UpdateCommitPorts(installed, UpdateCandidateTrustFile.Read(Path.GetFullPath(stateDirectory), id), new UpdateFileTrustInstaller(installedTrustFile), audit);
+        return new UpdateCommitPorts(installed, UpdateCandidateTrustFile.Read(Path.GetFullPath(stateDirectory), id, installed), new UpdateFileTrustInstaller(installedTrustFile), audit);
     }
 }

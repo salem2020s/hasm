@@ -82,7 +82,8 @@ public static class UpdateFileSteps
         (c, _) =>
         {
             c.Staging = UpdateStaging.Extract(c.PackagePath, c.InstalledTrust, c.Environment, c.StagingRoot, c.UpdateId);
-            UpdateCandidateTrustFile.Write(c.StateDirectory, c.UpdateId, c.Staging.Manifest.Trust);     // C12: update-commit installs it; the private package copy is gone by then
+            var (mBytes, sBytes) = UpdatePackageVerifier.ReadSignedManifest(c.PackagePath);
+            UpdateCandidateTrustFile.Write(c.StateDirectory, c.UpdateId, mBytes, sBytes);     // C12/M2: the SIGNED manifest is kept; update-commit re-verifies it under the installed trust (the package copy is gone by then)
             return Task.CompletedTask;
         },
         (c, intent, _) => { if (UpdateWorkspace.IsSafeId(intent)) { UpdateWorkspace.DeleteTree(Path.Combine(Path.GetFullPath(c.StagingRoot), intent)); UpdateCandidateTrustFile.Delete(c.StateDirectory, intent); } return Task.CompletedTask; });

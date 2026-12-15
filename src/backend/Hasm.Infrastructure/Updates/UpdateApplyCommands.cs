@@ -103,7 +103,7 @@ public static class UpdateApplyCommands
     }
 
     /// <summary>The steps before the copies changed nothing durable: such a failure is <c>UpdateRefused</c>; any later one is <c>UpdateRolledBack</c> (D-176). Written AFTER the state is settled, so no audit write sits between the copies and the outcome.</summary>
-    private static readonly HashSet<string> BeforeCopies = ["open-marker", "stage", UpdatePreflightSteps.Name, UpdateTrialSteps.Name, UpdateDatabaseSteps.QuiesceName, UpdateDatabaseSteps.StartedName, "pre-update-backup"];
+    internal static readonly HashSet<string> BeforeCopies = [UpdateWindowLockSteps.AcquireName, "open-marker", "stage", UpdatePreflightSteps.Name, UpdateTrialSteps.Name, UpdateDatabaseSteps.QuiesceName, UpdateDatabaseSteps.StartedName, "pre-update-backup"];
 
     private static void AuditRolledBack(UpdateApplyPorts ports, UpdateApplyJournal journal, string id, TextWriter e)
     {

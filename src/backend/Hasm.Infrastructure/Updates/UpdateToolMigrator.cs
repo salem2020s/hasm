@@ -25,7 +25,9 @@ public sealed class UpdateToolMigrator(Func<UpdateRunContext, string>? toolPath 
     public async Task MigrateAsync(UpdateRunContext context, UpdateDbTarget target, CancellationToken ct)
     {
         var exe = path(context);
-        await RunToolAsync(exe, ArgumentsFor(target), limit, ct);
+        if (!File.Exists(exe)) throw new UpdateApplyException(UpdateDbCodes.MigrationFailed);
+        // H1: the child proves it belongs to THIS update (its id equals the open marker) so the marker gate lets exactly init-system-db / migrate-companies through
+        if (await RunToolForExitCodeAsync(exe, ArgumentsFor(target), limit, ct, new Dictionary<string, string> { [UpdateMarkerCommandGate.ChildOfEnvironmentName] = context.UpdateId }) != 0) throw new UpdateApplyException(UpdateDbCodes.MigrationFailed);
     }
 
     /// <summary>Runs the NEW tool with the stated arguments under the minimal environment (<c>Hasm__*</c>, PATH, SystemRoot), output discarded; exit 0 is success, anything else is <c>migration_failed</c>. Shared with <see cref="UpdateTrialToolMigrator"/>.</summary>
@@ -35,7 +37,7 @@ public sealed class UpdateToolMigrator(Func<UpdateRunContext, string>? toolPath 
     }
 
     /// <summary>The same minimal-environment run, returning the exit code (a missing executable, a timeout or a start failure is <c>migration_failed</c>); output is discarded, never echoed.</summary>
-    internal static async Task<int> RunToolForExitCodeAsync(string exe, IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken ct)
+    internal static async Task<int> RunToolForExitCodeAsync(string exe, IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken ct, IReadOnlyDictionary<string, string>? extraEnvironment = null)
     {
         if (!File.Exists(exe)) throw new UpdateApplyException(UpdateDbCodes.MigrationFailed);
         var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = OperatingSystem.IsWindows() ? Environment.SystemDirectory : "/" };
@@ -44,6 +46,8 @@ public sealed class UpdateToolMigrator(Func<UpdateRunContext, string>? toolPath 
         foreach (var keep in new[] { "PATH", "SystemRoot" }) if (Environment.GetEnvironmentVariable(keep) is { } v) psi.Environment[keep] = v;
         foreach (System.Collections.DictionaryEntry e in Environment.GetEnvironmentVariables())
             if (e.Key is string k && k.StartsWith("Hasm__", StringComparison.Ordinal) && e.Value is string val) psi.Environment[k] = val;
+        psi.Environment.Remove(UpdateMarkerCommandGate.ChildOfEnvironmentName);                      // a proof is never inherited from our own environment; only the explicit extra below
+        foreach (var (k, v) in extraEnvironment ?? new Dictionary<string, string>()) psi.Environment[k] = v;
         try
         {
             using var p = Process.Start(psi) ?? throw new UpdateApplyException(UpdateDbCodes.MigrationFailed);

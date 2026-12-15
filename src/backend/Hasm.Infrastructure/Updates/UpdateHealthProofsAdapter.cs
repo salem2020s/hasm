@@ -83,6 +83,7 @@ public sealed class UpdateHealthProofsAdapter(IUpdateToolRunner tool, IUpdateSto
 
     public async Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct)
     {
+        if (targets.Any(t => t.Kind == UpdateTargetKind.Company && t.CompanyId is null)) return new UpdateHealthProof(AuditUnavailable);      // L1: an unverifiable target is never skipped
         foreach (var stream in StreamsOf(targets))
         {
             int rc;

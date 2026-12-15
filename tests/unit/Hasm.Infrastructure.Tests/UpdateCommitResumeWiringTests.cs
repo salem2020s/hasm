@@ -15,25 +15,11 @@ public sealed class UpdateCommitResumeWiringTests : IDisposable
     private static string Name(int n) { var k = Pems.Keys.OrderBy(x => x, StringComparer.Ordinal).ElementAtOrDefault(n); if (k is not null) return k; var (id, key, pem) = UpdateSigningKeys.Generate(); key.Dispose(); Pems[id] = pem; return id; }
 
     /// <summary>A valid trust list of <paramref name="count"/> real generated keys (the first <paramref name="active"/> Active, the rest Retired).</summary>
-    private static UpdateManifestTrust Trust(int version, int count = 1, int active = 1)
+    internal static UpdateManifestTrust Trust(int version, int count = 1, int active = 1)
     {
         while (Pems.Count < count) Name(Pems.Count);
         var ids = Pems.Keys.OrderBy(x => x, StringComparer.Ordinal).Take(count).ToList();
         return new UpdateManifestTrust(version, ids.Select((id, i) => new TrustedUpdateKey(id, Pems[id], i < active ? UpdateKeyStatus.Active : UpdateKeyStatus.Retired, i < active ? null : DateTimeOffset.UnixEpoch)).ToList());
-    }
-
-    [Fact]
-    public void The_candidate_trust_list_round_trips_through_the_state_file_and_is_deleted_with_the_stage_compensation()
-    {
-        var t = Trust(2, 2, 1);
-        UpdateCandidateTrustFile.Write(root, Id, t);
-        var back = UpdateCandidateTrustFile.Read(root, Id)!;
-        Assert.Equal(2, back.Version);
-        Assert.Equal(t.Keys.Select(k => (k.KeyId, k.Status)).OrderBy(x => x.KeyId), back.Entries.Select(k => (k.KeyId, k.Status)).OrderBy(x => x.KeyId));
-        Assert.Null(UpdateCandidateTrustFile.Read(root, "fedcba9876543210fedcba9876543210"));
-        UpdateCandidateTrustFile.Delete(root, Id);
-        Assert.Null(UpdateCandidateTrustFile.Read(root, Id));
-        Assert.Throws<UpdateApplyException>(() => UpdateCandidateTrustFile.Read(root, "../escape"));
     }
 
     [Fact]
@@ -69,16 +55,19 @@ public sealed class UpdateCommitResumeWiringTests : IDisposable
     }
 
     [Fact]
-    public void The_commit_ports_need_the_trust_file_and_read_the_candidate_by_the_journals_update_id()
+    public void The_commit_ports_need_the_trust_file_and_read_the_verified_candidate_by_the_journals_update_id()
     {
         var state = Path.Combine(root, "state"); Directory.CreateDirectory(state);
         new UpdateApplyJournal(state).Append("begin", UpdateJournalPhase.Begin, $"id={Id};from=1.0.0");
+        var (kid, key, pem) = UpdateSigningKeys.Generate();
+        var installedTrust = new UpdateManifestTrust(1, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)]);
         var trustFile = Path.Combine(root, "trust.json");
-        File.WriteAllBytes(trustFile, UpdateCandidateTrustFile.Serialize(Trust(1)));
+        File.WriteAllBytes(trustFile, UpdateCandidateTrustFile.Serialize(installedTrust));
         Assert.Equal("trust_file_not_configured", Assert.Throws<UpdateApplyException>(() => UpdateCommitWiring.Build(state, null, null)).Code);
         Assert.Equal("trust_file_not_configured", Assert.Throws<UpdateApplyException>(() => UpdateCommitWiring.Build(state, "relative.json", null)).Code);
-        Assert.Null(UpdateCommitWiring.Build(state, trustFile, null).Candidate);                              // a package that carried no staged list
-        UpdateCandidateTrustFile.Write(state, Id, Trust(2));
+        Assert.Null(UpdateCommitWiring.Build(state, trustFile, null).Candidate);                              // nothing staged
+        var (m, sig) = UpdateReviewFixTests.SignedManifest(kid, key, new UpdateManifestTrust(2, installedTrust.Keys));
+        UpdateCandidateTrustFile.Write(state, Id, m, sig);
         var ports = UpdateCommitWiring.Build(state, trustFile, null);
         Assert.Equal(1, ports.Installed.Version); Assert.Equal(2, ports.Candidate!.Version);
         Assert.IsType<UpdateFileTrustInstaller>(ports.TrustInstaller);
