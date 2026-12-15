@@ -1,0 +1,11 @@
+# LW-M20 M-F (T-LNX-004). NOT VERIFIED on a real Linux server.
+[Unit]
+Description=HASM nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:17
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target
