@@ -1140,8 +1140,16 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     q.columns && q.columns.length > 0 ? `columns=${enc(q.columns.join(","))}` : "", q.grouping && q.grouping !== "none" ? `grouping=${q.grouping}` : "", q.lang ? `lang=${q.lang}` : "",
   ].filter(Boolean).join("&");
 
+  /** Generic read transport for report screens (SP-3 transport). Only company and own-profile routes; no scheme/host, no dot segments, no backslash. Same cookie/bearer, 401 and ApiError rules as every call. */
+  const allowedGenericPath = (path: string) => /^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) && !path.split("?")[0].split("/").some((seg) => seg === "." || seg === ".." || /^%2e(%2e)?$/i.test(seg));
+  const guardPath = (path: string) => { if (!allowedGenericPath(path)) throw new ApiError(400, "path_not_allowed"); return path; };
+
   return {
     getHealth: () => get<HealthResponse>("/api/v1/health"),
+    /** Typed GET for an injected report transport (company and /me routes only; anything else is refused with ApiError 400 path_not_allowed before any request). */
+    getJson: async <T>(path: string): Promise<T> => get<T>(guardPath(path)),
+    /** Authenticated file download for an injected report transport (same path restriction as getJson). */
+    download: async (path: string, accept?: string): Promise<Blob> => download(guardPath(path), accept),
     /**
      * Readiness probe (anonymous, coarse; the server caches it for 3 s): "ready", "database_unavailable" (503), "answered" (any other HTTP answer: the server is reachable but not "ready") or "unreachable" (no answer at all).
      * Never throws and never ends the session (the call is anonymous).
