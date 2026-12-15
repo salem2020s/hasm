@@ -2,7 +2,7 @@ import { ApiError } from "@hasm/api-client";
 import { DataTable, Field, Pagination, SearchPicker, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
-import { buildQuery, classify, emptyValues, missingRequired, type EntityLookup, type EntityOption, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
+import { MAX_ENTITY_OPTIONS, MAX_ENTITY_SELECTED, buildQuery, classify, emptyValues, missingRequired, type EntityLookup, type EntityOption, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
 
 /**
  * LW-M16 declarative read-only report screen (one vertical slice per contract, all states of DS-00 section 3). The server decides everything: the screen sends the filters it was given,
@@ -157,14 +157,16 @@ function EntityFilter({ def, value, onChange, lookup, scope, label, aria }: { de
   const choose = (id: string, item: EntityOption | null) => {
     if (id === "") { if (!def.repeatable) onChange(""); return; }
     if (item) setLabels((l) => ({ ...l, [id]: item.label }));
-    if (def.repeatable) { if (!ids.includes(id)) onChange([...ids, id].join(",")); } else onChange(id);
+    if (def.repeatable) { if (!ids.includes(id) && ids.length < MAX_ENTITY_SELECTED) onChange([...ids, id].join(",")); } else onChange(id);
   };
   const remove = (id: string) => onChange(ids.filter((x) => x !== id).join(","));
   const load = async (text: string) => {
     try {
       const r = await lookup!.search(def.entity!, text);
       setDenied(false);
-      return { items: [...r.items], total: r.items.length };   // total = shown: the number of matches is never disclosed
+      const seen = new Set<string>();
+      const items = r.items.filter((o) => !seen.has(o.id) && !!seen.add(o.id)).slice(0, MAX_ENTITY_OPTIONS);   // unique ids, bounded
+      return { items, total: items.length };   // total = shown: the number of matches is never disclosed
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) { setDenied(true); return { items: [], total: 0 }; }
       throw e;

@@ -15,6 +15,9 @@ export interface ReportTransport {
 }
 
 export interface EntityOption { id: string; label: string }
+/** Client-side guards for entity filters (no new contract): at most this many lookup options are rendered (the documented lookup default `limit` is 50, e.g. cash-accounts/gl-candidates), and at most this many ids may be selected in one repeatable filter, so the list, the URL and the request stay bounded. Cloud may tighten or replace these with a server contract. */
+export const MAX_ENTITY_OPTIONS = 50;
+export const MAX_ENTITY_SELECTED = 50;
 
 export interface EntityLookup {
   /** One bounded page of authorized options for an entity kind and a (possibly empty) search text. The page size is the provider's; the screen never asks for "all". */

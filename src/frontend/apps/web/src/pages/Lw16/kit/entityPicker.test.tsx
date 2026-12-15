@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import { ReportScreen } from "./ReportScreen";
 import { StockValuationExportPage } from "../export-reports/ExportReportPages";
 import { ReceivablesStatementPage } from "../receivables-statement/ReceivablesStatementPage";
 import { apiError, fakeLookup, fakeTransport, fakeTransportWithLookup, pickEntity, renderLw16, type FakeTransport } from "./testKit";
-import type { EntityLookup, ReportTransport } from "./reportSpec";
+import { MAX_ENTITY_OPTIONS, MAX_ENTITY_SELECTED, type EntityLookup, type ReportTransport } from "./reportSpec";
 
 /** LW-V3 I04: entity filters are chosen through the injected scoped lookup, never typed; no raw ids are shown; nothing is requested or exported more broadly than what was chosen. */
 const emptyDaily = { from: "2026-06-01", to: "2026-06-30", periodBasis: "document_date", status: "all", complete: true, unverifiedDocumentIds: [], provisionalDocuments: 0, total: 0, offset: 0, limit: 200, documents: [], summary: [] };
@@ -127,6 +127,31 @@ describe("LW-V3 entity pickers in the report kit", () => {
     await userEvent.click(screen.getByTestId("stock-valuation-export-export-csv"));
     await waitFor(() => expect(transport.download).toHaveBeenCalledTimes(2));
     expect(transport.download.mock.calls[1][0]).toContain("itemId=i1");
+  });
+
+  it("renders at most MAX_ENTITY_OPTIONS unique options from an oversized lookup answer", async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ id: `w-${i}`, label: `Whs ${String(i).padStart(3, "0")}` }));
+    const lookup: EntityLookup = { search: async () => ({ items: [...many, many[0]] }) };   // oversized and with a duplicate id
+    renderLw16(<DailyTransactionsPage transport={fakeTransportWithLookup(() => emptyDaily, lookup)} />);
+    await waitFor(() => expect(screen.queryAllByRole("option", { name: /Whs 000/ }).length).toBeGreaterThan(0));
+    const shown = within(screen.getByTestId("daily-transactions-warehouseId-picker")).queryAllByRole("option", { name: /^Whs \d{3}$/ });
+    expect(shown.length).toBe(MAX_ENTITY_OPTIONS);   // 120 offered + 1 duplicate id -> exactly the bound, each unique
+    expect(new Set(shown.map((o) => o.textContent)).size).toBe(shown.length);
+    expect(screen.queryByRole("option", { name: "Whs 119" })).toBeNull();
+  });
+
+  it("a repeatable filter stops accepting ids at MAX_ENTITY_SELECTED", async () => {
+    const preset = Array.from({ length: MAX_ENTITY_SELECTED }, (_, i) => `w-${i}`).join(",");   // already at the bound (deep link)
+    const transport = fakeTransportWithLookup(() => emptyDaily, fakeLookup({ warehouse: [{ id: "w-extra", label: "Extra warehouse" }] }));
+    renderLw16(<ReportScreen spec={dailySpec} transport={transport} initial={{ warehouseId: preset, from: "2026-06-01", to: "2026-06-30" }} />);
+    const chosen = () => within(screen.getByTestId("daily-transactions-warehouseId-chosen")).getAllByRole("button");
+    expect(chosen().length).toBe(MAX_ENTITY_SELECTED);
+    await pickEntity(dailyEn["lwb1.daily.warehouseId"], "Extra warehouse");   // the 51st id is refused
+    expect(chosen().length).toBe(MAX_ENTITY_SELECTED);
+    await userEvent.click(screen.getByRole("button", { name: "Run report" }));
+    await waitFor(() => expect(transport.getJson).toHaveBeenCalled());
+    expect(lastPath(transport)).not.toContain("w-extra");
+    expect(lastPath(transport).split("warehouseId=").length - 1).toBe(MAX_ENTITY_SELECTED);
   });
 
   it("renders Arabic labels and keeps the new catalog keys in parity", async () => {

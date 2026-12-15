@@ -5,6 +5,7 @@
 | Base HEAD | c73d06c20e1d9c54bc91c9dd43c542b78846b0a4 |
 | N-1 cleared by owner `dotnet restore` (exit 0). Commands: `dotnet test --no-restore --no-build -v q --filter FullyQualifiedName~<Class> tests/unit/Hasm.Infrastructure.Tests/Hasm.Infrastructure.Tests.csproj` (build step before it compiled the changes) | |
 | LinuxDeploymentFilesTests | Passed 26, Failed 0, Skipped 0 |
+| Entity filter bounds (MAX_ENTITY_OPTIONS/SELECTED = 50, client-side guards, no new contract or translation key) | web 3020 passed / 3 failed (same 3 as before: messages.test, errorCodes x2; baseline comparison still pending); 2 new entityPicker tests pass (12/12 in file); api-client 118/118, ui 445/445; typecheck clean |
 | RecurringSchedulerTests | Passed 17, Failed 0, Skipped 0 (was 15; +2 null-element tests, after the SweepAsync null fix) |
 | Shell suites after review fixes (synthetic secret fixtures, backslash refusal, extra manifest tests, hardened health smoke) | NOT RUN by Local (bash scripts are not allowed); owner `/run` pending (N-8). Owner-observed earlier health-smoke stub run: passed=11 failed=0 (stub only). |
 | CostOfSalesDerivationTests | Passed 9, Failed 0, Skipped 0 |
