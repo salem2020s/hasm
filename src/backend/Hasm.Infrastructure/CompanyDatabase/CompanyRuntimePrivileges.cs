@@ -271,7 +271,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.MigrationDutyProfileVersion.Table, ["SELECT", "INSERT"]),   // append-only duty profile versions
         // Phase 3.27 M8 (company 0084): migration evidence retention. Append-only evidence items (references to encrypted attachments) and the append-only legal hold flag events; no purge path; inert until the wiring slice.
         (CompanySchema.MigrationEvidenceItem.Table, ["SELECT", "INSERT"]),   // append-only; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
-        (CompanySchema.MigrationEvidenceRetain.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
+        (CompanySchema.MigrationEvidenceHold.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
     ];
 
     /// <summary>
@@ -303,7 +303,8 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.FxRateSource.Table, [CompanySchema.FxRateSource.NameAr, CompanySchema.FxRateSource.NameEn, CompanySchema.FxRateSource.Description, CompanySchema.FxRateSource.IsActive, CompanySchema.FxRateSource.Revision, CompanySchema.FxRateSource.UpdatedAtUtc]),
         // Company 0081: the decision columns of a sourced rate: needed for the proposed-to-confirmed/rejected and confirmed-to-superseded transitions only; PostgreSQL refuses any later change of decided_by, decided_at and the decision note (review M-3) and any change of the content columns
         (CompanySchema.FxSourcedRate.Table, [CompanySchema.FxSourcedRate.Status, CompanySchema.FxSourcedRate.DecidedBy, CompanySchema.FxSourcedRate.DecidedAtUtc, CompanySchema.FxSourcedRate.DecisionNote, CompanySchema.FxSourcedRate.SupersededBy, CompanySchema.FxSourcedRate.ExchangeRateId, CompanySchema.FxSourcedRate.Revision]),
-//    CutoverPeriodOpenAtApply, PostApplyReconciliationPassed: they are granted by the later activation migration; the guard refuses them anyway):
+        // Company 0083: the transition columns of a migration stage (NOT Id, Kind, Profile, PreparedBy, CreatedAtUtc, and NOT the apply/accept columns AppliedBy, AcceptedBy, ApplyEvidenceDigest, BackupVerified, RecoveryRehearsed,
+        // CutoverPeriodOpenAtApply, PostApplyReconciliationPassed: they are granted by the later activation migration; the guard refuses them anyway) and the decision columns of a duty profile request
         (CompanySchema.MigrationStage.Table, [CompanySchema.MigrationStage.State, CompanySchema.MigrationStage.Revision, CompanySchema.MigrationStage.CutoverDate, CompanySchema.MigrationStage.TimezoneId, CompanySchema.MigrationStage.PlanHash,
             CompanySchema.MigrationStage.EvidenceDigest, CompanySchema.MigrationStage.ApprovedBy, CompanySchema.MigrationStage.UpdatedAtUtc]),
         (CompanySchema.MigrationDutyProfileRequest.Table, [CompanySchema.MigrationDutyProfileRequest.Status, CompanySchema.MigrationDutyProfileRequest.DecidedBy, CompanySchema.MigrationDutyProfileRequest.DecidedAtUtc,

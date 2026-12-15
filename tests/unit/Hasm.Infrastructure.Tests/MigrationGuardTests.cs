@@ -350,6 +350,7 @@ public class MigrationGuardTests
     [InlineData("SELECT \"pg_advisory_xact_lock\"(1);")]
     [InlineData("SELECT pg_catalog.pg_advisory_xact_lock(1);")]
     [InlineData("SELECT * FROM pg_advisory_xact_lock;")]
+    [InlineData("SELECT \"pg_advisory_xact_lock(a\"(1);")]                                            // quoted identifier that contains an opening parenthesis: only the quoted clause refuses it
     [InlineData("SELECT pg_has_role_x('a', 'b');")]
     public void Every_system_name_is_refused_except_a_plain_call_of_an_allowed_function(string sql) => Assert.Contains("system name", Refused(sql));
 
