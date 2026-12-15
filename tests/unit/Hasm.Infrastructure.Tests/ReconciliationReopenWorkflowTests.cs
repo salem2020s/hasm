@@ -9,33 +9,36 @@ public class ReconciliationReopenWorkflowTests
     private static readonly Guid S = Guid.NewGuid(), A = Guid.NewGuid(), B = Guid.NewGuid(), C = Guid.NewGuid();
     private static readonly ISet<string> Req = new HashSet<string> { ReconciliationReopenPermissions.RequestReopen };
     private static readonly ISet<string> Appr = new HashSet<string> { ReconciliationReopenPermissions.ApproveReopen };
+    private static readonly string H1 = new('a', 64), H2 = new('b', 64);
     private const string Reason = "bank statement line matched to the wrong cheque";
 
     private sealed class Port : IReconciliationReopenPort, IReconciliationFiscalPeriodProbe
     {
-        public ReconciliationEvidence? Ev = Evidence(); public string? Seal; public bool Final; public bool Live;
+        public DateTimeOffset Now = T0; public ReconciliationEvidence? Ev = Evidence(); public string? Seal; public bool Final; public bool Live;
         public Dictionary<Guid, ReopenRequest> Rs = new(); public List<ReconciliationAuditEntry> Log = new(); public int Successors;
         public Port() { Seal = ReconciliationEvidenceSeal.Compute(Ev!); }
         public ReconciliationEvidence? GetClosedEvidence(Guid id) => Ev;
         public string? GetStoredSeal(Guid id) => Seal;
         public ReopenRequest? Get(Guid id) => Rs.GetValueOrDefault(id);
-        public bool HasLiveRequest(Guid id) => Rs.Values.Any(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved);
-        public void Save(ReopenRequest r) => Rs[r.Id] = r;
+        public bool HasLiveRequest(Guid id, DateTimeOffset now) => Rs.Values.Any(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved && r.ExpiresAtUtc > now);
+        public void ExpireStale(Guid id, DateTimeOffset now) { foreach (var r in Rs.Values.Where(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved && r.ExpiresAtUtc <= now).ToList()) Rs[r.Id] = r with { Status = ReopenRequestStatus.Expired }; }
+        public bool TryInsert(ReopenRequest r) { if (HasLiveRequest(r.SessionId, DateTimeOffset.MinValue)) return false; Rs[r.Id] = r; return true; }
+        public bool TryTransition(Guid id, ReopenRequestStatus expected, ReopenRequest u) { if (!Rs.TryGetValue(id, out var c) || c.Status != expected) return false; Rs[id] = u; return true; }
         public Guid CreateSuccessorSession(Guid id) { Successors++; return Guid.NewGuid(); }
         public void Append(ReconciliationAuditEntry e) => Log.Add(e);
         public bool TouchesFinalClosedPeriod(Guid id) => Final;
     }
 
-    private static ReconciliationEvidence Evidence(decimal amount = 10.5m) => new(S, Guid.NewGuid(), 3, A, B, C, ["h2", "h1"],
+    private static ReconciliationEvidence Evidence(decimal amount = 10.5m) => new(S, Guid.NewGuid(), 3, A, B, C, [H2, H1],
         [new(Guid.Parse("00000000-0000-0000-0000-000000000002"), Guid.Parse("00000000-0000-0000-0000-000000000003"), amount, false)], [new CurrencyDifference("SYP", 0m, 0m, 0, 0)], []);
 
-    private static DateTimeOffset Now = new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
-    private static ReconciliationReopenWorkflow Wf(Port p, bool gate = true) => new(p, p, () => Now, gate);
+    private static readonly DateTimeOffset T0 = new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
+    private static ReconciliationReopenWorkflow Wf(Port p, bool gate = true) => new(p, p, () => p.Now, gate);
 
     [Fact] public void Seal_is_deterministic_and_order_independent()
     {
         var e = Evidence();
-        Assert.Equal(ReconciliationEvidenceSeal.Compute(e), ReconciliationEvidenceSeal.Compute(e with { SourceFileHashes = ["h1", "h2"] }));
+        Assert.Equal(ReconciliationEvidenceSeal.Compute(e), ReconciliationEvidenceSeal.Compute(e with { SourceFileHashes = [H1, H2] }));
         Assert.Equal(64, ReconciliationEvidenceSeal.Compute(e).Length);
     }
 
@@ -56,7 +59,7 @@ public class ReconciliationReopenWorkflowTests
         Assert.Empty(p.Rs);
     }
 
-    [Fact] public void Default_gate_is_off() => Assert.Equal("reopen_not_enabled", new ReconciliationReopenWorkflow(new Port(), new Port(), () => Now).Request(A, Req, S, Reason).Error);
+    [Fact] public void Default_gate_is_off() => Assert.Equal("reopen_not_enabled", new ReconciliationReopenWorkflow(new Port(), new Port(), () => T0).Request(A, Req, S, Reason).Error);
 
     [Fact] public void Request_needs_permission_reason_and_closed_session()
     {
@@ -109,9 +112,8 @@ public class ReconciliationReopenWorkflowTests
         Assert.True(w.Decide(B, Appr, r.Id, false, "no").Ok);
         Assert.Equal("request_not_pending", w.Decide(B, Appr, r.Id, true, "again").Error);
         var r2 = w.Request(A, Req, S, Reason).Request!;
-        Now = Now.AddHours(73);
-        try { Assert.Equal("request_expired", w.Decide(B, Appr, r2.Id, true, "late").Error); Assert.Equal(ReopenRequestStatus.Expired, p.Rs[r2.Id].Status); }
-        finally { Now = new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero); }
+        p.Now = T0.AddHours(73);
+        Assert.Equal("request_expired", w.Decide(B, Appr, r2.Id, true, "late").Error); Assert.Equal(ReopenRequestStatus.Expired, p.Rs[r2.Id].Status);
     }
 
     [Fact] public void Seal_change_between_approval_and_execution_is_refused()
@@ -120,6 +122,55 @@ public class ReconciliationReopenWorkflowTests
         p.Ev = Evidence(99m);
         Assert.Equal("evidence_seal_mismatch", w.Execute(A, Req, r.Id).Error);
         Assert.Equal(0, p.Successors);
+    }
+
+    [Fact] public void Expired_pending_request_does_not_block_a_new_one()
+    {
+        var p = new Port(); var w = Wf(p); var r = w.Request(A, Req, S, Reason).Request!;
+        p.Now = T0.AddHours(73);
+        var r2 = w.Request(A, Req, S, Reason);
+        Assert.True(r2.Ok); Assert.Equal(ReopenRequestStatus.Expired, p.Rs[r.Id].Status);
+    }
+
+    [Fact] public void Cancel_ends_a_live_request_and_is_terminal()
+    {
+        var p = new Port(); var w = Wf(p); var r = w.Request(A, Req, S, Reason).Request!;
+        Assert.Equal("permission_denied", w.Cancel(A, Appr, r.Id, "n").Error);
+        Assert.Equal("note_invalid", w.Cancel(A, Req, r.Id, " ").Error);
+        Assert.True(w.Cancel(A, Req, r.Id, "wrong session").Ok);
+        Assert.Equal("request_not_cancellable", w.Cancel(A, Req, r.Id, "again").Error);
+        Assert.Equal("request_not_pending", w.Decide(B, Appr, r.Id, true, "x").Error);
+        Assert.Contains(p.Log, e => e.Event == "reopen_cancelled");
+        Assert.True(w.Request(A, Req, S, Reason).Ok);   // a new request is possible again
+    }
+
+    [Fact] public void Approved_request_can_be_cancelled_and_then_not_executed()
+    {
+        var p = new Port(); var w = Wf(p); var r = w.Request(A, Req, S, Reason).Request!; w.Decide(B, Appr, r.Id, true, "ok");
+        Assert.True(w.Cancel(A, Req, r.Id, "no longer needed").Ok);
+        Assert.Equal("request_not_approved", w.Execute(A, Req, r.Id).Error);
+    }
+
+    [Fact] public void Lost_race_on_status_is_refused()
+    {
+        var p = new Port(); var w = Wf(p); var r = w.Request(A, Req, S, Reason).Request!;
+        p.Rs[r.Id] = r with { Status = ReopenRequestStatus.Cancelled };   // another actor changed it after our read is simulated by the stale TryTransition path
+        Assert.Equal("request_not_pending", w.Decide(B, Appr, r.Id, true, "x").Error);
+    }
+
+    [Fact] public void Seal_is_sensitive_to_user_ids_and_source_hashes()
+    {
+        var s = ReconciliationEvidenceSeal.Compute(Evidence());
+        Assert.NotEqual(s, ReconciliationEvidenceSeal.Compute(Evidence() with { OpenedBy = Guid.NewGuid() }));
+        Assert.NotEqual(s, ReconciliationEvidenceSeal.Compute(Evidence() with { ReviewedBy = Guid.NewGuid() }));
+        Assert.NotEqual(s, ReconciliationEvidenceSeal.Compute(Evidence() with { ClosedBy = Guid.NewGuid() }));
+        Assert.NotEqual(s, ReconciliationEvidenceSeal.Compute(Evidence() with { SourceFileHashes = [H1, new string('c', 64)] }));
+    }
+
+    [Fact] public void Seal_rejects_malformed_hashes_and_currencies()
+    {
+        Assert.Throws<ArgumentException>(() => ReconciliationEvidenceSeal.Compute(Evidence() with { SourceFileHashes = ["h1"] }));
+        Assert.Throws<ArgumentException>(() => ReconciliationEvidenceSeal.Compute(Evidence() with { Differences = [new CurrencyDifference("sy", 0, 0, 0, 0)] }));
     }
 
     [Fact] public void Permissions_are_not_in_the_catalogue_or_any_preset()

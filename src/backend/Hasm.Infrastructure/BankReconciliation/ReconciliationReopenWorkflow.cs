@@ -29,7 +29,9 @@ public static class ReconciliationEvidenceSeal
         var sb = new StringBuilder("hasm-recon-seal-v1\n");
         sb.Append("session:").Append(e.SessionId.ToString("D")).Append("\nbank:").Append(e.BankAccountId.ToString("D")).Append("\nrev:").Append(e.Revision.ToString(inv))
           .Append("\nopened:").Append(e.OpenedBy.ToString("D")).Append("\nreviewed:").Append(e.ReviewedBy.ToString("D")).Append("\nclosed:").Append(e.ClosedBy.ToString("D")).Append('\n');
-        foreach (var h in e.SourceFileHashes.OrderBy(x => x, StringComparer.Ordinal)) sb.Append("src:").Append(h).Append('\n');
+        foreach (var h in e.SourceFileHashes) if (h is null || h.Length != 64 || !h.All(Uri.IsHexDigit)) throw new ArgumentException("a source file hash is 64 hex characters", nameof(e));
+        foreach (var d in e.Differences) if (d.Currency is null || d.Currency.Length != 3 || !d.Currency.All(char.IsAsciiLetterUpper)) throw new ArgumentException("a currency is a three-letter upper-case code", nameof(e));
+        foreach (var h in e.SourceFileHashes.Select(x => x.ToLowerInvariant()).OrderBy(x => x, StringComparer.Ordinal)) sb.Append("src:").Append(h).Append('\n');
         foreach (var m in e.Matches.OrderBy(x => x.StatementLineId).ThenBy(x => x.JournalLineId).ThenBy(x => x.Amount).ThenBy(x => x.Voided))
             sb.Append("match:").Append(m.StatementLineId.ToString("D")).Append(',').Append(m.JournalLineId.ToString("D")).Append(',').Append(m.Amount.ToString("0.############################", inv)).Append(',').Append(m.Voided ? 1 : 0).Append('\n');
         foreach (var d in e.Differences.OrderBy(x => x.Currency, StringComparer.Ordinal))
@@ -51,8 +53,14 @@ public interface IReconciliationReopenPort
     ReconciliationEvidence? GetClosedEvidence(Guid sessionId);
     string? GetStoredSeal(Guid sessionId);
     ReopenRequest? Get(Guid requestId);
-    bool HasLiveRequest(Guid sessionId);
-    void Save(ReopenRequest r);
+    /// <summary>True when a Pending or Approved request of the session exists whose expiry is after <paramref name="nowUtc"/> (expired ones are never live).</summary>
+    bool HasLiveRequest(Guid sessionId, DateTimeOffset nowUtc);
+    /// <summary>Marks every Pending or Approved request of the session that expired at or before <paramref name="nowUtc"/> as Expired (idempotent).</summary>
+    void ExpireStale(Guid sessionId, DateTimeOffset nowUtc);
+    /// <summary>Atomic insert: false when a live request of the session already exists (the future PostgreSQL implementation is a partial unique index).</summary>
+    bool TryInsert(ReopenRequest r);
+    /// <summary>Atomic compare-and-set of the status: applies <paramref name="updated"/> only when the stored status still equals <paramref name="expected"/>; false means another actor won the race.</summary>
+    bool TryTransition(Guid requestId, ReopenRequestStatus expected, ReopenRequest updated);
     Guid CreateSuccessorSession(Guid closedSessionId);
     void Append(ReconciliationAuditEntry e);
 }
@@ -85,11 +93,12 @@ public sealed class ReconciliationReopenWorkflow(IReconciliationReopenPort port,
         var stored = port.GetStoredSeal(sessionId);
         if (stored is null || !string.Equals(stored, ReconciliationEvidenceSeal.Compute(evidence), StringComparison.Ordinal))
         { Audit("reopen_integrity_refused", sessionId, actor, "seal_mismatch"); return Refuse("evidence_seal_mismatch"); }
-        if (port.HasLiveRequest(sessionId)) return Refuse("reopen_already_requested");
         if (periods.TouchesFinalClosedPeriod(sessionId)) { Audit("reopen_refused", sessionId, actor, "final_closed_period"); return Refuse("period_final_closed"); }
         var now = clock();
+        port.ExpireStale(sessionId, now);
+        if (port.HasLiveRequest(sessionId, now)) return Refuse("reopen_already_requested");
         var req = new ReopenRequest(Guid.NewGuid(), sessionId, stored, actor, r, now, now + Lifetime, ReopenRequestStatus.Pending);
-        port.Save(req);
+        if (!port.TryInsert(req)) return Refuse("reopen_already_requested");
         Audit("reopen_requested", sessionId, actor, $"request={req.Id:D};seal={stored}");
         return new(true, null, req);
     }
@@ -102,17 +111,34 @@ public sealed class ReconciliationReopenWorkflow(IReconciliationReopenPort port,
         var req = port.Get(requestId);
         if (req is null) return Refuse("request_not_found");
         if (req.Status != ReopenRequestStatus.Pending) return Refuse("request_not_pending");
-        if (clock() >= req.ExpiresAtUtc) { port.Save(req with { Status = ReopenRequestStatus.Expired }); Audit("reopen_expired", req.SessionId, actor, $"request={req.Id:D}"); return Refuse("request_expired"); }
+        if (clock() >= req.ExpiresAtUtc) { port.TryTransition(req.Id, req.Status, req with { Status = ReopenRequestStatus.Expired }); Audit("reopen_expired", req.SessionId, actor, $"request={req.Id:D}"); return Refuse("request_expired"); }
         if (actor == req.RequestedBy) { Audit("reopen_refused", req.SessionId, actor, "self_approval"); return Refuse("approver_not_independent"); }
         var n = note?.Trim() ?? "";
         if (n.Length is < 1 or > MaxReasonLength) return Refuse("note_invalid");
         var done = req with { Status = approve ? ReopenRequestStatus.Approved : ReopenRequestStatus.Rejected, DecidedBy = actor, DecisionNote = n };
-        port.Save(done);
+        if (!port.TryTransition(req.Id, ReopenRequestStatus.Pending, done)) return Refuse("request_not_pending");
         Audit(approve ? "reopen_approved" : "reopen_rejected", req.SessionId, actor, $"request={req.Id:D}");
         return new(true, null, done);
     }
 
-    /// <summary>Executes an approved request. Re-checks the seal and the periods at execution time (state may have changed since approval). The executor may be the requester but never the approver's decision is changed; the approver must still hold the approve permission is not re-required (decision is recorded).</summary>
+    /// <summary>Cancels a Pending or Approved request. Only a holder of the request permission may cancel; the decision of an approver is never altered, the request just ends (terminal).</summary>
+    public ReopenResult Cancel(Guid actor, ISet<string> permissions, Guid requestId, string? note)
+    {
+        if (!gateEnabled) return Refuse("reopen_not_enabled");
+        if (actor == Guid.Empty) return Refuse("principal_required");
+        if (!permissions.Contains(ReconciliationReopenPermissions.RequestReopen)) return Refuse("permission_denied");
+        var req = port.Get(requestId);
+        if (req is null) return Refuse("request_not_found");
+        if (req.Status is not (ReopenRequestStatus.Pending or ReopenRequestStatus.Approved)) return Refuse("request_not_cancellable");
+        var n = note?.Trim() ?? "";
+        if (n.Length is < 1 or > MaxReasonLength) return Refuse("note_invalid");
+        var done = req with { Status = ReopenRequestStatus.Cancelled, DecisionNote = req.DecisionNote ?? n };
+        if (!port.TryTransition(req.Id, req.Status, done)) return Refuse("request_not_cancellable");
+        Audit("reopen_cancelled", req.SessionId, actor, $"request={req.Id:D}");
+        return new(true, null, done);
+    }
+
+    /// <summary>Executes an approved request. The seal and the periods are re-checked at execution time (state may have changed since approval). The approval is not re-checked beyond the stored Approved status; the status change is a compare-and-set so a request executes at most once.</summary>
     public ReopenResult Execute(Guid actor, ISet<string> permissions, Guid requestId)
     {
         if (!gateEnabled) return Refuse("reopen_not_enabled");
@@ -121,14 +147,14 @@ public sealed class ReconciliationReopenWorkflow(IReconciliationReopenPort port,
         var req = port.Get(requestId);
         if (req is null) return Refuse("request_not_found");
         if (req.Status != ReopenRequestStatus.Approved) return Refuse("request_not_approved");
-        if (clock() >= req.ExpiresAtUtc) { port.Save(req with { Status = ReopenRequestStatus.Expired }); Audit("reopen_expired", req.SessionId, actor, $"request={req.Id:D}"); return Refuse("request_expired"); }
+        if (clock() >= req.ExpiresAtUtc) { port.TryTransition(req.Id, req.Status, req with { Status = ReopenRequestStatus.Expired }); Audit("reopen_expired", req.SessionId, actor, $"request={req.Id:D}"); return Refuse("request_expired"); }
         var evidence = port.GetClosedEvidence(req.SessionId);
         if (evidence is null || !string.Equals(port.GetStoredSeal(req.SessionId), req.SealHash, StringComparison.Ordinal) || !string.Equals(ReconciliationEvidenceSeal.Compute(evidence), req.SealHash, StringComparison.Ordinal))
         { Audit("reopen_integrity_refused", req.SessionId, actor, "seal_mismatch"); return Refuse("evidence_seal_mismatch"); }
         if (periods.TouchesFinalClosedPeriod(req.SessionId)) { Audit("reopen_refused", req.SessionId, actor, "final_closed_period"); return Refuse("period_final_closed"); }
         var successor = port.CreateSuccessorSession(req.SessionId);
         var done = req with { Status = ReopenRequestStatus.Executed, SuccessorSessionId = successor };
-        port.Save(done);
+        if (!port.TryTransition(req.Id, ReopenRequestStatus.Approved, done)) return Refuse("request_not_approved");
         Audit("reopen_executed", req.SessionId, actor, $"request={req.Id:D};successor={successor:D}");
         return new(true, null, done);
     }
