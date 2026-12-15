@@ -26,13 +26,13 @@ public sealed class ReservationService(IReservationStore store, IReservationAcce
         if (req.PurposeRef is { } p && p.Trim().Length > MaxPurpose) return Bad<StockReservation>("purposeRef", "too_long");
         if (req.IdempotencyKey is { } k && k.Length > MaxKey) return Bad<StockReservation>("idempotencyKey", "too_long");
         var hours = req.Hours ?? policy.DefaultHours;
-        if (hours <= 0 || hours > policy.MaxHours) return Bad<StockReservation>("hours", "expiry_invalid");   // Q-R2: expiry mandatory, bounded
-        var fingerprint = req.Fingerprint(reason);
+        if (hours <= 0 || hours > policy.MaxHours || hours * 60m != decimal.Truncate(hours * 60m)) return Bad<StockReservation>("hours", "expiry_invalid");   // Q-R2: expiry mandatory, bounded
+        var fingerprint = req.Fingerprint(user, reason);
         var key = string.IsNullOrWhiteSpace(req.IdempotencyKey) ? null : req.IdempotencyKey.Trim();
 
         return await store.WithPositionLockAsync(req.ItemId, req.WarehouseId, async pos =>
         {
-            if (key is not null && await pos.FindByKeyAsync(key, ct) is { } prior) return Replay(prior, fingerprint);
+            if (key is not null && await pos.FindByKeyAsync(user, key, ct) is { } prior) return Replay(prior, fingerprint);
             var facts = await pos.GetItemFactsAsync(ct);
             if (!facts.Exists || !facts.IsActiveGoods) return ConfigResult<StockReservation>.Fail(ConfigStatus.Conflict, ReservationCodes.ItemNotReservable);
             if (facts.IsTracked) return ConfigResult<StockReservation>.Fail(ConfigStatus.Conflict, ReservationCodes.TrackingNotSupported);
@@ -49,7 +49,7 @@ public sealed class ReservationService(IReservationStore store, IReservationAcce
             var audit = new ReservationAuditEntry(ReservationAuditEvents.Created, user, row.Id,
                 $"reservation item {req.ItemId} warehouse {req.WarehouseId} qty {req.Quantity:0.##########} expires {row.ExpiresAtUtc:O} (warehouse {req.WarehouseId})");
             if (!await pos.InsertAsync(row, audit, ct))
-                return key is not null && await pos.FindByKeyAsync(key, ct) is { } raced ? Replay(raced, fingerprint) : ConfigResult<StockReservation>.Fail(ConfigStatus.Conflict, ReservationCodes.IdempotencyKeyReused);
+                return key is not null && await pos.FindByKeyAsync(user, key, ct) is { } raced ? Replay(raced, fingerprint) : ConfigResult<StockReservation>.Fail(ConfigStatus.Conflict, ReservationCodes.IdempotencyKeyReused);
             return ConfigResult<StockReservation>.Ok(row);
         }, ct);
     }
@@ -58,6 +58,7 @@ public sealed class ReservationService(IReservationStore store, IReservationAcce
         prior.RequestFingerprint == fingerprint ? ConfigResult<StockReservation>.Ok(prior) : ConfigResult<StockReservation>.Fail(ConfigStatus.Conflict, ReservationCodes.IdempotencyKeyReused);
 
     /// <summary>
+    /// Release carries no If-Match revision check by design: it is monotone (only lowers the active sum) and idempotent via the atomic Active-to-Released compare-and-set (review L-3).
     /// Release is explicit with a reason, audited and idempotent. The creator may release their own reservation (needs the create or release code on the warehouse); anyone else needs the release code on that warehouse (Q-R1).
     /// Releasing a reservation that is not Active returns its stored state (Released, Expired or Consumed), never an error. A row in a warehouse the caller cannot see is reported as not found (no disclosure).
     /// </summary>

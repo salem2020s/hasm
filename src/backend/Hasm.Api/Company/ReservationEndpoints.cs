@@ -48,6 +48,7 @@ public static class ReservationEndpoints
             if (name == "itemId") item = g; else wh = g;
         }
         if (ListParameters.TryParsePage(q["offset"], q["limit"], ListPaging.DefaultLimit, ListPaging.StockReportMaxLimit, out var offset, out var limit) is { } badPage) return ListParameters.Invalid(badPage);
+        if (!string.IsNullOrEmpty(q["status"]) && !string.Equals(q["status"], "active", StringComparison.Ordinal)) return Bad("status", "invalid_value");
         var activeOnly = string.Equals(q["status"], "active", StringComparison.Ordinal);
         return CompanyConfigurationEndpoints.Map(await svc.ListAsync(actor!.UserId, actor.CompanyId, item, wh, activeOnly, offset, limit, http.RequestAborted),
             p => new Paged<object>(p.Items.Select(Body).ToList(), p.Total, offset, limit));

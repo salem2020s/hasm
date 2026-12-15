@@ -23,12 +23,12 @@ internal sealed class FakeReservationStore(Func<DateTimeOffset> clockFn) : IRese
         public Task<bool> WarehouseIsActiveAsync(CancellationToken ct) => Task.FromResult(s.WarehouseActive);
         public Task<decimal> OnHandAsync(CancellationToken ct) => Task.FromResult(s.OnHand);
         public Task<decimal> ActiveSumAsync(CancellationToken ct) => Task.FromResult(s.Rows.Values.Where(r => r.ItemId == item && r.WarehouseId == wh && r.Holds(NowUtc)).Sum(r => r.Quantity));
-        public Task<StockReservation?> FindByKeyAsync(string key, CancellationToken ct) => Task.FromResult(s.Rows.Values.FirstOrDefault(r => r.IdempotencyKey == key));
+        public Task<StockReservation?> FindByKeyAsync(Guid actor, string key, CancellationToken ct) => Task.FromResult(s.Rows.Values.FirstOrDefault(r => r.CreatedBy == actor && r.IdempotencyKey == key));
         public Task<bool> InsertAsync(StockReservation row, ReservationAuditEntry audit, CancellationToken ct)
         {
             lock (s._gate)
             {
-                if (row.IdempotencyKey is not null && s.Rows.Values.Any(r => r.IdempotencyKey == row.IdempotencyKey)) return Task.FromResult(false);
+                if (row.IdempotencyKey is not null && s.Rows.Values.Any(r => r.CreatedBy == row.CreatedBy && r.IdempotencyKey == row.IdempotencyKey)) return Task.FromResult(false);
                 s.Rows[row.Id] = row; s.Audit.Add(audit);
             }
             return Task.FromResult(true);
@@ -217,6 +217,33 @@ public class ReservationServiceTests
     {
         await Svc().CreateAsync(U1, Company, Req(10m, "k"));
         Assert.True((await Svc().CreateAsync(U1, Company, Req(10m, "k"))).IsOk);   // replay returns the row although nothing is available any more
+    }
+
+    [Fact]
+    public async Task M1_idempotency_key_is_scoped_to_the_actor_no_cross_user_replay()
+    {
+        _access.Grant(U2, Wh, ReservationPermissions.Create);   // create without view
+        var a = (await Svc().CreateAsync(U1, Company, Req(2m, "shared", "SO-1"))).Value!;
+        var b = await Svc().CreateAsync(U2, Company, Req(2m, "shared", "SO-1"));
+        Assert.True(b.IsOk);
+        Assert.NotEqual(a.Id, b.Value!.Id);              // U2 never receives U1's row
+        Assert.Equal(U2, b.Value.CreatedBy);
+        Assert.Equal(2, _store.Rows.Count);
+    }
+
+    [Fact]
+    public async Task M4_gate_off_blocks_the_api_only_existing_reservations_still_count_in_the_read_model()
+    {
+        await Svc().CreateAsync(U1, Company, Req(4m));
+        Assert.Equal(ReservationCodes.NotEnabled, (await Svc(false).CreateAsync(U1, Company, Req(1m))).Code);
+        Assert.Equal(4m, (await _store.ReadAvailableAsync(Item, Wh, default)).Reserved);   // R1 data is never ignored because the gate is off (the posting guard is gate-independent, see the guard spec)
+    }
+
+    [Fact]
+    public async Task L1_hours_must_be_whole_minutes()
+    {
+        Assert.Equal("hours", (await Svc().CreateAsync(U1, Company, Req(hours: 1.00001m))).Fields![0].Field);
+        Assert.True((await Svc().CreateAsync(U1, Company, Req(hours: 1.5m))).IsOk);
     }
 
     // ---- concurrency (position lock stand-in) ----

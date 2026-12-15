@@ -47,8 +47,8 @@ public sealed record StockReservation(
 /// <summary>Request. <c>Hours</c> is the expiry span in hours (null = company default). Idempotency is keyed on the FULL request (item, warehouse, quantity, purpose, reason, requested span).</summary>
 public sealed record ReservationRequest(Guid ItemId, Guid WarehouseId, decimal Quantity, string? PurposeRef, string? Reason, decimal? Hours, string? IdempotencyKey)
 {
-    public string Fingerprint(string reason) =>
-        string.Join('|', ItemId, WarehouseId, Quantity.ToString("0.##########", CultureInfo.InvariantCulture), PurposeRef?.Trim() ?? "", reason, Hours?.ToString("0.####", CultureInfo.InvariantCulture) ?? "default");
+    public string Fingerprint(Guid actor, string reason) =>
+        string.Join('|', actor, ItemId, WarehouseId, Quantity.ToString("0.##########", CultureInfo.InvariantCulture), PurposeRef?.Trim() ?? "", reason, Hours?.ToString("0.##########", CultureInfo.InvariantCulture) ?? "default");
 }
 
 public sealed record ItemFacts(bool Exists, bool IsActiveGoods, bool IsTracked, bool HasOpenNegativeObligation);
@@ -93,8 +93,9 @@ public interface IReservationPosition
     Task<bool> WarehouseIsActiveAsync(CancellationToken ct);
     Task<decimal> OnHandAsync(CancellationToken ct);
     Task<decimal> ActiveSumAsync(CancellationToken ct);
-    Task<StockReservation?> FindByKeyAsync(string key, CancellationToken ct);
-    /// <summary>Inserts the row and its audit event in the same transaction; false when the idempotency key already exists (unique index), so a cross-pair race cannot create two rows.</summary>
+    /// <summary>The idempotency key is scoped to (company database, actor): a key of another user is invisible here (review M-1; unique index on created_by + key).</summary>
+    Task<StockReservation?> FindByKeyAsync(Guid actor, string key, CancellationToken ct);
+    /// <summary>Inserts the row and its audit event in the same transaction; false when the idempotency key already exists (unique index on (created_by, idempotency_key)), so a cross-pair race cannot create two rows.</summary>
     Task<bool> InsertAsync(StockReservation row, ReservationAuditEntry audit, CancellationToken ct);
 }
 
