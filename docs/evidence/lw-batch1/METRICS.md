@@ -13,7 +13,9 @@ Figures are those observed in this worker's runs; "not run" means not run. Count
 | LW-M18 M-B | delivered as evidence (2026-12-15) | 0 | 1 unit class (2 tests) | InvariantMatrixConformanceTests 2/2 |
 | LW-M16 (refreshed base) | 11 of 12 screens built (N-18 movement report blocked) | 11 pages + kit + 9 message catalogs (frontend) | 7 vitest files (50 tests in Lw16) | targeted vitest incl. Lw26/Lw27 71/71; typecheck clean; whole web suite 2975 passed, 4 failed (Cloud registration x3, timing x1) |
 | LW-M20 M-E/M-F | delivered as files + pin tests | 12 deploy/script files | 1 unit class (23 tests) | 23/23; shell test NOT RUN |
-| LW-M21 | partial: M-D inert seam | 2 (service seam, endpoints) | 1 unit (9) + 1 Api (3) | 9/9, 3/3; PG test open N-17 |
+| LW-M21 | partial: M-D inert seam, M-B check, M-C PG 13/13; M-A blocked | 2 (service seam, endpoints) | 1 unit (9) + 1 Api (3) + 1 PG class (1 fact) | 9/9, 3/3, AllocationWriteSeamTests 1/1; Lw14 classes 13/13 |
+| LW-M23 M-C | inert cheque seam | 1 | 1 unit (4) + 1 PG class (1 fact) | 4/4; ChequeWriteSeamTests 1/1 |
+| Final backend | | | | unit 6135/6135, Api 458/458 (0 skipped) |
 | LW-M22, M23, M24 | NOT STARTED (N-15 schema absent for M22; M23/M24 deferred) | 0 | 0 | - |
 | LW-M25 | partial: M-A scheduler + lease | 1 | 1 unit class (9) | 9/9 |
 | LW-M26 | partial: allocation panel | 1 page | 4 vitest | part of 71/71; remainder N-20 |

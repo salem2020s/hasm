@@ -2,7 +2,7 @@
 
 BASE-SHA: a7bcfa4ec3ca28f7569642cd5630ee0af75661b5 (refreshed base; the older c0f0b6fa references below are historical)
 LOCAL-COMMIT: 312388900 (local(LW-M16): declarative report kit and report screens); use `git rev-parse HEAD` for the exact head
-LAST-VALIDATED-HEAD: a11807342 for the backend (solution build exit 0, unit 6113/6113, Api 455/455); the whole frontend suite was NOT run. Targeted runs this session: Lw19 19 tests, ReferenceConformance unit 12/12 and Api 6/6, Lw20 LinuxDeploymentFiles 23/23, PG MigrationReferenceDataReaderTests 3/3 (0 skipped), frontend Lw16 + guards 39/39, typecheck clean.
+LAST-VALIDATED-HEAD: see the final commit of branch local/LW-BATCH1; backend unit 6135/6135 and Api 458/458 were run before the two PG seam test files; earlier a11807342 (unit 6113, Api 455); the whole frontend suite was NOT run. Targeted runs this session: Lw19 19 tests, ReferenceConformance unit 12/12 and Api 6/6, Lw20 LinuxDeploymentFiles 23/23, PG MigrationReferenceDataReaderTests 3/3 (0 skipped), frontend Lw16 + guards 39/39, typecheck clean.
 DELIVERY-READY: LW-M15, LW-M17, LW-M19, partial LW-M18 and LW-M20 (see milestone table); head = the final evidence commit of branch local/LW-BATCH1
 PUSH-REQUEST: local/LW-BATCH1 at its current head (owner pushes; Local never pushes)
 REMOTE-VERIFIED: none
@@ -18,9 +18,9 @@ FRONTEND-VALIDATION-REQUEST: none
 | (old M17 row) | | | | contract docs/api-contracts/lw-open-items-export.md, WIRING-REQUEST and PERMISSION-NOTES written |
 | LW-M19 | DELIVERED-VALIDATED (inert; partial by blockers N-8) | M-A readers+runner+endpoint, M-B closing-rate confirmation, M-C reservations | see VALIDATION.md; MIGRATION-REQUEST-1/2, WIRING/PERMISSION/PG-REGISTRY requests in lw-m19/ |
 | LW-M20 | PARTIAL (M-A, M-B delivered as evidence; M-C..G blocked, N-9) | lw-m20/TRACEABILITY-REFRESH.md, T-QA-005-SCENARIO-SPEC.md, CLOUD-REQUESTS.md | docs only; no build impact |
-| LW-M21 | PARTIAL: M-D inert allocation write seam delivered (commit 923fc61d9; 9 unit + 3 Api pin tests passed; PG behavioural test open, N-17); M-A/M-B/M-C not started | contract docs/api-contracts/lw-allocation-writes.md, lw-m21/*-REQUEST.md | no gate opened |
-| LW-M22 | NOT STARTED (N-15: register schema absent) | schema-free ports only | |
-| LW-M23 | PARTIAL: M-C inert cheque write seam (closed gate, 4 unit pin tests passed); routes, M-A, M-B, M-D..G not started (N-22) | in-memory ports only; lw-m23/WIRING-REQUEST.md | |
+| LW-M21 | PARTIAL: M-D inert allocation write seam delivered (commit 923fc61d9; 9 unit + 3 Api pin tests passed; PG behavioural test open, N-17); M-B contract check done, M-C PG results (13/13) partial, M-A BLOCKED (N-26) | contract docs/api-contracts/lw-allocation-writes.md, lw-m21/*-REQUEST.md | no gate opened |
+| LW-M22 | BLOCKED (N-15, N-25) | schema-free ports only; none defined without the register | |
+| LW-M23 | PARTIAL: M-C inert cheque write seam (closed gate, 4 unit pin tests passed); routes not written; M-A, M-B, M-D..G BLOCKED (N-25) | in-memory ports only; lw-m23/WIRING-REQUEST.md | |
 | LW-M24 | BLOCKED (N-23: every milestone needs SQL/schema or unbuilt M23 M-D) | schema-free analysis only; none remains | |
 | LW-M25 | PARTIAL: M-A scheduler sweep + lease port + in-memory lease (commit 664bfe0a4; Lw25 9/9 passed); M-B..M-D BLOCKED (N-24) | N-16 | |
 | LW-M26, LW-M27 | TO RE-EVALUATE (N-12 is STALE) | read-only screens and gated states | not started |

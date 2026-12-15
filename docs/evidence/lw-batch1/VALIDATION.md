@@ -14,6 +14,8 @@
 
 Whole frontend suite (`npm --prefix src/frontend test`, head ad72eb714 + bank report slice): web 2975 passed, 4 failed in 3 files; api-client 118/118; ui 445/445. The 4 failures: `messages.test.ts` (the lwb1.* keys await Cloud's merge into messages.ts, CLOUD-REQUESTS C-7), `errorCodes.test.ts` x2 (service codes await registration, lw-m19/ERRORCODES-REQUEST.md, plus pre-existing reopen/seal codes not mine), `numberPolicy.test.ts` property test timed out at 5000 ms (timing under load, not touched by Local). Frontend build and Playwright not run.
 
+Final backend run on the refreshed base after the M21/M23/M25 additions (before the two PG seam test files): unit 6135 passed, 0 failed, 0 skipped; Api 458 passed, 0 failed, 0 skipped. PG wrapper (executed == expected, 0 skipped, local subset gate): NumberingRegisterEndpointTests 2, DailyTransactionEndpointTests 6, TrackingReportEndpointTests 5, AllocationWriteSeamTests 1, ChequeWriteSeamTests 1, MigrationReferenceDataReaderTests 3. The whole unit and Api projects were not re-run after the two PG seam test files were added (they live in the PG project).
+
 Earlier sections below are historical (old base).
 
 ## LW-M15 (documentation and conformance tests; no PostgreSQL class, no UI: steps 4 and 5 not applicable)

@@ -15,15 +15,22 @@ Branch `local/LW-BATCH1`. Nothing pushed, merged or approved by Local; the owner
 - LW-M18 M-B delivered as evidence: `lw-m18/T-QA-003-INVARIANTS-MATRIX.md` (8 invariants, 10 scenarios, gaps G-1..G-8) with a conformance test; final acceptance owner-reserved.
 - LW-M20 M-C delivered as procedure and pin: `lw-m20/T-QA-006-DRILLS.md`, pin test 8/8; reference PG classes 2/2 and 3/3. No drill executed.
 
-## Refreshed base a7bcfa4e (2026-12-15) — INTERIM, assignment NOT complete
-- Intake fixes M-1..M-4 and R-1..R-4 done; LW-M20 M-E/M-F Linux deploy files + 23 pin tests (not run on Linux).
-- LW-M16: 9 screens built (numbering register/continuity, statement (gated), ageing export, clearing balance, commercial reconciliation, stock valuation export, cheque report, daily transactions, document flow); targeted vitest 46 passed; Playwright/geometry/screenshots NOT RUN. Remaining: operational reports, tracking reports, bank-reconciliation screen; movement report blocked by contract gap.
-- LW-M21 M-D inert allocation write seam (closed gate); LW-M25 M-A scheduler + in-memory lease.
-- Backend on this base: unit 6113/6113, Api 455/455 (before the M21/M25 additions; those were run as filtered classes).
-- Not started: LW-M21 M-A..C, M22 (N-15), M23, M24, M26, M27, M28, M29; M25 M-B..D. The sections below that call M21..M29 blocked by N-11/N-12 are STALE.
+## FINAL status on the refreshed base a7bcfa4e (2026-12-15)
+Every milestone is DONE-as-far-as-allowed or recorded BLOCKED with a blocker id in NEEDS.md; nothing is claimed beyond what was run (see VALIDATION.md). The older sections of this file that call M21..M29 blocked by N-11/N-12/N-13 are STALE.
+
+Delivered on the new base:
+- Intake fixes M-1..M-4 and R-1..R-4 (permission/error/route references, closing-rate confirmation workflow, migration reader fixes); LW-M20 M-E/M-F Linux deploy files + 23 pin tests (shell test NOT RUN).
+- LW-M16: 11 of 12 report screens (numbering register/continuity, statement (gated), ageing export, clearing balance, commercial reconciliation, stock valuation export, cheque report, daily transactions, document flow, tracking reports, operational reports, bank reconciliation report); movement report BLOCKED (N-18).
+- LW-M21: M-D inert allocation write seam (closed gate, 4 unmapped routes, contract `lw-allocation-writes.md`); M-B contract currency check; M-C PG results; M-A BLOCKED (N-26).
+- LW-M23 M-C inert cheque register write seam (closed gate); the rest of M22/M23 BLOCKED (N-15, N-25).
+- LW-M25 M-A scheduler sweep + in-memory lease; M-B..D BLOCKED (N-24).
+- LW-M26 read-only allocation panel; LW-M27 cheque-due alert view; the shell/designer remainder BLOCKED (N-19, N-20).
+- LW-M24 BLOCKED (N-23); LW-M28/M29 BLOCKED (N-21).
+
+Validation seen: unit 6135/6135, Api 458/458, targeted vitest 71/71, typecheck clean, PG wrapper classes (see VALIDATION.md) all executed == expected with 0 skipped. Whole web frontend suite: 4 known failures (3 await Cloud registration of texts/codes, 1 timing). NOT run: Playwright, geometry, screenshots, frontend build, Linux shell test, Windows, hosted CI. No human Arabic sign-off (Q-UI-001/002 OPEN). No gate opened, nothing wired, no schema, no push.
 
 ## Blocked (recorded in NEEDS.md)
-N-2..N-14 (N-7 resolved). In short: LW-M16 screens (no LEAD-UNLOCK); LW-M20 M-D..G (P-12, Linux confirmation, P-21); LW-M21..M25 (no Cloud prerequisites in the base: permission codes, migrations after 0075, route mapping); LW-M26/M27 (backends not on base; frontend packages unverified); LW-M28/M29 (P-13, no instruction).
+N-2..N-26 (N-7 and N-17 resolved). Historical summary: LW-M16 screens (no LEAD-UNLOCK); LW-M20 M-D..G (P-12, Linux confirmation, P-21); LW-M21..M25 (no Cloud prerequisites in the base: permission codes, migrations after 0075, route mapping); LW-M26/M27 (backends not on base; frontend packages unverified); LW-M28/M29 (P-13, no instruction).
 
 ## Owner/Cloud action list
 Requests are in `lw-m15..lw-m20/` (WIRING-REQUEST, PERMISSION-NOTES, PG-REGISTRY-REQUEST, MIGRATION-REQUEST-1/2, CLOUD-REQUESTS). Open owner questions: PHASE-3.18-OPEN-QUESTIONS 1-5, reservations Q-R1..Q-R9, M2b OQ-1/OQ-2.
