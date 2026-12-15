@@ -5,13 +5,13 @@
 ## Per item
 | ID | Status | Commit | Validation actually seen |
 |---|---|---|---|
-| V3-I01 | BLOCKED-PARTIAL | d0538fae0 | none: `dotnet test` printed no tests (workspace not restored, N-1); shell suite refused by guard (N-2) |
-| V3-I02 | BLOCKED-PARTIAL | 03513ca4e | none (N-1) |
-| V3-I03 | BLOCKED-PARTIAL | 03513ca4e | none (N-1) |
+| V3-I01 | BLOCKED-PARTIAL | d0538fae0 | LinuxDeploymentFilesTests 26/26 passed; shell suite refused by guard (N-2) |
+| V3-I02 | DELIVERED-VALIDATED (slice) | 03513ca4e | RecurringSchedulerTests 15/15 passed |
+| V3-I03 | DELIVERED-VALIDATED (slice) | 03513ca4e | CostOfSalesDerivationTests 9/9 passed |
 | V3-I04 | BLOCKED-PARTIAL | b71e91af5 | none: `npm --prefix src/frontend run typecheck` exit 127, `tsc: not found` (N-3) |
 | V3-I05 | BLOCKED-PARTIAL | see git log | docs only; link targets checked by listing; Arabic review external (N-5) |
 
-All code was written without compiling or running it. Expect to fix compile or test errors once N-1 and N-3 are cleared; nothing here may be called tested.
+Backend code is now compiled and tested (after the owner's restore). Frontend (I04) was written without compiling or running; expect errors once N-3 is cleared.
 
 ## Remaining ledger
 All 72 ledger rows re-read. 63 rows are BLOCKED (no named unlock, reservation or dependency in this V3: listed in STATE.md); the 9 rows partly offered (T-LNX-001, T-LNX-004, T-PRT-002, T-INV-010, T-UI-002, T-UI-003, T-UI-004, T-UI-006, T-QA-007) are complete only for their initial slice. None of the 72 has accepted evidence.
