@@ -1,5 +1,19 @@
 # LW-BATCH1 VALIDATION
 
+## Refreshed base a7bcfa4e, head a11807342 (2026-12-15)
+
+| command | result (seen in this session) |
+|---|---|
+| `dotnet build src/backend/Hasm.slnx --no-restore -c Release -v q` | exit 0 (warnings only; output file too large to count) |
+| `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore --no-build -c Release -v m` | Passed 6113, Failed 0, Skipped 0 |
+| `dotnet test tests/integration/Hasm.Api.Tests --no-restore -c Release -v m` | Passed 455, Failed 0, Skipped 0 |
+| `bash scripts/test-pg/local-pg-test.sh --class MigrationReferenceDataReaderTests --expect MigrationReferenceDataReaderTests=3` | 3/3 passed, 0 skipped |
+| frontend targeted vitest (Lw16 + contentLanguageGuard + messagesUnique) | 4 files, 39 tests passed |
+| `npm --prefix src/frontend run typecheck` | clean |
+| Not run: whole frontend suite on this base (known shared failures errorCodes.test.ts / messages.test.ts, see lw-m19/ERRORCODES-REQUEST.md and lw-m16/CLOUD-REQUESTS.md C-7), frontend build, Playwright, `scripts/linux/tests/test-linux-package.sh` (bash refused). | |
+
+Earlier sections below are historical (old base).
+
 ## LW-M15 (documentation and conformance tests; no PostgreSQL class, no UI: steps 4 and 5 not applicable)
 
 Base SHA: c0f0b6facb042c3aa3a07bd2d130217794754334

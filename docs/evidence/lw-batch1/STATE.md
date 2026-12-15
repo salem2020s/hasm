@@ -2,7 +2,7 @@
 
 BASE-SHA: a7bcfa4ec3ca28f7569642cd5630ee0af75661b5 (refreshed base; the older c0f0b6fa references below are historical)
 LOCAL-COMMIT: 312388900 (local(LW-M16): declarative report kit and report screens); use `git rev-parse HEAD` for the exact head
-LAST-VALIDATED-HEAD: NONE on the refreshed base: a full solution build, whole unit and Api projects and the whole frontend suite have NOT been re-run since the rebase. Targeted runs this session: Lw19 19 tests, ReferenceConformance unit 12/12 and Api 6/6, Lw20 LinuxDeploymentFiles 23/23, PG MigrationReferenceDataReaderTests 3/3 (0 skipped), frontend Lw16 + guards 39/39, typecheck clean.
+LAST-VALIDATED-HEAD: a11807342 for the backend (solution build exit 0, unit 6113/6113, Api 455/455); the whole frontend suite was NOT run. Targeted runs this session: Lw19 19 tests, ReferenceConformance unit 12/12 and Api 6/6, Lw20 LinuxDeploymentFiles 23/23, PG MigrationReferenceDataReaderTests 3/3 (0 skipped), frontend Lw16 + guards 39/39, typecheck clean.
 DELIVERY-READY: LW-M15, LW-M17, LW-M19, partial LW-M18 and LW-M20 (see milestone table); head = the final evidence commit of branch local/LW-BATCH1
 PUSH-REQUEST: local/LW-BATCH1 at its current head (owner pushes; Local never pushes)
 REMOTE-VERIFIED: none
