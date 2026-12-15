@@ -4,7 +4,7 @@ import { catalog } from "../apps/web/src/messages";
 // @ts-expect-error plain ESM helper shared with the orchestrator (no type declarations)
 import { nextCode } from "./harness/totp.mjs";
 // @ts-expect-error plain ESM helper (no type declarations)
-import { enrolFixtureIdentity, fixtureLogin, fixturePassword, signInFixtureIdentity } from "./harness/fixture-identity.mjs";
+import { createHttpsTransport, enrolFixtureIdentity, fixtureLogin, fixturePassword, signInFixtureIdentity } from "./harness/fixture-identity.mjs";
 
 /** The state the orchestrator wrote after seeding: URLs and the throw-away credentials of THIS run. Never printed, never committed. */
 export interface RunState {
@@ -158,9 +158,7 @@ export async function seedChequesReceivablesViewPermissions(roleId: string): Pro
 export interface FixtureIdentity { login: string; password: string; userId: string; authenticator: { next(): Promise<string> } }
 
 /**
- * Creates a company A member through the real API (as `admin`), then ENROLS its own authenticator through the real procedure (login, enrol/begin with password, enrol/confirm with a real TOTP code) in a throw-away
- * context. Call it BEFORE assigning the role and BEFORE seedFixtureRolePermissions: while the user holds nothing privileged the password login yields a session, so it can enrol; afterwards MFA is mandatory
- * (privileged-by-resource codes) and `signInFixture` completes the real second factor. `recipe` names the V4 role recipe (lowercase, e.g. "reconciliation"); the login is v4-reader-<recipe>-<random>.
+ * Creates a company A member through the real API (as `admin`), then ENROLS its own authenticator through the real procedure (login, enrol/begin with password, enrol/confirm with a real TOTP code) over a non-traced node:https transport. Call it BEFORE assigning the role and BEFORE seedFixtureRolePermissions: a not-yet-enrolled user's password login yields a session, so it can enrol; afterwards every login answers mfa_required and `signInFixture` completes the real second factor. `recipe` names the V4 role recipe (lowercase, e.g. "reconciliation"); the login is v4-reader-<recipe>-<random>.
  */
 export async function createFixtureIdentity(admin: APIRequestContext, recipe: string): Promise<FixtureIdentity> {
   const login: string = fixtureLogin(recipe), password: string = fixturePassword();
@@ -169,14 +167,12 @@ export async function createFixtureIdentity(admin: APIRequestContext, recipe: st
   const body = await created.json();
   const member = await admin.post(url("/api/v1/access/members"), { headers: H, data: { login } });
   expect(member.status(), "add fixture member").toBe(201);
-  const ctx = await pwRequest.newContext({ baseURL: state.apiUrl, extraHTTPHeaders: H });
-  try {
-    const post = async (path: string, data: unknown) => { const r = await ctx.post(url(path), { headers: H, data }); return { status: r.status(), json: await r.json().catch(() => undefined) }; };
-    const enrolled = await enrolFixtureIdentity(post, { login, password });
-    return { login, password, userId: (body.user?.id ?? body.id) as string, authenticator: enrolled.authenticator };
-  } finally {
-    await ctx.dispose();
-  }
+  const userId = body.user?.id ?? body.id;
+  if (typeof userId !== "string" || userId === "") throw new Error("create fixture user: the answer carries no user id");
+  // Enrolment goes over node:https with the run CA (NOT a Playwright request context): Playwright traces would otherwise keep the TOTP secret and the password of a failing test.
+  const post = createHttpsTransport({ apiUrl: state.apiUrl, ca: readFileSync(state.caFile) });
+  const enrolled = await enrolFixtureIdentity(post, { login, password });
+  return { login, password, userId, authenticator: enrolled.authenticator };
 }
 
 /** Real sign-in of a fixture identity on `api` (password, then the second factor when the user has become MFA-mandatory). */
