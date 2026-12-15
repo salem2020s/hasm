@@ -12,7 +12,7 @@ Branch `claude/n4b-lookup-route-mapping` (from `origin/feature/batch-1-2-cloud`)
 | `EndpointPermissionMatrixTests` / constraint matrices | mutating routes only: not affected | non-protected | n/a |
 | Permission catalogue, presets, `PrivilegedAccess`, `ApprovalRouting` | no new code, read-only routes | protected | untouched |
 | OpenAPI / route-inventory generated file, error-code scan | none gate routes (`docs/api-reference/ROUTE-INDEX.md` is generated documentation, undocumented routes are only counted; the contract `docs/api-contracts/entity-lookup.md` now covers them) | non-protected | contract added |
-| `.github/workflows/backend.yml` expected-count registry, `tools/verify/pg-shard-weights.json` | only for the PG fact class `EntityLookupPostgresTests` (10) from the existing patch `pg-tests-n4-entity-lookup.patch`, a separate step; mapping itself needs no registry change | protected (backend.yml registry bookkeeping is DP-02 standing, shard weights are `tools/verify`) | untouched; no patch file needed |
+| `.github/workflows/backend.yml` expected-count registry, `tools/verify/pg-shard-weights.json` | only for the PG fact class `EntityLookupPostgresTests` (11) from the existing patch `pg-tests-n4-entity-lookup.patch`, a separate step; mapping itself needs no registry change | protected (backend.yml registry bookkeeping is DP-02 standing, shard weights are `tools/verify`) | untouched; no patch file needed |
 
 Review M-1 follow-up: `EntityLookupRefusalMappingTests` (2 facts, no database) drive the real service and the live result mapper for all 11 real kinds and every refusal cause; mutation M3 (refusal as 404 unknown_kind) turns both red; real-kind paths added to the PG matrix (build only).
 

@@ -8,7 +8,8 @@ public sealed class TrackedReturnRuleTests
     private static readonly Guid Cust = Guid.NewGuid();
     private static readonly DateOnly Today = new(2026, 6, 1);
     private static TrackedDispatchFact Lot(decimal disp = 10m, decimal ret = 0m, DateOnly? exp = null, Guid? cust = null) => new(cust ?? Cust, TrackingKind.Lot, "LOT-1", disp, ret, exp);
-    private static TrackedReturnRequest Req(decimal q = 2m, string? id = "LOT-1", TrackingKind k = TrackingKind.Lot, DateOnly? d = null, Guid? cust = null) => new(cust ?? Cust, k, id, q, d ?? Today);
+    private static DateTime At(DateOnly d) => d.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+    private static TrackedReturnRequest Req(decimal q = 2m, string? id = "LOT-1", TrackingKind k = TrackingKind.Lot, DateOnly? d = null, Guid? cust = null) => new(cust ?? Cust, k, id, q, d ?? Today, At(d ?? Today));
 
     [Fact]
     public void An_in_date_lot_returns_saleable_and_the_day_before_expiry_is_in_date()
@@ -38,10 +39,30 @@ public sealed class TrackedReturnRuleTests
     public void The_operative_date_is_the_later_of_the_effective_and_posting_dates()
     {
         var exp = Today.AddDays(5);
-        Assert.True(TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today) with { PostingDate = Today.AddDays(4) }).Accepted);
-        Assert.Equal("receipt_expired", TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today) with { PostingDate = exp }).RefusalCode);
-        Assert.Equal("receipt_expired", TrackedReturnRule.Decide(Lot(exp: exp), Req(d: exp) with { PostingDate = Today }).RefusalCode);
-        Assert.True(TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today.AddDays(4)) with { PostingDate = Today }).Accepted);
+        Assert.True(TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today) with { PostedAtUtc = At(Today.AddDays(4)) }).Accepted);
+        Assert.Equal("receipt_expired", TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today) with { PostedAtUtc = At(exp) }).RefusalCode);
+        Assert.Equal("receipt_expired", TrackedReturnRule.Decide(Lot(exp: exp), Req(d: exp) with { PostedAtUtc = At(Today) }).RefusalCode);
+        Assert.True(TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today.AddDays(4)) with { PostedAtUtc = At(Today) }).Accepted);
+    }
+
+    [Fact]
+    public void A_serial_with_an_expiry_follows_the_same_boundary_including_posting_on_the_expiry_day()
+    {
+        TrackedDispatchFact Ser(DateOnly? exp) => new(Cust, TrackingKind.Serial, "SN-1", 1m, 0m, exp);
+        Assert.True(TrackedReturnRule.Decide(Ser(Today.AddDays(1)), Req(1m, "SN-1", TrackingKind.Serial)).Accepted);
+        var onDay = TrackedReturnRule.Decide(Ser(Today), Req(1m, "SN-1", TrackingKind.Serial));
+        Assert.Equal(TrackedReturnRefusal.ReceiptExpired, onDay.RefusalCode);
+        // posting date LATER than the return date crosses the expiry: only the posting-date leg makes this refusal
+        Assert.Equal(TrackedReturnRefusal.ReceiptExpired, TrackedReturnRule.Decide(Ser(Today.AddDays(1)), Req(1m, "SN-1", TrackingKind.Serial) with { PostedAtUtc = At(Today.AddDays(2)) }).RefusalCode);
+    }
+
+    [Theory]
+    [InlineData(DateTimeKind.Local)]
+    [InlineData(DateTimeKind.Unspecified)]
+    public void A_posting_instant_that_is_not_UTC_is_rejected(DateTimeKind kind)
+    {
+        var r = Req() with { PostedAtUtc = DateTime.SpecifyKind(At(Today), kind) };
+        Assert.Throws<ArgumentException>(() => TrackedReturnRule.Decide(Lot(), r));
     }
 
     [Fact]
