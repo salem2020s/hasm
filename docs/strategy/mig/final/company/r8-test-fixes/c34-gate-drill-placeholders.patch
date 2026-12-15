@@ -1,0 +1,26 @@
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs b/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
+--- a/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
+@@ -995,13 +995,19 @@
+     protected override bool RolesRequired => true;
+     private List<MigrationScript>? scripts;
+     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 75)];
+-    /// <summary>The runtime-access check of this build requires the register table, so it exists as an EMPTY placeholder until just before the candidate is applied.</summary>
++    /// <summary>The runtime-access check of this build requires EVERY table of the privilege catalog to exist (<c>CompanyRuntimePrivileges.HasRequiredAccessAsync</c>), so each table of a later migration (the register of 0076 and, on a tree that carries the chain, the tables of 0077 to 0081) exists as an EMPTY placeholder; the register placeholder is dropped just before the candidate is applied. The list is the shared <c>CommercialAccountingTestTables.Since0072</c> (it follows the chain), the columns come from <c>TrackingGateTestSupport.PlaceholderColumns</c> (the column-level UPDATE check needs the catalog columns to exist).</summary>
+     protected override async Task OnCompanyProvisioned(CompanyRecord company)
+     {
+         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
+         await conn.OpenAsync();
+-        await using var create = new NpgsqlCommand($"CREATE TABLE {SIC.Table} (placeholder integer)", conn);
+-        await create.ExecuteNonQueryAsync();
++        foreach (var table in CommercialAccountingTestTables.Since0072)   // the tables of 0072 to 0075 exist already (the company is migrated to 0075): only a later table gets a placeholder
++        {
++            await using var exists = new NpgsqlCommand("SELECT to_regclass(@t) IS NOT NULL", conn);
++            exists.Parameters.AddWithValue("t", table);
++            if (await exists.ExecuteScalarAsync() is true) continue;
++            await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
++            await create.ExecuteNonQueryAsync();
++        }
+     }
+     private async Task<string?> Run(string sql)
+     {
