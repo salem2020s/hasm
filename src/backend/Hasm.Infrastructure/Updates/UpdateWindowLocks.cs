@@ -15,7 +15,8 @@ public interface IUpdateWindowLocks
     Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct);
 }
 
-/// <summary>Holds the locks of one update window in memory. A process that dies loses them with its connections, so a resumed process re-acquires (the acquire step is idempotent).</summary>
+/// <summary>Holds the locks of one update window in memory. A process that dies loses them with its connections. The engine NEVER re-executes a Done step on rollback or resume, so a resumed process
+/// does NOT get them back through the plan: the resume and rollback entries call <see cref="EnsureHeldForAsync"/> BEFORE the engine runs (M-3), and refuse <c>window_lock_busy</c> when another owner holds one.</summary>
 public sealed class UpdateWindowLockHolder(IUpdateWindowLocks locks) : IAsyncDisposable
 {
     public const string BusyCode = "window_lock_busy";
@@ -37,6 +38,18 @@ public sealed class UpdateWindowLockHolder(IUpdateWindowLocks locks) : IAsyncDis
             }
         }
         catch { await ReleaseAllAsync(); throw; }
+    }
+
+    /// <summary>
+    /// M-3: for a rollback or forward resume in a NEW process. When the journal shows the acquire step started (it has an intent), is not yet compensated and the release step is not Done, the window is still logically open: all four locks are
+    /// (re)acquired all-or-nothing (<c>window_lock_busy</c> when any is busy) before anything is compensated or resumed. Otherwise nothing is taken. Already held: nothing changes.
+    /// </summary>
+    public async Task EnsureHeldForAsync(UpdateJournalState journal, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        var open = journal.IntentSteps.Contains(UpdateWindowLockSteps.AcquireName) && !journal.RolledBackSteps.Contains(UpdateWindowLockSteps.AcquireName) && !journal.DoneSteps.Contains(UpdateWindowLockSteps.ReleaseName);
+        if (!open || held.Count == Enum.GetValues<UpdateWindowLockKind>().Length) return;
+        await AcquireAllAsync(ct);
     }
 
     /// <summary>Releases in reverse order; a failing release does not stop the others (the first failure is rethrown afterwards).</summary>

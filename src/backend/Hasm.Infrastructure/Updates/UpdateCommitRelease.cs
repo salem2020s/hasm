@@ -129,22 +129,27 @@ public static class UpdateCommitRelease
         var id = IdOf(journal);
         RequireOwnMarkerOrNone(state, id);
         if (journal.Observe().Outcome != UpdateOutcome.Committed) throw new UpdateApplyException("update_not_committed");
+        // L-5: the archive name is checked FIRST, before anything is dropped or the marker removed (a refusal changes nothing)
+        var archive = Path.Combine(state, $"update-journal-{id}.archived.jsonl");
+        if (File.Exists(archive)) throw new UpdateApplyException("journal_archive_exists");
+        var targets = UpdateDatabasePorts.JournaledTargets(state);
         // 1. the pre-update copies (only those carrying THIS update's ownership mark; a database that merely has the name is never dropped)
-        foreach (var t in UpdateDatabasePorts.JournaledTargets(state))
+        foreach (var t in targets)
         {
             var copy = UpdateDbNaming.CopyName(id, t.LiveName);
             if (!await ports.Ops.DatabaseExistsAsync(copy, ct)) continue;                                  // already released (idempotent re-run)
             if (!await ports.Ops.IsOwnedByUpdateAsync(copy, id, ct)) throw new UpdateApplyException("copy_not_owned");
             await ports.Ops.DropDatabaseAsync(copy, ct);
         }
+        // 1b. M-2: leftover trial copies (hupdt...) of a crashed trial, marked as this update's, are swept too; never an unmarked database
+        await UpdateTrialMigration.SweepOwnedTrialCopiesAsync(ports.Ops, id, targets, ct);
         // 2. the marker (ours only)
         var marker = Path.Combine(state, UpdateFileSteps.MarkerName);
         if (File.Exists(marker) && File.ReadAllText(marker).Trim() == id) File.Delete(marker);
-        // 3. archive the journal: a RENAME to a new name (never overwrites, never deletes retained evidence), so the next update can begin
-        var archive = Path.Combine(state, $"update-journal-{id}.archived.jsonl");
-        if (File.Exists(archive)) throw new UpdateApplyException("journal_archive_exists");
+        // 3. the audit event BEFORE the archive rename (L-5): a crash between the two leaves the journal in place, so a re-run writes the event again (a duplicate with the same id is acceptable; a LOST event after the journal vanished is not)
+        await AuditAsync(ports.Audit, UpdateAuditEvents.UpdateReleased, $"id={id};by={operatorLogin}", error);
+        // 4. archive the journal: a RENAME to a new name (never overwrites, never deletes retained evidence), so the next update can begin
         File.Move(journal.FilePath, archive);
         UpdateRoleSnapshotFile.FlushDirectory(state);
-        await AuditAsync(ports.Audit, UpdateAuditEvents.UpdateReleased, $"id={id};by={operatorLogin}", error);
     }
 }

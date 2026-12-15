@@ -667,6 +667,29 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     }
 
     [Fact]
+    public async Task Release_checks_the_archive_name_BEFORE_dropping_anything_and_sweeps_only_owned_trial_copies()
+    {
+        var r = await AppliedRig();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), new StringWriter(), new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit)));
+        var archive = Path.Combine(r.State, $"update-journal-{r.Id}.archived.jsonl");
+        File.WriteAllText(archive, "old");
+        var events = r.Audit.Events.Count;
+        using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("journal_archive_exists", e.ToString());
+        foreach (var t in FakeOps.All) Assert.True(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(r.Id, t.LiveName)));      // nothing dropped
+        Assert.True(File.Exists(Path.Combine(r.State, UpdateFileSteps.MarkerName)));                                         // marker kept
+        Assert.Equal(events, r.Audit.Events.Count);                                                                          // nothing audited
+        File.Delete(archive);
+        var ownedTrial = UpdateDbNaming.TrialName(r.Id, FakeOps.All[0].LiveName); var foreignTrial = UpdateDbNaming.TrialName(r.Id, FakeOps.All[1].LiveName);
+        r.Ops.Dbs[ownedTrial] = new("x", []) { Owner = r.Id }; r.Ops.Dbs[foreignTrial] = new("y", []) { Owner = "foreign" };
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), new StringWriter(), new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.False(r.Ops.Dbs.ContainsKey(ownedTrial));                                                                      // M-2 sweep
+        Assert.True(r.Ops.Dbs.ContainsKey(foreignTrial));                                                                     // never a foreign database
+        Assert.Equal(UpdateAuditEvents.UpdateReleased, r.Audit.Events.Last().Code);
+    }
+
+    [Fact]
     public async Task Release_refuses_an_uncommitted_update_a_foreign_marker_and_a_copy_that_is_not_ours_and_is_idempotent()
     {
         var r = await AppliedRig();

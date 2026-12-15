@@ -77,13 +77,13 @@ public class UpdateTrialMigrationDatabaseTests : CompanyRuntimeTestBase
         if (sysRole.Length > 0) { try { await RoleAdminExec($"DROP ROLE IF EXISTS {sysRole}"); } catch (PostgresException) { } }
     }
 
-    private sealed class MarkerMigrator(Rig r) : IUpdateMigrator
+    private sealed class MarkerMigrator(Rig r) : IUpdateTrialMigrator
     {
         public string? FailTag, FlipLoginForTag; public readonly List<string> Names = [];
-        public async Task MigrateAsync(UpdateRunContext context, UpdateDbTarget target, CancellationToken ct)
+        public async Task MigrateTrialAsync(UpdateRunContext context, UpdateDbTarget target, string trialDatabase, CancellationToken ct)
         {
-            Names.Add(target.LiveName);
-            await using (var conn = new NpgsqlConnection(target.Kind == UpdateTargetKind.System ? r.Ops.BuildSystemConnectionString(admin: true) : r.Ops.BuildCompanyAdminConnectionString(target.LiveName)))
+            Names.Add(trialDatabase);
+            await using (var conn = new NpgsqlConnection(r.Ops.BuildCompanyAdminConnectionString(trialDatabase)))
             {
                 await conn.OpenAsync(ct);
                 await using var cmd = new NpgsqlCommand("CREATE TABLE public.lb1_migrated (v int)", conn);
@@ -100,6 +100,13 @@ public class UpdateTrialMigrationDatabaseTests : CompanyRuntimeTestBase
         }
     }
 
+    /// <summary>The unit tests cover the proofs (they need the signed manifest); here only the copy, migration and drop paths are exercised.</summary>
+    private sealed class PassProofs : IUpdateTrialProofs
+    {
+        public Task<string?> SchemaGateAsync(UpdateRunContext c, UpdateDbTarget t, string trial, CancellationToken ct) => Task.FromResult<string?>(null);
+        public Task<string?> AuditVerifyAsync(UpdateRunContext c, UpdateDbTarget t, string trial, CancellationToken ct) => Task.FromResult<string?>(null);
+    }
+
     private UpdateRunContext Ctx(string id) => new(id, "/state", "/inst", "", new UpdateTrust(1, []), null, "linux-x64", "1.0.0");
 
     private async Task<bool> Exists(Rig r, string name) => await r.Db.DatabaseExistsAsync(name, default);
@@ -114,7 +121,7 @@ public class UpdateTrialMigrationDatabaseTests : CompanyRuntimeTestBase
         return (long)(await cmd.ExecuteScalarAsync())!;
     }
 
-    [Fact]
+    [PostgresRoleFact]
     public async Task The_trial_runs_on_streamed_copies_leaves_the_live_databases_and_open_sessions_untouched_and_drops_every_copy()
     {
         var r = await Arrange(); var id = Guid.NewGuid().ToString("N"); Track(id, r);
@@ -123,7 +130,7 @@ public class UpdateTrialMigrationDatabaseTests : CompanyRuntimeTestBase
         await using var live = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(r.C1.PhysicalDatabaseName));
         await live.OpenAsync();
         await using (var begin = new NpgsqlCommand("BEGIN; SELECT count(*) FROM public.lb1_probe", live)) await begin.ExecuteNonQueryAsync();
-        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), m, Ctx(id), r.Targets, default);
+        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), m, new PassProofs(), Ctx(id), r.Targets, default);
         Assert.True(report.Ok, string.Join(",", report.Findings.Select(f => f.Code + ":" + f.Tag)));
         Assert.Equal(r.Targets.Select(t => UpdateDbNaming.TrialName(id, t.LiveName)), m.Names);
         await using (var still = new NpgsqlCommand("SELECT count(*) FROM public.lb1_probe", live)) Assert.Equal(1L, (long)(await still.ExecuteScalarAsync())!);   // the session is alive
@@ -138,29 +145,29 @@ public class UpdateTrialMigrationDatabaseTests : CompanyRuntimeTestBase
         Assert.True((bool)(await reg.ExecuteScalarAsync())!);
     }
 
-    [Fact]
+    [PostgresRoleFact]
     public async Task A_failing_trial_migration_is_refused_and_the_copies_are_still_dropped()
     {
         var r = await Arrange(); var id = Guid.NewGuid().ToString("N"); Track(id, r);
         var m = new MarkerMigrator(r) { FailTag = r.C1.Id.ToString("N") };
-        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), m, Ctx(id), r.Targets, default);
+        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), m, new PassProofs(), Ctx(id), r.Targets, default);
         Assert.False(report.Ok);
         Assert.Contains(report.Findings, f => f.Code == UpdateTrialMigration.TrialFailedCode && f.Tag == r.C1.Id.ToString("N"));
         foreach (var t in r.Targets) Assert.False(await Exists(r, UpdateDbNaming.TrialName(id, t.LiveName)));
     }
 
-    [Fact]
+    [PostgresRoleFact]
     public async Task A_role_attribute_changed_by_the_migration_is_refused_with_role_changed_by_update()
     {
         var r = await Arrange(); var id = Guid.NewGuid().ToString("N"); Track(id, r);
         var m = new MarkerMigrator(r) { FlipLoginForTag = r.C1.Id.ToString("N") };
-        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), m, Ctx(id), r.Targets, default);
+        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), m, new PassProofs(), Ctx(id), r.Targets, default);
         Assert.False(report.Ok);
         Assert.Contains(report.Findings, f => f.Code == "role_changed_by_update");
         foreach (var t in r.Targets) Assert.False(await Exists(r, UpdateDbNaming.TrialName(id, t.LiveName)));
     }
 
-    [Fact]
+    [PostgresRoleFact]
     public async Task A_foreign_database_with_the_trial_name_is_refused_and_never_dropped()
     {
         var r = await Arrange(); var id = Guid.NewGuid().ToString("N"); Track(id, r);
@@ -171,7 +178,7 @@ public class UpdateTrialMigrationDatabaseTests : CompanyRuntimeTestBase
             await using var create = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
             await create.ExecuteNonQueryAsync();
         }
-        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), new MarkerMigrator(r), Ctx(id), r.Targets, default);
+        var report = await UpdateTrialMigration.RunAsync(r.Db, new StreamedUpdateTrialCopier(r.Tool, r.Db), new MarkerMigrator(r), new PassProofs(), Ctx(id), r.Targets, default);
         Assert.Contains(report.Findings, f => f.Code == UpdateDbCodes.CopyExists && f.Tag == r.C1.Id.ToString("N"));
         Assert.True(await Exists(r, name));
     }
