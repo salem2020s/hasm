@@ -22,6 +22,14 @@ FRONTEND-VALIDATION-REQUEST: none
 | LW-M26, LW-M27 | BLOCKED (N-12) | backend packages not on the base | recorded |
 | LW-M28, LW-M29 | BLOCKED (N-13) | no P-13 / no lead instruction | recorded |
 
+## Continuation of 2026-12-15 (LEAD-UNLOCK: LW-M15 R-2 R-3, LW-M18 M-B, LW-M20 M-C)
+- LW-M15 R-2 DONE: `docs/api-reference/GLOSSARY.md` (51 terms, generated from docs/QA/GLOSSARY.md by tools/gen-glossary.js). No human Arabic sign-off claimed; Q-UI-001 and Q-UI-002 stay OPEN.
+- LW-M15 R-3 STARTED, 1 of the group files done: request-field table of `cash/cash-accounts.md`. The other group files have no request-field section yet (R-3 is open and optional; counted from this checkout: none of the other 38 group files (39 files under the six group folders) have one). Route and permission recounts wait for the refreshed base.
+- LW-M18 M-B DONE as evidence: `lw-m18/T-QA-003-INVARIANTS-MATRIX.md` (8 invariants: 4 EXISTING, 4 PARTIAL; 10 scenarios: 6 EXISTING, 4 PARTIAL; gaps G-1..G-8 with reproductions), pinned by `Lw18/InvariantMatrixConformanceTests` (2 passed). Final acceptance owner-reserved.
+- LW-M20 M-C DONE as procedure and pin: `lw-m20/T-QA-006-DRILLS.md`, `Lw20/RestoreDrillProcedurePinTests` (8 passed); reference PG classes CompanyRestoreIsolationTests 2/2 and PhysicalNamingAcceptanceTests 3/3 passed (local gate, subset). No drill executed; real validation is Cloud's.
+- Also run: unit ReferenceConformance 12/12, Api ReferenceConformance 5/5 (after the doc edits). Full unit and api suites were not re-run in this step.
+- Still blocked (unchanged): LW-M16 M-B.., M17 remainder, M18 M-A remainder (N-14), M19 production adapters, M20 M-D..G, M21..M29. Not ALL_TASKS_COMPLETE: blockers remain, this is dependency exhaustion, not completed implementation.
+
 ## Remaining for LW-M15
 - Compile and run (needs N-1): fix compile errors and every failing row in ApiReferenceConformanceTests, AdminCliReferenceConformanceTests, PermissionCatalogReferenceConformanceTests, ErrorCodesReferenceConformanceTests.
 - Reserves: R-1 ROUTE-INDEX.md, R-3 request field tables, R-2 glossary (skip if none exists).
