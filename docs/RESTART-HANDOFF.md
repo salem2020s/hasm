@@ -472,3 +472,14 @@ Lead defaults applied under existing owner decisions (not owner text; unchanged 
 
 
 Cloud PostgreSQL execution policy (state only, owner 2026-12-12): the policy is prepared on branch `docs/cloud-pg-policy` (stacked on `feature/cloud-pg-validate`) for explicit owner approval and is not in force until merged; the technical reference is `docs/CLOUD-PG-VALIDATION.md`.
+
+## Session continuity mechanisms (lead, session_01JFrf3ZBnAJiwKhccGDcYgQ; restored 2026-12-15 08:25Z after an audit found none active)
+Status words: ACTIVE = created in this session and listed by CronList/Monitor at 08:25Z; VERIFIED = a fire or an event observed (none yet, see "Evidence"); all are SESSION-ONLY and die with a container restart or context reset.
+| Mechanism | ACTIVE | Evidence at creation |
+|---|---|---|
+| Lead wake-up guard, cron `3,28,53 * * * *` (about every 25 min; job 03b1b938): verify-owner, recreate missing crons, re-arm watchdogs, turn-end rule, start ready work | yes | CronList shows it, next run 08:28Z. First fire NOT YET OBSERVED. |
+| Lock heartbeat, cron `13,43 * * * *` (every 30 min; job b1352df2) | yes | CronList shows it, next run 08:43Z (reported 08:53Z by the tool, jitter). Manual heartbeats seq 19 at 08:17Z. First cron fire NOT YET OBSERVED. |
+| Shutdown check-ins, one-shots 19:45Z stop-new-work (ab7db727) and 20:00Z drain (2f6bd12e), container TZ is UTC | yes | CronList. |
+| Subagent watchdogs: `scripts/ops/agent-watchdog.sh <id> <worktree> 300 6` under Monitor, STALL/BUSY/END filter, re-armed by the guard (Monitor cap 30 min) | yes for the S6 Opus reviewer (a2de784b74f95d27b, /home/user/wt-s6-review2) and the system/tail implementer (a85e7faa96d8f2e8c, /home/user/wt-mig-final) | Monitor tasks started 08:25Z; no event yet. |
+External scheduler: NOT enabled (owner instruction). No PR subscriptions (no PRs exist).
+Restoration after a container restart or context reset: run the `hasm-session-resume` skill, then `CronList`; recreate the two recurring crons and the two one-shots (prompts are in this section's table; the guard prompt itself lists what to recreate) and re-arm Monitors for every active agent. Policy applied: D-589 (at most five agents incl. lead), D-635 (commit and push at least every 15 min of productive work, `ls-remote` verify), PostgreSQL only via `scripts/test-pg/cloud-validate.sh` (docs/CLOUD-PG-VALIDATION.md).
