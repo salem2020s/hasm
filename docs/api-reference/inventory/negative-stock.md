@@ -14,6 +14,23 @@ Status: WIRED (`MapNegativeStockEndpoints`, `src/backend/Hasm.Api/Company/Negati
 | GET | /api/v1/company/stock-documents/{id}/negative-exception | `company.stockdocs.view` (any involved warehouse) | 200 `{exception{plan,enabled,requireSecondApprover,approvalsRequired,validApprovals,posted,approvals[]},canApprove}` | 403 | invisible document answers 403 (`:147-156`; service `:694-704`) |
 | POST | /api/v1/company/stock-documents/{id}/negative-exception/approvals | `company.stockdocs.view` and `company.stockdocs.negativeexception` (every involved warehouse) | 200 exception body | 400 invalid_if_match, 403, 409, 412, 428 | body `{reason,manualCosts[]{lineNo,amount,justification}}`; `amount` may be a JSON string or number (`:34-36`, `:158-165`; service `:706-713`) |
 
+## Request fields (service `NegativeStock.cs`; errors answer `400 validation_failed` with `fields[{field,code}]`)
+| Route and body | Field | Rule and codes |
+|---|---|---|
+| PUT settings, `{enabled,requireSecondApprover,note}` (`SaveSettingsAsync`, `:383-391`) | `If-Match` | the settings version number; absent gives `428 precondition_required` (`:385`) |
+| | `enabled` | required boolean (`required`) |
+| | `requireSecondApprover` | boolean; no rule is applied in the checked lines (its default when omitted was NOT re-verified) |
+| | `note` | optional; trimmed, empty becomes absent; at most 500 characters (`too_long`); no control characters (`invalid_characters`). An identical save is a no-op (`:382`) |
+| PUT item flag, `{eligible,note}` (`SetItemFlagAsync`, `:439-446`) | `eligible` | required boolean (`required`) |
+| | `note` | as the settings note |
+| POST approvals, `{reason,manualCosts[]}` (`ApproveAsync`, `:505-527`) | `If-Match` | the document revision; absent gives `428 precondition_required` (`:507`) |
+| | `reason` | required, trimmed (`required`); at most 500 characters (`too_long`); no control characters (`invalid_characters`) |
+| | `manualCosts[i].lineNo` | required (`required`); a repeated line number gives `duplicate_line` |
+| | `manualCosts[i].amount` | required (`required`); greater than 0 (`must_be_positive`); a JSON string or number |
+| | `manualCosts[i].justification` | required (`required`); at most 500 characters without control characters (`invalid`) |
+
+Refusals that are not field errors (exception not enabled, transfers and receipts, no line over the stock, ineligible item, no provisional cost, accounts not configured, back-dated) are service conflicts: a plan problem is reported as `409` with `lines[i]` field codes taken from the plan (`:547`); the full list of plan problem codes was NOT re-verified here.
+
 ## Notes
 - Unlike most groups, an invisible document yields `403 forbidden` (not 404) here (`NegativeStock.cs:677`, `:704`).
 - The exception plan fields (`lines[]`, `problems`, `hash`) are listed in `PlanJson` (`:60-69`). Quantity and money fields are as emitted by the view records; their JSON type is NOT DETERMINABLE from the endpoint file, except the manual amount input noted above.
