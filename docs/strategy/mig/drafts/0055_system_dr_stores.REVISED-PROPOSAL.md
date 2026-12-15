@@ -25,14 +25,18 @@ Delete allowed only when the high-water row shows the clock reached expiry + 25 
     -- guard: UPDATE only, never decreasing; no DELETE, no TRUNCATE; INSERT limited to one row by the primary key and check
     CREATE FUNCTION f_dr_hw() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
-        IF TG_OP = 'UPDATE' AND NEW.id = OLD.id AND NEW.hw >= OLD.hw THEN RETURN NEW; END IF;
+        IF TG_OP = 'UPDATE' AND NEW.id = OLD.id AND NEW.hw >= OLD.hw
+           AND NEW.hw <= GREATEST(OLD.hw, transaction_timestamp(),
+                                  COALESCE((SELECT max(c_c9148926) FROM t_83041ff6), '-infinity'::timestamptz) + interval '25 hours') THEN
+            RETURN NEW;
+        END IF;
         RAISE EXCEPTION 'dr_high_water_monotonic';
     END;
     $$;
     CREATE TRIGGER r_dr_hw BEFORE UPDATE OR DELETE ON t_dr_hw FOR EACH ROW EXECUTE FUNCTION f_dr_hw();
     CREATE TRIGGER r_dr_hw_t BEFORE TRUNCATE ON t_dr_hw FOR EACH STATEMENT EXECUTE FUNCTION f_dr_hw();
 
-No row is seeded by the migration: the installation admin command inserts the single row (initial value the installation `created_at`) in the same transaction as the installation row. Runtime grants (INSERT/SELECT, UPDATE of `hw` only) are companion code (`SystemRuntimePrivileges`, security review).
+No row is seeded by the migration: the installation admin command (owner account, admin time only) inserts the single row (initial value the installation `created_at`) in the same transaction as the installation row. Runtime grants are companion code (`SystemRuntimePrivileges`, security review): SELECT and UPDATE of `hw` only, NO INSERT on this table (review L-9); the guard above also bounds an UPDATE by the database clock and by stored nonce expiries (review M-4); the purge updates the mark BEFORE deleting so the guard still sees the rows. Honest residual: the database cannot know real time, so a subverted runtime role on a host with a jumped clock could set the mark to the jumped database clock (lock-out, never replay); see the resolution document, Q3.
 
 ## Change 3: header text (review L-7)
 
@@ -44,4 +48,4 @@ Never purge: remove the delete branch entirely (guard refuses every delete), no 
 
 ## Forward clock jump (M-3)
 
-High-water after a consume cannot exceed that token's `expiresAt` (a custodian-signed window must contain `now`); a purge advances it only to a purged row's expiry + 25 h (data-derived). Worst case lock-out is bounded (about 49 h after the latest real consumption); no decrease path exists in the schema by design (any decrease would need a trigger switch and reopen replay). An emergency decrease command, if the owner wanted one, is a new owner-reserved security decision; nothing is proposed or authorized here.
+The database-enforced cap is the guard of Change 2 (not above max(old, transaction clock, max stored expiry + 25 h)); real-time bounds are code (a consume needs a signed window containing `now`). Worst case lock-out is bounded (about 49 h after the latest real consumption); no decrease path exists in the schema by design (any decrease would need a trigger switch and reopen replay). An emergency decrease command, if the owner wanted one, is a new owner-reserved security decision; nothing is proposed or authorized here.
