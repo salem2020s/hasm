@@ -19,7 +19,9 @@ Only when the target user cannot use normal MFA recovery (no authenticator, no r
 6. Delete the token file. A used nonce can never be reused; a refused token does not burn its nonce.
 
 ## 4. Refusal codes
-`dr_verifier_unavailable` (stores or gate absent), `dr_token_malformed`, `dr_token_threshold_not_met`, `dr_token_duplicate_signer`, `dr_token_unknown_key`, `dr_token_signature_invalid`, `dr_token_wrong_operation`, `dr_token_wrong_installation`, `dr_token_wrong_target`, `dr_token_wrong_restore_epoch`, `dr_token_before_restore_epoch`, `dr_token_not_yet_valid`, `dr_token_expired`, `dr_token_replayed`, `dr_token_verification_error`.
+`dr_verifier_unavailable` (stores or gate absent), `dr_token_malformed`, `dr_token_threshold_not_met`, `dr_token_duplicate_signer`, `dr_token_unknown_key`, `dr_token_signature_invalid`, `dr_token_wrong_operation`, `dr_token_wrong_installation`, `dr_token_wrong_target`, `dr_token_wrong_restore_epoch`, `dr_token_before_restore_epoch`, `dr_token_not_yet_valid`, `dr_token_expired`, `dr_token_replayed`, `dr_token_operation_not_allowed`, `dr_token_window_invalid`, `dr_token_key_invalid`, `dr_token_verification_error`.
+
+Note: registered keys have no per-key validity window; revoking a key means removing it through the approved `dr.keys.change`.
 
 ## 5. After a database restore
 The restore epoch advances; tokens issued before it are refused. Custodians must issue new tokens.

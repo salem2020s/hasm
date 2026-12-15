@@ -300,7 +300,7 @@ public class DrTokenVerifierTests
     /// <summary>Whole-word scan of every production .cs file for the S7 types. Pinned: only DrTokenVerifier.cs may name them; FirstGrant.cs may name IDrTokenVerifier/UnavailableDrTokenVerifier only.</summary>
     internal static List<string> WiringViolations(IEnumerable<(string Path, string Text)> files)
     {
-        var banned = new System.Text.RegularExpressions.Regex(@"(?<![A-Za-z0-9_])(DrTokenVerifier|IDrKeyRegistry|IDrNonceStore|InMemoryDrNonceStore|DrKeySet|DrTokenCodec)(?![A-Za-z0-9_])");
+        var banned = new System.Text.RegularExpressions.Regex(@"(?<![A-Za-z0-9_])(DrTokenVerifier|IDrKeyRegistry|IDrNonceStore|InMemoryDrNonceStore|DrKeySet|DrTokenCodec|DrVerifierComposition|DrKeyRegistryDocument|DrInstallationId|UnavailableDrKeyRegistry|UnavailableDrNonceStore)(?![A-Za-z0-9_])");
         var res = new List<string>();
         foreach (var (path, text) in files)
         {
@@ -354,6 +354,9 @@ public class DrTokenVerifierTests
         Assert.Empty(WiringViolations([("EmergencyAccount.cs", "new UnavailableDrTokenVerifier(); IDrTokenVerifier v;"), ("DrReset.cs", "new UnavailableDrTokenVerifier(); IDrTokenVerifier v;")]));
         Assert.NotEmpty(WiringViolations([("EmergencyAccount.cs", "new DrTokenVerifier(r, n, t)")]));   // the real verifier, registry and nonce store are never named by a consumer
         Assert.NotEmpty(WiringViolations([("Program.cs", "new UnavailableDrTokenVerifier()")]));
+        Assert.NotEmpty(WiringViolations([("Program.cs", "var v = DrVerifierComposition.Create(r, n, TimeProvider.System);")]));   // T-IDN-003 review M-1
+        foreach (var t in new[] { "DrKeyRegistryDocument.TryParse(b, out s, out c)", "DrInstallationId.TryParse(x, out i)", "new UnavailableDrKeyRegistry()", "new UnavailableDrNonceStore()" })
+            Assert.NotEmpty(WiringViolations([("Program.cs", t)]));
         // the reviewer's mutation (review M-1): an accept-all verifier declared in a seam consumer, with the unavailable one kept as an unused field, MUST now fail
         var mutation = "sealed class AcceptAll : IDrTokenVerifier { public Task<DrTokenVerdict> VerifyAsync(string t, DrTokenExpectation e, CancellationToken c) => Task.FromResult(new DrTokenVerdict(true, \"x\", [])); } static readonly object U = new UnavailableDrTokenVerifier();";
         Assert.NotEmpty(WiringViolations([("EmergencyAccount.cs", mutation)]));
@@ -381,6 +384,10 @@ public class DrInertComposition
         Assert.IsType<UnavailableDrTokenVerifier>(DrVerifierComposition.Create(false, new UnavailableDrKeyRegistry(), new InMemoryDrNonceStore(), TimeProvider.System));
         Assert.IsType<UnavailableDrTokenVerifier>(DrVerifierComposition.Create(true, new UnavailableDrKeyRegistry(), new UnavailableDrNonceStore(), TimeProvider.System));
         Assert.IsType<UnavailableDrTokenVerifier>(DrVerifierComposition.Create(true, null, new UnavailableDrNonceStore(), TimeProvider.System));
+        // L-1: the in-memory (test-only) nonce store is excluded even with the gate on; a positive control proves the rule is not vacuous
+        var reg = new FixedRegistry(new DrKeySet(Install, Now, []));
+        Assert.IsType<UnavailableDrTokenVerifier>(DrVerifierComposition.Create(true, reg, new InMemoryDrNonceStore(), TimeProvider.System));
+        Assert.IsType<DrTokenVerifier>(DrVerifierComposition.Create(true, reg, new OtherStore(), TimeProvider.System));
     }
 
     [Fact]
@@ -422,6 +429,8 @@ public class DrInertComposition
         var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384).ExportSubjectPublicKeyInfo();
         Assert.False(Parse(Doc(Install, ["k1", "k2"], [a, p384]), out code)); Assert.Equal("dr_registry_key_invalid", code);
         Assert.False(Parse(Doc(Install, ["k1", "k2"], [a, b], epoch: "2026-11-10 12:00"), out _));
+        Assert.True(DrKeyRegistryDocument.TryParse(Encoding.UTF8.GetBytes(Doc(Install, ["k1", "k2"], [a, b], epoch: "2026-11-10T12:00:00Z")), out _, out _, Now));
+        Assert.False(DrKeyRegistryDocument.TryParse(Encoding.UTF8.GetBytes(Doc(Install, ["k1", "k2"], [a, b], epoch: "2026-12-11T12:00:00Z")), out _, out code, Now)); Assert.Equal("dr_registry_epoch_in_future", code);
         Assert.False(Parse(Doc(Install, ["bad id", "k2"], [a, b]), out _));
         Assert.False(Parse(Doc(Install, ["k1", "k2"], [a, b]).Replace("\"keys\"", "\"extra\":\"x\",\"keys\""), out _));
         Assert.False(Parse("[]", out _)); Assert.False(Parse("{", out _)); Assert.False(Parse("", out _));
@@ -447,6 +456,7 @@ public class DrInertComposition
         Assert.Equal("dr_token_expired", (await v.VerifyAsync(Tok(), e, default)).Code); // expiry is checked before the nonce store: no nonce state is needed after expiry
     }
 
+    private sealed class OtherStore : IDrNonceStore { public Task<bool> TryConsumeAsync(string n, DateTimeOffset e, CancellationToken c) => Task.FromResult(true); }
     private static byte[] Sign(ECDsa k, byte[] payload) { while (true) { var s = k.SignData(DrTokenCodec.SigningInput(payload), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation); if (DrTokenCodec.IsLowS(s)) return s; } }
     private sealed class FixedRegistry(DrKeySet s) : IDrKeyRegistry { public Task<DrKeySet> GetAsync(CancellationToken ct) => Task.FromResult(s); }
 }

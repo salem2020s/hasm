@@ -284,7 +284,8 @@ public static class DrKeyRegistryDocument
     public const int MaxBytes = 65536;
     public const int MaxKeys = 16;
 
-    public static bool TryParse(byte[] utf8, out DrKeySet set, out string code)
+    /// <remarks>Keys have NO per-key validity window or status here (a key is registered or not; revocation = removal through the approved <c>dr.keys.change</c>). When <paramref name="now"/> is given, a latestRestoreEpoch in the future (beyond the verifier clock skew) is refused, because it would invalidate every token.</remarks>
+    public static bool TryParse(byte[] utf8, out DrKeySet set, out string code, DateTimeOffset? now = null)
     {
         set = null!;
         code = "dr_registry_malformed";
@@ -308,6 +309,7 @@ public static class DrKeyRegistryDocument
             if (install is null || epoch is null || !haveKeys) return false;
             if (!DrInstallationId.TryParse(install, out var inst)) { code = "dr_registry_installation_invalid"; return false; }
             if (epoch.Length != 20 || !DateTimeOffset.TryParseExact(epoch, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var ep) || DrTokenCodec.FormatTime(ep) != epoch) return false;
+            if (now is { } n && ep > n + DrTokenVerifier.ClockSkew) { code = "dr_registry_epoch_in_future"; return false; }
             var list = new List<DrPublicKey>();
             var ids = new HashSet<string>(StringComparer.Ordinal); var pubs = new HashSet<string>(StringComparer.Ordinal);
             foreach (var k in keys.EnumerateArray())
@@ -322,8 +324,9 @@ public static class DrKeyRegistryDocument
                     else return false;
                 }
                 if (id is null || pk is null || !DrTokenCodec.IsKeyId(id) || !DrTokenCodec.TryBase64UrlDecode(pk, out var spki)) return false;
-                using (var probe = ImportP256Strict(spki)) { if (probe is null) { code = "dr_registry_key_invalid"; return false; } }
-                if (!ids.Add(id) || !pubs.Add(Convert.ToHexString(SHA256.HashData(spki)))) { code = "dr_registry_duplicate_key"; return false; }
+                string canonical;
+                using (var probe = ImportP256Strict(spki)) { if (probe is null) { code = "dr_registry_key_invalid"; return false; } canonical = Convert.ToHexString(SHA256.HashData(probe.ExportSubjectPublicKeyInfo())); }
+                if (!ids.Add(id) || !pubs.Add(canonical)) { code = "dr_registry_duplicate_key"; return false; }
                 if (list.Count >= MaxKeys) return false;
                 list.Add(new DrPublicKey(id, spki));
             }
