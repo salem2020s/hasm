@@ -51,5 +51,26 @@ Per-milestone detail is in the files named; the items below are the ones needed 
 - `docs/api-contracts/document-movement-report.md` omits the `groups[]` fields; the endpoint source states them (docType, currency, key, documents, lines, quantity, mixedUnits, net, tax, gross).
 - `docs/api-reference` groups still marked "NOT re-verified" are listed in STATE.md; the R-3 request-field tables are generated from validators and services, not from contract text.
 
+## G. Per-milestone blocker table (final, HEAD d7797bc9c)
+"Remaining" is what Local has NOT delivered; "artifact" is the exact missing item; ids refer to sections B-D and to NEEDS.md.
+
+| milestone | delivered (see V2-HANDOVER.md) | remaining | exact missing artifact | NEEDS | section |
+|---|---|---|---|---|---|
+| LW-M15 | reference set, R-1, R-2, R-3 39/39 | none executable | Q-UI-001/002 human Arabic review (not a code item) | N-1 resolved | D-8 |
+| LW-M16 | 12 of 12 report screens | shell routes, transport, catalog merge, `statement` gate | `App.tsx` routes, authenticated `ReportTransport`, catalog merge; DF-04 triage | N-18 resolved, N-19 | B-1, B-2, A-2 |
+| LW-M17 | export service, alert source (inert) | wiring | registrations, error codes, PG registry | N-2, N-4, N-5 | B-6 |
+| LW-M18 | M-A enumeration, M-B matrix, M-C drills | M-A rows 8 and 10 | sealed-document and 3.13 sub-slice enumeration decisions | N-7 resolved | D-9 |
+| LW-M19 | readers, runner, closing-rate source, reservations model | production adapters | MIGRATION-REQUEST-1/2, `CompanyMigrationContextReader`, `company.migration.analyze` | N-8, N-10 | B-10, C-6 |
+| LW-M20 | M-A..C evidence, M-E/F deploy files | M-D..G | Q-LNX-001/002, P-21, P-12, real Linux host | N-9 | D-7 |
+| LW-M21 | M-D seam, D-637 fix, open-gate scenario | M-A; production approval authority | endpoint wiring, matrix rows, real `IAllocationApprovalAuthority`, print review P-20 | N-26 | B-3, B-8 |
+| LW-M22 | M-D return eligibility, M-F tracked rule | M-A persistence, M-B tax | table 0077; T-TAX-001; receivable control mapping | N-15, N-25 | C-1, D-2, D-3 |
+| LW-M23 | M-C cheque seam, M-D coordinator, M-E planner | M-B links, M-F inter-branch | cheque-to-invoice link storage; Q-ACC-010/011 review; journal mapping | N-25 | C-2, D-1, D-3 |
+| LW-M24 | none | all | stage persistence, reference-history and movement SQL, originals schema | N-23 | C-5 |
+| LW-M25 | M-A sweep plus in-memory lease | M-B..D | 0078, 0079, V-37/D-646, T-RPT-005, T-FX, P-22; hosted service | N-16, N-24 | C-3, C-4, D-4, D-5, B-5 |
+| LW-M26 | six read-only screens (allocation panel, print library, standard templates, recurring runs, report designs, bank workbench) | print/designer writes, template body editor and preview, bank workbench writes | print permission codes (B-8); design store (B-9, C-4); data dictionary and shell route; bank-session write permissions and decisions | N-20 | B-2, B-8, B-9 |
+| LW-M27 | cheque-due alert view | shell remainder | `App.tsx` and shared packages | N-19 | B-2 |
+| LW-M28 | M-A derivation; M-B scenarios as LOCAL EVIDENCE | delivery claim | independent reviews, owner per-gate instruction, T-ACC chain, PA-3 guard; no `InvoiceRoundingTolerance` opening | N-21 | D-6 |
+| LW-M29 | none | all | a lead instruction naming each task, plus the same D-6 items | N-21 | D-6 |
+
 ## F. What Local will NOT do without the item above
 No SQL, migration or schema change; no edit of the permission catalog, presets, Program.cs, endpoint matrix, `errorCodes.test.ts`, `messages.ts`, shared packages or `App.tsx`; no reference to the D-214 test helper from `src/`; no production gate opening; no invented journal shape.

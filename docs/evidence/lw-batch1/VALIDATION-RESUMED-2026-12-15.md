@@ -21,4 +21,11 @@ Every row below is output I saw; nothing else is claimed. LOCAL EVIDENCE only.
 
 | 12 | owner-run `npm --prefix src/frontend run test:geometry` after Chromium was installed | exit 1: 23 passed, 1 failed (1.9 min). Failure: `geometry en 960x600 journal`, DF-04 `jrnLinesAboveBar` expected 1, received 0 in the `calc` and `combined` states (`e2e-geometry/geometry.spec.ts:45`). The suite covers only journal, accounts, commercial and settings; no Local page (Lw16/Lw26/Lw27) is in it, and Local touched no journal page, so the failure is not attributable to Local code. Whether it also fails on the base a7bcfa4e was NOT checked (no way to run it here): Cloud to triage as a journal layout item |
 
+| 13 | PG `--class CashPostingD214QaTests` (LW-M28 M-B, commit 7f70478d3) | PASS 4/4, 0 skipped (LOCAL EVIDENCE under the D-214 test composition; no production gate opened) |
+| 14 | PG `--class AllocationOpenGateTests` (LW-M21 T-QA-001, commit 0938a5188) | PASS 1/1, 0 skipped (test-only gate and authority) |
+| 15 | vitest, new LW-M26 screens (print library 3, recurring runs 3, report designs 4, bank workbench 4, standard templates 4) | all passed in the files' own runs; combined run of `pages/Lw16`, `Lw26`, `Lw27` plus `contentLanguageGuard` and `messagesUnique`: 93/93 in 17 files after the standard-templates commit; `npm --prefix src/frontend run typecheck` clean |
+| 16 | unit `--filter ReferenceConformance` after each R-3 group commit, last after attachments (commit d7797bc9c) | Passed 12/12 |
+
+R-3 (request-field sections) is documentation only: 39 of 39 group files are done; unread rules are marked NOT re-verified in the files.
+
 Not run (superseded for the Linux shell test by row 10): Playwright, geometry, screenshots, `scripts/linux/tests/test-linux-package.sh` (bash refused; owner /run requested), Windows, hosted CI. D-214 results are not evidence that any gate may be opened outside a disposable cluster.
