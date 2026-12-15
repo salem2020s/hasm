@@ -3,6 +3,7 @@ using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
+using CV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucher;
 
 namespace Hasm.Infrastructure.Receivables.Allocation;
 
@@ -60,13 +61,32 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
         return await q.ExecuteScalarAsync(ct) is Guid g ? g : null;
     }
 
-    /// <summary>Common guard: held anywhere (else forbidden), branch of the target visible (else not found), then the gate.</summary>
-    private async Task<ConfigResult<AllocationRecordView>?> GuardAsync(Guid userId, Guid companyId, string code, Guid targetDocumentId, CancellationToken ct)
+    private async Task<Guid?> BranchOfSourceAsync(Guid companyId, AllocationSourceKind kind, Guid sourceId, CancellationToken ct)
+    {
+        if (kind == AllocationSourceKind.Document) return await BranchOfDocumentAsync(companyId, sourceId, ct);
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var q = new NpgsqlCommand($"SELECT {CV.BranchId} FROM {CV.Table} WHERE {CV.Id} = @id", conn);
+        q.Parameters.AddWithValue("id", sourceId);
+        return await q.ExecuteScalarAsync(ct) is Guid g ? g : null;
+    }
+
+    /// <summary>
+    /// Opus intake M-1: the SOURCE (cash voucher or credit document) must be covered by the same code at ITS branch, exactly like the target. A source the caller may not see is answered with the SAME
+    /// field error the audited service gives for an id that does not exist (<c>sourceId</c>, <c>allocation_source_not_found</c> for a voucher, <c>allocation_document_not_found</c> for a document), so the answer never reveals whether a hidden source exists.
+    /// </summary>
+    internal static bool SourceVisible(EffectivePermissions eff, string code, Guid? sourceBranch) => sourceBranch is { } b && eff.Has(code, ScopeTarget.Branch(b));
+
+    internal static ConfigResult<AllocationRecordView> SourceNotFound(AllocationSourceKind kind) =>
+        ConfigResult<AllocationRecordView>.Invalid([new FieldError("sourceId", kind == AllocationSourceKind.CashVoucher ? "allocation_source_not_found" : "allocation_document_not_found")]);
+
+    /// <summary>Common guard: held anywhere (else forbidden), branch of the target visible (else not found), branch of the source visible when one is named (else the unknown-source answer), then the gate.</summary>
+    private async Task<ConfigResult<AllocationRecordView>?> GuardAsync(Guid userId, Guid companyId, string code, Guid targetDocumentId, CancellationToken ct, (AllocationSourceKind Kind, Guid Id)? source = null)
     {
         var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         if (!eff.HeldPermissionCodes.Contains(code)) return Fail(ConfigStatus.Forbidden, "forbidden");
         var branch = await BranchOfDocumentAsync(companyId, targetDocumentId, ct);
         if (branch is not { } b || !eff.Has(code, ScopeTarget.Branch(b))) return Fail(ConfigStatus.NotFound, "not_found");
+        if (source is { } s && !SourceVisible(eff, code, await BranchOfSourceAsync(companyId, s.Kind, s.Id, ct))) return SourceNotFound(s.Kind);
         if (!gate.IsOpen) return Fail(ConfigStatus.PreconditionFailed, GateClosedCode);
         return null;
     }
@@ -79,7 +99,7 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
             var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
             return eff.HeldPermissionCodes.Contains(Allocate) ? ConfigResult<AllocationRecordView>.Invalid([new FieldError("targetDocumentId", "required")]) : Fail(ConfigStatus.Forbidden, "forbidden");
         }
-        if (await GuardAsync(userId, companyId, Allocate, input.TargetDocumentId, ct) is { } refused) return refused;
+        if (await GuardAsync(userId, companyId, Allocate, input.TargetDocumentId, ct, (input.SourceKind, input.SourceId)) is { } refused) return refused;
         return await allocations.RequestAsync(userId, companyId, input, ct);
     }
 
@@ -100,7 +120,7 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
     {
         var approval = await allocations.GetAsync(companyId, allocationId, ct);
         if (approval is null) return await UnknownAsync(userId, companyId, UnallocateRequest, "allocation_not_found", ct);
-        if (await GuardAsync(userId, companyId, UnallocateRequest, approval.TargetDocumentId, ct) is { } refused) return refused;
+        if (await GuardAsync(userId, companyId, UnallocateRequest, approval.TargetDocumentId, ct, SourceOf(approval)) is { } refused) return refused;
         return await allocations.RequestUnallocationAsync(userId, companyId, allocationId, amount, reason, idempotencyKey, ct);
     }
 
@@ -108,9 +128,11 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
     {
         var request = await allocations.GetAsync(companyId, unallocationRequestId, ct);
         if (request is null) return await UnknownAsync(userId, companyId, UnallocateApprove, "allocation_unallocation_request_not_found", ct);
-        if (await GuardAsync(userId, companyId, UnallocateApprove, request.TargetDocumentId, ct) is { } refused) return refused;
+        if (await GuardAsync(userId, companyId, UnallocateApprove, request.TargetDocumentId, ct, SourceOf(request)) is { } refused) return refused;
         return await allocations.ApproveUnallocationAsync(userId, companyId, unallocationRequestId, ct);
     }
+
+    private static (AllocationSourceKind, Guid)? SourceOf(AllocationRecordView v) => (v.VoucherId ?? v.SourceDocumentId) is { } id ? (v.SourceKind, id) : null;
 
     /// <summary>An unknown id: a caller without the code still gets forbidden (no probing), otherwise not found.</summary>
     private async Task<ConfigResult<AllocationRecordView>> UnknownAsync(Guid userId, Guid companyId, string code, string notFoundCode, CancellationToken ct)

@@ -28,7 +28,7 @@ public class ApiReferenceConformanceTests(WebApplicationFactory<Program> factory
         var root = RepoRoot();
         var baseDir = Path.Combine(root, "docs", "api-reference");
         var rows = new List<ReferenceDocParser.RouteRow>();
-        if (!Directory.Exists(baseDir)) return rows;
+        if (!Directory.Exists(baseDir)) throw new InvalidOperationException($"docs/api-reference is missing ({baseDir}): the conformance tests must not pass with nothing to check");   // Opus L-9
         foreach (var dir in Directory.GetDirectories(baseDir))
             foreach (var file in Directory.GetFiles(dir, "*.md", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal))
                 rows.AddRange(ReferenceDocParser.Parse(Path.GetRelativePath(root, file).Replace('\\', '/'), File.ReadAllText(file)));

@@ -1,90 +1,97 @@
+using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Inventory.Reservations;
+using Hasm.Infrastructure.Tests.Reservations;
 using Xunit;
 
 namespace Hasm.Infrastructure.Tests.Lw19;
 
+/// <summary>
+/// Local V2 reservation scenarios (Lw19), adapted at integration to the Cloud reservation model (ReservationModel.cs, ReservationService, D-647/D-662):
+/// the Local duplicate model was removed (CS0101), the intent of every Local test is kept and runs against the Cloud service with the Cloud test fakes.
+/// Differences by design of the Cloud model: result type is ConfigResult, stable field codes replace the Local flat codes, release by another user needs the release code.
+/// </summary>
 public class StockReservationTests
 {
-    private sealed class Clock(DateTimeOffset t) : TimeProvider { public DateTimeOffset T = t; public override DateTimeOffset GetUtcNow() => T; }
-    private static readonly Guid Item = Guid.NewGuid(), Wh = Guid.NewGuid(), U = Guid.NewGuid();
-    private static readonly DateTimeOffset T0 = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
-    private static ReservationRequest Req(decimal q = 5, string? key = null, TimeSpan? h = null) => new(Item, Wh, q, null, "hold", h, key);
-    private static (StockReservationService s, InMemoryReservationStore st, Clock c) Make(bool on = true, decimal onHand = 10)
+    private static readonly Guid Item = Guid.NewGuid(), Wh = Guid.NewGuid(), U = Guid.NewGuid(), Company = Guid.NewGuid(), Other = Guid.NewGuid();
+    private DateTimeOffset _now = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+    private readonly FakeReservationStore _store;
+    private readonly FakeAccess _access = new();
+
+    public StockReservationTests()
     {
-        var st = new InMemoryReservationStore { OnHand = onHand }; var c = new Clock(T0);
-        return (new StockReservationService(st, c, on), st, c);
+        _store = new FakeReservationStore(() => _now) { OnHand = 10m };
+        _access.Grant(U, Wh, ReservationPermissions.View, ReservationPermissions.Create, ReservationPermissions.Release);
+        _access.Grant(Other, Wh, ReservationPermissions.View, ReservationPermissions.Create, ReservationPermissions.Release);
     }
+
+    private ReservationService Svc(bool on = true) => new(_store, _access, new ConstantReservationPolicy(), new ReservationGate(on));
+    private static ReservationRequest Req(decimal q = 5, string? key = null, decimal? h = null) => new(Item, Wh, q, null, "hold", h, key);
 
     [Fact]
     public async Task Gate_defaults_off_and_fails_closed()
     {
-        var st = new InMemoryReservationStore { OnHand = 10 };
-        var s = new StockReservationService(st, TimeProvider.System);
-        Assert.Equal("reservations_not_enabled", (await s.CreateAsync(Req(), U, default)).Code);
-        Assert.Equal("reservations_not_enabled", (await s.ReleaseAsync(Guid.NewGuid(), "x", U, default)).Code);
+        Assert.False(new ReservationGate().Enabled);
+        Assert.Equal(ReservationCodes.NotEnabled, (await Svc(false).CreateAsync(U, Company, Req())).Code);
+        Assert.Equal(ReservationCodes.NotEnabled, (await Svc(false).ReleaseAsync(U, Company, Guid.NewGuid(), "x")).Code);
     }
 
     [Fact]
     public async Task Never_oversubscribes_and_release_frees_stock()
     {
-        var (s, _, _) = Make();
-        var a = await s.CreateAsync(Req(6), U, default);
-        Assert.True(a.Ok);
-        Assert.Equal("insufficient_available_stock", (await s.CreateAsync(Req(5), U, default)).Code);
-        Assert.True((await s.CreateAsync(Req(4), U, default)).Ok);
-        Assert.True((await s.ReleaseAsync(a.Reservation!.Id, "done", U, default)).Ok);
-        Assert.True((await s.CreateAsync(Req(6), U, default)).Ok);
+        var a = await Svc().CreateAsync(U, Company, Req(6));
+        Assert.True(a.IsOk);
+        Assert.Equal(ReservationCodes.InsufficientAvailable, (await Svc().CreateAsync(U, Company, Req(5))).Code);
+        Assert.True((await Svc().CreateAsync(U, Company, Req(4))).IsOk);
+        Assert.True((await Svc().ReleaseAsync(U, Company, a.Value!.Id, "done")).IsOk);
+        Assert.True((await Svc().CreateAsync(U, Company, Req(6))).IsOk);
     }
 
     [Fact]
     public async Task Expiry_is_derived_with_boundary_equality_and_needs_no_job()
     {
-        var (s, st, c) = Make(onHand: 5);
-        Assert.True((await s.CreateAsync(Req(5, h: TimeSpan.FromHours(1)), U, default)).Ok);
-        c.T = T0.AddHours(1).AddTicks(-1);
-        Assert.Equal("insufficient_available_stock", (await s.CreateAsync(Req(1), U, default)).Code);
-        c.T = T0.AddHours(1);   // boundary: expires_at > now is false
-        Assert.True((await s.CreateAsync(Req(5), U, default)).Ok);
-        Assert.Equal(2, (await st.ListAsync(Item, Wh, default)).Count);
+        _store.OnHand = 5m;
+        Assert.True((await Svc().CreateAsync(U, Company, Req(5, h: 1m))).IsOk);
+        _now = _now.AddHours(1).AddTicks(-1);
+        Assert.Equal(ReservationCodes.InsufficientAvailable, (await Svc().CreateAsync(U, Company, Req(1))).Code);
+        _now = _now.AddTicks(1);   // boundary: expires_at > now is false
+        Assert.True((await Svc().CreateAsync(U, Company, Req(5))).IsOk);
+        Assert.Equal(2, _store.Rows.Count);
     }
 
     [Fact]
     public async Task Fail_closed_preconditions()
     {
-        var (s, st, _) = Make();
-        Assert.Equal("quantity_invalid", (await s.CreateAsync(Req(0), U, default)).Code);
-        Assert.Equal("expiry_invalid", (await s.CreateAsync(Req(1, h: TimeSpan.FromDays(31)), U, default)).Code);
-        Assert.Equal("reason_required", (await s.CreateAsync(Req() with { Reason = " " }, U, default)).Code);
-        st.Facts = new(true, true, true, false);
-        Assert.Equal("tracking_reservation_not_supported", (await s.CreateAsync(Req(), U, default)).Code);
-        st.Facts = new(true, true, false, true);
-        Assert.Equal("negative_obligation_open", (await s.CreateAsync(Req(), U, default)).Code);
-        st.Facts = new(true, false, false, false);
-        Assert.Equal("item_not_reservable", (await s.CreateAsync(Req(), U, default)).Code);
-        st.Facts = new(true, true, false, false); st.WarehouseActive = false;
-        Assert.Equal("warehouse_not_active", (await s.CreateAsync(Req(), U, default)).Code);
+        Assert.Equal("quantity", (await Svc().CreateAsync(U, Company, Req(0))).Fields![0].Field);
+        Assert.Equal("hours", (await Svc().CreateAsync(U, Company, Req(1, h: 31m * 24m))).Fields![0].Field);
+        Assert.Equal("reason", (await Svc().CreateAsync(U, Company, Req() with { Reason = " " })).Fields![0].Field);
+        _store.Facts = new(true, true, true, false);
+        Assert.Equal(ReservationCodes.TrackingNotSupported, (await Svc().CreateAsync(U, Company, Req())).Code);
+        _store.Facts = new(true, true, false, true);
+        Assert.Equal(ReservationCodes.NegativeObligationOpen, (await Svc().CreateAsync(U, Company, Req())).Code);
+        _store.Facts = new(true, false, false, false);
+        Assert.Equal(ReservationCodes.ItemNotReservable, (await Svc().CreateAsync(U, Company, Req())).Code);
+        _store.Facts = new(true, true, false, false); _store.WarehouseActive = false;
+        Assert.Equal(ReservationCodes.WarehouseNotActive, (await Svc().CreateAsync(U, Company, Req())).Code);
     }
 
     [Fact]
     public async Task Idempotency_replays_same_content_and_refuses_other()
     {
-        var (s, st, _) = Make();
-        var a = await s.CreateAsync(Req(3, "k1"), U, default);
-        var b = await s.CreateAsync(Req(3, "k1"), U, default);
-        Assert.Equal(a.Reservation!.Id, b.Reservation!.Id);
-        Assert.Equal("idempotency_key_reused", (await s.CreateAsync(Req(4, "k1"), U, default)).Code);
-        Assert.Single(await st.ListAsync(Item, Wh, default));
+        var a = await Svc().CreateAsync(U, Company, Req(3, "k1"));
+        var b = await Svc().CreateAsync(U, Company, Req(3, "k1"));
+        Assert.Equal(a.Value!.Id, b.Value!.Id);
+        Assert.Equal(ReservationCodes.IdempotencyKeyReused, (await Svc().CreateAsync(U, Company, Req(4, "k1"))).Code);
+        Assert.Single(_store.Rows);
     }
 
     [Fact]
     public async Task Release_is_idempotent_and_requires_reason()
     {
-        var (s, _, _) = Make();
-        var a = (await s.CreateAsync(Req(), U, default)).Reservation!;
-        Assert.Equal("reason_required", (await s.ReleaseAsync(a.Id, null, U, default)).Code);
-        var r1 = await s.ReleaseAsync(a.Id, "x", U, default);
-        var r2 = await s.ReleaseAsync(a.Id, "y", Guid.NewGuid(), default);
-        Assert.Equal(r1.Reservation!.ReleasedAtUtc, r2.Reservation!.ReleasedAtUtc);
-        Assert.Equal("reservation_not_found", (await s.ReleaseAsync(Guid.NewGuid(), "x", U, default)).Code);
+        var a = (await Svc().CreateAsync(U, Company, Req())).Value!;
+        Assert.Equal("reason", (await Svc().ReleaseAsync(U, Company, a.Id, null)).Fields![0].Field);
+        var r1 = await Svc().ReleaseAsync(U, Company, a.Id, "x");
+        var r2 = await Svc().ReleaseAsync(Other, Company, a.Id, "y");
+        Assert.Equal(r1.Value!.ReleasedAtUtc, r2.Value!.ReleasedAtUtc);
+        Assert.Equal(ReservationCodes.NotFound, (await Svc().ReleaseAsync(U, Company, Guid.NewGuid(), "x")).Code);
     }
 }

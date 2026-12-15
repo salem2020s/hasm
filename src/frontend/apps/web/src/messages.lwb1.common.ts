@@ -1,4 +1,4 @@
-// LW-M16 shared texts of the declarative report screens (pages/Lw16/kit). Merged by messages.lwb1.index.ts; Cloud merges the index into messages.ts (registration line in CLOUD-REQUESTS.md).
+// LW-M16 shared texts of the declarative report screens (pages/Lw16/kit). Cloud merges the catalog of pages/Lw16/kit/catalog.ts into messages.ts (registration line in CLOUD-REQUESTS.md).
 // Approved terminology of docs/QA/GLOSSARY.md; no human Arabic sign-off is claimed (Q-UI-001/Q-UI-002 stay OPEN).
 export const commonAr: Record<string, string> = {
   "lwb1.filters": "عوامل التصفية",
