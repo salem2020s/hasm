@@ -10,7 +10,7 @@ using At = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage;
 using Ev = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent;
 using Ei = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceItem;
-using Eh = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold;
+using Eh = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceRetain;
 
 namespace Hasm.Database.IntegrationTests;
 

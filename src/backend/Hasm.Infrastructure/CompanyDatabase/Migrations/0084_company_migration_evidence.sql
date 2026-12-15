@@ -39,20 +39,20 @@ CREATE TABLE t_b604542a (
 -- uniqueness is only one item per attachment (UqAttachment); no rule about how many originals or reports a stage may have is invented here
 CREATE INDEX k_13a6e712 ON t_b604542a (c_9f285a3e);
 
-CREATE TABLE t_fcff1145 (
-    c_323bd526 uuid NOT NULL,
-    c_0bed300d uuid NOT NULL,
-    c_80775819 bigint NOT NULL,
-    c_64a6fc6f smallint NOT NULL,
-    c_e5eafce5 uuid NOT NULL,
-    c_f4c6eed2 text NOT NULL,
-    c_0b2fc4b7 timestamptz NOT NULL,
-    CONSTRAINT k_c19b9d1d PRIMARY KEY (c_323bd526),
-    CONSTRAINT k_53944a35 FOREIGN KEY (c_0bed300d) REFERENCES t_9505570f (c_9698fc1e),
-    CONSTRAINT k_41ce715a UNIQUE (c_0bed300d, c_80775819),
+CREATE TABLE t_618c7f67 (
+    c_63f32823 uuid NOT NULL,
+    c_231a05d3 uuid NOT NULL,
+    c_903119a7 bigint NOT NULL,
+    c_a3907e22 smallint NOT NULL,
+    c_f01c5e15 uuid NOT NULL,
+    c_7cd8197e text NOT NULL,
+    c_9d8037f8 timestamptz NOT NULL,
+    CONSTRAINT k_ea0a94de PRIMARY KEY (c_63f32823),
+    CONSTRAINT k_c1539943 FOREIGN KEY (c_231a05d3) REFERENCES t_9505570f (c_9698fc1e),
+    CONSTRAINT k_989b6f7f UNIQUE (c_231a05d3, c_903119a7),
     -- action 1 = place the hold, 2 = release it
-    CONSTRAINT k_5169a65d CHECK (c_80775819 >= 1 AND c_64a6fc6f IN (1, 2) AND c_e5eafce5 <> '00000000-0000-0000-0000-000000000000'::uuid
-        AND c_f4c6eed2 = btrim(c_f4c6eed2) AND char_length(c_f4c6eed2) BETWEEN 1 AND 500)
+    CONSTRAINT k_1de09422 CHECK (c_903119a7 >= 1 AND c_a3907e22 IN (1, 2) AND c_f01c5e15 <> '00000000-0000-0000-0000-000000000000'::uuid
+        AND c_7cd8197e = btrim(c_7cd8197e) AND char_length(c_7cd8197e) BETWEEN 1 AND 500)
 );
 
 -- ---- guards.
@@ -102,7 +102,7 @@ CREATE TRIGGER r_bd5e8169 BEFORE UPDATE ON t_f3dfaa38 FOR EACH ROW WHEN (OLD.c_2
 
 -- Legal hold flag: append-only events per stage; the sequence is assigned here (1, 2, ... without gaps, under the stage row lock; every isolation level but READ COMMITTED is refused, the 0083 style, because a lock-only wait gives no serialization failure); a hold is placed only when none is active and released only while one is active, by a user other than
 -- the one who placed it. The current flag of a stage is "the newest event is a place".
-CREATE FUNCTION f_425efbb2() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION f_61748210() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     last_seq bigint;
     last_action smallint;
@@ -110,22 +110,22 @@ DECLARE
 BEGIN
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'legal hold events are append-only'; END IF;
     IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'hold_lock_needs_read_committed: legal hold events are recorded under READ COMMITTED only (a snapshot taken before the wait for the stage lock would be stale)'; END IF;
-    PERFORM 1 FROM t_9505570f x WHERE x.c_9698fc1e = NEW.c_0bed300d FOR NO KEY UPDATE;
+    PERFORM 1 FROM t_9505570f x WHERE x.c_9698fc1e = NEW.c_231a05d3 FOR NO KEY UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'hold_stage_unknown: the migration stage does not exist'; END IF;
-    SELECT y.c_80775819, y.c_64a6fc6f, y.c_e5eafce5 INTO last_seq, last_action, last_actor FROM t_fcff1145 y WHERE y.c_0bed300d = NEW.c_0bed300d ORDER BY y.c_80775819 DESC LIMIT 1;
-    IF NEW.c_64a6fc6f = 1 AND last_action = 1 THEN RAISE EXCEPTION 'legal_hold_already_placed: the evidence of this stage is already under legal hold'; END IF;
-    IF NEW.c_64a6fc6f = 2 AND last_action IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'legal_hold_not_placed: the evidence of this stage is not under legal hold'; END IF;
-    IF NEW.c_64a6fc6f = 2 AND NEW.c_e5eafce5 = last_actor THEN RAISE EXCEPTION 'legal_hold_release_needs_another_user: a hold is released by a user other than the one who placed it'; END IF;
-    NEW.c_80775819 := coalesce(last_seq, 0) + 1;
-    NEW.c_0b2fc4b7 := now();
+    SELECT y.c_903119a7, y.c_a3907e22, y.c_f01c5e15 INTO last_seq, last_action, last_actor FROM t_618c7f67 y WHERE y.c_231a05d3 = NEW.c_231a05d3 ORDER BY y.c_903119a7 DESC LIMIT 1;
+    IF NEW.c_a3907e22 = 1 AND last_action = 1 THEN RAISE EXCEPTION 'legal_hold_already_placed: the evidence of this stage is already under legal hold'; END IF;
+    IF NEW.c_a3907e22 = 2 AND last_action IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'legal_hold_not_placed: the evidence of this stage is not under legal hold'; END IF;
+    IF NEW.c_a3907e22 = 2 AND NEW.c_f01c5e15 = last_actor THEN RAISE EXCEPTION 'legal_hold_release_needs_another_user: a hold is released by a user other than the one who placed it'; END IF;
+    NEW.c_903119a7 := coalesce(last_seq, 0) + 1;
+    NEW.c_9d8037f8 := now();
     RETURN NEW;
 END;
 $$;
-CREATE FUNCTION f_6dd54b01() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION f_20e9274a() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'legal hold events are append-only and are never deleted or truncated';
 END;
 $$;
-CREATE TRIGGER r_009fb6e2 BEFORE INSERT OR UPDATE ON t_fcff1145 FOR EACH ROW EXECUTE FUNCTION f_425efbb2();
-CREATE TRIGGER r_8be0fe0e BEFORE DELETE ON t_fcff1145 FOR EACH ROW EXECUTE FUNCTION f_6dd54b01();
-CREATE TRIGGER r_564efbb0 BEFORE TRUNCATE ON t_fcff1145 FOR EACH STATEMENT EXECUTE FUNCTION f_6dd54b01();
+CREATE TRIGGER r_34d3e2f5 BEFORE INSERT OR UPDATE ON t_618c7f67 FOR EACH ROW EXECUTE FUNCTION f_61748210();
+CREATE TRIGGER r_a57aaf79 BEFORE DELETE ON t_618c7f67 FOR EACH ROW EXECUTE FUNCTION f_20e9274a();
+CREATE TRIGGER r_24b9650e BEFORE TRUNCATE ON t_618c7f67 FOR EACH STATEMENT EXECUTE FUNCTION f_20e9274a();

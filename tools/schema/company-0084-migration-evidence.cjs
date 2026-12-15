@@ -7,8 +7,8 @@
 // NOTE: like the 0044, 0045, 0049, 0066, 0067, 0069, 0074 and 0083 functions, the guard functions are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds no CREATE and no TEMP
 // privilege (CompanyRuntimePrivileges reports a violation otherwise).
 const { run } = require("./lib-b6-generator.cjs");
-const I = "{{MigrationEvidenceItem}}", H = "{{MigrationEvidenceHold}}";
-const i = (n) => `{{MigrationEvidenceItem.${n}}}`, h = (n) => `{{MigrationEvidenceHold.${n}}}`;
+const I = "{{MigrationEvidenceItem}}", H = "{{MigrationEvidenceRetain}}";
+const i = (n) => `{{MigrationEvidenceItem.${n}}}`, h = (n) => `{{MigrationEvidenceRetain.${n}}}`;
 const S = "[[MigrationStage.Table]]", st = (n) => `[[MigrationStage.${n}]]`;
 const A = "[[Attachment.Table]]", a = (n) => `[[Attachment.${n}]]`;
 const Z = "'00000000-0000-0000-0000-000000000000'::uuid";

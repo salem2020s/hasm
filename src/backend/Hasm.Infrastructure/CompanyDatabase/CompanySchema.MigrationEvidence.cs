@@ -33,25 +33,25 @@ public static partial class CompanySchema
         public const string TrAttachmentRemoval = "r_bd5e8169";
     }
 
-    public static class MigrationEvidenceHold
+    public static class MigrationEvidenceRetain
     {
-        public const string Table = "t_fcff1145";
-        public const string Id = "c_323bd526";
-        public const string StageId = "c_0bed300d";
-        public const string Seq = "c_80775819";
-        public const string Action = "c_64a6fc6f";
-        public const string Actor = "c_e5eafce5";
-        public const string Reason = "c_f4c6eed2";
-        public const string AtUtc = "c_0b2fc4b7";
-        public const string Pk = "k_c19b9d1d";
-        public const string FkStage = "k_53944a35";
-        public const string UqSeq = "k_41ce715a";
-        public const string CkValues = "k_5169a65d";
-        public const string FnGuard = "f_425efbb2";
-        public const string FnRefuse = "f_6dd54b01";
-        public const string TrRow = "r_009fb6e2";
-        public const string TrDelete = "r_8be0fe0e";
-        public const string TrTruncate = "r_564efbb0";
+        public const string Table = "t_618c7f67";
+        public const string Id = "c_63f32823";
+        public const string StageId = "c_231a05d3";
+        public const string Seq = "c_903119a7";
+        public const string Action = "c_a3907e22";
+        public const string Actor = "c_f01c5e15";
+        public const string Reason = "c_7cd8197e";
+        public const string AtUtc = "c_9d8037f8";
+        public const string Pk = "k_ea0a94de";
+        public const string FkStage = "k_c1539943";
+        public const string UqSeq = "k_989b6f7f";
+        public const string CkValues = "k_1de09422";
+        public const string FnGuard = "f_61748210";
+        public const string FnRefuse = "f_20e9274a";
+        public const string TrRow = "r_34d3e2f5";
+        public const string TrDelete = "r_a57aaf79";
+        public const string TrTruncate = "r_24b9650e";
     }
 
     private static IReadOnlyDictionary<string, string> MigrationEvidenceMap { get; } = new Dictionary<string, string>
@@ -74,18 +74,18 @@ public static partial class CompanySchema
         ["MigrationEvidenceItem.UqAttachment"] = MigrationEvidenceItem.UqAttachment,
         ["MigrationEvidenceItem.CkValues"] = MigrationEvidenceItem.CkValues,
         ["MigrationEvidenceItem.IxStage"] = MigrationEvidenceItem.IxStage,
-        ["MigrationEvidenceHold"] = MigrationEvidenceHold.Table,
-        ["MigrationEvidenceHold.Id"] = MigrationEvidenceHold.Id,
-        ["MigrationEvidenceHold.StageId"] = MigrationEvidenceHold.StageId,
-        ["MigrationEvidenceHold.Seq"] = MigrationEvidenceHold.Seq,
-        ["MigrationEvidenceHold.Action"] = MigrationEvidenceHold.Action,
-        ["MigrationEvidenceHold.Actor"] = MigrationEvidenceHold.Actor,
-        ["MigrationEvidenceHold.Reason"] = MigrationEvidenceHold.Reason,
-        ["MigrationEvidenceHold.AtUtc"] = MigrationEvidenceHold.AtUtc,
-        ["MigrationEvidenceHold.Pk"] = MigrationEvidenceHold.Pk,
-        ["MigrationEvidenceHold.FkStage"] = MigrationEvidenceHold.FkStage,
-        ["MigrationEvidenceHold.UqSeq"] = MigrationEvidenceHold.UqSeq,
-        ["MigrationEvidenceHold.CkValues"] = MigrationEvidenceHold.CkValues,
+        ["MigrationEvidenceRetain"] = MigrationEvidenceRetain.Table,
+        ["MigrationEvidenceRetain.Id"] = MigrationEvidenceRetain.Id,
+        ["MigrationEvidenceRetain.StageId"] = MigrationEvidenceRetain.StageId,
+        ["MigrationEvidenceRetain.Seq"] = MigrationEvidenceRetain.Seq,
+        ["MigrationEvidenceRetain.Action"] = MigrationEvidenceRetain.Action,
+        ["MigrationEvidenceRetain.Actor"] = MigrationEvidenceRetain.Actor,
+        ["MigrationEvidenceRetain.Reason"] = MigrationEvidenceRetain.Reason,
+        ["MigrationEvidenceRetain.AtUtc"] = MigrationEvidenceRetain.AtUtc,
+        ["MigrationEvidenceRetain.Pk"] = MigrationEvidenceRetain.Pk,
+        ["MigrationEvidenceRetain.FkStage"] = MigrationEvidenceRetain.FkStage,
+        ["MigrationEvidenceRetain.UqSeq"] = MigrationEvidenceRetain.UqSeq,
+        ["MigrationEvidenceRetain.CkValues"] = MigrationEvidenceRetain.CkValues,
         ["MigrationEvidenceItem.FnGuard"] = MigrationEvidenceItem.FnGuard,
         ["MigrationEvidenceItem.FnRefuse"] = MigrationEvidenceItem.FnRefuse,
         ["MigrationEvidenceItem.TrRow"] = MigrationEvidenceItem.TrRow,
@@ -93,10 +93,10 @@ public static partial class CompanySchema
         ["MigrationEvidenceItem.TrTruncate"] = MigrationEvidenceItem.TrTruncate,
         ["MigrationEvidenceItem.FnAttachmentGuard"] = MigrationEvidenceItem.FnAttachmentGuard,
         ["MigrationEvidenceItem.TrAttachmentRemoval"] = MigrationEvidenceItem.TrAttachmentRemoval,
-        ["MigrationEvidenceHold.FnGuard"] = MigrationEvidenceHold.FnGuard,
-        ["MigrationEvidenceHold.FnRefuse"] = MigrationEvidenceHold.FnRefuse,
-        ["MigrationEvidenceHold.TrRow"] = MigrationEvidenceHold.TrRow,
-        ["MigrationEvidenceHold.TrDelete"] = MigrationEvidenceHold.TrDelete,
-        ["MigrationEvidenceHold.TrTruncate"] = MigrationEvidenceHold.TrTruncate,
+        ["MigrationEvidenceRetain.FnGuard"] = MigrationEvidenceRetain.FnGuard,
+        ["MigrationEvidenceRetain.FnRefuse"] = MigrationEvidenceRetain.FnRefuse,
+        ["MigrationEvidenceRetain.TrRow"] = MigrationEvidenceRetain.TrRow,
+        ["MigrationEvidenceRetain.TrDelete"] = MigrationEvidenceRetain.TrDelete,
+        ["MigrationEvidenceRetain.TrTruncate"] = MigrationEvidenceRetain.TrTruncate,
     };
 }
