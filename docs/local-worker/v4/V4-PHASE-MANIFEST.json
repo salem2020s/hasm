@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "task": "LW-V4",
+  "phases": [
+    {
+      "id": "P-REPORTING",
+      "title": "V4-P1 — Complete reporting and read/export frontend (T-UI-002)",
+      "acceptance": [
+        "Complete the reserved reporting pages and authorized read/export workflows against the pinned API contracts; no inert or mock-only delivery.",
+        "Integrate navigation, screen registrations, commands, translations, authorized transport, bounded lookup, view preferences and error handling within the transferred scope.",
+        "Run unit and contract tests, frontend typecheck and production build; establish Arabic/English browser evidence at 1920x1080, 1366x768 and 960x600, including RTL and keyboard behaviour.",
+        "Execute real-backend E2E for the mapped and authorized report flows using the installed disposable test wrapper; report actual results and fix eligible defects.",
+        "Complete user documentation and committed evidence. Preserve all security gates and do not claim gated or absent functionality works."
+      ]
+    },
+    {
+      "id": "P-OPERATIONS",
+      "title": "V4-P2 — Bank reconciliation, recurring runs and read-only allocation operational screens",
+      "acceptance": [
+        "Deliver the complete supported operational workflows on mapped, authorized routes within the V4-P2 reservation; recurring template CRUD and allocation writes remain excluded.",
+        "Reuse the shared components and transport, register reachable screens, maintain Arabic/English and accessibility, and handle genuine refusal states without bypasses.",
+        "Run relevant unit, contract, browser and real-backend tests with observed evidence; fix eligible defects and document supported workflows.",
+        "Commit each productive milestone; complete the phase evidence and delivery report. Keep independent review, protected changes, accounting decisions and merge authority with Cloud/owner."
+      ]
+    }
+  ],
+  "capabilities": [
+    "frontend-browser",
+    "real-backend-e2e"
+  ]
+}
