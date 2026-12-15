@@ -68,7 +68,7 @@ validate() (
     node "${gen[0]}" --check
   done
   node scripts/ops/verify-owner-auth-hashes.js docs/strategy/mig/final/OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r7.md
-  node scripts/ops/sql-quote-scan.js
+  node scripts/ops/sql-quote-scan.js docs/strategy src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations src/backend/Hasm.Infrastructure/SystemDatabase/Migrations
   # Resolve names and expected counts before expensive tests; never silently drop a class.
   bash scripts/test-pg/local-pg-test.sh --list > "$run/classes-$item.json"
   entries=("${common[@]}" "${schema[@]}")
