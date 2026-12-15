@@ -283,4 +283,35 @@ public class PrintDocumentServiceTests
         Assert.Empty(PrintTemplateValidator.Validate(Body("Doc {{doc.number}} {{doc.total}}"), j));
         Assert.NotEmpty(PrintTemplateValidator.Validate(Body("{{doc.secret}}"), j));
     }
+
+    private sealed class OneDictionary(string type, PrintDataDictionary dict) : IPrintDataDictionaryProvider { public PrintDataDictionary? For(string documentType) => documentType == type ? dict : null; }
+
+    [Theory]
+    [InlineData("a4", "en")]
+    [InlineData("a5", "en")]
+    [InlineData("thermal", "en")]
+    [InlineData("a4", "ar")]
+    public async Task EveryStandardCommercialTemplatePrintsAnApprovedCommercialDocumentThroughTheService(string paper, string language)
+    {
+        var type = Hasm.Infrastructure.PrintTemplates.Sources.ExtendedPrintDocumentTypes.CommercialDocument;
+        var dict = Hasm.Infrastructure.PrintTemplates.CommercialSources.StandardPrintTemplates.DictionaryFor(type)!;
+        var id = Guid.NewGuid();
+        var scalars = new Dictionary<string, string?>
+        {
+            ["doc.number"] = "SI-2026-000001", ["doc.type"] = "Supplier invoice", ["doc.date"] = "2026-06-12", ["doc.party"] = Guid.NewGuid().ToString("D"), ["doc.branch"] = Guid.NewGuid().ToString("D"),
+            ["doc.currency"] = "jod", ["doc.status"] = "Approved", ["doc.note"] = null, ["doc.total_net"] = "15.75", ["doc.total_tax"] = "0.00", ["doc.total_gross"] = "15.75", ["barcode_code128.number"] = "SI-2026-000001",
+        };
+        var line = new Dictionary<string, string?> { ["line_no"] = "1", ["item"] = Guid.NewGuid().ToString("D"), ["unit"] = Guid.NewGuid().ToString("D"), ["quantity"] = "3.00", ["warehouse"] = Guid.NewGuid().ToString("D"), ["line_net"] = "15.75" };
+        var data = new PrintRenderData(scalars, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>> { ["lines"] = [line] });
+        var port = new FakePort();
+        var who = new Principals { Current = new PrintTemplatePrincipal(User, Company, new HashSet<string>([PrintTemplatePermissions.Print])) };
+        var dicts = new OneDictionary(type, dict);
+        var svc = new DocumentPrintService(port, port, new Source(_ => new PrintDocumentData(type, id, "SI-2026-000001", true, data, "Approved")), new PrintTemplateLifecycle(port, who, dicts), who, dicts);
+        var pp = paper == "a4" ? PaperSize.A4 : paper == "a5" ? PaperSize.A5 : PaperSize.Thermal;
+        var t = port.AddTemplate(pp, true, type);
+        port.AddVersion(t, Hasm.Infrastructure.PrintTemplates.CommercialSources.StandardPrintTemplates.Body(type, paper, language)!);
+        var r = await svc.PrintAsync(type, id, pp, language);
+        Assert.True(r.IsOk, r.Code);
+        Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(r.Value!.Pdf, 0, 4));
+    }
 }
