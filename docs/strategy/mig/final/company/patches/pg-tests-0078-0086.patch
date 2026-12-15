@@ -1,9 +1,9 @@
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs
 new file mode 100644
-index 000000000..82694e328
+index 000000000..a378c462d
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,109 @@
 +using Npgsql;
 +using D = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign;
 +using V = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion;
@@ -63,7 +63,7 @@ index 000000000..82694e328
 +        await Refused(Guard, "does not match", InsVersion(id, 2, hash: "ABC"), Bump(id, 2, 2));   // the pattern CHECK is behind the hash guard
 +        await Refused(Guard, "immutable", $"UPDATE {V.Table} SET {V.BodyJson} = '{{}}' WHERE {V.DesignId} = '{id}'");
 +        await Refused(Guard, "immutable", $"DELETE FROM {V.Table} WHERE {V.DesignId} = '{id}'");
-+        await Refused(Guard, null, $"TRUNCATE {V.Table} CASCADE");
++        await Refused(Guard, "versions are immutable", $"TRUNCATE {V.Table} CASCADE");
 +        await Committed($"UPDATE {D.Table} SET {D.IsDisabled} = true, {D.Revision} = 2, {D.UpdatedAtUtc} = now() WHERE {D.Id} = '{id}'");
 +        await Refused(Guard, "enabled", InsVersion(id, 2), Bump(id, 3, 2));
 +        // mutants: the hash check and the immutability trigger removed
@@ -86,7 +86,7 @@ index 000000000..82694e328
 +        await Refused(Guard, "at most one", Bump(id, 2, 3));
 +        await Committed($"UPDATE {D.Table} SET {D.Visibility} = 2, {D.IsDisabled} = true, {D.Revision} = 2, {D.UpdatedAtUtc} = now() WHERE {D.Id} = '{id}'");
 +        await Refused(Guard, "never deleted", $"DELETE FROM {D.Table} WHERE {D.Id} = '{id}'");
-+        await Refused(Guard, null, $"TRUNCATE {D.Table} CASCADE");
++        await Refused(Guard, "report designs are never deleted", $"TRUNCATE {D.Table} CASCADE");
 +        await Off(D.Table, D.TrRow);   // mutant: the owner can then be reassigned
 +        await Committed($"UPDATE {D.Table} SET {D.OwnerUserId} = '{Guid.NewGuid()}', {D.Revision} = 3 WHERE {D.Id} = '{id}'");
 +    }
@@ -102,6 +102,7 @@ index 000000000..82694e328
 +    {
 +        await PrepareInventory();
 +        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
 +        var id = Guid.NewGuid();
 +        Assert.Equal((null, null), await RunOn(rt, InsDesign(id), InsVersion(id, 1)));
 +        Assert.Equal((null, null), await RunOn(rt, InsVersion(id, 2), Bump(id, 2, 2, names: "Renamed")));   // the version guard locks the header FOR NO KEY UPDATE
@@ -114,10 +115,10 @@ index 000000000..82694e328
 +}
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
 new file mode 100644
-index 000000000..d2d152dcc
+index 000000000..d6a5037ea
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,292 @@
 +using Npgsql;
 +using SR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;
 +using RQ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionRequest;
@@ -129,9 +130,9 @@ index 000000000..d2d152dcc
 +/// <summary>Statement builders of the company migration 0079 tables (stock reservations and the Q-R7 resolution record); every value is a literal so a test reads as the SQL a hostile writer would send.</summary>
 +public abstract class ReservationSqlBase : ChainPgTestBase
 +{
-+    protected static string InsRes(Guid id, Guid item, Guid wh, Guid by, string qty = "5", string? key = null, string expires = "now() + interval '1 day'", int status = 0, int revision = 1) =>
++    protected static string InsRes(Guid id, Guid item, Guid wh, Guid by, string qty = "5", string? key = null, string expires = "now() + interval '1 day'", int status = 0, int revision = 1, string created = "now()") =>
 +        $"INSERT INTO {SR.Table} ({SR.Id}, {SR.ItemId}, {SR.WarehouseId}, {SR.Quantity}, {SR.Status}, {SR.PurposeReference}, {SR.Reason}, {SR.IdempotencyKey}, {SR.RequestFingerprint}, {SR.CreatedBy}, {SR.CreatedAtUtc}, {SR.ExpiresAtUtc}, {SR.Revision}) " +
-+        $"VALUES ('{id}', '{item}', '{wh}', {qty}, {status}, NULL, 'hold', {(key is null ? "NULL" : $"'{key}'")}, {(key is null ? "NULL" : "'fp'")}, '{by}', now(), {expires}, {revision})";
++        $"VALUES ('{id}', '{item}', '{wh}', {qty}, {status}, NULL, 'hold', {(key is null ? "NULL" : $"'{key}'")}, {(key is null ? "NULL" : "'fp'")}, '{by}', {created}, {expires}, {revision})";
 +
 +    protected static string InsReq(Guid id, Guid item, Guid wh, Guid by, string shortfall = "3", string reference = "'REV-1'", string at = "now()", string? stamp = null) =>
 +        $"INSERT INTO {RQ.Table} ({RQ.Id}, {RQ.ItemId}, {RQ.WarehouseId}, {RQ.ReversalReference}, {RQ.Shortfall}, {RQ.Reason}, {RQ.RequestedBy}, {RQ.RequestedAtUtc}{(stamp is null ? "" : ", " + RQ.WrittenInXact)}) " +
@@ -196,6 +197,15 @@ index 000000000..d2d152dcc
 +        var service = await NewGoodsItem(type: 2);
 +        await Refused(Guard, "active goods item", InsRes(Guid.NewGuid(), service, wh, user));
 +        await Refused(Guard, "active goods item", InsRes(Guid.NewGuid(), Guid.NewGuid(), wh, user));   // no such item
++        foreach (var (lot, serial, expiry) in new[] { (true, false, false), (false, true, false), (false, false, true) })
++            await Refused(Guard, "tracked items", InsRes(Guid.NewGuid(), await NewGoodsItem(lot: lot, serial: serial, expiry: expiry), wh, user));   // Q-R3
++        await Refused(Guard, "not in the future", InsRes(Guid.NewGuid(), item, wh, user, created: "now() + interval '1 hour'", expires: "now() + interval '2 hours'"));
++        var inactiveItem = await NewGoodsItem();
++        await Sql($"UPDATE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Table} SET {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.IsActive} = false, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Revision} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Revision} + 1 WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Id} = '{inactiveItem}'");
++        await Refused(Guard, "active goods item", InsRes(Guid.NewGuid(), inactiveItem, wh, user));
++        var inactiveWh = await NewWarehouse();
++        await Sql($"UPDATE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Table} SET {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.IsActive} = false, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} + 1 WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Id} = '{inactiveWh}'");
++        await Refused(Guard, "active warehouse", InsRes(Guid.NewGuid(), item, inactiveWh, user));
 +        await Refused(Guard, "active warehouse", InsRes(Guid.NewGuid(), item, Guid.NewGuid(), user));   // no such warehouse
 +        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SR.Table}"));
 +        // mutant: without the row guard the non-goods item is accepted
@@ -228,7 +238,7 @@ index 000000000..d2d152dcc
 +        await Refused(Guard, "never change", $"UPDATE {SR.Table} SET {SR.Quantity} = 9, {SR.Revision} = 2 WHERE {SR.Id} = '{r1}'");
 +        await Refused(Guard, "advances by one", Release(r1, 3));
 +        await Refused(Guard, "never deleted", $"DELETE FROM {SR.Table} WHERE {SR.Id} = '{r1}'");
-+        await Refused(Guard, null, $"TRUNCATE {SR.Table} CASCADE");
++        await Refused(Guard, "reservations are never deleted", $"TRUNCATE {SR.Table} CASCADE");
 +        await Refused(Guard, "no automatic consumption", $"UPDATE {SR.Table} SET {SR.Status} = 3, {SR.Revision} = 2 WHERE {SR.Id} = '{r1}'");
 +        await Refused(Guard, "at or after its expiry", $"UPDATE {SR.Table} SET {SR.Status} = 2, {SR.ReleasedAtUtc} = now(), {SR.Revision} = 2 WHERE {SR.Id} = '{r1}'");
 +        await Refused(Guard, "not in the future", Release(r1, 2, at: "now() + interval '1 hour'"));
@@ -261,7 +271,7 @@ index 000000000..d2d152dcc
 +        await Committed(InsReq(req, item, wh, by));
 +        await Refused(Guard, "written once", $"UPDATE {RQ.Table} SET {RQ.Reason} = 'changed' WHERE {RQ.Id} = '{req}'");
 +        await Refused(Guard, "written once", $"DELETE FROM {RQ.Table} WHERE {RQ.Id} = '{req}'");
-+        await Refused(Guard, null, $"TRUNCATE {RQ.Table} CASCADE");
++        await Refused(Guard, "resolution request", $"TRUNCATE {RQ.Table} CASCADE");
 +        await Refused(Guard, "transaction stamp", InsReq(Guid.NewGuid(), item, wh, by, stamp: "1"));   // a forged stamp
 +        await Refused(Guard, "transaction time", InsReq(Guid.NewGuid(), item, wh, by, at: "now() - interval '1 minute'"));
 +        await Refused(Check, null, InsReq(Guid.NewGuid(), item, wh, by, shortfall: "0"));
@@ -292,7 +302,7 @@ index 000000000..d2d152dcc
 +        await Refused(Guard, "resolution_stale", InsReq(r2, item, wh1, by), InsSel(r2, d, revision: 2));   // no longer active
 +        await Refused(Guard, "never changed", $"UPDATE {RI.Table} SET {RI.RevisionAtSelection} = 2 WHERE {RI.RequestId} = '{req}'");
 +        await Refused(Guard, "never changed", $"DELETE FROM {RI.Table} WHERE {RI.RequestId} = '{req}'");
-+        await Refused(Guard, null, $"TRUNCATE {RI.Table} CASCADE");
++        await Refused(Guard, "selected reservations", $"TRUNCATE {RI.Table} CASCADE");
 +        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {RI.Table}"));
 +        // mutant: without the row trigger a later transaction widens the frozen set
 +        var e = await Reserve(item, wh1);
@@ -323,7 +333,7 @@ index 000000000..d2d152dcc
 +        await Refused(Unique, null, InsAppr(Guid.NewGuid(), req, u2));
 +        await Refused(Guard, "written once", $"UPDATE {RS.Table} SET {RS.ApprovedBy} = '{u1}' WHERE {RS.Id} = '{appr}'");
 +        await Refused(Guard, "written once", $"DELETE FROM {RS.Table} WHERE {RS.Id} = '{appr}'");
-+        await Refused(Guard, null, $"TRUNCATE {RS.Table} CASCADE");
++        await Refused(Guard, "resolution record", $"TRUNCATE {RS.Table} CASCADE");
 +        // stale: a selected reservation left the active state before the approval
 +        var c = await Reserve(item, wh);
 +        var stale = await Request(item, wh, u1, c);
@@ -377,6 +387,7 @@ index 000000000..d2d152dcc
 +    {
 +        var (item, wh, _) = await Fixture();
 +        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
 +        var u1 = Guid.NewGuid();
 +        var u2 = Guid.NewGuid();
 +        var a = Guid.NewGuid();
@@ -402,10 +413,10 @@ index 000000000..d2d152dcc
 +}
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs
 new file mode 100644
-index 000000000..0ae1a8ce3
+index 000000000..74837cb3c
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,132 @@
 +using Npgsql;
 +using T = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringTemplate;
 +using K = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRunSkip;
@@ -461,7 +472,7 @@ index 000000000..0ae1a8ce3
 +        await Committed($"UPDATE {T.Table} SET {T.EndDate} = '2026-12-31', {T.PayloadReference} = 'PL-2', {T.Revision} = 3 WHERE {T.Id} = '{id}'");
 +        await Committed(Unpause(id, 4));
 +        await Refused(Guard, "never deleted", $"DELETE FROM {T.Table} WHERE {T.Id} = '{id}'");
-+        await Refused(Guard, null, $"TRUNCATE {T.Table} CASCADE");
++        await Refused(Guard, "recurring templates are never deleted", $"TRUNCATE {T.Table} CASCADE");
 +        await Off(T.Table, T.TrRow);   // mutant: the cycle rule can then be changed
 +        await Committed($"UPDATE {T.Table} SET {T.Unit} = 2 WHERE {T.Id} = '{id}'");
 +    }
@@ -481,7 +492,7 @@ index 000000000..0ae1a8ce3
 +        await Committed(InsSkip(t, 2));   // a paused template can still skip a cycle
 +        await Refused(Guard, "written once", $"UPDATE {K.Table} SET {K.Reason} = 'x' WHERE {K.TemplateId} = '{t}' AND {K.CycleIndex} = 0");
 +        await Refused(Guard, "written once", $"DELETE FROM {K.Table} WHERE {K.TemplateId} = '{t}' AND {K.CycleIndex} = 0");
-+        await Refused(Guard, null, $"TRUNCATE {K.Table} CASCADE");
++        await Refused(Guard, "recurring run skip", $"TRUNCATE {K.Table} CASCADE");
 +        await Off(K.Table, K.TrUpdate);   // mutant
 +        await Committed($"UPDATE {K.Table} SET {K.Reason} = 'x' WHERE {K.TemplateId} = '{t}' AND {K.CycleIndex} = 0");
 +        await Off(K.Table, K.TrRow);   // mutant: a skip of a cycle that has a run is then accepted
@@ -525,6 +536,7 @@ index 000000000..0ae1a8ce3
 +    {
 +        await PrepareInventory();
 +        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
 +        var t = Guid.NewGuid();
 +        Assert.Equal((null, null), await RunOn(rt, InsTemplate(t)));
 +        Assert.Equal((null, null), await RunOn(rt, InsRun(Guid.NewGuid(), t, 0)));   // the claim guard reads the template FOR SHARE
@@ -693,10 +705,10 @@ index 000000000..288a5df9f
 +}
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs
 new file mode 100644
-index 000000000..cf9f54963
+index 000000000..f8db5cb78
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,238 @@
 +using Hasm.Infrastructure.CompanyDatabase;
 +using Hasm.Infrastructure.CompanyConfiguration;
 +using Hasm.Infrastructure.Ledger;
@@ -756,7 +768,7 @@ index 000000000..cf9f54963
 +        await Refused(Guard, "advances by one", $"UPDATE {SRC.Table} SET {SRC.NameEn} = 'x', {SRC.Revision} = 3 WHERE {SRC.Id} = '{id}'");
 +        await Committed($"UPDATE {SRC.Table} SET {SRC.NameEn} = 'Central bank', {SRC.IsActive} = false, {SRC.Revision} = 2, {SRC.UpdatedAtUtc} = now() WHERE {SRC.Id} = '{id}'");
 +        await Refused(Guard, "never deleted", $"DELETE FROM {SRC.Table} WHERE {SRC.Id} = '{id}'");
-+        await Refused(Guard, null, $"TRUNCATE {SRC.Table} CASCADE");
++        await Refused(Guard, "rate sources are never deleted", $"TRUNCATE {SRC.Table} CASCADE");
 +        await Off(SRC.Table, SRC.TrDelete);   // mutant
 +        await Committed($"DELETE FROM {SRC.Table} WHERE {SRC.Id} = '{id}'");
 +    }
@@ -769,7 +781,7 @@ index 000000000..cf9f54963
 +            string.Join("|", await Rows($"SELECT {KND.Code}::text || ':' || {KND.NameEn} || ':' || {KND.FeedsPostingRate}::text || ':' || {KND.IsEstimate}::text FROM {KND.Table} ORDER BY {KND.Code}")));
 +        await Refused(Guard, "never changed", $"UPDATE {KND.Table} SET {KND.NameEn} = 'x' WHERE {KND.Code} = 1");
 +        await Refused(Guard, "never changed", $"DELETE FROM {KND.Table} WHERE {KND.Code} = 3");
-+        await Refused(Guard, null, $"TRUNCATE {KND.Table} CASCADE");
++        await Refused(Guard, "rate kinds are never changed", $"TRUNCATE {KND.Table} CASCADE");
 +        await Refused(ForeignKey, null, InsRate(Guid.NewGuid(), 9, await Source()));   // an unknown kind
 +        await Committed($"INSERT INTO {KND.Table} ({KND.Code}, {KND.NameEn}, {KND.FeedsPostingRate}, {KND.IsEstimate}) VALUES (4, 'average', false, false)");   // widening needs no DROP
 +        await Committed(InsRate(Guid.NewGuid(), 4, await Source()));
@@ -814,7 +826,7 @@ index 000000000..cf9f54963
 +        await Refused(Guard, "not allowed", $"UPDATE {RATE.Table} SET {RATE.Status} = 4, {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");
 +        await Refused(Guard, "never changes", $"UPDATE {RATE.Table} SET {RATE.Rate} = 9, {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");   // the content
 +        await Refused(Guard, "never deleted", $"DELETE FROM {RATE.Table} WHERE {RATE.Id} = '{closing}'");
-+        await Refused(Guard, null, $"TRUNCATE {RATE.Table} CASCADE");
++        await Refused(Guard, "sourced rates are never deleted", $"TRUNCATE {RATE.Table} CASCADE");
 +        // a rejected rate stays rejected
 +        var other = await Proposed(2, date: "2026-04-30");
 +        await Committed(Decide(other, 4, checker, note: "'no evidence'"));
@@ -889,7 +901,7 @@ index 000000000..cf9f54963
 +        await Refused(Unique, null, Ins(account, maker, checker));
 +        await Refused(Guard, "written once", $"UPDATE {CLS.Table} SET {CLS.Basis} = 'x' WHERE {CLS.AccountId} = '{account}'");
 +        await Refused(Guard, "written once", $"DELETE FROM {CLS.Table} WHERE {CLS.AccountId} = '{account}'");
-+        await Refused(Guard, null, $"TRUNCATE {CLS.Table} CASCADE");
++        await Refused(Guard, "account classification", $"TRUNCATE {CLS.Table} CASCADE");
 +        await Off(CLS.Table, CLS.TrUpdate);   // mutant
 +        await Committed($"UPDATE {CLS.Table} SET {CLS.Basis} = 'x' WHERE {CLS.AccountId} = '{account}'");
 +    }
@@ -916,6 +928,7 @@ index 000000000..cf9f54963
 +    {
 +        await PrepareInventory();
 +        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
 +        var src = Guid.NewGuid();
 +        var rate = Guid.NewGuid();
 +        var maker = Guid.NewGuid();
@@ -936,17 +949,17 @@ index 000000000..cf9f54963
 +}
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs
 new file mode 100644
-index 000000000..35bf086e9
+index 000000000..badb889f3
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,31 @@
 +using Npgsql;
 +using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
 +using AUE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AuditUploadEvidence;
 +
 +namespace Hasm.Database.IntegrationTests;
 +
-+/// <summary>Company migration 0086 (V-58 indexed audit evidence): the partial index exists on the audit table for the upload event type, is usable for the lookup by subject, and the audit table keeps its append-only guards.</summary>
++/// <summary>Company migration 0086 (V-58 indexed audit evidence): the partial index exists on the audit table for the upload event type, serves the lookup by subject, and is not used for another event type.</summary>
 +public class Chain0086AuditEvidenceIndexTests : ChainPgTestBase
 +{
 +    [PostgresFact]
@@ -962,17 +975,21 @@ index 000000000..35bf086e9
 +        var plan = new List<string>();
 +        while (await r.ReadAsync()) plan.Add(r.GetString(0));
 +        Assert.Contains(plan, line => line.Contains(AUE.IxSubject));
-+        // no other event type is indexed by it (the predicate), and the audit table itself is untouched: its rows are still append-only
 +        await r.CloseAsync();
-+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_indexes WHERE tablename = '{Audit_.Table}' AND indexname = '{AUE.IxSubject}' AND indexdef NOT LIKE '%1600%'"));
++        // another event type is not served by the partial index (its predicate is the upload type only)
++        await using var other = new NpgsqlCommand($"EXPLAIN SELECT 1 FROM {Audit_.Table} WHERE {Audit_.SubjectId} = '{Guid.NewGuid()}' AND {Audit_.EventType} = 1601", conn);
++        await using var r2 = await other.ExecuteReaderAsync();
++        var otherPlan = new List<string>();
++        while (await r2.ReadAsync()) otherPlan.Add(r2.GetString(0));
++        Assert.DoesNotContain(otherPlan, line => line.Contains(AUE.IxSubject));
 +    }
 +}
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs b/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs
 new file mode 100644
-index 000000000..b892eb07b
+index 000000000..eca034e27
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,94 @@
 +using Hasm.Infrastructure.Access;
 +using Hasm.Infrastructure.CompanyConfiguration;
 +using Hasm.Infrastructure.CompanyDatabase;
@@ -1040,12 +1057,12 @@ index 000000000..b892eb07b
 +    private int seq;
 +
 +    /// <summary>An active goods item (type 1) with an untracked base unit.</summary>
-+    protected async Task<Guid> NewGoodsItem(int type = 1)
++    protected async Task<Guid> NewGoodsItem(int type = 1, bool lot = false, bool serial = false, bool expiry = false)
 +    {
-+        var code = "CH" + Interlocked.Increment(ref seq) + type;
++        var code = "CH" + Interlocked.Increment(ref seq) + type + (lot ? "L" : "") + (serial ? "S" : "") + (expiry ? "E" : "");
 +        var u = Ok(await Inv.CreateUnitAsync(Admin.Id, Company.Id, new UnitInput("PCS-" + code, "وحدة", "Piece", 3)));
 +        var g = Ok(await Inv.CreateGroupAsync(Admin.Id, Company.Id, new ItemGroupInput("G-" + code, "مجموعة", "Group", null, 1)));
-+        return Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput(code, "صنف", "Item", type, g.Id, u.Id, null, null, false, false, false, null, []))).Id;
++        return Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput(code, "صنف", "Item", type, g.Id, u.Id, null, null, lot, serial, expiry, null, []))).Id;
 +    }
 +
 +    private CompanyWarehouseService? warehouseService;
@@ -1057,5 +1074,13 @@ index 000000000..b892eb07b
 +        var main = (await Main()).Id;
 +        var code = "CW" + Interlocked.Increment(ref seq);
 +        return Ok(await warehouseService.CreateAsync(Admin.Id, Company.Id, new WarehouseInput(code, main, "مستودع", "Warehouse " + code, null, null, null, null, null, null, null, null))).Id;
++    }
++
++    /// <summary>The grants the role really holds equal the catalogue rows (review L-5): no violation and every required access, as SalesFoundationRuntimeRoleTests assert.</summary>
++    protected async Task AssertGrants(NpgsqlConnection runtime)
++    {
++        var role = CompanyRuntimeRole.NameFor(Company.PhysicalDatabaseName);
++        Assert.Empty(await CompanyRuntimePrivileges.FindViolationsAsync(runtime, role));
++        Assert.True(await CompanyRuntimePrivileges.HasRequiredAccessAsync(runtime, role));
 +    }
 +}
