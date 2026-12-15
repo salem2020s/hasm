@@ -5,16 +5,17 @@ namespace Hasm.Infrastructure.Ledger.FxRates;
 /// <summary>Rate kind (PHASE-3.18 slice c). Inert: nothing selects or invents a rate automatically.</summary>
 public enum RateKind { Spot, Closing, Estimated }
 
-public enum RateRecordStatus { Proposed, Confirmed }
+/// <summary>Mirrors the 0082 candidate status codes: 1 proposed, 2 confirmed, 3 superseded, 4 rejected. Superseding and rejecting are NOT implemented (0082 names no permission code for them): fail-closed gap, see FX-CLOSING-RATE-RECONCILIATION-2026-12-15.md.</summary>
+public enum RateRecordStatus { Proposed = 1, Confirmed = 2, Superseded = 3, Rejected = 4 }
 
 /// <summary>A rate record with its source label/reference, scoped to one company. Closing rates are immutable once confirmed.</summary>
 public sealed record SourcedRate(
     Guid Id, Guid CompanyId, string CurrencyCode, RateKind Kind, decimal Rate, DateOnly AsOf,
-    string SourceLabel, string? SourceReference, string? EstimateNote,
+    Guid? SourceId, string? SourceReference, string EvidenceReference, string? EstimateNote,
     Guid EnteredBy, DateTimeOffset EnteredAtUtc,
     RateRecordStatus Status, Guid? ConfirmedBy, DateTimeOffset? ConfirmedAtUtc);
 
-public sealed record SourcedRateInput(string? CurrencyCode, RateKind Kind, decimal? Rate, DateOnly? AsOf, string? SourceLabel, string? SourceReference, string? EstimateNote);
+public sealed record SourcedRateInput(string? CurrencyCode, RateKind Kind, decimal? Rate, DateOnly? AsOf, Guid? SourceId, string? SourceReference, string? EvidenceReference, string? EstimateNote);
 
 public sealed record RateWorkflowResult(bool Ok, string? Code, SourcedRate? Rate)
 {
@@ -25,8 +26,8 @@ public sealed record RateWorkflowResult(bool Ok, string? Code, SourcedRate? Rate
 /// <summary>
 /// Persistence port. Every operation is company scoped (a row of another company is never visible: it answers "not found").
 /// <see cref="TryConfirmAsync"/> is ONE atomic compare-and-set on the status (Proposed to Confirmed) that ALSO enforces the uniqueness
-/// of one confirmed closing rate per (company, currency, as-of); the production adapter needs the Class B company migration (see
-/// MIGRATION-REQUEST-1: a unique partial index on confirmed closing rows plus a conditional UPDATE); only the in-memory adapter exists.
+/// of one confirmed rate per (company, currency, kind, as-of); the production adapter needs the Class B company migration (see
+/// the 0082 candidate, docs/strategy/mig/final/company/0082_company_fx_rate_sources.sql.candidate: a unique partial index on confirmed rows per currency, kind and effective date plus a conditional UPDATE); only the in-memory adapter exists.
 /// </summary>
 public interface ISourcedRateStore
 {
@@ -35,7 +36,7 @@ public interface ISourcedRateStore
 
     /// <summary>
     /// Atomically confirms a Proposed row. Outcomes: success with the confirmed row; <c>rate_not_found</c> (also for another company);
-    /// <c>rate_already_confirmed</c>; <c>closing_rate_already_confirmed</c> (another confirmed closing rate exists for the same company, currency and as-of).
+    /// <c>rate_already_confirmed</c>; <c>closing_rate_already_confirmed</c> (another confirmed rate of the same kind exists for the same company, currency and as-of).
     /// </summary>
     Task<RateWorkflowResult> TryConfirmAsync(Guid companyId, Guid id, Guid confirmer, DateTimeOffset atUtc, CancellationToken ct);
 }
@@ -59,7 +60,7 @@ public sealed class InMemorySourcedRateStore : ISourcedRateStore
         {
             if (!_rows.TryGetValue(id, out var row) || row.CompanyId != companyId) return Task.FromResult(RateWorkflowResult.Fail("rate_not_found"));
             if (row.Status == RateRecordStatus.Confirmed) return Task.FromResult(RateWorkflowResult.Fail("rate_already_confirmed"));
-            if (row.Kind == RateKind.Closing && _rows.Values.Any(o => o.Id != id && o.CompanyId == companyId && o.Kind == RateKind.Closing && o.Status == RateRecordStatus.Confirmed
+            if (_rows.Values.Any(o => o.Id != id && o.CompanyId == companyId && o.Kind == row.Kind && o.Status == RateRecordStatus.Confirmed
                     && o.CurrencyCode == row.CurrencyCode && o.AsOf == row.AsOf))
                 return Task.FromResult(RateWorkflowResult.Fail("closing_rate_already_confirmed"));
             var confirmed = row with { Status = RateRecordStatus.Confirmed, ConfirmedBy = confirmer, ConfirmedAtUtc = atUtc };
@@ -70,15 +71,15 @@ public sealed class InMemorySourcedRateStore : ISourcedRateStore
 }
 
 /// <summary>
-/// Records a closing/spot/estimated rate with a mandatory source label and has it confirmed by an independent user (never the enterer).
+/// Records a closing/spot/estimated rate with a mandatory documented source (id of a 0082 rate source) and evidence reference and has it confirmed by an independent user (never the enterer).
 /// Boundary codes (inert, not enforced): entering = <c>company.exchangerates.create</c>, confirming a closing rate = <c>company.exchangerates.closing.approve</c>.
-/// Rules (intake review M-2): the currency must differ from the company's base currency; the as-of may not be in the future; an Estimated rate (21.19A) needs a 57A note
+/// Rules aligned to the 0082 candidate (observed rate: source and evidence, no estimate note; estimated rate: note and evidence; only a confirmed closing rate is usable; spot confirmation needs the posting-rate link of 0008, not modelled, so it is refused fail closed; one confirmed rate per currency, kind and as-of; superseding and rejecting are a documented gap). Rules (intake review M-2): the currency must differ from the company's base currency; the as-of may not be in the future; an Estimated rate (21.19A) needs a 57A note
 /// and can NOT be confirmed and is never usable for closing until the owner decides Q-FX-006 (fail closed); one confirmed closing rate per (company, currency, as-of);
 /// confirm is an atomic compare-and-set in the store and is company scoped. Confirmed rows are immutable. Stable codes.
 /// </summary>
 public sealed class ClosingRateConfirmationService(ISourcedRateStore store, TimeProvider clock)
 {
-    public const int MaxSourceLabel = 100, MaxReference = 200, MaxNote = 500;
+    public const int MaxReference = 200, MaxEvidence = 200, MaxNote = 2000;
 
     public async Task<RateWorkflowResult> ProposeAsync(Guid companyId, string baseCurrency, SourcedRateInput? input, Guid actor, CancellationToken ct)
     {
@@ -91,18 +92,26 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
         if (input.AsOf is null) return RateWorkflowResult.Fail("as_of_required");
         var now = clock.GetUtcNow();
         if (input.AsOf.Value > DateOnly.FromDateTime(now.UtcDateTime)) return RateWorkflowResult.Fail("as_of_in_future");
-        var label = input.SourceLabel?.Trim();
-        if (string.IsNullOrEmpty(label)) return RateWorkflowResult.Fail("source_label_required");
-        if (label.Length > MaxSourceLabel) return RateWorkflowResult.Fail("source_label_too_long");
         var reference = input.SourceReference?.Trim();
         if (reference is { Length: > MaxReference }) return RateWorkflowResult.Fail("source_reference_too_long");
+        var evidence = input.EvidenceReference?.Trim();
+        if (string.IsNullOrEmpty(evidence)) return RateWorkflowResult.Fail("evidence_required");
+        if (evidence.Length > MaxEvidence) return RateWorkflowResult.Fail("evidence_too_long");
         var note = input.EstimateNote?.Trim();
-        if (input.Kind == RateKind.Estimated && string.IsNullOrEmpty(note)) return RateWorkflowResult.Fail("estimate_note_required");
         if (note is { Length: > MaxNote }) return RateWorkflowResult.Fail("estimate_note_too_long");
-        if (input.Kind != RateKind.Estimated) note = null;
+        if (input.Kind == RateKind.Estimated)
+        {
+            if (string.IsNullOrEmpty(note)) return RateWorkflowResult.Fail("estimate_note_required");
+        }
+        else
+        {
+            if (input.SourceId is null || input.SourceId == Guid.Empty) return RateWorkflowResult.Fail("source_required");
+            if (!string.IsNullOrEmpty(note)) return RateWorkflowResult.Fail("estimate_note_not_allowed");
+            note = null;
+        }
 
         var row = new SourcedRate(Guid.NewGuid(), companyId, cur, input.Kind, ExchangeRateValidator.Normalize(input.Rate!.Value), input.AsOf.Value,
-            label, string.IsNullOrEmpty(reference) ? null : reference, note, actor, now, RateRecordStatus.Proposed, null, null);
+            input.SourceId, string.IsNullOrEmpty(reference) ? null : reference, evidence, note, actor, now, RateRecordStatus.Proposed, null, null);
         await store.AddAsync(row, ct);
         return RateWorkflowResult.Success(row);
     }
@@ -114,6 +123,7 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
         if (row.Status == RateRecordStatus.Confirmed) return RateWorkflowResult.Fail("rate_already_confirmed");
         if (row.EnteredBy == confirmer) return RateWorkflowResult.Fail("independent_confirmation_required");
         if (row.Kind == RateKind.Estimated) return RateWorkflowResult.Fail("estimated_rate_not_confirmable");
+        if (row.Kind == RateKind.Spot) return RateWorkflowResult.Fail("spot_rate_confirmation_not_supported");
         return await store.TryConfirmAsync(companyId, rateId, confirmer, clock.GetUtcNow(), ct);
     }
 
