@@ -112,16 +112,51 @@ public class ReservationPostingGuardTests
     }
 
     [Fact]
-    public void The_reader_names_and_the_active_expression_match_the_final_0079_candidate_and_the_shared_expression()
+    public void The_reader_names_and_the_active_status_literal_match_the_current_0079_candidate_and_the_enum()
     {
-        Assert.Equal("transaction_timestamp()", "transaction_timestamp()");
         Assert.Contains("transaction_timestamp()", SqlReservedStockReader.ActivePredicate);
         Assert.Contains($"{SqlReservedStockReader.Expires} > transaction_timestamp()", SqlReservedStockReader.ActivePredicate);
-        var gen = Path.Combine(Root(), "docs", "strategy", "mig", "final", "company", "CompanySchema.StockReservation.cs.candidate");
-        if (!File.Exists(gen)) return;
+        // the literal comes from the enum and the enum numbers are the stored numbers
+        Assert.Equal(0, (int)Hasm.Infrastructure.Inventory.Reservations.ReservationStatus.Active);
+        Assert.Equal($"{SqlReservedStockReader.Status} = 0 AND {SqlReservedStockReader.Expires} > transaction_timestamp()", SqlReservedStockReader.ActivePredicate);
+        var dir = Path.Combine(Root(), "docs", "strategy", "mig", "final", "company");
+        var gen = Path.Combine(dir, "CompanySchema.StockReservation.cs.candidate");
+        var sql = Path.Combine(dir, "0079_company_stock_reservations.sql.candidate");
+        Assert.True(File.Exists(gen), "the 0079 schema candidate is missing: this pin must not pass silently");
+        Assert.True(File.Exists(sql), "the 0079 SQL candidate is missing: this pin must not pass silently");
         var cand = File.ReadAllText(gen);
         foreach (var (logical, physical) in new[] { ("Table", SqlReservedStockReader.Table), ("ItemId", SqlReservedStockReader.Item), ("WarehouseId", SqlReservedStockReader.Warehouse), ("Quantity", SqlReservedStockReader.Quantity), ("Status", SqlReservedStockReader.Status), ("ExpiresAtUtc", SqlReservedStockReader.Expires), ("Id", SqlReservedStockReader.Id) })
             Assert.Contains($"public const string {logical} = \"{physical}\";", cand);
+        var text = File.ReadAllText(sql);
+        // the stored numbers: the CHECK admits 0..3 and the partial index (the active set) is "status = <active literal>"
+        Assert.Contains($"{SqlReservedStockReader.Status} IN (0, 1, 2, 3)", text);
+        Assert.Contains($"WHERE {SqlReservedStockReader.Status} = {SqlReservedStockReader.ActiveLiteral};", text);
+        Assert.Contains($"({SqlReservedStockReader.Status} = {SqlReservedStockReader.ActiveLiteral} AND c_1f07ec52 IS NULL", text);
+    }
+
+    private sealed class DeniedReader : IReservedStockReader
+    {
+        public Task<decimal?> ActiveSumAsync(CompanyAuditedWork work, Guid itemId, Guid warehouseId, CancellationToken ct) =>
+            throw new Npgsql.PostgresException("permission denied for table", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.InsufficientPrivilege);
+        public Task<IReadOnlyList<Guid>> ActiveIdsAsync(CompanyAuditedWork work, Guid itemId, Guid warehouseId, int max, CancellationToken ct) => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public async Task Missing_select_privilege_fails_closed_as_reservation_check_unavailable_and_never_skips_the_check()
+    {
+        var ex = await Assert.ThrowsAsync<CostingException>(() => ReservationPostingRule.EnsureCoveredAsync(new DeniedReader(), null!, Guid.NewGuid(), Guid.NewGuid(), 100m, CancellationToken.None));
+        Assert.Equal("reservation_check_unavailable", ex.Code);
+    }
+
+    /// <summary>Review L-4/follow-up: AppendEpochEntryAsync has no production caller; a caller may appear only together with the end-of-plan reservation check (the per-entry check is skipped in an epoch scope).</summary>
+    [Fact]
+    public void AppendEpochEntryAsync_gets_no_production_caller_without_the_end_of_plan_check()
+    {
+        foreach (var (path, text) in BackendSources())
+        {
+            var calls = Count(text, "AppendEpochEntryAsync(") - (Path.GetFileName(path) == "InventoryCostingService.Epoch.cs" ? 1 : 0);
+            if (calls > 0) Assert.Contains("EnsureReservationsCoveredAsync(", text);
+        }
     }
 
     [Fact]
