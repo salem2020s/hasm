@@ -85,6 +85,7 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
     public async Task<RateWorkflowResult> ProposeAsync(Guid companyId, string baseCurrency, SourcedRateInput? input, Guid actor, CancellationToken ct)
     {
         if (input is null) return RateWorkflowResult.Fail("body_required");
+        if (!Enum.IsDefined(input.Kind)) return RateWorkflowResult.Fail("rate_kind_invalid");
         var cur = input.CurrencyCode?.Trim().ToUpperInvariant();
         if (string.IsNullOrEmpty(cur) || cur.Length != 3 || !cur.All(c => c is >= 'A' and <= 'Z')) return RateWorkflowResult.Fail("currency_invalid");
         if (string.Equals(cur, baseCurrency?.Trim(), StringComparison.OrdinalIgnoreCase)) return RateWorkflowResult.Fail("currency_is_base");
@@ -125,6 +126,7 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
         if (row.EnteredBy == confirmer) return RateWorkflowResult.Fail("independent_confirmation_required");
         if (row.Kind == RateKind.Estimated) return RateWorkflowResult.Fail("estimated_rate_not_confirmable");
         if (row.Kind == RateKind.Spot) return RateWorkflowResult.Fail("spot_rate_confirmation_not_supported");
+        if (row.Kind != RateKind.Closing) return RateWorkflowResult.Fail("rate_kind_not_confirmable"); // only Closing is confirmable; an undefined kind never reaches here (refused at proposal)
         return await store.TryConfirmAsync(companyId, rateId, confirmer, clock.GetUtcNow(), ct);
     }
 
