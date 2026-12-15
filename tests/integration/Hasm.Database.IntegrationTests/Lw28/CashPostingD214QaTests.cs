@@ -49,6 +49,19 @@ public class CashPostingD214QaTests : CashVoucherPostingTestBase
     }
 
     [PostgresFact]
+    public async Task With_the_gate_open_a_back_dated_voucher_outside_every_open_fiscal_year_is_refused_and_writes_nothing()
+    {
+        await StartP();
+        await OpenViaSupportedComposition();
+        var (id, rev) = await Submitted("receipt", "qa-d214-0002", [25m], date: "2025-06-10");   // the only fiscal year is 2026
+        var approver = await Approver();
+        var r = await Approve(approver, id, rev);
+        Assert.NotEqual(HttpStatusCode.OK, r.Status);
+        Assert.Equal((0L, 0L), (await Entries(), await Approvals()));
+        Assert.Equal(0m, await Balance(CashGl));
+    }
+
+    [PostgresFact]
     public async Task Opening_the_gate_a_second_time_is_refused_and_the_helper_refuses_a_non_test_port()
     {
         await StartP();
