@@ -119,6 +119,12 @@ wsl.exe -d HASM-Worker -u $u --exec bash -lc 'git -C ~/hasm-local/LW-BATCH1 remo
 ```
 Then Cloud (not the owner) verifies: `git ls-remote origin refs/heads/local/LW-BATCH1` equals the local `git rev-parse HEAD`, and `git merge-base origin/local/LW-BATCH1 origin/<NEWBRANCH>` equals `<NEW>`. Do steps 5 and 6 BEFORE the first push: after a push the branch is published and a later rebase would be a force push.
 
+**Step 9b. Restore (NEW, required because the new base adds a project).** The new base contains `tests/support/Hasm.D214TestComposition`, referenced by `Hasm.Infrastructure.Tests` and `Hasm.Database.IntegrationTests`. Local builds with `--no-restore`, so without a restore the test projects fail with `NETSDK1004: Assets file ... Hasm.D214TestComposition ... not found` (observed by the lead on the merged head). The helper adds no NuGet package; restoring the solution generates its assets file. Run once, after step 6 and before the console restart (the owner, as for NEEDS N-1):
+```
+wsl.exe -d HASM-Worker -u $u --exec bash -lc 'cd ~/hasm-local/LW-BATCH1 && dotnet restore src/backend/Hasm.slnx 2>&1 | tail -4'
+```
+Expected: `Restored .../Hasm.D214TestComposition.csproj`. Network is needed only for packages not already in the NuGet cache.
+
 **Step 10. Restart.** Start the console with the unchanged line of `LW-BATCH1-LAUNCH.md` section 2 on the same clone, paste the same startup prompt (section 5 of the launch file: resume from `STATE.md`). The assignment's `ASSIGNMENT-LW-BATCH1.md` section 0 text about merging `origin/main` is superseded for this refresh by this file; tell Local in the first message: "Your base was moved to `<NEW>` (rebase of your unpublished commits, see `docs/local-worker/LW-BATCH1-REFRESH.md`); your commit SHAs changed, content is identical; `git log` and `STATE.md` are the truth; never rebase or merge yourself." Local's `STATE.md` rows that quote old SHAs should be corrected by Local in its next state update (the SHAs of its commits changed; the content did not).
 
 ## 4. Rollback (SCRATCH-RUN: `reset --hard` to the backup branch restored the old three commits)
