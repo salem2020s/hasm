@@ -18,11 +18,11 @@ public static class UpdateOpenMarkerGuard
     public static IReadOnlyDictionary<string, string> ReadOnly { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["approval-show"] = "prints a stored request; changes nothing",
-        ["audit-verify"] = "read-only verification", ["audit-readiness"] = "read-only report", ["audit-export"] = "read-only snapshot written to one NEW file outside the database",
+        ["audit-verify"] = "read-only verification", ["audit-readiness"] = "no database or audit write; creates the checkpoint directory (owner-only) when ABSENT and writes then deletes one probe file per stream there (no installation or update state)", ["audit-export"] = "no database write (least-privilege reader); writes one NEW owner-only export file, never overwrites",
         ["audit-export-verify"] = "offline verification of an export file; no database", ["audit-copy"] = "copies an export to a NEW file; no database, no installation state",
-        ["audit-retention-report"] = "read-only report", ["audit-retention-preview"] = "read-only preview", ["identity-audit-report"] = "read-only report",
-        ["encryption-key-retirement-report"] = "read-only report", ["backup-retention-plan"] = "plan only", ["backup-retention-preview"] = "read-only preview",
-        ["backup-hold-list"] = "read-only list", ["backup-status"] = "read-only status", ["tracking-precheck"] = "read-only precheck", ["postgres-preflight"] = "read-only preflight",
+        ["audit-retention-report"] = "read-only report", ["audit-retention-preview"] = "read-only preview", ["identity-audit-report"] = "no database or audit write; an optional --out writes (with --overwrite replaces) one owner-only report file",
+        ["encryption-key-retirement-report"] = "no database or audit write, no key material written; an optional --json writes one owner-only report file", ["backup-retention-preview"] = "no database, nothing written or deleted",
+        ["backup-hold-list"] = "reads the hold table; no write, no audit", ["backup-status"] = "read-only status", ["tracking-precheck"] = "read-only queries on the company database; no write, no audit", ["postgres-preflight"] = "read-only preflight",
         ["key-rotation-check"] = "read-only dry run", ["layout-check"] = "read-only installer layout validation", ["support-bundle"] = "writes one NEW diagnostics file; no database, no installation state",
         ["update-status"] = "prints the journal state", ["update-verify"] = "read-only package verifier",
     };
@@ -34,7 +34,7 @@ public static class UpdateOpenMarkerGuard
     };
 
     /// <summary>
-    /// The mutating commands (the default class): each calls <see cref="Require"/> first. Cloud wires them (REQUEST-001). Includes <c>provision-company</c> (creates and migrates a company database), the key generators (write key files), <c>identity-tag</c> (tags rows) and
+    /// The mutating commands (the default class): each calls <see cref="Require"/> first. Cloud wires them (REQUEST-001). Includes <c>backup-retention-plan</c> (E-1: it writes system audit event 2014 RetentionEvaluated through the admin connection and anchors the checkpoint, and takes no retention lock; inside an update window that row would be lost by a rename rollback while the checkpoint stays ahead), <c>provision-company</c> (creates and migrates a company database), the key generators (write key files), <c>identity-tag</c> (tags rows) and
     /// <c>update-preflight</c> (D-4: once check 4 is wired it creates and drops <c>hupdt</c> databases; the authoritative trial runs inside the apply, so a preflight during an open update has no purpose).
     /// </summary>
     public static IReadOnlyList<string> GuardRequired { get; } =
@@ -50,7 +50,7 @@ public static class UpdateOpenMarkerGuard
         "audit-anchor", "backup-company", "trial-restore-company", "drop-trial-restore", "backup-run", "backup-replicate", "backup-replica-verify", "backup-recovery-test",
         "backup-keys", "restore-cutover-request", "restore-cutover-execute", "restore-cutover-resume",
         "backup-destination-retire-request", "backup-destination-retire-approve", "backup-destination-attest", "backup-destination-attest-revoke", "backup-destination-confirm-independence",
-        "backup-retention-apply", "backup-hold-place",
+        "backup-retention-plan", "backup-retention-apply", "backup-hold-place",
     ];
 
     /// <summary>The guarded commands that already call <see cref="Require"/> (Cloud adds each in the change that wires it and its refusal test).</summary>
@@ -93,7 +93,7 @@ public static class UpdateOpenMarkerGuard
                 // prove absence: find the nearest existing ancestor and the next component below it
                 var child = full; var parent = Path.GetDirectoryName(child);
                 while (parent is not null && !fs.DirectoryExists(parent)) { child = parent; parent = Path.GetDirectoryName(child); }
-                if (parent is null) return false;                                                  // no existing ancestor at all: nothing can be open
+                if (parent is null) throw new UpdateApplyException(UnreadableCode);                  // E-4: no existing ancestor (an absent or inaccessible drive or share root) proves nothing: fail closed
                 if (fs.EntryNames(parent).Contains(Path.GetFileName(child), StringComparer.OrdinalIgnoreCase)) throw new UpdateApplyException(UnreadableCode);   // it exists but is inaccessible
                 return false;
             }

@@ -8,3 +8,5 @@ What:
 5. NOT DONE (decision needed): release of the PREVIOUS VERSION folder (`install/versions/<previous>`). It is a deletion of installation files, outside the retained-evidence rule but still destructive; Local wrote no deletion for it. Cloud/owner decide (keep N versions vs delete) and whether it belongs in `update-release`.
 6. Remove `update_commit_and_release` from `UnbuiltPrerequisites` in that change (and add the call-site tests).
 Behavior pinned in `UpdateDatabaseStepsTests` (7 new): trust hook before commit record; regression/failing installer leaves update Applied; refusals; release drops only owned copies, never a foreign one, archives (renames) the journal, never deletes it; idempotent re-run.
+
+**CLASSIFICATION (delta-2 E-5):** `update-resume`, `update-commit` and `update-release` are not yet in `ApprovalRouting.AdminCommands`; when Cloud registers them the guard pin test forces a classification: `update-resume` belongs in `UpdateOwn` (own-id marker rule), and `update-commit`/`update-release` must enforce the own-id marker rule (they do: `RequireOwnMarkerOrNone`) and be classified `UpdateOwn` too.

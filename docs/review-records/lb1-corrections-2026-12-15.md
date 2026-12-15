@@ -36,3 +36,14 @@ Executed: build 0 errors; `FullyQualifiedName~Update` 288 passed, 0 failed, 0 sk
 | D-4 LOW | `update-preflight` guarded | pin test | removed from guarded: KILLED (1) |
 | D-5 LOW | interface comment corrected; residual documented | `D5_a_half_copy_whose_own_cleanup_failed_...` | not-owned finding removed: KILLED (2) |
 | D-6 LOW | null live journal refused `trial_live_unreadable`; scope documented | `D6_an_unreadable_live_journal_...` | null check disabled: KILLED (1) |
+
+## Round 3: delta-2 findings E-1..E-5 (branch `claude/lb1-corrections-3`, from a3bb9f16)
+Executed: build 0 errors; `FullyQualifiedName~Update` 290 passed, 0 failed, 0 skipped; full `Hasm.Infrastructure.Tests` 6663 passed, 0 failed, 0 skipped. NOT RUN: PostgreSQL facts; integration build (unchanged source). Program.cs unchanged.
+
+| Finding | Change | Test | Mutation (executed) |
+|---|---|---|---|
+| E-1 HIGH | `backup-retention-plan` moved to `GuardRequired` (writes audit 2014 and the checkpoint, no retention lock). All 21 `ReadOnly` entries re-audited against the dispatch code (grep of every audit/DB write path plus reading each handler): no other audit append, checkpoint write, DB write or key-material write found | D1 test asserts it is guarded and not read-only | removed from guarded: KILLED (1); added to ReadOnly: KILLED (1) |
+| E-2 LOW | exact reasons for audit-readiness (checkpoint dir created when absent, probe file), identity-audit-report --out, encryption-key-retirement-report --json, audit-export; kept exempt (no database, audit or installation/update state) | n/a (text) | n/a |
+| E-3 LOW | pin test: the readiness item may be removed only when `CreateAsync` requires the holder; documented in REQUEST-002 | `E3_...` | item removed: KILLED (1) |
+| E-4 LOW | no existing ancestor -> `update_state_unreadable` | `E4_...` | reverted to return false: KILLED (1) |
+| E-5 LOW | classification of update-resume/commit/release noted in REQUEST-007 | n/a | n/a |
