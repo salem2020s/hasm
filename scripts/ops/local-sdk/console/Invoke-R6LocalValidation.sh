@@ -77,7 +77,7 @@ validate() (
     class="${entry%%=*}"
     # Named schema classes must use registered counts; fixed counts are also checked by the gate.
     if [[ "$entry" != *=* ]]; then
-      node -e 'const d=require(process.argv[1]).classes[process.argv[2]]; if(!d||!d.in_source||!Number.isInteger(d.registry)||d.registry<1){console.error('Missing source or registry entry: '+process.argv[2]);process.exit(2);} console.log(process.argv[2]+" expected="+d.registry)' "$run/classes-$item.json" "$class"
+      node -e 'const d=require(process.argv[1]).classes[process.argv[2]]; if(!d||!d.in_source||!Number.isInteger(d.registry)||d.registry<1){console.error("Missing source or registry entry: "+process.argv[2]);process.exit(2);} console.log(process.argv[2]+" expected="+d.registry)' "$run/classes-$item.json" "$class"
     else
       args+=(--expect "$entry")
     fi
@@ -95,7 +95,7 @@ summary=root.find(".//{*}ResultSummary")
 if c is None or summary is None:
     raise SystemExit("Previous unit TRX missing counters/summary")
 n=int(c.attrib["total"])
-if not n or int(c.attrib["passed"])!=n or int(c.attrib["executed"])!=n or int(c.attrib["failed"])!=0 or summary.attrib.get("outcome")!="Completed":
+if not n or int(c.attrib["passed"])!=n or int(c.attrib["executed"])!=n or int(c.attrib["failed"])!=0 or summary.attrib.get("outcome") not in ("Completed","Passed"):
     raise SystemExit("Previous unit TRX does not prove all tests passed")
 if sys.argv[2]=="b" and n!=6646:
     raise SystemExit("Unexpected Run B unit count")
