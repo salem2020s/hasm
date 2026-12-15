@@ -38,7 +38,9 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-MIG-005 | BLOCKED | no reference-history contract or SQL (NEEDS N-12) |
 | T-MIG-009 | BLOCKED | revision-3 stage contract absent; Cloud review/wiring (NEEDS N-12) |
 | T-ADM-004..006 | NOT-STARTED | |
-| T-RPT-001, 002, 005, 006, 007 | NOT-STARTED | |
+| T-RPT-002 | IN-PROGRESS | child: operational report definition coverage (V3OperationalReportDefinitionsTests 7/7: unique ids, real catalog permission codes, required date range, bilingual titles/columns, parameter sets, Find). No contract for further definitions found |
+| T-RPT-005, 006 | IN-PROGRESS | examined: design engine refuses design_mixed_currency (existing tests); persistence 0078 not authorized |
+| T-RPT-001, 007 | NOT-STARTED | 001 needs AR-004/SAL-001 statement source; 007 needs specialist/D-634 gate |
 | T-PRT-001 | IN-PROGRESS | child: print label resolver fail-closed tests (V3PrintLabelResolverFailClosedTests 9/9); permitted-name paths are PG facts (CommercialPrintSourceTests); P20 review/Cloud wiring pending |
 | T-PRT-003 | NOT-STARTED | |
 | T-PRT-002 | IN-PROGRESS | I02 slice delivered earlier |
