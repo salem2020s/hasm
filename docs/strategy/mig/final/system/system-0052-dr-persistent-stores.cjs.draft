@@ -3,7 +3,7 @@
 // Source: docs/strategy/mig/0055-DESIGN-RESOLUTION.md (D-641; Q3 revised through Opus reviews r1..r4 + fix cfedb5c5a) and docs/strategy/mig/drafts/0055_system_dr_stores.REVISED-PROPOSAL.md (Changes 1..4) applied to the base draft
 // docs/strategy/mig/drafts/0055_system_dr_stores.sql.draft (sha256 e8705d29...6f04, SUPERSEDED: its bytes are NOT authorizable). The three base tables keep the draft physical names; the NEW objects (high-water table, its guard, the nonce
 // insert guard) take opaque names derived as prefix + first 8 hex of SHA-256("hasm.system.dr-stores.v1:" + token) (the same seed as the draft). The draft's 24 h purge literal becomes 25 h and reads the high-water row.
-// No trigger switch (nothing is disabled). No grant (SystemRuntimePrivileges companion: SELECT and UPDATE(hw) on the high-water table, NO INSERT; nonce INSERT/SELECT/DELETE; key INSERT/SELECT/UPDATE of retired_at only).
+// No trigger switch (nothing is disabled). No grant in this file and NO API runtime-role grant on the four DR tables: every DR command runs in Hasm.Admin on the admin connection (review M-1); nothing is added to SystemRuntimePrivileges.
 // Usage:  node system-0052-dr-persistent-stores.cjs.draft --print | --write | --check
 const fs = require("fs");
 const path = require("path");
