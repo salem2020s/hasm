@@ -15,6 +15,13 @@ Branch `local/LW-BATCH1`. Nothing pushed, merged or approved by Local; the owner
 - LW-M18 M-B delivered as evidence: `lw-m18/T-QA-003-INVARIANTS-MATRIX.md` (8 invariants, 10 scenarios, gaps G-1..G-8) with a conformance test; final acceptance owner-reserved.
 - LW-M20 M-C delivered as procedure and pin: `lw-m20/T-QA-006-DRILLS.md`, pin test 8/8; reference PG classes 2/2 and 3/3. No drill executed.
 
+## Refreshed base a7bcfa4e (2026-12-15) — INTERIM, assignment NOT complete
+- Intake fixes M-1..M-4 and R-1..R-4 done; LW-M20 M-E/M-F Linux deploy files + 23 pin tests (not run on Linux).
+- LW-M16: 9 screens built (numbering register/continuity, statement (gated), ageing export, clearing balance, commercial reconciliation, stock valuation export, cheque report, daily transactions, document flow); targeted vitest 46 passed; Playwright/geometry/screenshots NOT RUN. Remaining: operational reports, tracking reports, bank-reconciliation screen; movement report blocked by contract gap.
+- LW-M21 M-D inert allocation write seam (closed gate); LW-M25 M-A scheduler + in-memory lease.
+- Backend on this base: unit 6113/6113, Api 455/455 (before the M21/M25 additions; those were run as filtered classes).
+- Not started: LW-M21 M-A..C, M22 (N-15), M23, M24, M26, M27, M28, M29; M25 M-B..D. The sections below that call M21..M29 blocked by N-11/N-12 are STALE.
+
 ## Blocked (recorded in NEEDS.md)
 N-2..N-14 (N-7 resolved). In short: LW-M16 screens (no LEAD-UNLOCK); LW-M20 M-D..G (P-12, Linux confirmation, P-21); LW-M21..M25 (no Cloud prerequisites in the base: permission codes, migrations after 0075, route mapping); LW-M26/M27 (backends not on base; frontend packages unverified); LW-M28/M29 (P-13, no instruction).
 
