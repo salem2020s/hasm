@@ -16,6 +16,9 @@ Sources registered (`:20-32`): journal, commercial documents, stock documents, s
 | GET | /api/v1/company/documents/{docType}/{id}/activity | the VIEW permission of the document type's own service (journal, commercial document, stock document, stocktake, cash voucher, cash transfer) | 200 activity | 403, 404 not_found | an unknown `docType` answers 404 not_found (`DocumentActivityService.cs:99-100`); body docType, id, status, number, revision, link, attachmentsSupported, plan[], decisions[], events[] (`:156-167`) |
 | GET | /api/v1/me/inbox/companies | session only (the caller's own active memberships) | 200 `{companies[]}` | 400 for any query key, 401 unauthenticated, 429 | counts per company (at most 50); a company needing MFA the session has not proven is `status: mfa_required` without counts; a company that fails or exceeds the 15 s overall bound is `status: unavailable` (`:169-202`) |
 
+## Request fields
+There is no request body in this group (read only). Inputs are query keys only: `source`, `offset`, `limit` on the list routes (any other key is `400 invalid_request` naming the field; `source` must be one of the registered approval source keys exposed by `InboxService.ApprovalSourceKeys`, `InboxService.cs:42`; an unknown one is refused), and none on summary and companies. The key strings of the alert sources (low stock, cheque due) were NOT re-verified here.
+
 ## Notes
 - The seen watermark and the mute settings are written through `/api/v1/me/preferences` keys `notificationsSeen` and `notificationsMute` (see [preferences](preferences.md) when present), not through this group.
 - Per-source permission codes are documented with each source's own reference file; they are not repeated here.
