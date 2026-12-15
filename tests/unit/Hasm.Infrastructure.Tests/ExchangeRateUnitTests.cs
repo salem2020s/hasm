@@ -80,7 +80,9 @@ public class ExchangeRateUnitTests
     public void The_permissions_are_company_wide_view_and_create_only_and_in_the_administrator_preset()
     {
         var codes = PermissionCatalog.Default.All.Select(p => p.Code).Where(c => c.StartsWith("company.exchangerates")).Order();
-        Assert.Equal(["company.exchangerates.create", "company.exchangerates.view"], codes);
+        // D-639: the closing-rate confirmation (catalogue only, privileged by action, in NO preset, not in the Company Administrator) is the only addition; the base resource is still view and create only.
+        Assert.Equal(["company.exchangerates.closing.approve", "company.exchangerates.create", "company.exchangerates.view"], codes);
+        Assert.DoesNotContain("company.exchangerates.closing.approve", PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
         Assert.Contains("company.exchangerates.create", PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
         Assert.DoesNotContain(PresetRoles.Definitions.Where(d => d.Key != PresetRoles.CompanyAdministratorId).SelectMany(d => d.Value.Permissions), p => p.StartsWith("company.exchangerates"));
     }
