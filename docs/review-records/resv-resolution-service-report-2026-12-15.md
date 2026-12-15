@@ -1,0 +1,29 @@
+# Q-R7 reservation-resolution application layer: implementation report (2026-12-15)
+
+Status: INERT, unit-tested with fakes; NOT independently reviewed; no SQL store; no route; no DI; gate default OFF. Design: `docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md` section 3; owner decision `OWNER-2026-12-15-RESERVATION-RESOLVE-TWO-CODES` (D-665).
+
+## What exists
+- `src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionModel.cs`: ports `IReservationResolutionStore` / `IReservationResolutionUnit` (position-locked unit of work), `IReservationResolutionAccess`, `IReservationResolutionPolicy`, `ReservationResolutionGate(false)`, records and codes. The two permission codes are string constants in ONE class (`ReservationResolutionPermissions`) with the comment that the catalogue entries are pending owner-authorized application; `PermissionCatalog`, `PrivilegedAccess` and the draft patch are untouched.
+- `ReservationResolutionService`: `RequestAsync` (code `.request`, warehouse scope, reversal found and visible, shortfall > 0, selected set holding at this position and covering the shortfall, request stored with the frozen set and each revision) and `ApproveAsync` (code `.approve`; a NEW unit of work; refuses requester == approver and approver == reversal author; re-checks every selected reservation still holds at the selected revision and that the selection still covers the recomputed shortfall, else `resolution_stale`; releases all or none, records the approval and audit). Unknown and hidden reversal/resolution/reservation give identical results (no existence oracle). Null dependencies throw at construction.
+- Status numbering (0 Active, 1 Released, 2 Expired, 3 Consumed) is the existing `ReservationStatus`; the 0079 draft column names are reached only through the store port. Audit events 1136 (requested) and 1137 (approved), 1135 per release.
+
+## Atomicity contract
+The store opens a new transaction per `WithPositionLockAsync`, commits on normal return, rolls back on any exception. The service throws an internal abort when a compare-and-set loses after earlier releases, so those releases roll back too (test: first release succeeds, second loses, nothing remains released).
+
+## Design note: what the future SqlStore needs (not implemented; no migration authorized)
+1. `FindReversalAsync`/`GetReversalAsync`: the posted reversal document (id, item, warehouse, author user), restricted to the code allow-list of mandatory reversals (design section 2); null otherwise. `ShortfallAsync`: sum of quantity of rows with status Active and expires_at > transaction_timestamp() for the position minus on-hand after the reversal.
+2. `WithPositionLockAsync`: the costing engine's position lock (warehouse then item), inside the company audited transaction; one transaction per call.
+3. `LockReservationsAsync`: `SELECT ... FROM stock_reservation WHERE item_id=@i AND warehouse_id=@w AND id = ANY(@ids) ORDER BY id FOR UPDATE` (after the position lock, contract 6.4).
+4. `ReleaseForResolutionAsync`: `UPDATE ... SET status=Released, release_kind=2, resolution_ref=@res, released_by, released_at_utc, release_reason, revision=revision+1 WHERE id=@id AND status=Active AND revision=@rev` (0 rows = false); the 0079 guard trigger and checks enforce the rest.
+5. Resolution storage: the request/approval record needs a table (id, reversal ref, item, warehouse, requested_by/at, approved_by/at, status, reason, shortfall, selected ids with revisions) with triggers requester != approver, immutable once approved, no delete; storage choice is still an open point of the design (section 5). `InsertRequestAsync` needs a partial unique index on pending per reversal; `RecordApprovalAsync` a Pending-to-Approved compare-and-set. Audit rows are written in the same transaction through the existing company audited transaction.
+6. Access adapter: same shape as `AccessServiceReservationAccess` using the two codes, available only after the catalogue entries exist.
+
+## Tests (tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationResolutionServiceTests.cs, 24 tests)
+Gate default off and refusal without touching the store; both permission codes (request code does not approve, approve code does not request); frozen set; scope; identical unknown/hidden errors for reversal, reservation and resolution; selection insufficient / no conflict / validation; one pending per reversal; approve in a different unit; requester refused; reversal author refused; approve twice; stale revision, expired, shortfall grown; exception mid-way and lost compare-and-set roll everything back; null dependencies.
+
+## Mutation proofs (each check disabled in the service, tests run, then restored)
+All red except where noted first: gate check, request permission, approve permission, requester == approver, reversal author, recomputed-shortfall coverage, same-position check, selection-insufficient check, hidden-resolution oracle (NotFound turned into Forbidden): each made exactly one test fail.
+Three mutations first SURVIVED (stale revision pre-check, holds/expiry pre-check, swallowed abort on lost compare-and-set) because the fake store's own compare-and-set or rollback hid them; three tests were added (permissive-CAS fake flag, lost-CAS on a later row) and the mutations rerun: each now fails one test. Final source restored; the service file diff against the committed version is empty.
+
+## L-5 (Local V2 Low, reservation service without permission boundary)
+Not applicable to this tree: the cited `StockReservationModel.cs` does not exist on this base, and the existing `ReservationService` already applies warehouse-scoped permission per call through `IReservationAccess` (create, release by creator or release code, hidden rows reported not found). The remaining L-5 items (idempotency key scope, `Same()` fingerprint, constant default span) belong to that other branch's service; not changed here.
