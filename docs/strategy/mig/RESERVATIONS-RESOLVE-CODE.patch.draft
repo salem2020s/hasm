@@ -1,0 +1,88 @@
+diff --git a/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs b/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs
+index bec0379aa..11d5b4020 100644
+--- a/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs
++++ b/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs
+@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
+ namespace Hasm.Infrastructure.Access;
+ 
+ /// <summary>What a permission allows. Names are persisted as lower-case suffixes of permission codes; never rename.</summary>
+-public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate, Correct, Import, Match, Review, Acknowledge, Design, Publish, Retire, Retry, Allocate, Request, Analyze, Release, Prepare, Accept, Run, Share, Flow, Register, Transition, Skip }
++public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate, Correct, Import, Match, Review, Acknowledge, Design, Publish, Retire, Retry, Allocate, Request, Analyze, Release, Prepare, Accept, Run, Share, Flow, Register, Transition, Skip, Resolve }
+ 
+ /// <summary>
+ /// Granularity at which a role assignment applies. Numeric values are persisted; never renumber.
+@@ -217,7 +217,8 @@ public sealed partial class PermissionCatalog
+         // company.migration.analyze (COMPANY scope, PRIVILEGED: the resource is in PrivilegedResources because Analyze is not a privileged action; D-096 when in doubt privileged, Q-MIG-002): the read-only migration analysis of Phase 3.27 M2b.
+         new("company.migration", ScopeKind.Company, [PermissionAction.Analyze, PermissionAction.Prepare, PermissionAction.Approve, PermissionAction.Apply, PermissionAction.Accept]),
+         // company.reservations.{view,create,release} (WAREHOUSE scope like company.stockbalance, ordinary; docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md section 7, D-257): there is deliberately NO override code (Q-INV-006 / Q-R7: a reservation is never overridden; a release is the explicit audited path).
+-        new("company.reservations", ScopeKind.Warehouse, [PermissionAction.View, PermissionAction.Create, PermissionAction.Release]),
++        new("company.reservations", ScopeKind.Warehouse, [PermissionAction.View, PermissionAction.Create, PermissionAction.Release, PermissionAction.Resolve]),
++        // company.reservations.resolve (WAREHOUSE scope, PRIVILEGED via PrivilegedPermissions; D-663, owner authorization of catalogue-only addition, RESERVATION-REVERSAL-RESOLUTION-DESIGN, D-662): the independent approval of a reversal-shortfall resolution (it releases reservations to let a reversal post). CATALOG ONLY: in NO preset, Company Administrator not widened, no route enforces it, no activation.
+         // company.exchangerates.closing.approve (COMPANY scope; privileged BY ACTION): the independent confirmation of a closing rate (Phase 3.18 slice (c), F18 maker-checker; entering the rate stays company.exchangerates.create). Q-FX-006 (exchangeability, multiple official rates) is OPEN: no code for it.
+         new("company.exchangerates.closing", ScopeKind.Company, [PermissionAction.Approve]),
+         // company.backdatedposting.override (COMPANY scope, PRIVILEGED by action and by resource): the dedicated back-date permission of Q-ACC-008 option C (D-554 precedent); it never bypasses a closed period (company.journalsoftclosed.post / the fiscal rules stay separate).
+@@ -528,7 +529,7 @@ public static class PresetRoles
+     /// <summary>Permission prerequisites of the Local Batch 1 milestones (D-639, catalogue only): in the catalog and in NO preset role (the Company Administrator is not widened; a grant needs the owner's exact-hash authorization, D-254).</summary>
+     /// <summary>CU-1 remaining catalogue-only codes (D-642): in the catalog and in NO preset role (the Company Administrator is not widened; a grant needs the owner's exact-hash authorization, D-254).</summary>
+     private static readonly string[] Cu1Codes = ["company.migration.prepare", "company.migration.approve", "company.migration.apply", "company.migration.accept", "company.migration.profile.request", "company.migration.profile.approve", "company.fxrevaluation.request", "company.fxrevaluation.approve", "company.fxclassification.configure", "company.reportdesigner.design", "company.reportdesigner.run", "company.reportdesigner.share", "company.commercialdocs.flow", "company.cheques.register", "company.cheques.transition", "company.recurring.create", "company.recurring.update", "company.recurring.skip"];
+-    private static readonly string[] PermPrereqCodes = ["company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.exchangerates.closing.approve", "company.backdatedposting.override"];
++    private static readonly string[] PermPrereqCodes = ["company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.reservations.resolve", "company.exchangerates.closing.approve", "company.backdatedposting.override"];
+     private static readonly string[] Lwm14ExportCodes = ["company.documentreports.export", "company.numbering.export", "company.allocations.view", "company.allocations.allocate", "company.allocations.unallocate.request", "company.allocations.unallocate.approve", "company.reconciliation.export", "company.stocktracking.export"];
+     /// <summary>The stock report export permission (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): in the catalog and in NO preset role (assigned explicitly by a company administrator).</summary>
+     private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
+diff --git a/src/backend/Hasm.Infrastructure/Access/PrivilegedAccess.cs b/src/backend/Hasm.Infrastructure/Access/PrivilegedAccess.cs
+index fb41287d4..4bcd0d768 100644
+--- a/src/backend/Hasm.Infrastructure/Access/PrivilegedAccess.cs
++++ b/src/backend/Hasm.Infrastructure/Access/PrivilegedAccess.cs
+@@ -56,6 +56,8 @@ public static class PrivilegedAccess
+         "company.cashaccounts.activate",
+         // D-642 delta review: a cheque transition (settle, return) has a money effect and no approve code exists; privileged until Q-CASH-007 is decided (D-096). company.cheques.register stays ordinary.
+         "company.cheques.transition",
++        // D-663: the approval of a reservation reversal-shortfall resolution releases reservations (a stock effect); privileged although the resource is ordinary (D-096, D-662).
++        "company.reservations.resolve",
+         // Phase 3.14 S2a: docs/PHASE-3.14.md section 6 lists view, create, submit and cancel of vouchers as ordinary and does NOT classify the voucher's update; its pin sentence (section 8) names "update" among the privileged
+         // actions. An unclassified permission is privileged (D-096, when in doubt), so editing a draft voucher counts as privileged until the lead or the owner says otherwise.
+         "company.cashvouchers.update",
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs b/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs
+index 55970c8f6..39f79146a 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs
+@@ -78,7 +78,7 @@ public class AccessModelTests
+         // LW-M14 wiring catalogue-only codes (D-638): in the catalog and in NO preset role (a preset grant needs the owner's exact-hash authorization, D-254).
+         string[] noPresetLwm14 = ["company.documentreports.export", "company.numbering.export", "company.allocations.view", "company.allocations.allocate", "company.allocations.unallocate.request", "company.allocations.unallocate.approve", "company.reconciliation.export", "company.stocktracking.export"];
+         // Permission prerequisites of the Local Batch 1 milestones (D-639): catalogue only, in NO preset role.
+-        string[] noPresetPrereq = ["company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.exchangerates.closing.approve", "company.backdatedposting.override"];
++        string[] noPresetPrereq = ["company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.reservations.resolve", "company.exchangerates.closing.approve", "company.backdatedposting.override"];
+         // CU-1 remaining catalogue-only codes (D-642): catalogue only, in NO preset role.
+         string[] noPresetCu1 = ["company.migration.prepare", "company.migration.approve", "company.migration.apply", "company.migration.accept", "company.migration.profile.request", "company.migration.profile.approve", "company.fxrevaluation.request", "company.fxrevaluation.approve", "company.fxclassification.configure", "company.reportdesigner.design", "company.reportdesigner.run", "company.reportdesigner.share", "company.commercialdocs.flow", "company.cheques.register", "company.cheques.transition", "company.recurring.create", "company.recurring.update", "company.recurring.skip"];
+         Assert.All(noPresetCu1, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs b/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs
+index a3b72772b..5b28dd8be 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs
+@@ -115,7 +115,7 @@ public class PrivilegedAccessTests
+         foreach (var (code, scope, privileged) in new[]
+         {
+             ("company.migration.analyze", ScopeKind.Company, true), ("company.reservations.view", ScopeKind.Warehouse, false), ("company.reservations.create", ScopeKind.Warehouse, false),
+-            ("company.reservations.release", ScopeKind.Warehouse, false), ("company.exchangerates.closing.approve", ScopeKind.Company, true), ("company.backdatedposting.override", ScopeKind.Company, true),
++            ("company.reservations.release", ScopeKind.Warehouse, false), ("company.reservations.resolve", ScopeKind.Warehouse, true), ("company.exchangerates.closing.approve", ScopeKind.Company, true), ("company.backdatedposting.override", ScopeKind.Company, true),
+         })
+         {
+             Assert.True(c.TryGet(code, out var p), code);
+@@ -124,14 +124,14 @@ public class PrivilegedAccessTests
+         }
+         // the resource sets are exactly the pinned ones (no code beyond the six exists for these resources)
+         Assert.Contains("company.migration.analyze", c.All.Select(p => p.Code));   // CU-1 (D-642) adds prepare/approve/apply/accept and profile.request/approve: pinned in the D-642 test
+-        Assert.Equal(["company.reservations.create", "company.reservations.release", "company.reservations.view"], c.All.Where(p => p.Code.StartsWith("company.reservations.", StringComparison.Ordinal)).Select(p => p.Code).OrderBy(x => x, StringComparer.Ordinal).ToArray());
++        Assert.Equal(["company.reservations.create", "company.reservations.release", "company.reservations.resolve", "company.reservations.view"], c.All.Where(p => p.Code.StartsWith("company.reservations.", StringComparison.Ordinal)).Select(p => p.Code).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+         Assert.Equal(["company.exchangerates.closing.approve"], c.All.Where(p => p.Code.StartsWith("company.exchangerates.closing.", StringComparison.Ordinal)).Select(p => p.Code).ToArray());
+         Assert.Equal(["company.backdatedposting.override"], c.All.Where(p => p.Code.StartsWith("company.backdatedposting.", StringComparison.Ordinal)).Select(p => p.Code).ToArray());
+         // deliberately NOT created (D-639, D-642): the provisional `exchangerates.confirm` (it is closing.approve), reservation override (Q-R7); the FX run and migration duty codes were created later by D-642
+         foreach (var code in new[] { "company.exchangerates.confirm", "company.reservations.override" })
+             Assert.False(c.TryGet(code, out _), code);
+         // no preset holds any of them and the Company Administrator is not widened
+-        foreach (var code in new[] { "company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.exchangerates.closing.approve", "company.backdatedposting.override" })
++        foreach (var code in new[] { "company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.reservations.resolve", "company.exchangerates.closing.approve", "company.backdatedposting.override" })
+             Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
+     }
+ 
