@@ -1,7 +1,8 @@
 # Owner-only launch. Do not execute before ChatGPT issues exact admitted base SHA.
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$ApprovedBase,
-      [switch]$AutoPublishIntake)
+      [switch]$AutoPublishIntake,
+      [switch]$ResumeExisting)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $repo='C:\HASM\Repository'
@@ -25,11 +26,19 @@ $requiredIds=@('P-REC','P-RPT','P-RES','P-FXS','P-PUR','P-SAL','P-QA')
 $actualIds=@($m.phases | ForEach-Object { $_.id })
 if ($actualIds.Count -ne $requiredIds.Count -or @($requiredIds | Where-Object { $_ -cnotin $actualIds }).Count -ne 0) { throw 'Full LB-NEXT seven-phase admission required' }
 Invoke-Checked 'wsl.exe' @('-d','HASM-Worker','-u','salem','--exec','env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','bash',"$tools/Preflight-HasmLBNext.sh")
+if ($ResumeExisting) {
+    $baseFile='\\wsl.localhost\HASM-Worker\home\salem\hasm-local\lb-next\.local-worker\BASE_SHA'
+    if (-not (Test-Path -LiteralPath $baseFile)) { throw 'No existing workspace; use normal launch after admission' }
+    if ((Get-Content -LiteralPath $baseFile -Raw).Trim() -cne $ApprovedBase) { throw 'Existing workspace belongs to a different launch pin' }
+    Invoke-Checked 'wsl.exe' @('-d','HASM-Worker','-u','salem','--exec','env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','/home/salem/hasm-local/.venv/bin/python',"$kit/hasm_console_lb_next.py",'--supervised','--workdir',$worker,'--phase-check')
+    Write-Host 'Resuming existing workspace. No reset, rebase or second bridge. Keep or restart the owner bridge separately if necessary.'
+} else {
 Invoke-Checked 'wsl.exe' @('-d','HASM-Worker','-u','salem','--exec','env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','bash',"$tools/Prepare-HasmLBNext.sh",$ApprovedBase)
 $bridge=Join-Path $PSScriptRoot 'Invoke-HasmLBNextOwnerBridge.ps1'
 $argsBridge=@('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $bridge + '"'),'-ApprovedBase',$ApprovedBase,'-Mode','Stage','-Watch','-IntervalSeconds','120')
 if ($AutoPublishIntake) { $argsBridge+='-AutoPublishIntake' }
 Start-Process -FilePath 'pwsh.exe' -ArgumentList $argsBridge
+}
 $prev=$env:WSLENV
 try {
     $items=@($prev -split ':' | Where-Object { $_ -and $_ -notmatch '^ANTHROPIC_API_KEY(/|$)' })
