@@ -97,7 +97,7 @@ public class ReservationResolutionStoreFacts : NegativeStockTestBase
         Fails(await svc.RequestAsync(maker, Company.Id, Req(held)), ConfigStatus.Conflict, ReservationResolutionCodes.NoConflict);
         src.OnHandAfter = 4m;
         Fails(await svc.RequestAsync(maker, Company.Id, new ResolutionRequest("REV-UNKNOWN", [held], "x")), ConfigStatus.NotFound, ReservationResolutionCodes.ReversalNotFound);
-        var other = await Reserve(5m, Avg);                              // a reservation of another position is reported as not found
+        src.OnHandAfter = 2m; var other = await Reserve(5m, Avg);       // 3 held against 2: a real shortfall, so the other-position reservation is reported as not found
         Fails(await svc.RequestAsync(maker, Company.Id, Req(other)), ConfigStatus.NotFound, ReservationResolutionCodes.ReservationNotFound);
         Assert.Equal(before, (await Rows(RQ.Table), await Rows(IT.Table), await Rows(Audit_.Table), await Rows(PO.Table)));
         // the default source knows no reversal: fail closed
