@@ -37,14 +37,70 @@ public sealed class FixedAllocationApprovalAuthority(bool allow) : IAllocationAp
     public Task<bool> MayApproveAsync(Guid userId, Guid companyId, Guid requestId, CancellationToken ct) => Task.FromResult(allow);
 }
 
+/// <summary>Test seam: what the guard needs to know (permissions and the branch of a target or source). Production adapter: <see cref="PgScopeFacts"/>.</summary>
+internal interface IAllocationScopeFacts
+{
+    Task<EffectivePermissions> EffectiveAsync(Guid userId, Guid companyId, CancellationToken ct);
+    Task<Guid?> BranchOfDocumentAsync(Guid companyId, Guid documentId, CancellationToken ct);
+    Task<Guid?> BranchOfVoucherAsync(Guid companyId, Guid voucherId, CancellationToken ct);
+}
+
+/// <summary>Test seam over the audited <see cref="AllocationService"/> (the wrapper calls it only after the guard).</summary>
+internal interface IAllocationOperations
+{
+    Task<AllocationRecordView?> GetAsync(Guid companyId, Guid id, CancellationToken ct);
+    Task<ConfigResult<AllocationRecordView>> RequestAsync(Guid actor, Guid companyId, AllocationInput input, CancellationToken ct);
+    Task<ConfigResult<AllocationRecordView>> ApproveAsync(Guid approver, Guid companyId, Guid requestId, CancellationToken ct);
+    Task<ConfigResult<AllocationRecordView>> RequestUnallocationAsync(Guid actor, Guid companyId, Guid allocationId, decimal? amount, string? reason, string? key, CancellationToken ct);
+    Task<ConfigResult<AllocationRecordView>> ApproveUnallocationAsync(Guid approver, Guid companyId, Guid requestId, CancellationToken ct);
+}
+
+internal sealed class PgScopeFacts(AccessService access, CompanyDatabaseResolver resolver) : IAllocationScopeFacts
+{
+    public Task<EffectivePermissions> EffectiveAsync(Guid userId, Guid companyId, CancellationToken ct) => access.GetEffectivePermissionsAsync(userId, companyId, ct);
+
+    private async Task<Guid?> BranchAsync(Guid companyId, string sql, Guid id, CancellationToken ct)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var q = new NpgsqlCommand(sql, conn);
+        q.Parameters.AddWithValue("id", id);
+        return await q.ExecuteScalarAsync(ct) is Guid g ? g : null;
+    }
+
+    public Task<Guid?> BranchOfDocumentAsync(Guid companyId, Guid documentId, CancellationToken ct) => BranchAsync(companyId, $"SELECT {CD.BranchId} FROM {CD.Table} WHERE {CD.Id} = @id", documentId, ct);
+    public Task<Guid?> BranchOfVoucherAsync(Guid companyId, Guid voucherId, CancellationToken ct) => BranchAsync(companyId, $"SELECT {CV.BranchId} FROM {CV.Table} WHERE {CV.Id} = @id", voucherId, ct);
+}
+
+internal sealed class AllocationOperations(AllocationService inner) : IAllocationOperations
+{
+    public Task<AllocationRecordView?> GetAsync(Guid companyId, Guid id, CancellationToken ct) => inner.GetAsync(companyId, id, ct);
+    public Task<ConfigResult<AllocationRecordView>> RequestAsync(Guid actor, Guid companyId, AllocationInput input, CancellationToken ct) => inner.RequestAsync(actor, companyId, input, ct);
+    public Task<ConfigResult<AllocationRecordView>> ApproveAsync(Guid approver, Guid companyId, Guid requestId, CancellationToken ct) => inner.ApproveAsync(approver, companyId, requestId, ct);
+    public Task<ConfigResult<AllocationRecordView>> RequestUnallocationAsync(Guid actor, Guid companyId, Guid allocationId, decimal? amount, string? reason, string? key, CancellationToken ct) => inner.RequestUnallocationAsync(actor, companyId, allocationId, amount, reason, key, ct);
+    public Task<ConfigResult<AllocationRecordView>> ApproveUnallocationAsync(Guid approver, Guid companyId, Guid requestId, CancellationToken ct) => inner.ApproveUnallocationAsync(approver, companyId, requestId, ct);
+}
+
 /// <summary>
 /// LW-M21 M-D: the permission wrapper that <see cref="AllocationService"/> deliberately lacks (inert: no endpoint is mapped by Local; Cloud wires it). Fail closed in this order: (1) the caller must hold the code for the operation at the branch of the TARGET document
 /// (a document the caller cannot see answers not found, never forbidden, so existence does not leak), (2) the gate must be open (<c>allocation_writes_not_enabled</c>, PreconditionFailed: the endpoint answers 501), (3) the audited service runs unchanged.
 /// Codes (final catalogue, D-637/D-638; no new code, no preset grant): REQUESTING an allocation uses <c>company.allocations.allocate</c> (prepares and requests only, never approves). APPROVING an allocation is the independent financial approval and is decided by
 /// <see cref="IAllocationApprovalAuthority"/> (production: denies, fail closed); an un-allocation uses <c>company.allocations.unallocate.request</c> and <c>.approve</c> (privileged by action).
 /// </summary>
-public sealed class AuthorizedAllocationService(AccessService access, AllocationService allocations, CompanyDatabaseResolver resolver, IAllocationWriteGate gate, IAllocationApprovalAuthority authority)
+public sealed class AuthorizedAllocationService
 {
+    private readonly IAllocationScopeFacts facts;
+    private readonly IAllocationOperations allocations;
+    private readonly IAllocationWriteGate gate;
+    private readonly IAllocationApprovalAuthority authority;
+
+    public AuthorizedAllocationService(AccessService access, AllocationService allocations, CompanyDatabaseResolver resolver, IAllocationWriteGate gate, IAllocationApprovalAuthority authority)
+        : this(new PgScopeFacts(access, resolver), new AllocationOperations(allocations), gate, authority) { }
+
+    internal AuthorizedAllocationService(IAllocationScopeFacts facts, IAllocationOperations allocations, IAllocationWriteGate gate, IAllocationApprovalAuthority authority)
+    {
+        this.facts = facts; this.allocations = allocations; this.gate = gate; this.authority = authority;
+    }
+
     public const string ApprovalNotAuthorizedCode = "allocation_approval_not_authorized";
     public const string Allocate = "company.allocations.allocate";
     public const string UnallocateRequest = "company.allocations.unallocate.request";
@@ -52,23 +108,6 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
     public const string GateClosedCode = "allocation_writes_not_enabled";
 
     private static ConfigResult<AllocationRecordView> Fail(ConfigStatus status, string code) => ConfigResult<AllocationRecordView>.Fail(status, code);
-
-    private async Task<Guid?> BranchOfDocumentAsync(Guid companyId, Guid documentId, CancellationToken ct)
-    {
-        await using var conn = await resolver.OpenAsync(companyId, ct);
-        await using var q = new NpgsqlCommand($"SELECT {CD.BranchId} FROM {CD.Table} WHERE {CD.Id} = @id", conn);
-        q.Parameters.AddWithValue("id", documentId);
-        return await q.ExecuteScalarAsync(ct) is Guid g ? g : null;
-    }
-
-    private async Task<Guid?> BranchOfSourceAsync(Guid companyId, AllocationSourceKind kind, Guid sourceId, CancellationToken ct)
-    {
-        if (kind == AllocationSourceKind.Document) return await BranchOfDocumentAsync(companyId, sourceId, ct);
-        await using var conn = await resolver.OpenAsync(companyId, ct);
-        await using var q = new NpgsqlCommand($"SELECT {CV.BranchId} FROM {CV.Table} WHERE {CV.Id} = @id", conn);
-        q.Parameters.AddWithValue("id", sourceId);
-        return await q.ExecuteScalarAsync(ct) is Guid g ? g : null;
-    }
 
     /// <summary>
     /// Opus intake M-1: the SOURCE (cash voucher or credit document) must be covered by the same code at ITS branch, exactly like the target. A source the caller may not see is answered with the SAME
@@ -82,11 +121,11 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
     /// <summary>Common guard: held anywhere (else forbidden), branch of the target visible (else not found), branch of the source visible when one is named (else the unknown-source answer), then the gate.</summary>
     private async Task<ConfigResult<AllocationRecordView>?> GuardAsync(Guid userId, Guid companyId, string code, Guid targetDocumentId, CancellationToken ct, (AllocationSourceKind Kind, Guid Id)? source = null)
     {
-        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        var eff = await facts.EffectiveAsync(userId, companyId, ct);
         if (!eff.HeldPermissionCodes.Contains(code)) return Fail(ConfigStatus.Forbidden, "forbidden");
-        var branch = await BranchOfDocumentAsync(companyId, targetDocumentId, ct);
+        var branch = await facts.BranchOfDocumentAsync(companyId, targetDocumentId, ct);
         if (branch is not { } b || !eff.Has(code, ScopeTarget.Branch(b))) return Fail(ConfigStatus.NotFound, "not_found");
-        if (source is { } s && !SourceVisible(eff, code, await BranchOfSourceAsync(companyId, s.Kind, s.Id, ct))) return SourceNotFound(s.Kind);
+        if (source is { } s && !SourceVisible(eff, code, await (s.Kind == AllocationSourceKind.Document ? facts.BranchOfDocumentAsync(companyId, s.Id, ct) : facts.BranchOfVoucherAsync(companyId, s.Id, ct)))) return SourceNotFound(s.Kind);
         if (!gate.IsOpen) return Fail(ConfigStatus.PreconditionFailed, GateClosedCode);
         return null;
     }
@@ -96,10 +135,10 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
         if (input is null) return ConfigResult<AllocationRecordView>.Invalid([new FieldError("body", "required")]);
         if (input.TargetDocumentId == Guid.Empty)
         {
-            var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+            var eff = await facts.EffectiveAsync(userId, companyId, ct);
             return eff.HeldPermissionCodes.Contains(Allocate) ? ConfigResult<AllocationRecordView>.Invalid([new FieldError("targetDocumentId", "required")]) : Fail(ConfigStatus.Forbidden, "forbidden");
         }
-        if (await GuardAsync(userId, companyId, Allocate, input.TargetDocumentId, ct, (input.SourceKind, input.SourceId)) is { } refused) return refused;
+        if (await GuardAsync(userId, companyId, Allocate, input.TargetDocumentId, ct, SourceOf(input)) is { } refused) return refused;
         return await allocations.RequestAsync(userId, companyId, input, ct);
     }
 
@@ -132,12 +171,15 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
         return await allocations.ApproveUnallocationAsync(userId, companyId, unallocationRequestId, ct);
     }
 
+    /// <summary>Opus L-b: an undefined kind or an empty id is not judged here; the audited service answers with its precise input errors.</summary>
+    private static (AllocationSourceKind, Guid)? SourceOf(AllocationInput i) => Enum.IsDefined(i.SourceKind) && i.SourceId != Guid.Empty ? (i.SourceKind, i.SourceId) : null;
+
     private static (AllocationSourceKind, Guid)? SourceOf(AllocationRecordView v) => (v.VoucherId ?? v.SourceDocumentId) is { } id ? (v.SourceKind, id) : null;
 
     /// <summary>An unknown id: a caller without the code still gets forbidden (no probing), otherwise not found.</summary>
     private async Task<ConfigResult<AllocationRecordView>> UnknownAsync(Guid userId, Guid companyId, string code, string notFoundCode, CancellationToken ct)
     {
-        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        var eff = await facts.EffectiveAsync(userId, companyId, ct);
         return eff.HeldPermissionCodes.Contains(code) ? Fail(ConfigStatus.NotFound, notFoundCode) : Fail(ConfigStatus.Forbidden, "forbidden");
     }
 }

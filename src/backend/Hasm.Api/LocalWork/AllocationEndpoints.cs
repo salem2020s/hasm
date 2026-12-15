@@ -64,7 +64,7 @@ public static class AllocationEndpoints
         if (body is null) return Lw14Http.Bad("body", "required");
         var direction = body.Direction switch { "receivable" => AllocationDirection.Receivable, "payable" => AllocationDirection.Payable, _ => (AllocationDirection)0 };
         var sourceKind = body.SourceKind switch { "cash_voucher" => AllocationSourceKind.CashVoucher, "document" => AllocationSourceKind.Document, _ => (AllocationSourceKind)0 };
-        // the service answers 403/404/501 first (it needs the target id to scope the check); a body that is not even shaped like a request is judged after the guard through the service input rules
+        // the service answers 403/404/501 first (it needs the target id to scope the check); a malformed amount is judged first (syntax only, after authentication, names no resource); the other input rules are judged by the service after the guard
         if (!TryAmount(body.Amount, out var amount)) return Lw14Http.Bad("amount");   // Opus L-2: a malformed or missing amount is invalid input (same answer as the un-allocation route), never silently 0; it names no resource, so nothing leaks
         var input = new AllocationInput(direction, sourceKind, body.SourceId ?? Guid.Empty, body.TargetDocumentId ?? Guid.Empty, amount, body.IdempotencyKey);
         return Answer(await svc.RequestAsync(actor!.UserId, actor.CompanyId, input, http.RequestAborted));
