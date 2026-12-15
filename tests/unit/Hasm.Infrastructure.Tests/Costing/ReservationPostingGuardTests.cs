@@ -163,7 +163,7 @@ public class ReservationPostingGuardTests
     public void L5_the_store_port_documents_the_engine_position_lock_requirement()
     {
         var s = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Inventory", "Reservations", "ReservationModel.cs"));
-        Assert.Contains("LockPositionsInWorkAsync", s);
+        Assert.Contains("position-lock helper in <c>InventoryCostingService</c>", s);
         Assert.Contains("advisory lock", s);
     }
 
