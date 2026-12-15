@@ -1,4 +1,4 @@
--- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration 0079 (PLACEHOLDER number, lead's Alternative B, D-645; renumbering changes this text and the hash): stock reservations.
+-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration 0079 (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): stock reservations.
 -- Forward-only and ADDITIVE: ONE new table, its guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 -- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
 -- ASSUMPTIONS (proposals): (A1) status values 1 active, 2 released, 3 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 4 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 4);
@@ -54,6 +54,7 @@ DECLARE
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.{{StockReservation.Status}} <> 1 OR NEW.{{StockReservation.Revision}} <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
+        IF NEW.{{StockReservation.CreatedAtUtc}} > transaction_timestamp() THEN RAISE EXCEPTION 'the creation time of a reservation is not in the future (review L-5: the 30-day maximum is measured from a real instant)'; END IF;
         SELECT i.[[Item.ItemType]], i.[[Item.IsLot]], i.[[Item.IsSerial]], i.[[Item.HasExpiry]], i.[[Item.IsActive]] INTO goods, is_lot, is_serial, has_expiry, item_active FROM [[Item.Table]] i WHERE i.[[Item.Id]] = NEW.{{StockReservation.ItemId}};
         IF goods IS DISTINCT FROM 1 OR item_active IS NOT TRUE THEN RAISE EXCEPTION 'only an active goods item can be reserved'; END IF;
         IF is_lot OR is_serial OR has_expiry THEN RAISE EXCEPTION 'tracked items (lot, serial, expiry) cannot be reserved'; END IF;

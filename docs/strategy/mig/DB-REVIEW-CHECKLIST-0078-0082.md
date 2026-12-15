@@ -1,6 +1,6 @@
 # Independent database review checklist: company drafts 0080, 0078, 0082, 0079 (for the independent reviewer; NOTHING authorized)
 
-Use with `DRAFT-NOTES-0080-0079.md` and the hashes of `OWNER-AUTHORIZATION-PACKAGE.md` section 8. The reviewer is a separate agent (Opus for 0082 accounting and 0079 stock), reads the GENERATOR OUTPUT (not only the logical template), and records the result in `docs/review-records/`. PostgreSQL work only through the sanctioned wrapper (`scripts/test-pg/cloud-validate.sh`, `docs/CLOUD-PG-VALIDATION.md`); nothing here was executed.
+Use with `DRAFT-NOTES-0078-0082.md` and the hashes of `OWNER-AUTHORIZATION-PACKAGE.md` section 8. The reviewer is a separate agent (Opus for 0082 accounting and 0079 stock), reads the GENERATOR OUTPUT (not only the logical template), and records the result in `docs/review-records/`. PostgreSQL work only through the sanctioned wrapper (`scripts/test-pg/cloud-validate.sh`, `docs/CLOUD-PG-VALIDATION.md`); nothing here was executed.
 
 ## A. Every draft
 - [ ] Generator output is deterministic: `--write` then `--check` equal; physical names collision-free against `src/backend` (the library aborts on collision); no name reused from another migration; `[[...]]` references resolve to the intended existing objects (types match: e.g. 0008 exchange-rate id is bigint).
