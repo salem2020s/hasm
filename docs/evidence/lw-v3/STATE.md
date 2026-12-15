@@ -6,7 +6,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 ## Parents (72)
 | ID | Status | Completed child slices / note |
 |---|---|---|
-| T-CDF-001..006 | NOT-STARTED | 6 rows, to examine |
+| T-CDF-004 | IN-PROGRESS | child: NegativeStockObligationAlertSource bound/scope/field tests (7/7); S8 open behavior blocked (Cloud routes) |
+| T-CDF-001..003, 005, 006 | NOT-STARTED | 5 rows, to examine |
 | T-ACC-010 | NOT-STARTED | |
 | T-INV-001 | NOT-STARTED | |
 | T-INV-002 | IN-PROGRESS | child: TrackedReturnRule precedence/trim/boundary/expiry/null tests (Lw22 23/23, commit dd32e26be) |
