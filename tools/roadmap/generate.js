@@ -85,6 +85,24 @@ t += `
 * Acceptance criteria per requirement are the SRS text itself plus, for RR-1 to RR-12, the acceptance criteria of \`docs/REPORTING-REQUIREMENTS.md\` section 3; per phase they are stated in \`docs/ROADMAP.md\` (each phase lists acceptance criteria and mandatory tests). Scenario items 21.1 to 21.10 are acceptance scenarios and each must be present as an automated test (or a recorded manual drill where automation is not possible) before 5.3.
 * Current automated coverage on \`main\` (at \`80eea1f\`): unit and PostgreSQL integration tests (861 PostgreSQL tests at PR #27 head \`e212a49\`), frontend component/interaction tests, TypeScript typecheck and production build, Tauri debug build. Per-requirement test names are in the phase documents (\`docs/PHASE-*.md\`) and are re-verified when each phase starts.
 
+## Delta since the 2026-12-14 refresh (T-QA-008, 2026-12-15; decision D-657)
+
+Source: \`docs/DECISIONS.md\` rows D-636 to D-656 and \`docs/INTEGRATION-STATUS.md\`. Documentation only; no code was run and no test was executed for this refresh. The branch \`feature/batch-1-2-cloud\` is NOT \`main\`: every item below is NOT MERGED to \`main\`, so no row changed to MERGED. Test and review claims live in the cited decision rows and review records and were not re-verified here (NOT VERIFIED as current).
+
+| Decision | Area | Rows touched | State recorded |
+|---|---|---|---|
+| D-636, D-654 | Licence compromised-key allow-list and key-set alias rule (T-LIC-001) | 15.1 | Inert, unwired; D-569 blocker unchanged; independent exact-head security re-review NOT PERFORMED |
+| D-647 | Stock reservation backend | 9.1 | Inert service over ports; no migration, no route; PostgreSQL run NOT RUN |
+| D-649 | FX contract and planner | 5.7 | Inert contract only; mixed-currency aggregation stays refused (3.7) |
+| D-648 | Bank reconciliation close/reopen design | 11.3 | Design plus proposed inert code; no SQL, route or gate; table 0074 activation not authorized |
+| D-652, D-653, D-656 | DR verifier composition, emergency session logic, approval gates | 4.1, 4.5, 16.2 | Inert, not registered in DI; trust-on-first-use not activated; native Windows/Tauri acceptance NOT VERIFIED |
+| D-638, D-639, D-642 | Catalogue-only permission codes | 4.5 | Codes only; nothing granted; Company Administrator not widened |
+| D-640, D-646 | Owner decisions of 2026-12-15 (direction only) | 5.7, 9.1, 11.3 | Direction recorded; no exact SQL bytes authorized |
+| D-643, D-644, D-650 | CX-6 providers, test-only D-214 gate composition, rounding-tolerance seam | 7.3 | Test-only or inert; D-214 and D-472 remain closed |
+| D-655 | T-SEC-005 residual hardening | none | Closed as verified-or-blocked, no code change |
+
+Human sign-offs, native Windows/Tauri acceptance and PostgreSQL full-suite passes are NOT claimed by this document.
+
 ## Findings of the audit
 
 * **Missing requirements:** none found in the SRS that lacked a phase; items that previously had no numbered phase (Party registry, tax, pricing, attachments, sales and purchasing, receivables/payables, cash and banking, cheques, bank reconciliation, recurring documents, designers, licensing, backup, updates, installer, diagnostics, offline drafts, performance) now have one.
