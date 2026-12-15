@@ -1,0 +1,260 @@
+{
+ "version": 1,
+ "task": "lb-next",
+ "status": "APPROVED_FOR_LAUNCH",
+ "assignment_sha256": "3bff531ceeff305d687e797a0f20e10f3789bb2fa66c47726100b506cc76238e",
+ "scope": [
+  "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateModel.cs",
+  "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateValidator.cs",
+  "src/backend/Hasm.Infrastructure/Recurring/Template/IRecurringTemplateStore.cs",
+  "src/backend/Hasm.Infrastructure/Recurring/Template/InMemoryRecurringTemplateStore.cs",
+  "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateService.cs",
+  "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateModelTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateValidatorTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateServiceTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringSchedulerTickTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringCatchUpWindowTests.cs",
+  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs",
+  "src/backend/Hasm.Infrastructure/Reporting/Designer/Formula.cs",
+  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportProducers.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignStoreVersioningTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignerFormulaSafetyTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignExportTests.cs",
+  "src/backend/Hasm.Infrastructure/Inventory/Reservations/IReservationStore.cs",
+  "src/backend/Hasm.Infrastructure/Inventory/Reservations/InMemoryReservationStore.cs",
+  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationReversalPort.cs",
+  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs",
+  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionModel.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationStoreFakeTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationResolutionWorkflowTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationApprovalAtomicityTests.cs",
+  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSourceModel.cs",
+  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateDecisionService.cs",
+  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSupersede.cs",
+  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxQ6RefusalSeam.cs",
+  "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRateSourceModelTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRateDecisionTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxSupersedeOrderTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxQ6RefusalTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRateKindAdoptionTests.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnLineage.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/ExpectedTaxSource.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/PurchaseReturnPlannerCompletionTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostAllocationPropertyTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/ExpectedTaxSourceSeamTests.cs",
+  "src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs",
+  "src/backend/Hasm.Infrastructure/Sales/SalesTrackedLinePlanner.cs",
+  "src/backend/Hasm.Infrastructure/Sales/Returns/SalesReturnLineagePlanner.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesTrackedLineTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesReturnLineagePropertyTests.cs",
+  "tests/unit/Hasm.Infrastructure.Tests/Sales/CreditLimitSeamCompletionTests.cs",
+  "tests/integration/Hasm.Database.IntegrationTests/Invariants/RecurringRunLedgerInvariantTests.cs",
+  "tests/integration/Hasm.Database.IntegrationTests/Invariants/ReservationResolutionInvariantTests.cs",
+  "docs/evidence/lb-next/**"
+ ],
+ "edit_existing": [
+  "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs",
+  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs",
+  "src/backend/Hasm.Infrastructure/Reporting/Designer/Formula.cs",
+  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportProducers.cs",
+  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs",
+  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionModel.cs",
+  "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnLineage.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs",
+  "src/backend/Hasm.Infrastructure/Purchasing/ExpectedTaxSource.cs",
+  "src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs"
+ ],
+ "phases": [
+  {
+   "id": "P-REC",
+   "title": "Recurring Documents, Scheduler and Retry",
+   "acceptance": [
+    "Template domain model, validator, in-memory store and service plus scheduler tick/catch-up unit-green",
+    "refusal codes and 30-minute stale claim covered; two-claimant concurrency on the fake",
+    "SqlRecurringTemplateStore (0079) NOT in this admission"
+   ],
+   "paths": [
+    "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateModel.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateValidator.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/IRecurringTemplateStore.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/InMemoryRecurringTemplateStore.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateService.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateModelTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateValidatorTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateServiceTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringSchedulerTickTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringCatchUpWindowTests.cs"
+   ],
+   "requirements": [
+    "Read the 0079 candidate docs/strategy/mig/final/company/0079_company_recurring_template.sql.candidate for frozen versus mutable columns; do not invent rules",
+    "all work behind ports with in-memory fakes; no SQL store, no Program.cs or DI wiring"
+   ],
+   "admission_evidence": [
+    "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1 (N1)",
+    "docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md"
+   ]
+  },
+  {
+   "id": "P-RPT",
+   "title": "Report Designer Storage and Management",
+   "acceptance": [
+    "In-memory store enforces every 0077 invariant (immutable contiguous versions, disabled design, no delete)",
+    "formula safety tests: no unbounded evaluation, no file or network",
+    "SqlReportDesignStore (0077) NOT in this admission"
+   ],
+   "paths": [
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/Formula.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportProducers.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignStoreVersioningTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignerFormulaSafetyTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignExportTests.cs"
+   ],
+   "requirements": [
+    "Read 0077 candidate for the invariants; parity fixes in the in-memory store only",
+    "only producers already approved; no new accounting definitions"
+   ],
+   "admission_evidence": [
+    "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1 (N2)",
+    "docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md"
+   ]
+  },
+  {
+   "id": "P-RES",
+   "title": "Inventory Reservations and Concurrency",
+   "acceptance": [
+    "Store port + in-memory fake mirror the 0078 rules read from the candidate",
+    "request/approval workflow with frozen selected set, maker-checker, stale and replay refusals unit-tested",
+    "atomic approval+reversal ports with failure injection leave no half state; real poster is Cloud"
+   ],
+   "paths": [
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/IReservationStore.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/InMemoryReservationStore.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationReversalPort.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionModel.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationStoreFakeTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationResolutionWorkflowTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationApprovalAtomicityTests.cs"
+   ],
+   "requirements": [
+    "Rules from the 0078 candidate and decisions D-662, D-665, D-667; mismatches are findings to Cloud in NEEDS.md",
+    "no SQL store, no real poster, no endpoint adaptation (R-CAT-1 is Cloud)"
+   ],
+   "admission_evidence": [
+    "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1 (N3)",
+    "docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md"
+   ]
+  },
+  {
+   "id": "P-FXS",
+   "title": "FX Sources and Classification",
+   "acceptance": [
+    "Rate-source model, decision rules, supersede order and write-once classification unit-green",
+    "classification approval and spot/estimated confirmation fail closed while FXQ-6 codes are unregistered",
+    "FxRateKind adoption with the 1/2/3 numbering unchanged; no posting call in FxRates"
+   ],
+   "paths": [
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSourceModel.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateDecisionService.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSupersede.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxQ6RefusalSeam.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRateSourceModelTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRateDecisionTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxSupersedeOrderTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxQ6RefusalTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRateKindAdoptionTests.cs"
+   ],
+   "requirements": [
+    "No rate source is seeded; no revaluation, FX posting or remeasurement; D-666",
+    "FXQ-6 / OA-21 answer is an owner question recorded once in NEEDS.md"
+   ],
+   "admission_evidence": [
+    "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1 (N4)",
+    "docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md"
+   ]
+  },
+  {
+   "id": "P-PUR",
+   "title": "Purchasing and Invoice Matching",
+   "acceptance": [
+    "Return planner and lineage completion yield plans only, no journal",
+    "landed-cost allocation sums exactly to the cost with the recorded rounding rule; every rule cited to the register",
+    "expected-tax seam fails closed where no regime is configured"
+   ],
+   "paths": [
+    "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnLineage.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/ExpectedTaxSource.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/PurchaseReturnPlannerCompletionTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostAllocationPropertyTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/ExpectedTaxSourceSeamTests.cs"
+   ],
+   "requirements": [
+    "Accounting source is the decision register (D-258/D-313 for landed cost); a gap becomes an owner question, never an invention",
+    "no posting, no type registration, no permission codes (REQUEST documents to Cloud under docs/evidence/lb-next/n5/)"
+   ],
+   "admission_evidence": [
+    "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1 (N5)",
+    "docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md"
+   ]
+  },
+  {
+   "id": "P-SAL",
+   "title": "Sales, Delivery and Returns",
+   "acceptance": [
+    "Tracked-line delivery/return planning over existing tracking services, no cost posting",
+    "credit-limit seam completion per D-595 only",
+    "Receivables/allocation write seam is NOT in this admission"
+   ],
+   "paths": [
+    "src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs",
+    "src/backend/Hasm.Infrastructure/Sales/SalesTrackedLinePlanner.cs",
+    "src/backend/Hasm.Infrastructure/Sales/Returns/SalesReturnLineagePlanner.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesTrackedLineTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesReturnLineagePropertyTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/CreditLimitSeamCompletionTests.cs"
+   ],
+   "requirements": [
+    "Tracked-item sales are in Release 1 (D-634/D-640) but posting stays closed (D-214)",
+    "REQUEST documents for type registration and presets under docs/evidence/lb-next/n6/"
+   ],
+   "admission_evidence": [
+    "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1 (N6)",
+    "docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md"
+   ]
+  },
+  {
+   "id": "P-QA",
+   "title": "Accounting and Integration Tests",
+   "acceptance": [
+    "Invariant tests for the existing recurring run ledger (0073) run through local-pg-test.sh with strict TRX gate",
+    "ReservationResolutionInvariantTests written; PostgreSQL run recorded PENDING-CLOUD until 0078 is installed in a test base",
+    "mutation proofs and unit counts of every phase recorded in docs/evidence/lb-next/n7/PROGRESS.md"
+   ],
+   "paths": [
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/RecurringRunLedgerInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/ReservationResolutionInvariantTests.cs"
+   ],
+   "requirements": [
+    "No Skip, Ignore, Explicit or Assert.Skip; PostgreSQL only via scripts/test-pg/local-pg-test.sh",
+    "new files only"
+   ],
+   "admission_evidence": [
+    "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1 (N7)",
+    "docs/strategy/mig/final/LB-NEXT-IMMEDIATE-LOCAL-ASSIGNMENT-2026-12-15.md"
+   ]
+  }
+ ],
+ "capabilities": [],
+ "lead_reservation_record": "Lead reservation (Claude Cloud lead, 2026-12-15): docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 6 reserves P-REC,P-RPT,P-RES,P-FXS,P-PUR,P-SAL,P-QA to Claude Local for exactly the paths listed in this manifest scope; purchasing and sales are limited to non-posting tasks; every other path stays with Cloud/Codex."
+}
