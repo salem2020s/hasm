@@ -50,12 +50,15 @@
 >             IF NEW.c_744e376c IS NULL OR NEW.c_786cecd0 IS NULL THEN RAISE EXCEPTION 'an estimated rate needs a method note and evidence'; END IF;
 >         ELSIF NEW.c_90acd170 IS NULL OR NEW.c_786cecd0 IS NULL OR NEW.c_744e376c IS NOT NULL THEN
 >             RAISE EXCEPTION 'an observed rate needs a documented source and evidence and no estimate note'; END IF;
-103a128,131
+101a126,127
+>     IF OLD.c_ffa0260a <> 1 AND (NEW.c_e8d4d5c7 IS DISTINCT FROM OLD.c_e8d4d5c7 OR NEW.c_a045053b IS DISTINCT FROM OLD.c_a045053b OR NEW.c_5053135c IS DISTINCT FROM OLD.c_5053135c) THEN
+>         RAISE EXCEPTION 'the confirmation evidence (who, when, note) of a decided sourced rate never changes (review M-3)'; END IF;
+103a130,133
 >     IF NEW.c_a045053b IS DISTINCT FROM OLD.c_a045053b AND (NEW.c_a045053b > transaction_timestamp() OR NEW.c_a045053b < NEW.c_e87c64e0) THEN
 >         RAISE EXCEPTION 'the decision time is not in the future and not before the entry (review L-1: the database clock decides)'; END IF;
 >     IF OLD.c_ffa0260a = 1 AND NEW.c_ffa0260a = 2 AND (NEW.c_a13049e1 IS NOT NULL) <> (SELECT x.c_94d0e971 FROM t_31412a78 x WHERE x.c_a382ada6 = NEW.c_7957ab0a) THEN
 >         RAISE EXCEPTION 'a confirmed rate links a posting rate exactly when its kind feeds the posting rate'; END IF;
-105c133
+105c135
 <     IF OLD.c_ffa0260a = 1 AND NEW.c_ffa0260a = 2 AND NEW.c_7957ab0a = 1 THEN
 ---
 >     IF OLD.c_ffa0260a = 1 AND NEW.c_ffa0260a = 2 AND NEW.c_a13049e1 IS NOT NULL THEN

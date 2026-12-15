@@ -133,6 +133,8 @@ BEGIN
        OR NEW.${r("EstimateNote")} IS DISTINCT FROM OLD.${r("EstimateNote")} OR NEW.${r("EnteredBy")} <> OLD.${r("EnteredBy")} OR NEW.${r("EnteredAtUtc")} <> OLD.${r("EnteredAtUtc")} THEN
         RAISE EXCEPTION 'the content of a sourced rate never changes (a correction is a new proposed rate that supersedes)'; END IF;
     IF NEW.${r("Revision")} <> OLD.${r("Revision")} + 1 THEN RAISE EXCEPTION 'the revision of a sourced rate advances by one'; END IF;
+    IF OLD.${r("Status")} <> 1 AND (NEW.${r("DecidedBy")} IS DISTINCT FROM OLD.${r("DecidedBy")} OR NEW.${r("DecidedAtUtc")} IS DISTINCT FROM OLD.${r("DecidedAtUtc")} OR NEW.${r("DecisionNote")} IS DISTINCT FROM OLD.${r("DecisionNote")}) THEN
+        RAISE EXCEPTION 'the confirmation evidence (who, when, note) of a decided sourced rate never changes (review M-3)'; END IF;
     IF NOT ((OLD.${r("Status")} = 1 AND NEW.${r("Status")} IN (2, 4)) OR (OLD.${r("Status")} = 2 AND NEW.${r("Status")} = 3)) THEN
         RAISE EXCEPTION 'this sourced rate status change is not allowed'; END IF;
     IF NEW.${r("DecidedAtUtc")} IS DISTINCT FROM OLD.${r("DecidedAtUtc")} AND (NEW.${r("DecidedAtUtc")} > transaction_timestamp() OR NEW.${r("DecidedAtUtc")} < NEW.${r("EnteredAtUtc")}) THEN

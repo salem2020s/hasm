@@ -41,7 +41,13 @@ public sealed class MigrationRunner(string connectionString)
     public const string ScriptCommandTimeoutEnvironmentVariable = "HASM_MIGRATION_COMMAND_TIMEOUT_SECONDS";
 
     /// <summary>Command timeout applied to every migration script command (the journal and safeguard queries keep their own defaults). Defaults to the environment variable or <see cref="DefaultScriptCommandTimeoutSeconds"/>.</summary>
-    public int ScriptCommandTimeoutSeconds { get; init; } = ResolveScriptCommandTimeout(Environment.GetEnvironmentVariable(ScriptCommandTimeoutEnvironmentVariable));
+    public int ScriptCommandTimeoutSeconds
+    {
+        get => _scriptCommandTimeoutSeconds;
+        init => _scriptCommandTimeoutSeconds = value is >= 1 and <= 86400 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The migration script command timeout must be 1 to 86400 seconds (0 would mean unbounded).");
+    }
+
+    private int _scriptCommandTimeoutSeconds = ResolveScriptCommandTimeout(Environment.GetEnvironmentVariable(ScriptCommandTimeoutEnvironmentVariable));
 
     /// <summary>Parses the override; a missing, empty, non-numeric or out-of-range value yields the default (fail to the generous default, never to an unbounded or tiny value).</summary>
     public static int ResolveScriptCommandTimeout(string? raw) =>

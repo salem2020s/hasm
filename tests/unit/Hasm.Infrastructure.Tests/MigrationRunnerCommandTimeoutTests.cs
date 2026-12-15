@@ -31,4 +31,11 @@ public class MigrationRunnerCommandTimeoutTests
     [Fact]
     public void The_property_can_be_configured_explicitly() =>
         Assert.Equal(7200, new MigrationRunner("Host=unused") { ScriptCommandTimeoutSeconds = 7200 }.ScriptCommandTimeoutSeconds);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(86401)]
+    public void An_out_of_range_explicit_value_is_refused(int value) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MigrationRunner("Host=unused") { ScriptCommandTimeoutSeconds = value });
 }
