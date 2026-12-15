@@ -1,0 +1,81 @@
+-- DRAFT NOT AUTHORIZED. Proposed system migration 0055 (PROPOSED number, lead allocates): Phase 4.1 S7 disaster-recovery persistent stores (docs/PHASE-4.1.md section S7 design note; docs/evidence/idn-002/REQUESTS.md R-1).
+-- Forward-only and ADDITIVE: THREE new tables (installation id, DR signing-key registry, used-nonce store) with check constraints and guard triggers. Nothing existing is altered, dropped or disabled; no row is seeded; no grant is in this file (runtime grants are code: SystemRuntimePrivileges, a companion change).
+-- INERT: no code reads or writes these tables until PersistentDrKeyRegistry / PersistentDrNonceStore and the composition point are reviewed and registered; UnavailableDrTokenVerifier stays the only verifier until then (fail-closed).
+-- NOT DECIDED HERE (OPEN, recorded in the package): the signature algorithm (spki is stored as opaque bytes, so ECDSA P-256 or Ed25519 both fit), the link to the restore epoch (admin_restore_epoch already exists; a token issued before the latest restore epoch is refused in code, not in this file), the monotonic high-water mark of purged nonces, and the secret-store backup rule of each table (SystemSchema.SecretStoreTables entries are a companion change).
+-- Guards are NOT SECURITY DEFINER and use no dynamic SQL. Every guard also refuses TRUNCATE.
+
+CREATE TABLE t_a38cb6e8 (
+    c_89eada9e smallint NOT NULL,
+    c_f3f65e0c uuid NOT NULL,
+    c_66565716 timestamptz NOT NULL,
+    CONSTRAINT k_3c469ced PRIMARY KEY (c_89eada9e),
+    CONSTRAINT k_7e3ebf04 CHECK (c_89eada9e = 1)
+);
+
+CREATE TABLE t_91ce3a91 (
+    c_0e9c8643 text NOT NULL,
+    c_ff191868 bytea NOT NULL,
+    c_83b161b1 text NOT NULL,
+    c_6bef4adf timestamptz NOT NULL,
+    c_6ecd2e10 timestamptz NULL,
+    CONSTRAINT k_7e6cd62e PRIMARY KEY (c_0e9c8643),
+    CONSTRAINT k_f8b2b24d CHECK (c_0e9c8643 ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
+    CONSTRAINT k_78a000eb CHECK (octet_length(c_ff191868) BETWEEN 32 AND 512),
+    CONSTRAINT k_2e17b4e2 CHECK (char_length(c_83b161b1) BETWEEN 1 AND 200),
+    CONSTRAINT k_fa26ea9d CHECK (c_6ecd2e10 IS NULL OR c_6ecd2e10 >= c_6bef4adf)
+);
+
+CREATE TABLE t_83041ff6 (
+    c_247c0fa6 bytea NOT NULL,
+    c_c9148926 timestamptz NOT NULL,
+    c_25106141 timestamptz NOT NULL,
+    c_11aba262 text NOT NULL,
+    c_4993a078 text NOT NULL,
+    CONSTRAINT k_544399d8 PRIMARY KEY (c_247c0fa6),
+    CONSTRAINT k_c94084dd CHECK (octet_length(c_247c0fa6) BETWEEN 16 AND 64),
+    CONSTRAINT k_1679bfe9 CHECK (char_length(c_11aba262) BETWEEN 1 AND 64),
+    CONSTRAINT k_6a74580f CHECK (char_length(c_4993a078) BETWEEN 1 AND 1024)
+);
+
+-- installation: one immutable row; no UPDATE, no DELETE, no TRUNCATE.
+CREATE FUNCTION f_49ea0536() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'dr_installation_immutable';
+END;
+$$;
+CREATE TRIGGER r_170a7381 BEFORE UPDATE OR DELETE ON t_a38cb6e8 FOR EACH ROW EXECUTE FUNCTION f_49ea0536();
+CREATE TRIGGER r_bf489afb BEFORE TRUNCATE ON t_a38cb6e8 FOR EACH STATEMENT EXECUTE FUNCTION f_49ea0536();
+
+-- key registry: rows are never deleted; an UPDATE may only retire a key (retired_at NULL to a value); every other column is immutable.
+CREATE FUNCTION f_0f436b57() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND NEW.c_0e9c8643 = OLD.c_0e9c8643
+       AND NEW.c_ff191868 = OLD.c_ff191868
+       AND NEW.c_83b161b1 = OLD.c_83b161b1
+       AND NEW.c_6bef4adf = OLD.c_6bef4adf
+       AND OLD.c_6ecd2e10 IS NULL AND NEW.c_6ecd2e10 IS NOT NULL THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'dr_key_append_only';
+END;
+$$;
+CREATE TRIGGER r_ba22828f BEFORE UPDATE OR DELETE ON t_91ce3a91 FOR EACH ROW EXECUTE FUNCTION f_0f436b57();
+CREATE TRIGGER r_1bceee55 BEFORE TRUNCATE ON t_91ce3a91 FOR EACH STATEMENT EXECUTE FUNCTION f_0f436b57();
+
+-- nonce store: never updated; a row may be deleted only when it expired more than 24 hours ago (spec: retained at least until expiry plus 24 h plus skew; the skew and the high-water mark are code, OPEN); never truncated.
+CREATE FUNCTION f_390545f2() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' AND OLD.c_c9148926 < now() - interval '24 hours' THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'dr_nonce_append_only';
+END;
+$$;
+CREATE FUNCTION f_05e64a06() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'dr_nonce_append_only';
+END;
+$$;
+CREATE TRIGGER r_d723b626 BEFORE UPDATE OR DELETE ON t_83041ff6 FOR EACH ROW EXECUTE FUNCTION f_390545f2();
+CREATE TRIGGER r_790cbe5b BEFORE TRUNCATE ON t_83041ff6 FOR EACH STATEMENT EXECUTE FUNCTION f_05e64a06();
