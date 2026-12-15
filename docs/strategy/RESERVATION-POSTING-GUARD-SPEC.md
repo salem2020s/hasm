@@ -26,4 +26,4 @@ Outflow: `StockPosting.cs:363,375` (issue; 375 is the covered part under the neg
 * T4 Q-R7: reversal with a valid resolution succeeds and R1 holds, with a stale or insufficient resolution is refused with no change, without the release code is refused. 4 facts.
 * T5 race: reservation create racing issue on one position, never both succeed (two sessions). 1 fact.
 * T6 no table: guard is a no-op and the existing costing tests are unchanged (existing suite). T7 (review M-4) table exists and the API gate is OFF: an issue that would leave reserved quantity uncovered is still refused `stock_reserved`. 1 fact.
-Total new: 1 unit + 21 PostgreSQL facts, NOT RUN; counts pinned in the registry when implemented.
+Total new: 1 unit + 20 PostgreSQL facts (T2 12 + T3 2 + T4 4 + T5 1 + T7 1), NOT RUN; counts pinned in the registry when implemented.

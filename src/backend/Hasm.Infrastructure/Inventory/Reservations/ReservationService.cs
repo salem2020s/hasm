@@ -26,7 +26,7 @@ public sealed class ReservationService(IReservationStore store, IReservationAcce
         if (req.PurposeRef is { } p && p.Trim().Length > MaxPurpose) return Bad<StockReservation>("purposeRef", "too_long");
         if (req.IdempotencyKey is { } k && k.Length > MaxKey) return Bad<StockReservation>("idempotencyKey", "too_long");
         var hours = req.Hours ?? policy.DefaultHours;
-        if (hours <= 0 || hours > policy.MaxHours || hours * 60m != decimal.Truncate(hours * 60m)) return Bad<StockReservation>("hours", "expiry_invalid");   // Q-R2: expiry mandatory, bounded
+        if (hours <= 0 || hours > policy.MaxHours || Math.Abs(hours * 60m - decimal.Round(hours * 60m)) > 0.0001m) return Bad<StockReservation>("hours", "expiry_invalid");   // Q-R2: expiry mandatory, bounded
         var fingerprint = req.Fingerprint(user, reason);
         var key = string.IsNullOrWhiteSpace(req.IdempotencyKey) ? null : req.IdempotencyKey.Trim();
 
@@ -45,7 +45,7 @@ public sealed class ReservationService(IReservationStore store, IReservationAcce
 
             var now = pos.NowUtc;
             var row = new StockReservation(Guid.NewGuid(), req.ItemId, req.WarehouseId, req.Quantity, ReservationStatus.Active, string.IsNullOrWhiteSpace(req.PurposeRef) ? null : req.PurposeRef.Trim(), reason,
-                user, now, now + TimeSpan.FromHours((double)hours), null, null, null, key, fingerprint, 1);
+                user, now, now + TimeSpan.FromMinutes((double)decimal.Round(hours * 60m)), null, null, null, key, fingerprint, 1);
             var audit = new ReservationAuditEntry(ReservationAuditEvents.Created, user, row.Id,
                 $"reservation item {req.ItemId} warehouse {req.WarehouseId} qty {req.Quantity:0.##########} expires {row.ExpiresAtUtc:O} (warehouse {req.WarehouseId})");
             if (!await pos.InsertAsync(row, audit, ct))
