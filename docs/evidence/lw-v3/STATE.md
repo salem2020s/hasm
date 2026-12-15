@@ -38,7 +38,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-LNX-001 | IN-PROGRESS | I01 slice delivered earlier |
 | T-LNX-004 | IN-PROGRESS | I01 slice + child: backup units least-privilege/tmpfiles-ownership/single-schedule pins (V3LinuxBackupUnitsPinTests 7/7) |
 | T-LNX-002 | IN-PROGRESS | child: nginx template `server_tokens off` + 12 offline negative TLS/proxy pins (V3LinuxTlsEdgeNegativeTests; Lw20 filter 38/38); real TLS on a host external |
-| T-LNX-003, 005 | NOT-STARTED | |
+| T-LNX-003 | IN-PROGRESS | child written, UNVERIFIED: loopback-only health/readiness smoke consumer + stub-server test (exit 0/2/3/4, body never echoed); owner run N-8. Routes are Cloud's and exist (/api/v1/health, /api/v1/health/ready) |
+| T-LNX-005 | NOT-STARTED | |
 | T-UI-002, 003, 004, 006 | IN-PROGRESS | I04 slice delivered earlier |
 | T-UI-005 | NOT-STARTED | |
 | T-WIN-001 | BLOCKED (external, Cloud-reserved) | no local work permitted |
