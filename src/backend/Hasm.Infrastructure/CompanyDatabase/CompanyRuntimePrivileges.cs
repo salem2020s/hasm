@@ -264,6 +264,11 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.FxRateKind.Table, ["SELECT"]),
         (CompanySchema.FxSourcedRate.Table, ["SELECT", "INSERT"]),
         (CompanySchema.FxAccountClassification.Table, ["SELECT", "INSERT"]),
+        // Phase 3.27 M4b (company 0083): migration stage persistence. PostgreSQL guards enforce the state machine twin, the append-only log and the apply gate (apply and accept are refused until a later authorized migration); inert: nothing writes these tables in production.
+        (CompanySchema.MigrationStage.Table, ["SELECT", "INSERT"]),   // UPDATE only through ColumnUpdates below (the 0073 to 0075 convention); never DELETE or TRUNCATE
+        (CompanySchema.MigrationStageEvent.Table, ["SELECT", "INSERT"]),   // append-only transition log (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
+        (CompanySchema.MigrationDutyProfileRequest.Table, ["SELECT", "INSERT"]),   // decided once; UPDATE only of the decision columns (ColumnUpdates below)
+        (CompanySchema.MigrationDutyProfileVersion.Table, ["SELECT", "INSERT"]),   // append-only duty profile versions
     ];
 
     /// <summary>
@@ -295,6 +300,11 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.FxRateSource.Table, [CompanySchema.FxRateSource.NameAr, CompanySchema.FxRateSource.NameEn, CompanySchema.FxRateSource.Description, CompanySchema.FxRateSource.IsActive, CompanySchema.FxRateSource.Revision, CompanySchema.FxRateSource.UpdatedAtUtc]),
         // Company 0081: the decision columns of a sourced rate: needed for the proposed-to-confirmed/rejected and confirmed-to-superseded transitions only; PostgreSQL refuses any later change of decided_by, decided_at and the decision note (review M-3) and any change of the content columns
         (CompanySchema.FxSourcedRate.Table, [CompanySchema.FxSourcedRate.Status, CompanySchema.FxSourcedRate.DecidedBy, CompanySchema.FxSourcedRate.DecidedAtUtc, CompanySchema.FxSourcedRate.DecisionNote, CompanySchema.FxSourcedRate.SupersededBy, CompanySchema.FxSourcedRate.ExchangeRateId, CompanySchema.FxSourcedRate.Revision]),
+//    CutoverPeriodOpenAtApply, PostApplyReconciliationPassed: they are granted by the later activation migration; the guard refuses them anyway):
+        (CompanySchema.MigrationStage.Table, [CompanySchema.MigrationStage.State, CompanySchema.MigrationStage.Revision, CompanySchema.MigrationStage.CutoverDate, CompanySchema.MigrationStage.TimezoneId, CompanySchema.MigrationStage.PlanHash,
+            CompanySchema.MigrationStage.EvidenceDigest, CompanySchema.MigrationStage.ApprovedBy, CompanySchema.MigrationStage.UpdatedAtUtc]),
+        (CompanySchema.MigrationDutyProfileRequest.Table, [CompanySchema.MigrationDutyProfileRequest.Status, CompanySchema.MigrationDutyProfileRequest.DecidedBy, CompanySchema.MigrationDutyProfileRequest.DecidedAtUtc,
+            CompanySchema.MigrationDutyProfileRequest.DecisionNote, CompanySchema.MigrationDutyProfileRequest.EligibleUsersAtDecision]),
     ];
 
     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
