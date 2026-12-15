@@ -5,7 +5,7 @@ Prepared by the Cloud lead's subagent on `claude/dp02-auth-request` (base `origi
 ## 0. Hash verification (recomputed with `sha256sum` on this base)
 | Patch | sha256 | Equals the instruction |
 |---|---|---|
-| `docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch` | `45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501` | yes |
+| `docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch` | `882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90` (supersedes `45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501`, see note below) | yes |
 | `docs/strategy/mig/final/company/patches/pg-tests-resv-resolution-store.patch` | `d16e1857e5cf5c53fb4d236ed8548f63704f39963acf0e56246e0ac7855980c1` | yes |
 
 Both are also the hashes in `INDEX.md`. A different hash voids this request.
@@ -64,3 +64,6 @@ Residual risks and what stays NOT VERIFIED: all 22 facts and the store SQL have 
 
 ## 5. Status
 Nothing has been executed: no PostgreSQL run, no registry edit, no validation branch, no authorization given. Only discovery (`dotnet build`, `dotnet test --list-tests`) in a removed scratch worktree.
+
+## Addendum 2026-12-15: N-4 patch re-pinned
+SUPERSEDED 2026-12-15: old hash 45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501 is stale (two test defects, fixed on origin/validation/n4-pgfacts-fix @ 4e0ba92357eeb935c134e157c61778562ede029d: (1) the no-permission holder used ConfigView which every test role already has, now WarehousesView; (2) the SQL-injection text q=' OR 1=1 -- is a legitimate parameterized literal search returning 200 and an empty result, no longer in the 4xx loop, asserted separately). Corrected test file sha256 c166e696ad416345ffd8347362dbbecafce55f2e744c538cf0e4bd9c879570c4; NEW patch sha256 882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90 (19549 bytes; registry line EntityLookupPostgresTests 11 and header 3634 to 3645 unchanged, they live in the owner request, not in the patch). Evidence: the fixed branch passed all 11 facts on real PostgreSQL (shard 1: 473 executed, 473 passed, 0 skipped; LOCAL EVIDENCE, run dir /root/hasm-cloud-validate/1797351557; SUBSET PASS only, not a full-suite result). The NEW hash still needs independent confirmation.

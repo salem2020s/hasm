@@ -1,9 +1,9 @@
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
 new file mode 100644
-index 000000000..161e4e6b3
+index 000000000..e45056f75
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,242 @@
 +using System.Net;
 +using System.Text.Json;
 +using Hasm.Api.Company;
@@ -77,7 +77,8 @@ index 000000000..161e4e6b3
 +    {
 +        await Start();
 +        await NewCustomerId("ELC1");
-+        var none = await SignIn(await Holder([PermissionCatalog.Codes.ConfigView], ScopeKind.Company, null));
++        // not ConfigView: every test role is created with ConfigView already, so granting it again violates the role_permission key
++        var none = await SignIn(await Holder([PermissionCatalog.Codes.WarehousesView], ScopeKind.Company, null));
 +        var denied = await Get($"{L}/party", none);
 +        var unknown = await Get($"{L}/nonsense", none);
 +        var recurring = await Get($"{L}/recurringTemplate", none);
@@ -93,8 +94,14 @@ index 000000000..161e4e6b3
 +    public async Task Hostile_input_is_refused_cleanly_without_server_errors_or_leaks()
 +    {
 +        await Start();
++        await NewCustomerId("ELH1");
 +        var cookie = await SignIn(await Holder([PermissionCatalog.Codes.PartiesView], ScopeKind.Company, null));
-+        foreach (var extra in new[] { "q=' OR 1=1 --", "q=" + new string('a', 5000), "limit=-5", "limit=99999999999999999999", "cursor=" + new string('A', 5000), "lang=zz", "scope=%00", "q=a%0Ab", "x=1" })
++        // a short printable text is a legitimate literal search (parameterized, wildcards escaped): the injection text is a normal 200 that matches nothing and never widens the result
++        var inj = await Get($"{L}/party?q={Uri.EscapeDataString("' OR 1=1 --")}", cookie);
++        Assert.Equal(HttpStatusCode.OK, inj.Status);
++        Assert.Empty(Ids(inj.Body));
++        Assert.DoesNotContain("Exception", inj.Body); Assert.DoesNotContain("   at ", inj.Body); Assert.DoesNotContain("Npgsql", inj.Body); Assert.DoesNotContain("ELH1", inj.Body);
++        foreach (var extra in new[] { "q=" + new string('a', 5000), "limit=-5", "limit=99999999999999999999", "cursor=" + new string('A', 5000), "lang=zz", "scope=%00", "q=a%0Ab", "x=1" })
 +        {
 +            var r = await Get($"{L}/party?{extra}", cookie);
 +            Assert.True((int)r.Status is 400 or 403 or 414, $"{extra[..Math.Min(30, extra.Length)]}: {r.Status}");

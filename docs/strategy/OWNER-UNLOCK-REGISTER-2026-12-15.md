@@ -152,3 +152,6 @@ Each item below is recorded as decided. Sources: `docs/DECISIONS.md`, the owner-
 - I did not test whether the six company patches still apply on top of S6 `b2b1c709`, nor read the review (if any) of the `integration-pins` and `pg-tests` patches.
 - Sizes marked "not recorded" have no estimate in the sources I read. The 21-versus-22 gated-phase count is a counting difference with the brief (table B has 22 rows).
 - Whether PC-9 was authorized, and the S3e zero-amount status, were not determinable from the repository.
+
+## Note 2026-12-15: N-4 patch re-pinned
+The N-4 11-fact patch hash 45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501 is superseded by 882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90 (details in OWNER-REQUEST-DP02-PGFACTS-2026-12-15.md, addendum). The new hash needs independent confirmation before the conditional DP-02 N-4 authorization can apply; nothing is executed or authorized by this note.

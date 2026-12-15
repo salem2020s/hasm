@@ -121,7 +121,7 @@ f6b089430235b1535b767b2da2aa4ba906080b462a90eae6541d91bb7b0567b6  33015  docs/st
 4b9f1d99cc9b4a3bff5d209e1375014cddde2336e53f0d85966aea87d2ba9b68  80158  docs/strategy/mig/final/company/patches/pg-tests-0078-0086.patch
 e2a9204a523fa77ba57734179ac16c2ee46f7907e2ec45d1dc816a9120490b2f  33788  docs/strategy/mig/final/company/patches/pg-tests-qr7-guard.patch
 d16e1857e5cf5c53fb4d236ed8548f63704f39963acf0e56246e0ac7855980c1  17836  docs/strategy/mig/final/company/patches/pg-tests-resv-resolution-store.patch
-45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501  18838  docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch
+882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90  19549  docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch
 541c959414d244e85703cc0bf50136b749149d79d842f1579df4e65919a44f48  4506  docs/strategy/mig/final/company/CHAIN-ANCHOR-CHECK-2026-12-15.md
 9143f4f3d6daf0aa6b27b342b7e12da3c9209f64a19e57a5ac6ddf2c2de61d57  2494  docs/strategy/mig/final/company-tail/0077-cheque-identity-key.DRAFT-NOT-READY.md
 bc007b9c8e862b680729dbb441024626d829078cb0f325ca066930c84a8caf6f  3002  docs/strategy/mig/final/company-tail/0083-cheque-represent-outgoing-states.DRAFT-NOT-READY.md
@@ -141,6 +141,7 @@ ff16c36b45382783f5a8e12571f02325f2def27f3e436d525ff72846161ff5eb  3167  docs/str
 ```
 
 ```void-hashes
+45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501  18838  9089dcd493195db57c2a4c53954c3daf5b240026:docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch
 b2b1c7093135e6d2ee6ea8ad4cadd7132ef2c148186b2d773a1ac932c6629bfa  234747  docs/strategy/mig/final/s6/owner-patch/s6-protected-changes.patch
 8effeff3a89ae2b51bcee10983f1d1aac4d856619d1becadbd84e96d521dd9aa  35146  docs/strategy/mig/final/s6/0076_company_supplier_invoice_clearing_register.sql.candidate
 10b2896cd5c603a48d059e79b5e13ab05189b5b69567c246669a248bdc4e0d8d  232710  f129dbac22423866f55cbc5209c49be35acbc384:docs/strategy/mig/final/s6/owner-patch/s6-protected-changes.patch
@@ -150,3 +151,7 @@ b2b1c7093135e6d2ee6ea8ad4cadd7132ef2c148186b2d773a1ac932c6629bfa  234747  docs/s
 - `node scripts/ops/verify-owner-auth-hashes.js docs/strategy/mig/final/OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r4.md` printed `OK: 49 valid entries and 3 void entries match (52 total)`. The verifier accepts a path argument and parsed r4's `hashes` and `void-hashes` blocks; its default target is still r2 only. The verifier (`scripts/ops`, and `tools/verify/**`) was not edited.
 - All full hashes in sections 0, 3 and 4 were recomputed with `sha256sum`; the 8-character prefixes in section 1 were computed by script from the same files.
 - NOT VERIFIED: delta-8 byte-diff review (record absent); any PostgreSQL execution of delta-8 or the chain; hosted CI; native Windows; the content of the delta-7 TRX (only the final log line was read by the earlier package author); review record `company-patch-chain-review-2026-12-15.md` was read for its findings and verdicts, not re-run; whether the register records the delta-8 selection (it does not yet: the selection is the lead's brief of 2026-12-15).
+
+## Addendum 2026-12-15 (hashes table above unchanged)
+- Company 0081 and 0086 final bytes now have an independent exact-byte review: `docs/review-records/mig-c3-0081-0086-exact-byte-review-2026-12-15.md` (verdict approve, no Critical/High/Medium, five Lows): L-1 (0081, inherited) the draft-only guards of 0008 read the entry status without a row lock, a concurrent direct-SQL edit can escape for the final transition only; L-2 (0081 tests) facts cover only the 1 to 2 transition, follow-up facts recommended before activation; L-3 (0086) plain CREATE INDEX holds a SHARE lock on the audit table for the build, duration NOT MEASURED, measure via cloud-validate.sh before activation; L-4 (0086) the `StoredUnderScanPolicyAsync` comment becomes stale, update in the download-gate PR; L-5 (bookkeeping) INDEX.md S6 patch reference refreshed (S6 delta-7 b2b1c709..., delta-8 13702109...). PostgreSQL execution of both remains NOT VERIFIED.
+- The N-4 test patch `pg-tests-n4-entity-lookup.patch` listed above with `45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501` is SUPERSEDED by `882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90` (two test defects fixed; see OWNER-REQUEST-DP02-PGFACTS addendum); the new hash needs independent confirmation.

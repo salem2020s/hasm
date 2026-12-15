@@ -1747,7 +1747,7 @@
     "launchBaseSha": "2224d4f0b3762d648640f63033d99fdbb5c21ec8",
     "healthTree2224d4f0b": "Infrastructure.Tests 6536/0/0, Api.Tests 470/0/0, web tsc exit 0, vitest 38/38, check-qa OK (no PostgreSQL)",
     "s6": "patch b2b1c709 FULL SUITE PASS local evidence run 1797339806 (3805 tests, registry 3747), Opus approve with four Lows; exact-hash authorization PENDING; delta-8 draft bb43eaf3/13702109 NOT AUTHORIZED; delta-7 vs delta-8 deferred until company-chain assessment",
-    "dp02": "conditional owner authorization for the 11 N-4 facts only after independent confirmation of patch sha256 45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501; condition not yet met; nothing executed; 11 reservation-resolution facts pending",
+    "dp02": "conditional owner authorization for the 11 N-4 facts only after independent confirmation of patch sha256 882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90 (supersedes stale 45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501; fixed branch passed 11/11 as LOCAL EVIDENCE, subset only; new hash still needs independent confirmation); condition not yet met; nothing executed; 11 reservation-resolution facts pending",
     "notVerified": [
       "hosted CI",
       "native Windows",
