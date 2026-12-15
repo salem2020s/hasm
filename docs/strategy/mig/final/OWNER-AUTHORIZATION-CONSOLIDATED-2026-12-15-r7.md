@@ -102,7 +102,7 @@ No validation is claimed in this document: **every PostgreSQL result of the chai
 No authorization of any system migration (0049, 0050, 0051, 0052, 0053, 0054, 0055) and no PC-1 `DROP CONSTRAINT` path; no company stub 0083, 0084, 0085, 0086 and no 0087; no D-214 activation or form decision; no 0074 activation; no licensing, TOFU, custodian or key-ceremony activation (D-569); no protected CI patch PC-5 to PC-9; no re-asking of questions resolved in register section 7; no merge, label or deployment. The S6 exact-hash authorization stays PENDING.
 
 ## 9. Machine-checkable hash block
-Format per line: `sha256  bytes  location`. Valid block is the r6 set. Void block: every r4 and r5 hash of an artifact whose bytes changed (old location `<commit>:<path>`; r4 entries use base `70d0b3fc9...`, r5 entries use `728c342eaee0a1a8a486d7eeb250c2d215a509b2`), delta-7 S6 bytes and the earlier voided r2/r3 entries, so nobody authorizes them by mistake.
+Format per line: `sha256  bytes  location`. Valid block is the r7 set (the r6 set except the three 0078 rows). Void block: the three r6 0078 hashes (SQL, generator, patch; D-669, unescaped apostrophe, SQLSTATE 42601), then every r4 and r5 hash of an artifact whose bytes changed (old location `<commit>:<path>`; r4 entries use base `70d0b3fc9...`, r5 entries use `728c342eaee0a1a8a486d7eeb250c2d215a509b2`), delta-7 S6 bytes and the earlier voided r2/r3 entries, so nobody authorizes them by mistake.
 
 ```hashes
 985cde8c7af4a1442f4e1914446f89ef2393bcfc096034b53a9488fd509dd701  234504  docs/strategy/mig/final/s6/delta8-draft/owner-patch/s6-protected-changes.patch
