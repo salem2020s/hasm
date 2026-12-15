@@ -20,6 +20,19 @@ Session and company; for `{kind}`: kind (`404 report_not_found`), comparison (`4
 ## Body notes
 Statement body: `kind,applicable,notApplicableReason,complete,asOf,baseCurrency,hasComparative,mapping,period,issues[],checks[],lines[]` (`:63-75`). Amounts are 4-decimal strings (`:37`). A statement that does not apply reports `applicable=false` with a reason rather than zero values (`:65`).
 
+## Request fields (mapping PUT only; record `StatementMappingInput`, `StatementMapping.cs:19-20`, `SaveAsync`, `:118-181`; errors answer `400 validation_failed` with `fields[{field,code}]`)
+Every save is a COMPLETE mapping stored as a new immutable version. `If-Match` is the version number the caller last saw (0 when none): absent gives `428 precondition_required`; a newer saved version gives `412 mapping_version_conflict`; a mapping with the same content hash as the current one creates no new version and no audit event (`:159`).
+
+| Field | Rule and codes |
+|---|---|
+| `entries[]` | required (`required`, `:121`; an empty array is accepted by this check) |
+| `entries[i].accountId` | required (`required`; the empty GUID too); no repeat (`duplicate_account`); the account must exist (`account_not_found`) |
+| `entries[i].section` | must be a known statement section (`invalid_value`); the section must be allowed for the account's type (`section_not_allowed`, `StatementSections.Allows`) |
+| `note` | optional; trimmed; at most 500 characters (`too_long`) |
+| `source` | optional, default manual; `manual` or `template` (`invalid_value`) |
+
+The GET routes take only query parameters (table above). `GET {kind}` query values are validated before the permission check (`invalid_comparison`, `invalid_range`); the maximum range is the same as in [reports](reports.md).
+
 ## Not included
 Accounting classification rules (the section catalog is returned by `GET mapping` as `sections[]`; their accounting meaning is not described here).
 
