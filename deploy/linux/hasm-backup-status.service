@@ -1,0 +1,15 @@
+# LW-M20 M-F (T-LNX-004): read-only monitor; a non-zero exit (1 failed or stale, 8 partial) makes the unit fail, which the operator's monitoring alerts on.
+# backup-status needs no database settings (docs/DEVELOPMENT.md). NOT VERIFIED on a real Linux server.
+[Unit]
+Description=HASM backup status check
+
+[Service]
+Type=oneshot
+User=hasm
+Group=hasm
+ExecStart=/usr/bin/dotnet /opt/hasm/admin/Hasm.Admin.dll backup-status /srv/hasm-backups --max-age-hours 26
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/srv/hasm-backups

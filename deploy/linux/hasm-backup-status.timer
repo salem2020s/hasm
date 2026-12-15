@@ -1,0 +1,10 @@
+# LW-M20 M-F (T-LNX-004). NOT VERIFIED on a real Linux server.
+[Unit]
+Description=HASM backup status check (hourly)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
