@@ -1,0 +1,223 @@
+# S6 final candidate: company 0076 supplier invoice clearing register (rev 6) , STATUS
+
+Status: PREPARED FOR OWNER REVIEW. NOT AUTHORIZED. Design approved by the owner (draft hash `861463f4953688e5358b5e5db265bd9f2cee72627ddfeeaaab88780e58472abf`, design only, verified with `sha256sum`); the exact SQL below needs its own owner authorization of the hash. Nothing here is a protected-file change: no write was made to `tools/schema/**`, any Migrations directory, `.github/**` or `CLAUDE.md`; the protected changes exist only as an unapplied patch. Final number: company 0076 (`docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md`, D-659). All PostgreSQL tests are NOT RUN (Cloud policy: only `scripts/test-pg/cloud-validate.sh`, `docs/CLOUD-PG-VALIDATION.md`).
+
+## 1. Artifacts (directory `docs/strategy/mig/final/s6/`)
+
+| File | Role | SHA-256 |
+|---|---|---|
+| `company-0076-supplier-invoice-clearing-register.cjs.draft` | (1) deterministic generator source (seed `hasm.company.supplier-invoice-clearing.v1:`, D-029 names, no number in any name) | `9bd15127e7003c1b81f4d5c834d0b561bf72e95dc86b850578f8737370822612` |
+| `0076_company_supplier_invoice_clearing_register.sql.candidate` | (2) FINAL-CANDIDATE SQL, 329 lines, 35146 bytes; byte-identical to what the patched `tools/schema` generator writes (checked in a throwaway copy) | `8effeff3a89ae2b51bcee10983f1d1aac4d856619d1becadbd84e96d521dd9aa` |
+| `CompanySchema.SupplierInvoiceClearing.cs.candidate` | (3) schema dictionary (45 entries + `SupplierInvoiceClearingMap`) | `e640fd99d5b2225073526075c086a4632deba83a6bb58cde28e2523ccd267713` |
+| `verify-candidate-equivalence.cjs` | read-only proof that the candidate is a plain renaming of the approved draft | `1f98f2cd27eac0067335f4de08830452d52a333b0f985a5665922c4fccd08be3` |
+| `owner-patch/s6-protected-changes.patch` | (4) NOT APPLIED. Everything that needs the owner: generator under `tools/schema`, the migration, the dictionary, `CompanySchema.cs`, `CompanyRuntimePrivileges.cs`, `backend.yml` (check step, registry line, registry total 3634 -> 3645), pinned-count test updates, the two test classes. `git apply --check` passes on this branch | `b0d3e4756a226a0459c8c705d0dd3970eb650ed609735558c2cda6303d2dcf3a` |
+| `SupplierInvoiceClearingRegisterTests.cs.draft` | PostgreSQL test class (11 facts), compile-checked, NOT RUN | `c35becf08131ca2879f871bf8647f3d41629cf4010c52122beac8ad0c427b631` |
+| `SupplierInvoiceClearingSchemaDerivationTests.cs.draft` | unit-level tests (5), RUN and passing | `e40a7ccb72f12572e35c46ad0c0d077dfb68ccb1dd753b8d4dc985d953688c0a` |
+
+Regenerate: `node docs/strategy/mig/final/s6/company-0076-supplier-invoice-clearing-register.cjs.draft --write-draft` then `--check-draft`; verify: `node docs/strategy/mig/final/s6/verify-candidate-equivalence.cjs`.
+
+## 2. Candidate versus the approved draft (semantics unchanged)
+
+* Method: every new name of the draft (readable logical names such as `supplier_invoice_clearing_guard`) is replaced by an opaque D-029 name derived from a logical token; the 49 `[[Entity.Name]]` tokens are resolved from the committed dictionaries exactly as in the draft; the file number is 0076. String literals (74, including every refusal message the tests depend on) are untouched and contain no opaque name.
+* Header: draft lines 1-37 (unnumbered/not-authorized banner, rev 5 history) replaced by a 16-line header (number, generator, design hash, kept rev 6 changes). The body comments (lock order, wiring obligation, M-A..M-E, R6-1b side effects) are kept verbatim, including their readable logical names. The header line "NOT AUTHORIZED until the owner authorizes the exact SHA-256" is true until that authorization; it is inside the hashed bytes, so it cannot be removed after authorization without a new hash (owner may prefer to strip that sentence before authorizing: then the hash changes, regenerate).
+* Proof (verifier output): `EQUIVALENT`, 45 new names all used, comment-stripped whitespace-normalised code identical after mapping back, string literals identical; 1 table, 2 indexes, 12 functions, 5 triggers + 3 deferred constraint triggers, 1 DO block; no DROP, GRANT, REVOKE, SECURITY DEFINER, search_path, ALTER, INSERT/DELETE/UPDATE statement.
+* Preserved by construction: GRNI reconciliation (net debit on the declared account must EQUAL the register total), append-only (row and TRUNCATE triggers), kind 2 refused, return gate in both directions, one transaction / one journal / one GRNI account per invoice, READ COMMITTED requirement, ascending write order and lock order, R6-3 gate with the lock taken before the check, fail-closed commit checks. Nothing was added, removed or reordered.
+* Not verified: execution against PostgreSQL in the form of this file (rev 6 itself was never run; rev 5's cluster run does not transfer). The independent delta review and cluster run that the draft header demands before an exact-SQL presentation are STILL OPEN.
+
+## 3. Schema dictionary mapping (3)
+
+Dictionary file `CompanySchema.SupplierInvoiceClearing.cs` (entity `SupplierInvoiceClearing`), registered by adding `.Concat(SupplierInvoiceClearingMap)` in `CompanySchema.cs` (in the patch).
+
+| Dictionary entry (CompanySchema.SupplierInvoiceClearing.*) | Physical name | Draft readable name |
+|---|---|---|
+| `Table` | `t_85678713` | `supplier_invoice_clearing` |
+| `ClearingDocumentId` | `c_b887b717` | `clearing_document_id` |
+| `Kind` | `c_a34f5194` | `kind` |
+| `ClearingLineNo` | `c_88fe10b8` | `clearing_line_no` |
+| `ReceiptDocumentId` | `c_8f49a99c` | `receipt_document_id` |
+| `ReceiptLineNo` | `c_5279ebc9` | `receipt_line_no` |
+| `Quantity` | `c_0683fdb5` | `quantity` |
+| `GrniDebit` | `c_e9e9637c` | `grni_debit` |
+| `TaxDebit` | `c_21c05e0c` | `tax_debit` |
+| `TaxId` | `c_f884ea63` | `tax_id` |
+| `IsFinalResidual` | `c_ae5e9815` | `is_final_residual` |
+| `MinorUnits` | `c_fda13866` | `minor_units` |
+| `JournalEntryId` | `c_3589d894` | `journal_entry_id` |
+| `GrniAccountId` | `c_7514c757` | `grni_account_id` |
+| `TxId` | `c_328b1035` | `tx_id` |
+| `ContentHash` | `c_e44e3880` | `content_hash` |
+| `Pk` | `k_2522f5fd` | `supplier_invoice_clearing_pk` |
+| `UqReceiptLine` | `k_67179c06` | `supplier_invoice_clearing_uq_receipt_line` |
+| `FkInvoiceLine` | `k_ac287509` | `supplier_invoice_clearing_fk_invoice_line` |
+| `FkReceiptValuation` | `k_7937a80b` | `supplier_invoice_clearing_fk_receipt_valuation` |
+| `FkJournal` | `k_18d263cb` | `supplier_invoice_clearing_fk_journal` |
+| `FkGrniAccount` | `k_1f47edfe` | `supplier_invoice_clearing_fk_grni_account` |
+| `CkValues` | `k_90ed4c3f` | `supplier_invoice_clearing_ck_values` |
+| `IxReceiptLine` | `k_bbc407b2` | `supplier_invoice_clearing_ix_receipt_line` |
+| `IxJournal` | `k_5ab8cb39` | `supplier_invoice_clearing_ix_journal` |
+| `FnHash` | `f_3408c75e` | `supplier_invoice_clearing_hash` |
+| `FnShare` | `f_05333962` | `supplier_invoice_clearing_share` |
+| `FnGuard` | `f_ed49779d` | `supplier_invoice_clearing_guard` |
+| `TrGuard` | `r_8f40c58b` | `supplier_invoice_clearing_tr_guard` |
+| `FnAppendOnly` | `f_94543b16` | `supplier_invoice_clearing_append_only` |
+| `TrNoChange` | `r_3aac1441` | `supplier_invoice_clearing_tr_no_change` |
+| `TrNoTruncate` | `r_5ef2975a` | `supplier_invoice_clearing_tr_no_truncate` |
+| `FnCheckRowData` | `f_ede7371c` | `supplier_invoice_clearing_check_row_data` |
+| `FnCheckJournal` | `f_da1ac0dd` | `supplier_invoice_clearing_check_journal` |
+| `FnCheck` | `f_febdcab0` | `supplier_invoice_clearing_check` |
+| `FnCheckRow` | `f_c692d9e7` | `supplier_invoice_clearing_check_row` |
+| `FnCheckDocument` | `f_5be0e535` | `supplier_invoice_clearing_check_document` |
+| `TrDeferredRow` | `r_ad8cf910` | `supplier_invoice_clearing_ctr_row` |
+| `TrDeferredDocument` | `r_b98bfc43` | `supplier_invoice_clearing_ctr_document` |
+| `FnCheckLink` | `f_d96ed87a` | `supplier_invoice_clearing_check_link` |
+| `TrDeferredLink` | `r_c9fa3318` | `supplier_invoice_clearing_ctr_link` |
+| `FnJournalGuard` | `f_818c0b69` | `supplier_invoice_clearing_journal_guard` |
+| `TrJournal` | `r_29f3e2bf` | `supplier_invoice_clearing_tr_journal` |
+| `FnReturnLinkGuard` | `f_9e3ce928` | `supplier_invoice_clearing_return_link_guard` |
+| `TrReturnLink` | `r_715b921a` | `supplier_invoice_clearing_tr_return_link` |
+
+## 4. CI and test-registry changes (patch, owner decision; protected paths are named)
+
+* NEW `tools/schema/company-0076-supplier-invoice-clearing-register.cjs` (protected: `tools/schema/**` is a generator path) and the generated `Migrations/0076_company_supplier_invoice_clearing_register.sql` (protected: migration).
+* `.github/workflows/backend.yml`: ONE added step "Verify the company 0076 (supplier invoice clearing register, Phase 3.15 S6) generated schema is current" (`node tools/schema/company-0076-supplier-invoice-clearing-register.cjs --check`) after the 0075 step; registry bookkeeping under DP-02 (raise only): `"SupplierInvoiceClearingRegisterTests": 11` and the registry title total 3634 -> 3645. No job, test or count removed or lowered. The registry line and total must be re-verified against actual discovery and execution before merge (11 is a source count, NOT executed).
+* Pinned-count updates found by running the whole unit project against the patched tree (without them the migration breaks existing tests): unit `CompanySchemaTests` migration list (+76); `CompanyConfigurationUnitTests.ApprovedTables` (+ the register table); integration: applied-migration lists `..., 75` -> `..., 75, 76` in BranchTests (2), ChartTests, CompanyConfigurationTests, CompanyProvisioningTests, ExecutionIntegrityTests, FiscalTests, PurchaseFoundationTests, WarehouseTests, CompanyRuntimeTests; the injected "extra" migration moves from 0076 to 0077 (CompanyProvisioningTests, CompanyRuntimeTests: `0076_extra.sql` -> `0077_extra.sql`, expected applied `[76]` -> `[77]`); `CommercialAccountingTestTables.Since0072` + the register table (drill placeholder). MigrationGuardPostCheckTests computes its extra number and needs no change. These integration edits are NOT RUN.
+* Merge order note: this patch assumes 0076 is the next free number on the base (0001-0075 exist). Any other company migration merged first shifts every number above.
+
+## 5. Runtime privileges (5)
+
+* Register table: `SELECT, INSERT` only (line added to `CompanyRuntimePrivileges` in the patch). No UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER; PostgreSQL also refuses UPDATE/DELETE/TRUNCATE by trigger. No sequence, no function EXECUTE grant (functions keep the default PUBLIC execute, the 0066/0067 convention; not SECURITY DEFINER, no search_path; safe only while the runtime role has no CREATE and no TEMP, which `CompanyRuntimePrivileges` already reports as a violation).
+* The guard takes row locks as the writing role: `FOR SHARE` on the commercial document, `FOR NO KEY UPDATE` on the receipt commercial line and on the journal entry. These need UPDATE on those tables, which the runtime role already holds (CommercialDocument SELECT/INSERT/UPDATE, CommercialDocumentLine SELECT/INSERT/UPDATE/DELETE, JournalEntry SELECT/INSERT/UPDATE). Reads: ReceiptValuation, PurchaseDocumentLine, DocumentLink, JournalLine, CompanyCurrency, Currency, Account: all SELECT-granted already. The DO block runs as the migration owner.
+* No grant to any other role; the register is inert until the wiring slice (not part of this work) writes rows.
+
+## 6. Test inventory
+
+State legend: AUTHORED = source exists and compiles; RUN = executed here; NOT RUN = needs PostgreSQL (Cloud validation only); TO AUTHOR = not written (needs the S12 fixture: approved receipt with valuation row, separate-mode invoice, posted automatic journal, real 0030 links; the revision 5 scratch scripts no longer exist in the repository, so the 77 cases and 9 mutants could not be copied and are mapped by name only).
+
+### 6.1 Authored and run (unit level, no database)
+
+`SupplierInvoiceClearingSchemaDerivationTests` (5): names derive from tokens and collide with nothing (45); additive shape (1 table, 12 functions, 5+3 triggers, no forbidden statement, DO block lock before check before CREATE TABLE); insert-guard lock order and kind-2 refusal before any lookup; every refusal message of the approved design present; runtime privilege SELECT, INSERT only. RUN in the patched throwaway copy: 5/5; full unit project there: 6119/6119.
+
+### 6.2 Authored, compile-checked, NOT RUN (PostgreSQL; class SupplierInvoiceClearingRegisterTests, 11 facts)
+
+S6_01 applies on an empty company and creates exactly the planned objects (C34 accepted half); S6_02 no SECURITY DEFINER / search_path; S6_03 trigger placement on the three existing tables; S6_C31 kind 2 refused (`return_kind_not_enabled`); S6_04 SERIALIZABLE refused, READ COMMITTED reaches the next check; S6_05 foreign tx id refused; S6_06 TRUNCATE refused; S6_C35 hash equals the independent computation and differs by kind and by GRNI account; S6_07 share function equals the exact half-away-from-zero rational share (13 vectors); S6_C34 DO block refuses while an approved separate-mode supplier invoice exists (the mode-2 supplier-invoice creation in the test composition is an unverified assumption); S6_08 runtime role SELECT, INSERT only and no CREATE/TEMP.
+
+### 6.3 The 77 revision 5 cases (all must be re-run on the candidate)
+
+| No. | Case (revision 5 scratch suite) | Expected | Test (class SupplierInvoiceClearingRegisterTests unless stated) | State |
+|---|---|---|---|---|
+| 1 | happy path | valid flow accepted | `R5_01_happy_path` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 2 | one row of two | refused | `R5_02_one_row_of_two` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 3 | only the second row | refused | `R5_03_only_the_second_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 4 | descending receipt line order | refused | `R5_04_descending_receipt_line_order` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 5 | value one minor unit off | refused | `R5_05_value_one_minor_unit_off` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 6 | quantity differs | refused | `R5_06_quantity_differs` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 7 | no sealed purchase row | refused | `R5_07_no_sealed_purchase_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 8 | item differs | refused | `R5_08_item_differs` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 9 | no Kind 2 link | refused | `R5_09_no_kind_2_link` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 10 | Kind 1 link instead of Kind 2 | refused | `R5_10_kind_1_link_instead_of_kind_2` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 11 | journal with another event key | refused | `R5_11_journal_with_another_event_key` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 12 | journal with the old key form | refused | `R5_12_journal_with_the_old_key_form` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 13 | journal with another invoice's key | refused | `R5_13_journal_with_another_invoice_s_key` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 14 | manual journal | refused | `R5_14_manual_journal` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 15 | journal not posted | refused | `R5_15_journal_not_posted` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 16 | journal not in base currency | refused | `R5_16_journal_not_in_base_currency` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 17 | journal debit side short | refused | `R5_17_journal_debit_side_short` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 18 | journal credit side short | refused | `R5_18_journal_credit_side_short` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 19 | journal short by one cent | refused | `R5_19_journal_short_by_one_cent` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 20 | journal larger than the register | accepted (lower bound) | `R5_20_journal_larger_than_the_register` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 21 | approved invoice without rows | refused | `R5_21_approved_invoice_without_rows` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 22 | wrong txid | refused | S6_05 (bare row, no fixture: partial) | AUTHORED (partial), NOT RUN |
+| 23 | wrong residual flag | refused | `R5_23_wrong_residual_flag` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 24 | SERIALIZABLE | refused | S6_04 (bare row, no fixture: partial) | AUTHORED (partial), NOT RUN |
+| 25 | UPDATE of a register row | refused | `R5_25_update_of_a_register_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 26 | DELETE of a register row | refused | `R5_26_delete_of_a_register_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 27 | TRUNCATE of the register | refused | S6_06 | AUTHORED (partial), NOT RUN |
+| 28 | cancel with rows refused by 0030 | refused | `R5_28_cancel_with_rows_refused_by_0030` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 29 | cancel with rows, 0030 guard disabled, refused by the register check | refused | `R5_29_cancel_with_rows_0030_guard_disabled_refused_by_the_register` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 30 | reversal entry of the register's journal | refused | `R5_30_reversal_entry_of_the_register_s_journal` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 31 | status change of the register's journal | refused | `R5_31_status_change_of_the_register_s_journal` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 32 | M-A: three linked lines with two rows | refused | `R5_32_m_a_three_linked_lines_with_two_rows` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 33 | M-A: three linked lines with three rows | accepted | `R5_33_m_a_three_linked_lines_with_three_rows` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 34 | M-A: top-up row in a later transaction | refused | `R5_34_m_a_top_up_row_in_a_later_transaction` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 35 | M-A: invoice line fed from two receipt lines with one row | refused | `R5_35_m_a_invoice_line_fed_from_two_receipt_lines_with_one_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 36 | M-A: Kind 1 link demands no row | accepted | `R5_36_m_a_kind_1_link_demands_no_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 37 | M-A: purchase-order link demands no row | accepted | `R5_37_m_a_purchase_order_link_demands_no_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 38 | M-C: second journal entry under the same key | refused by 0008 unique index | `R5_38_m_c_second_journal_entry_under_the_same_key` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 39 | L-B: 100.005 cleared as 100.01 | accepted | `R5_39_l_b_100_005_cleared_as_100_01` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 40 | L-B: 100.005 cleared as 100.00 | refused | `R5_40_l_b_100_005_cleared_as_100_00` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 41 | L-B: two invoices 50.00 + 50.01 | accepted | `R5_41_l_b_two_invoices_50_00_50_01` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 42 | L-B: two invoices 50.00 + 50.00 | refused | `R5_42_l_b_two_invoices_50_00_50_00` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 43 | L-B: CHECK backstop with the guard bypassed | refused | `R5_43_l_b_check_backstop_with_the_guard_bypassed` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 44 | 1 of 3 of 100.00 = 33.33 | accepted | `R5_44_1_of_3_of_100_00_33_33` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 45 | 1 of 3 of 100.00 = 33.34 | refused | `R5_45_1_of_3_of_100_00_33_34` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 46 | C1 series 3+2+2 of 7 (428571.43, 285714.29, residual 285714.28) | accepted | `R5_46_c1_series_3_2_2_of_7_428571_43_285714_29_residual_285714_28` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 47 | C1 series wrong final value | refused | `R5_47_c1_series_wrong_final_value` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 48 | cumulative over-quantity | refused | `R5_48_cumulative_over_quantity` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 49 | non-separate-mode invoice | refused | `R5_49_non_separate_mode_invoice` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 50 | M-D: late Kind 2 link | refused | `R5_50_m_d_late_kind_2_link` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 51 | M-D: late link with a later-transaction row | refused | `R5_51_m_d_late_link_with_a_later_transaction_row` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 52 | M-D: late link from another receipt | refused | `R5_52_m_d_late_link_from_another_receipt` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 53 | M-D: late link under SET CONSTRAINTS IMMEDIATE | refused | `R5_53_m_d_late_link_under_set_constraints_immediate` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 54 | M-D: late link into a rowless approved separate invoice | refused | `R5_54_m_d_late_link_into_a_rowless_approved_separate_invoice` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 55 | M-D: late Kind 1 link | accepted | `R5_55_m_d_late_kind_1_link` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 56 | M-D: late Kind 2 link from a purchase order | accepted | `R5_56_m_d_late_kind_2_link_from_a_purchase_order` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 57 | M-D: late Kind 2 link into a sales invoice | accepted | `R5_57_m_d_late_kind_2_link_into_a_sales_invoice` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 58 | M-D: late Kind 2 link into a combined-mode invoice | accepted | `R5_58_m_d_late_kind_2_link_into_a_combined_mode_invoice` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 59 | links after the rows | accepted | `R5_59_links_after_the_rows` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 60 | bulk insert of three links with three rows | accepted | `R5_60_bulk_insert_of_three_links_with_three_rows` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 61 | bulk insert of three links with two rows | refused | `R5_61_bulk_insert_of_three_links_with_two_rows` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 62 | no poisoning after a refused late link | accepted | `R5_62_no_poisoning_after_a_refused_late_link` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 63 | UPDATE of a link | refused | `R5_63_update_of_a_link` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 64 | DELETE of a link | refused | `R5_64_delete_of_a_link` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 65 | TRUNCATE of a link | refused (PostgreSQL foreign key rule) | `R5_65_truncate_of_a_link` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 66 | M-E: document trigger forced IMMEDIATE before the rows exist | refused | `R5_66_m_e_document_trigger_forced_immediate_before_the_rows_exist` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 67 | M-E: SET CONSTRAINTS ALL IMMEDIATE | refused | `R5_67_m_e_set_constraints_all_immediate` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 68 | M-E: row trigger IMMEDIATE with a short journal | refused | `R5_68_m_e_row_trigger_immediate_with_a_short_journal` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 69 | M-E: row trigger IMMEDIATE with a valid flow | accepted | `R5_69_m_e_row_trigger_immediate_with_a_valid_flow` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 70 | M-E: document trigger IMMEDIATE after valid rows | accepted | `R5_70_m_e_document_trigger_immediate_after_valid_rows` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 71 | M-E: row trigger IMMEDIATE with a link missing | refused | `R5_71_m_e_row_trigger_immediate_with_a_link_missing` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 72 | M-E: top-up row of a later transaction without a document write | refused by the guard | `R5_72_m_e_top_up_row_of_a_later_transaction_without_a_document_wri` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 73 | M-E: rows with no link and no document write | refused | `R5_73_m_e_rows_with_no_link_and_no_document_write` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 74 | M-E: row bound to another invoice's journal | refused | `R5_74_m_e_row_bound_to_another_invoice_s_journal` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 75 | M-E: row trigger alone, short journal, deferred | refused | `R5_75_m_e_row_trigger_alone_short_journal_deferred` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 76 | M-E: row trigger alone, short journal, IMMEDIATE | refused | `R5_76_m_e_row_trigger_alone_short_journal_immediate` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+| 77 | M-E: row trigger alone, valid flow | accepted | `R5_77_m_e_row_trigger_alone_valid_flow` (class SupplierInvoiceClearingRegisterCasesTests, planned) | TO AUTHOR (needs the S12 fixture) |
+
+### 6.4 The 9 revision 5 mutants (each against the full 77-case suite; every one must flip at least one case on the candidate)
+
+| Mutant | Change | Revision 5 result | Test | State |
+|---|---|---|---|---|
+| m1 | link check made a no-op | 5 flip | `Mutant_m1_*` (planned) | TO AUTHOR |
+| m2 | guard's one-transaction check disabled | 3 flip | planned | TO AUTHOR |
+| m3 | deferred row trigger removed | 7 flip | planned | TO AUTHOR |
+| m4 | deferred document trigger removed | 4 flip | planned | TO AUTHOR |
+| m5 | journal coverage test removed | 6 flip | planned | TO AUTHOR |
+| m6 | link trigger WHEN changed to Kind 1 | 7 flip | planned | TO AUTHOR |
+| m7 | per-row link requirement removed | 4 flip | planned | TO AUTHOR |
+| m8 | journal side never run by the row trigger | 2 flip | planned | TO AUTHOR |
+| m9 | journal side run by the LOWEST row | 1 flips | planned | TO AUTHOR |
+
+Revision 6 mutants required by the design record (planned, TO AUTHOR): m10 kind gate dropped (C31 flips); m11 return gate (a) dropped (C37 flips); m12 return gate (b) dropped (C38 flips); m13 GRNI equality removed (C32 flips); m14 GRNI total computed from debit instead of net (C32/C36 flip); m15 isolation check dropped from the return-link trigger (C39 REPEATABLE READ variant flips); m16 DO block without the lock (C40 flips).
+
+### 6.5 New revision 6 scenarios C31-C40
+
+| Id | Scenario | Test | State |
+|---|---|---|---|
+| C31 | kind 2 refused | S6_C31 | AUTHORED, NOT RUN |
+| C32 | journal net on the declared account 1 minor unit short and 1 over refused, equal accepted, other accounts untouched | planned `C32_*` | TO AUTHOR |
+| C33 | two rows with different `grni_account_id` refused | planned `C33_*` | TO AUTHOR |
+| C34 | DO block aborts with an approved separate invoice, passes on an empty company | S6_C34 + S6_01 | AUTHORED, NOT RUN |
+| C35 | hash differs when kind or account differs | S6_C35 (function level); row-level mismatch refused: planned | AUTHORED (partial), NOT RUN |
+| C36 | account check with a tax line present | planned `C36_*` | TO AUTHOR |
+| C37 | clearing row on a receipt line with a Kind 3 link refused | planned `C37_*` | TO AUTHOR |
+| C38 | Kind 3 link from a receipt line with register rows refused | planned `C38_*` | TO AUTHOR |
+| C39 | concurrency: a Kind 3 link and a clearing row for one receipt line from two sessions never both commit; REPEATABLE READ link writer refused | planned `C39_*` | TO AUTHOR |
+| C40 | DO block waits for or excludes a concurrent approval | planned `C40_*` | TO AUTHOR |
+
+## 7. Open risks
+
+1. Candidate SQL never executed (rev 6 was never run on a cluster); the independent delta review and the full 77 + 10 cases + 16 mutants run through `cloud-validate.sh` are required before the hash is presented for authorization. Only 11 of ~100 PostgreSQL cases are authored.
+2. The pinned-count edits in the patch (integration tests) and the registry numbers are unexecuted; the registry total 3645 assumes the branch registry sums to 3634.
+3. The header sentence "not authorized until..." is part of the hashed file (see section 2).
+4. Rev 6 findings carried unchanged from the draft: tax_debit is not re-derived (E-2), kind 2 and returns stay blocked, foreign currency refused, wiring obligation for lock order (links, posting, rows) remains an application duty.
+5. Numbering: 0076 only if no other company migration merges first.

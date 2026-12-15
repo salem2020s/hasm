@@ -11,6 +11,7 @@ using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Purchasing;
+using Hasm.Infrastructure.SystemDatabase;
 using Npgsql;
 using SIC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
@@ -37,8 +38,13 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
             var p = Path.Combine(dir.FullName, "docs", "strategy", "mig", "final", "s6", "0076_company_supplier_invoice_clearing_register.sql.candidate");
             if (File.Exists(p)) return File.ReadAllText(p);
         }
-        throw new FileNotFoundException("the candidate SQL was not found (set HASM_S6_CANDIDATE_SQL)");
+        return MigrationScript.LoadEmbeddedCompany().Single(m => m.Version == 76).Sql;   // after the owner authorizes: the real migration 0076, already applied by the loader
     }
+
+    /// <summary>The DO block of R6-3 alone (used when the migration was already applied by the loader and the table exists).</summary>
+    private static string DoBlock(string sql) { var from = sql.IndexOf("DO $$", StringComparison.Ordinal); return sql[from..(sql.IndexOf("END $$;", from, StringComparison.Ordinal) + "END $$;".Length)]; }
+
+    private async Task<bool> TableExists() => await Sql<long>($"SELECT count(*) FROM pg_class WHERE relname = '{SIC.Table}' AND relkind = 'r'") == 1;
 
     /// <summary>The message of the PostgreSQL refusal of the statements run in ONE transaction at the given isolation level as the owner (null = committed).</summary>
     private async Task<string?> TxMessage(string[] statements, System.Data.IsolationLevel level = System.Data.IsolationLevel.ReadCommitted)
@@ -55,14 +61,15 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
         catch (PostgresException ex) { return ex.MessageText; }
     }
 
-    /// <summary>Applies the candidate exactly like the migration runner: one transaction.</summary>
+    /// <summary>Applies the candidate exactly like the migration runner (one transaction) unless the loader already created the table (after authorization).</summary>
     private async Task Apply()
     {
+        if (await TableExists()) return;
         var failure = await TxMessage([CandidateSql()]);
         Assert.Null(failure);
     }
 
-    private async Task Start() { await PrepareSkeleton(); await Apply(); }
+    private async Task StartRegister() { await PrepareSkeleton(); await Apply(); }
 
     private static readonly string Columns = string.Join(", ", SIC.ClearingDocumentId, SIC.Kind, SIC.ClearingLineNo, SIC.ReceiptDocumentId, SIC.ReceiptLineNo, SIC.Quantity, SIC.GrniDebit, SIC.TaxDebit, SIC.TaxId, SIC.IsFinalResidual, SIC.MinorUnits, SIC.JournalEntryId, SIC.GrniAccountId, SIC.TxId, SIC.ContentHash);
 
@@ -75,7 +82,7 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
     [PostgresFact]
     public async Task S6_01_candidate_applies_on_an_empty_company_and_creates_exactly_the_planned_objects()
     {
-        await Start();   // the DO block passes on a company without an approved separate-mode supplier invoice (C34, accepted half)
+        await StartRegister();   // the DO block passes on a company without an approved separate-mode supplier invoice (C34, accepted half)
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_class WHERE relname = '{SIC.Table}' AND relkind = 'r'"));
         Assert.Equal(Functions.Length, (int)await Sql<long>($"SELECT count(*) FROM pg_proc WHERE proname IN ({string.Join(", ", Functions.Select(f => $"'{f}'"))})"));
         Assert.Equal(Triggers.Length, (int)await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN ({string.Join(", ", Triggers.Select(t => $"'{t}'"))})"));
@@ -86,14 +93,14 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
     [PostgresFact]
     public async Task S6_02_no_function_is_security_definer_and_none_sets_a_search_path()
     {
-        await Start();
+        await StartRegister();
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_proc WHERE proname IN ({string.Join(", ", Functions.Select(f => $"'{f}'"))}) AND (prosecdef OR proconfig IS NOT NULL)"));
     }
 
     [PostgresFact]
     public async Task S6_03_the_three_existing_tables_gain_only_the_planned_triggers()
     {
-        await Start();
+        await StartRegister();
         // commercial document: 1 (deferred), document link: 2 (deferred kind 2 check, immediate kind 3 gate), journal entry: 1 (immediate); the register itself: 4 (guard, no change, no truncate, deferred row)
         long On(string table) => Sql<long>($"SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal AND c.relname = '{table}' AND t.tgname IN ({string.Join(", ", Triggers.Select(x => $"'{x}'"))})").GetAwaiter().GetResult();
         Assert.Equal(1L, On(CD.Table));
@@ -107,14 +114,14 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
     [PostgresFact]
     public async Task S6_C31_kind_two_is_refused_return_kind_not_enabled()
     {
-        await Start();
+        await StartRegister();
         Assert.Equal("return_kind_not_enabled", await TxMessage([BareInsert(2)]));
     }
 
     [PostgresFact]
     public async Task S6_04_serializable_is_refused_and_read_committed_proceeds_to_the_next_check()
     {
-        await Start();
+        await StartRegister();
         Assert.Equal("supplier invoice clearing requires READ COMMITTED", await TxMessage([BareInsert(1)], System.Data.IsolationLevel.Serializable));
         Assert.Equal("a clearing row needs an approved separate-mode supplier invoice", await TxMessage([BareInsert(1)]));
     }
@@ -122,14 +129,14 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
     [PostgresFact]
     public async Task S6_05_a_tx_id_of_another_transaction_is_refused()
     {
-        await Start();
+        await StartRegister();
         Assert.Equal("a clearing row is written in the transaction that records it", await TxMessage([BareInsert(1, "txid_current() + 1000000")]));
     }
 
     [PostgresFact]
     public async Task S6_06_truncate_is_refused_by_the_statement_trigger()
     {
-        await Start();
+        await StartRegister();
         Assert.Equal("supplier_invoice_clearing is append-only", await TxMessage([$"TRUNCATE {SIC.Table}"]));
     }
 
@@ -144,7 +151,7 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
     [PostgresFact]
     public async Task S6_C35_hash_equals_the_independent_computation_and_differs_when_kind_or_account_differs()
     {
-        await Start();
+        await StartRegister();
         Guid doc = Guid.NewGuid(), rd = Guid.NewGuid(), je = Guid.NewGuid(), a1 = Guid.NewGuid(), a2 = Guid.NewGuid();
         var h1 = await SqlHash(doc, 1, rd, 1, je, 77, 1, a1);
         Assert.Equal(Hash(doc, 1, rd, 1, "1.0000000000", "100.000000", "0.000000", false, 3, je, 77, 1, a1), h1);
@@ -169,7 +176,7 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
     [PostgresFact]
     public async Task S6_07_share_function_equals_the_exact_half_away_from_zero_rational_share()
     {
-        await Start();
+        await StartRegister();
         var vectors = new (decimal Amount, decimal Qty, decimal Rec, int Minor)[]
         {
             (100m, 1m, 3m, 2), (100m, 2m, 3m, 2), (1000000m, 3m, 7m, 2), (1000000m, 2m, 7m, 2), (100.005m, 1m, 1m, 2), (2.5m, 1m, 1m, 0), (0.125m, 1m, 1m, 2), (63.0063m, 3m, 7m, 3),
@@ -191,8 +198,9 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
         Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, header.Header!.Revision, Prices((1, 10m, 0m))));
         var s = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id)));
         Ok(await PDocs.ApproveAsync(Approver, Company.Id, s.Id, s.Revision));
-        Assert.Equal("the supplier invoice clearing register cannot be created while an approved separate-mode supplier invoice exists", await TxMessage([CandidateSql()]));
-        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_class WHERE relname = '{SIC.Table}'"));   // the refusal rolled the whole file back
+        var existed = await TableExists();   // true once the loader applied the real migration: then only the DO block is re-run
+        Assert.Equal("the supplier invoice clearing register cannot be created while an approved separate-mode supplier invoice exists", await TxMessage([existed ? DoBlock(CandidateSql()) : CandidateSql()]));
+        if (!existed) Assert.False(await TableExists());   // the refusal rolled the whole file back
     }
 
     // ---------------------------------------------------------------- runtime role (SELECT, INSERT only; needs the privilege line of the owner patch)
@@ -210,7 +218,7 @@ public class SupplierInvoiceClearingRegisterTests : PurchaseSkeletonBase
     [PostgresRoleFact]
     public async Task S6_08_runtime_role_holds_select_and_insert_only_on_the_register()
     {
-        await Start();
+        await StartRegister();
         await using var conn = await AsRuntime();
         async Task<bool> Has(string privilege) { await using var q = new NpgsqlCommand($"SELECT has_table_privilege(current_user, '{SIC.Table}', '{privilege}')", conn); return (bool)(await q.ExecuteScalarAsync())!; }
         Assert.True(await Has("SELECT"));
