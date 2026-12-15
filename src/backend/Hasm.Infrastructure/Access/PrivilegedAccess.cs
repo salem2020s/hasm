@@ -45,6 +45,8 @@ public static class PrivilegedAccess
         "company.migration", "company.backdatedposting",
         // D-642 (CU-1): the duty-profile change of a data migration (maker-checker on the migration safeguards) and the FX account classification (decides which balances are remeasured, Phase 3.18 F7/F18).
         "company.migration.profile", "company.fxclassification",
+        // D-642 review H-1 (Q-RPT-005 via D-637, PRESET-MATRIX A8): the report designer resource is privileged, in no preset.
+        "company.reportdesigner",
     };
 
     /// <summary>Individual permissions that are privileged although their resource is ordinary (review M3): <c>company.imports.configure</c> authorizes the import maintenance, including the encryption-key rewrap of imported files.</summary>
@@ -66,8 +68,6 @@ public static class PrivilegedAccess
         "company.sales.update",
         // LW-M12 intake: publishing or retiring a print template changes what issued documents look like (M-A CATALOG-REQUEST); design and print of company.printtemplates are ordinary.
         "company.printtemplates.publish", "company.printtemplates.retire",
-        // D-642 (CU-1): stopping payment of a cheque is a control action on money (Q-CHQ-3/Q-CASH-006 OPEN; when in doubt privileged); create, cancel and settle of the cheque register are ordinary like the cash vouchers.
-        "company.cheques.stop",
     };
 
     /// <summary>Resources classified as ordinary at resource level (their privileged ACTIONS, see <see cref="PrivilegedActions"/>, still count). Listing a resource here is a deliberate review decision.</summary>
@@ -96,8 +96,8 @@ public static class PrivilegedAccess
         "company.documentreports", "company.allocations", "company.allocations.unallocate",
         // D-639: warehouse-scoped stock reservations (ordinary, no override code) and the closing-rate confirmation sub-resource (Approve is privileged by action).
         "company.reservations", "company.exchangerates.closing",
-        // D-642 (CU-1): the FX run request (the maker; the approval is privileged by action) and the report designer (running needs the base report's own permission).
-        "company.fxrevaluation", "company.reportdesigner",
+        // D-642 (CU-1): the FX run request (the maker; the approval is privileged by action).
+        "company.fxrevaluation",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>
