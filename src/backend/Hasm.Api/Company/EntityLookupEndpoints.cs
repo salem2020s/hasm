@@ -6,7 +6,7 @@ using Hasm.Infrastructure.Lookup;
 
 namespace Hasm.Api.Company;
 
-/// <summary>Registration of the N-4 entity lookup. INERT: nothing calls it yet (the wiring in Program.cs, the endpoint permission matrix row and the route inventory are a lead follow-up, see the N-4 report).</summary>
+/// <summary>Registration of the N-4 entity lookup. Wired in Program.cs (N-4b).</summary>
 public static class EntityLookupSetup
 {
     public static IServiceCollection AddHasmEntityLookup(this IServiceCollection services)
@@ -20,7 +20,7 @@ public static class EntityLookupSetup
 
 /// <summary>
 /// GET /api/v1/company/lookup/{kind}?q=&amp;limit=&amp;cursor=&amp;scope=&amp;lang= and GET /api/v1/company/lookup/{kind}/labels?ids=&amp;scope=&amp;lang= (N-4; contract docs/review-records/n4-entity-lookup-report-2026-12-15.md). READ-ONLY; the company comes only from the session;
-/// authorization lives in <see cref="EntityLookupService"/> and runs inside the query; every refusal is the same 403 <c>forbidden</c>; <c>no-store</c>. NOT MAPPED until the lead wires it.
+/// authorization lives in <see cref="EntityLookupService"/> and runs inside the query; every refusal is the same 403 <c>forbidden</c>; <c>no-store</c>.
 /// </summary>
 public static class EntityLookupEndpoints
 {

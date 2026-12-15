@@ -118,6 +118,7 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
             "/company/receivables/allocation-suggestion", "/company/receivables/allocations/{id}", "/company/receivables/documents/{documentId}/allocations", "/company/stock-tracking/reports/balances", "/company/stock-tracking/reports/expiry-register",
             "/company/stock-tracking/reports/trace", "/company/numbering-register/", "/company/numbering-register/summary", "/company/commercial-documents/{id}/flow"];
         foreach (var route in lwm14) Assert.Contains(gets, g => g.StartsWith("GET /api/v1", StringComparison.Ordinal) && g.EndsWith(route, StringComparison.Ordinal));   // LW-M14 wiring (D-638): the 14 GET routes are mapped, hence covered by the 401, 403 and non-member checks below
+        foreach (var route in new[] { "/company/lookup/{kind}", "/company/lookup/{kind}/labels" }) Assert.Contains(gets, g => g.StartsWith("GET /api/v1", StringComparison.Ordinal) && g.EndsWith(route, StringComparison.Ordinal));   // N-4b: the entity lookup routes are mapped, hence covered by the 401, 403 and non-member checks (kind=balance-sheet is an unknown kind: the uniform 403 forbidden for a member without permission)
         Assert.Empty(OpenToAnyMember.Keys.Except(gets));                                                                   // an exemption never outlives its route
     }
 

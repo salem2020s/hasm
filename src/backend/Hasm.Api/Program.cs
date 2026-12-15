@@ -69,6 +69,7 @@ builder.Services.AddHasmPricing();
 builder.Services.AddHasmCommercial();
 builder.Services.AddHasmDocumentMovementReport();   // LW-M14 M-A
 builder.Services.AddHasmDailyTransactionReport();   // LW-M14 M-B
+builder.Services.AddHasmEntityLookup();   // N-4b
 builder.Services.AddHasmDocumentFlow();   // LW-M14 M-I
 builder.Services.AddHasmPartyRoles();
 builder.Services.AddHasmAttachments(builder.Configuration);
@@ -204,6 +205,7 @@ app.MapAllocationReadEndpoints();
 app.MapTrackingReportEndpoints();
 app.MapNumberingRegisterEndpoints();
 app.MapDocumentFlowEndpoints();
+app.MapEntityLookupEndpoints();   // N-4b
 
 app.Run();
 
