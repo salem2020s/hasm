@@ -122,6 +122,8 @@ Evidence: F1 (no table or column), F2 (0063 is the latest), and `Inventory/MinSt
 
 ## 11. Questions for the owner (OPEN; each has a fail-closed recommended default)
 
+ANSWERED (canonical): Q-INV-005 APPROVED (Q-R1..Q-R6), Q-INV-006 ACCEPTED-CONDITIONAL with D-646 refinement (Q-R7; Q-R8 and Q-R2 per D-646), Q-INV-002 ACCEPTED-RECOMMENDED (Q-R9), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
 | # | Question | Recommended default if unanswered |
 |---|---|---|
 | Q-R1 | Who may create and release reservations (roles, per warehouse), and may one user release another's? | Warehouse-scoped permission pair; release by creator or by holder of the release code; nothing else. |

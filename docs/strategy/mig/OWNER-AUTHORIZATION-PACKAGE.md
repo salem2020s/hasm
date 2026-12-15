@@ -1,5 +1,8 @@
 # Consolidated migration draft package for owner exact-hash authorization (DRAFT ONLY)
 
+ANSWERED (canonical): DP-04/05/14 = Q-MIG-001/002/003 ACCEPTED-CONDITIONAL; Q-R1..Q-R9 = Q-INV-005 APPROVED, Q-INV-006 ACCEPTED-CONDITIONAL (D-646), Q-INV-002; Q-FX-001/002 APPROVED, Q-FX-004/005/008 per register (Q-FX-003/006 stay OPEN); Q-CASH-004/5/6 ACCEPTED-CONDITIONAL; Q-SAL-001 APPROVED (D-634, D-637, D-640, D-646, OWNER-CONSOLIDATED-REQUEST.md reconciliation table), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 Prepared 2026-12-15 on branch `claude/mig-drafts` (base `origin/feature/batch-1-2-cloud` `fe7d4499c`). Method: `sha256sum` of the exact file bytes (LF, ASCII, single trailing LF).
 
 ## 0. The precise statement
@@ -126,9 +129,9 @@ Each item is a generator draft whose OUTPUT (opaque names) is what would be auth
 | 5L | company 0078 | rendered logical-name template | `drafts/0078_company_recurring_template.LOGICAL-TEMPLATE.sql.draft` | `b53e6619b5ee69d41f5aed2945dbb39d3d5edd92b3e91858900b2d5e08a0393d` | 9594 | same |
 | 6 | company 0079 | T-RPT-006 report designer persistence | `drafts/company-0079-report-designer.cjs.draft` | `8be2345c0973d3d6cd498873092769c1ce29190a0ae9392d771d9455e3a7be1d` | 8082 | ASSUMES recommended defaults; invalid if DP-03 / Q-RPT answers need columns |
 | 6L | company 0079 | rendered logical-name template | `drafts/0079_company_report_designer.LOGICAL-TEMPLATE.sql.draft` | `e056e77be5fa6d91bb2266489ab12872bfcff9d58bf1004e03586b2ab2a7b1df` | 8631 | same |
-| 7 | company 0080 | T-FX-001 FX rate sources, sourced rates, monetary classification | `drafts/company-0080-fx-rate-sources.cjs.draft` | `8cf290c2b33aeb2d13824368676ebe1380a3652eaee4dd2719ca730a10a9bd49` | 12362 | direction approved D-646 (FX-2, FX-3); bytes NOT authorized; residual questions FXQ-1..6 |
-| 7L | company 0080 | rendered logical-name template | `drafts/0080_company_fx_rate_sources.LOGICAL-TEMPLATE.sql.draft` | `463dd989750b01b6c33470442119418be434f3d8f76c5b7180df9cf47660d460` | 13595 | same |
+| 7 | company 0080 | T-FX-001 FX rate sources, sourced rates, monetary classification | `drafts/company-0080-fx-rate-sources.cjs.draft` | `c84c57556da722608272716b4fba4f797b2d847de3d91ffd88c48d345b86fd26` | 12691 | direction approved D-646 (FX-2, FX-3); bytes NOT authorized; FXQ-1..6 resolved under D-048 (`0080-FX-RESOLUTIONS.md`); previous hash VOID |
+| 7L | company 0080 | rendered logical-name template | `drafts/0080_company_fx_rate_sources.LOGICAL-TEMPLATE.sql.draft` | `a0200ca85b86bf51b637615d3d89e50e922ad60934877bdcb150631854750213` | 13964 | same |
 | 8 | company 0082 | T-INV-003 stock reservations (no costing guard) | `drafts/company-0082-stock-reservations.cjs.draft` | `7b8b7c78693fca94c332ae838790fb6c5b4d9076629b24d082f9c48165b3f8ba` | 8649 | direction approved D-646 (Q-R1..Q-R9); bytes NOT authorized |
 | 8L | company 0082 | rendered logical-name template | `drafts/0082_company_stock_reservations.LOGICAL-TEMPLATE.sql.draft` | `02aeb154b108a6326e2a4ae582b76110766b3e7854a46d461a633c2b5d44b24f` | 9368 | same |
 
-Related design documents: `0080-FX-RESIDUAL-QUESTIONS.md`, `RESERVATION-REVERSAL-RESOLUTION-DESIGN.md` (Q-R7, flagged for independent accounting review). Gap rule: 0080 precedes 0081 and 0082 (lead decision in the notes). Item 8 supersedes the "not drafted" statement of section 3 for 0080 and 0082.
+Related design documents: `0080-FX-RESOLUTIONS.md`, `RESERVATION-REVERSAL-RESOLUTION-DESIGN.md` (Q-R7, flagged for independent accounting review). Gap rule: 0080 precedes 0081 and 0082 (lead decision in the notes). Item 8 supersedes the "not drafted" statement of section 3 for 0080 and 0082.

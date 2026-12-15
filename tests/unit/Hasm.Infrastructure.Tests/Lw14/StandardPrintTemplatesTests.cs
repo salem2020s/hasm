@@ -79,3 +79,25 @@ public class StandardPrintTemplatesTests
             Assert.True(StandardPrintTemplates.Body(t, "thermal", "en")!.Length < StandardPrintTemplates.Body(t, "a4", "en")!.Length);
     }
 }
+
+public class StandardCommercialTemplateRealisticDataTests
+{
+    [Theory]
+    [InlineData("a4", "en", false)]
+    [InlineData("a4", "ar", true)]
+    [InlineData("thermal", "en", false)]
+    public void The_commercial_standard_body_renders_a_document_whose_optional_values_are_null(string paper, string language, bool arabic)
+    {
+        var body = StandardPrintTemplates.Body("commercial_document", paper, language)!;
+        var dict = StandardPrintTemplates.DictionaryFor("commercial_document")!;
+        var scalars = dict.Scalars.ToDictionary(s => s, _ => (string?)"x", StringComparer.Ordinal);
+        foreach (var k in new[] { "doc.party", "doc.branch" }) scalars[k] = Guid.NewGuid().ToString("D");
+        scalars["doc.note"] = ""; scalars["doc.status"] = null; scalars["doc.total_tax"] = null;
+        var line = new Dictionary<string, string?> { ["line_no"] = "1", ["item"] = Guid.NewGuid().ToString("D"), ["unit"] = Guid.NewGuid().ToString("D"), ["quantity"] = "3.00", ["warehouse"] = "", ["line_net"] = "" };
+        var data = new PrintRenderData(scalars, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>> { ["lines"] = [line] });
+        var r = PrintPdfRenderer.Render(body, dict, data, new PrintLayoutOptions(paper == "a4" ? PaperSize.A4 : PaperSize.Thermal, arabic));
+        Assert.True(r.IsOk, r.Error);
+        var t = PrintTemplateRenderer.RenderText(body, dict, data);
+        Assert.True(t.IsOk, t.Error);
+    }
+}
