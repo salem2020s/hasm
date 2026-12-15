@@ -33,7 +33,7 @@ verify_package() {
   while IFS= read -r line || [ -n "$line" ]; do
     [[ "$line" =~ ^[0-9a-f]{64}\ \ \./[^[:cntrl:]\\]+$ ]] || { rm -rf "$tmp"; fail_integrity "invalid manifest line"; }
     rel="${line:66}"
-    case "/$rel/" in */../*|*/./*|*//*) rm -rf "$tmp"; fail_integrity "unsafe path in manifest: $rel" ;; esac
+    case "/${rel#./}/" in */../*|*/./*|*//*) rm -rf "$tmp"; fail_integrity "unsafe path in manifest: $rel" ;; esac
     printf '%s\n' "$rel"
   done < "$m" | LC_ALL=C sort > "$tmp/listed" || { rm -rf "$tmp"; fail_integrity "invalid manifest"; }
   [ -s "$tmp/listed" ] || { rm -rf "$tmp"; fail_integrity "invalid manifest"; }
