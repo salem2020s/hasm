@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { recurringAr, recurringEn } from "../../../messages.lwb1.recurring";
-import { apiError, fakeTransport, renderLw16, sameKeys } from "../../Lw16/kit/testKit";
+import { apiError, fakeLookup, fakeTransport, fakeTransportWithLookup, pickEntity, renderLw16, sameKeys } from "../../Lw16/kit/testKit";
 import { RecurringRunsPage, type RecurringRunsResponse } from "./RecurringRunsPage";
 
 const TID = "11111111-1111-1111-1111-111111111111";
@@ -12,14 +12,13 @@ const answer: RecurringRunsResponse = {
     { id: "r2", templateId: TID, cycleIndex: 1, cycleDate: "2026-02-01", status: "failed", documentType: null, documentId: null, failureReason: "claim_expired", attempt: 2, claimedBy: null, claimedAtUtc: null, completedAtUtc: null, revision: 3 },
   ],
 };
-const byLbl = (text: string) => screen.getByLabelText(new RegExp(`^${text}`));
 
 describe("LW-M26 recurring run ledger", () => {
   it("requests nothing until a template id is given, then reads that template and shows each cycle state", async () => {
-    const transport = fakeTransport(() => answer);
+    const transport = fakeTransportWithLookup(() => answer, fakeLookup({ recurringTemplate: [{ id: TID, label: "Monthly rent" }] }));
     renderLw16(<RecurringRunsPage transport={transport} />);
     expect(transport.getJson).not.toHaveBeenCalled();
-    fireEvent.change(byLbl(recurringEn["lwb1.rec.templateId"]), { target: { value: TID } });
+    await pickEntity(recurringEn["lwb1.rec.templateId"], "Monthly rent");
     fireEvent.click(screen.getByRole("button", { name: /run/i }));
     expect(await screen.findByText("claim_expired")).toBeInTheDocument();
     expect(transport.getJson.mock.calls[0][0]).toContain(`/api/v1/company/recurring/templates/${TID}/runs`);
@@ -28,9 +27,9 @@ describe("LW-M26 recurring run ledger", () => {
   });
 
   it("forbidden and the unknown-run answer show their states with no rows", async () => {
-    const transport = fakeTransport(() => apiError(403, "forbidden"));
+    const transport = fakeTransportWithLookup(() => apiError(403, "forbidden"), fakeLookup({ recurringTemplate: [{ id: TID, label: "Monthly rent" }] }));
     renderLw16(<RecurringRunsPage transport={transport} />);
-    fireEvent.change(byLbl(recurringEn["lwb1.rec.templateId"]), { target: { value: TID } });
+    await pickEntity(recurringEn["lwb1.rec.templateId"], "Monthly rent");
     fireEvent.click(screen.getByRole("button", { name: /run/i }));
     expect(await screen.findByTestId("recurring-runs-forbidden")).toBeInTheDocument();
     expect(screen.queryByText("claim_expired")).toBeNull();

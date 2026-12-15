@@ -12,9 +12,9 @@ export const stockValuationSpec: ReportSpec<never, never> = {
   permission: "company.stockbalance.export",
   filters: [
     { key: "asOf", labelKey: "lwb1.ageing.asOf", kind: "date" },
-    { key: "itemId", labelKey: "lwb1.sv.itemId", kind: "text", maxLength: 36 },
-    { key: "groupId", labelKey: "lwb1.sv.groupId", kind: "text", maxLength: 36 },
-    { key: "warehouseId", labelKey: "lwb1.sv.warehouseId", kind: "text", maxLength: 36 },
+    { key: "itemId", labelKey: "lwb1.sv.itemId", kind: "text", entity: "item", maxLength: 36 },
+    { key: "groupId", labelKey: "lwb1.sv.groupId", kind: "text", entity: "itemGroup", maxLength: 36 },
+    { key: "warehouseId", labelKey: "lwb1.sv.warehouseId", kind: "text", entity: "warehouse", maxLength: 36 },
     { key: "search", labelKey: "lwb1.sv.search", kind: "text", maxLength: 100 },
     { key: "includeZero", labelKey: "lwb1.sv.includeZero", kind: "checkbox" },
   ],
@@ -30,8 +30,8 @@ export const chequeReportSpec: ReportSpec<never, never> = {
   filters: [
     { key: "state", labelKey: "lwb1.chq.state", kind: "select", options: ["portfolio", "deposited", "under_collection", "collected", "returned", "cancelled", "endorsed"], optionKeyPrefix: "lwb1.chq.state." },
     { key: "direction", labelKey: "lwb1.chq.direction", kind: "select", options: ["incoming", "outgoing"], optionKeyPrefix: "lwb1.chq.direction." },
-    { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", maxLength: 36 },
-    { key: "partyId", labelKey: "lwb1.stmt.partyId", kind: "text", maxLength: 36 },
+    { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", entity: "branch", maxLength: 36 },
+    { key: "partyId", labelKey: "lwb1.stmt.partyId", kind: "text", entity: "party", maxLength: 36 },
     { key: "dueFrom", labelKey: "lwb1.chq.dueFrom", kind: "date" },
     { key: "dueTo", labelKey: "lwb1.chq.dueTo", kind: "date" },
     { key: "openOnly", labelKey: "lwb1.chq.openOnly", kind: "checkbox" },

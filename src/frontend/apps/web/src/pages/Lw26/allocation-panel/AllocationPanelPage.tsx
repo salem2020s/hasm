@@ -24,7 +24,7 @@ export const allocationPanelSpec: ReportSpec<DocumentAllocations, AllocationReco
   path: "/api/v1/company/receivables/documents/{documentId}/allocations",
   permission: "company.receivables.view",
   autoRun: false,
-  filters: [{ key: "documentId", labelKey: "lwb1.alloc.documentId", kind: "text", required: true, inPath: true, maxLength: 36 }],
+  filters: [{ key: "documentId", labelKey: "lwb1.alloc.documentId", kind: "text", entity: "document", required: true, inPath: true, maxLength: 36 }],
   columns,
   rowsOf: (r) => r.allocations,
   rowKey: (r) => r.id,

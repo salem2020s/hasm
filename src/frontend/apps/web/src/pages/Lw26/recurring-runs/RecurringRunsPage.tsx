@@ -28,7 +28,7 @@ export const recurringRunsSpec: ReportSpec<RecurringRunsResponse, RecurringRun> 
   autoRun: false,
   paging: { offsetParam: "offset", limitParam: "limit" },
   filters: [
-    { key: "templateId", labelKey: "lwb1.rec.templateId", kind: "text", required: true, inPath: true, maxLength: 36 },
+    { key: "templateId", labelKey: "lwb1.rec.templateId", kind: "text", entity: "recurringTemplate", required: true, inPath: true, maxLength: 36 },
     { key: "status", labelKey: "lwb1.rec.status", kind: "select", options: ["claimed", "produced", "failed"], optionKeyPrefix: "lwb1.rec.status." },
   ],
   columns,

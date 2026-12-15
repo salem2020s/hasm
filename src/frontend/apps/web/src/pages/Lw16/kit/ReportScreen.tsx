@@ -1,8 +1,8 @@
 import { ApiError } from "@hasm/api-client";
-import { DataTable, Field, Pagination, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
+import { DataTable, Field, Pagination, SearchPicker, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
-import { buildQuery, classify, emptyValues, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
+import { buildQuery, classify, emptyValues, missingRequired, type EntityLookup, type EntityOption, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
 
 /**
  * LW-M16 declarative read-only report screen (one vertical slice per contract, all states of DS-00 section 3). The server decides everything: the screen sends the filters it was given,
@@ -48,6 +48,18 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     );
     return () => { live.current += 1; };
   }, [transport, path, attempt, forbiddenUpfront]);
+
+  // scope change: chosen entity values belong to the old scope. Drop them and the result they produced; never keep or widen a filter silently (nothing is requested until the user runs again)
+  const scope = transport.lookupScope;
+  const lastScope = useRef(scope);
+  const [scopeReset, setScopeReset] = useState(false);
+  useEffect(() => {
+    if (lastScope.current === scope) return;
+    lastScope.current = scope;
+    if (!spec.filters.some((f) => f.entity)) return;
+    setDraft((d) => ({ ...d, ...Object.fromEntries(spec.filters.filter((f) => f.entity).map((f) => [f.key, ""])) }));
+    setApplied(null); setClientErrors([]); setScopeReset(true);
+  }, [scope, spec.filters]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const apply = () => {
@@ -102,7 +114,8 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     <PageHeader title={title} description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     {spec.preludeKey && <p className="hint" role="note" data-testid={`${spec.id}-prelude`}>{t(spec.preludeKey)}</p>}
     <form className="report-filters" aria-label={`${title} · ${t("lwb1.filters")}`} onSubmit={(event) => { event.preventDefault(); apply(); }} noValidate>
-      <div className="field-row">{spec.filters.map((f) => <FilterField key={f.key} spec={spec} def={f} value={draft[f.key] ?? ""} error={clientErrors.includes(f.key) ? t("lwb1.field.required") : fieldErr[f.key]} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />)}</div>
+      <div className="field-row">{spec.filters.map((f) => <FilterField key={f.key} spec={spec} def={f} value={draft[f.key] ?? ""} error={clientErrors.includes(f.key) ? t("lwb1.field.required") : fieldErr[f.key]} onChange={(v) => { setScopeReset(false); setDraft((d) => ({ ...d, [f.key]: v })); }} lookup={transport.lookup} scope={scope} />)}</div>
+      {scopeReset && <p className="hint" role="status" data-testid={`${spec.id}-scope-reset`}>{t("lwb1.entity.scope_changed")}</p>}
       <div className="actions">
         <button type="submit" className="primary">{t("lwb1.run")}</button>
         <button type="button" className="ghost" onClick={clear}>{t("lwb1.clear")}</button>
@@ -129,12 +142,52 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
   </section>;
 }
 
-function FilterField<Resp, Row>({ spec, def, value, error, onChange }: { spec: ReportSpec<Resp, Row>; def: FilterDef; value: string; error?: string; onChange: (v: string) => void }) {
+/**
+ * An entity filter (`def.entity`): chosen through the injected scoped lookup, never typed. The wire value is the id (single, or comma-separated for repeatable filters, so request encoding is unchanged);
+ * only the label is shown. No lookup: a localized "unavailable" note and no input. 403: a localized refusal. Unknown label: a safe localized text. Option counts are never shown.
+ * Repeatable filters use the documented fallback: the single shared SearchPicker adds one id at a time to a removable list.
+ */
+function EntityFilter({ def, value, onChange, lookup, scope, label, aria }: { def: FilterDef; value: string; onChange: (v: string) => void; lookup?: EntityLookup; scope?: string; label: string; aria: { id: string; "aria-invalid"?: boolean; "aria-describedby"?: string; "aria-required"?: boolean } }) {
+  const { t } = useI18n();
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [denied, setDenied] = useState(false);
+  useEffect(() => { setLabels({}); setDenied(false); }, [scope, lookup]);   // a labels cache never outlives its scope or provider
+  const ids = def.repeatable ? value.split(",").map((p) => p.trim()).filter(Boolean) : value.trim() ? [value.trim()] : [];
+  const nameOf = (id: string) => labels[id] ?? t("lwb1.entity.unresolved");
+  const choose = (id: string, item: EntityOption | null) => {
+    if (id === "") { if (!def.repeatable) onChange(""); return; }
+    if (item) setLabels((l) => ({ ...l, [id]: item.label }));
+    if (def.repeatable) { if (!ids.includes(id)) onChange([...ids, id].join(",")); } else onChange(id);
+  };
+  const remove = (id: string) => onChange(ids.filter((x) => x !== id).join(","));
+  const load = async (text: string) => {
+    try {
+      const r = await lookup!.search(def.entity!, text);
+      setDenied(false);
+      return { items: [...r.items], total: r.items.length };   // total = shown: the number of matches is never disclosed
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) { setDenied(true); return { items: [], total: 0 }; }
+      throw e;
+    }
+  };
+  const chosen = (def.repeatable || !lookup || denied) && ids.length > 0 && <ul className="entity-chosen" data-testid={`${aria.id}-chosen`}>{ids.map((id) => <li key={id}><bdi>{nameOf(id)}</bdi> <button type="button" className="ghost" aria-label={t("lwb1.entity.remove", { label: nameOf(id) })} onClick={() => remove(id)}>×</button></li>)}</ul>;
+  if (!lookup) return <div data-testid={`${aria.id}-unavailable`}><p className="hint" role="status">{t("lwb1.entity.unavailable")}</p>{chosen}</div>;
+  if (denied) return <div data-testid={`${aria.id}-denied`}><p className="field-error" role="alert">{t("lwb1.entity.denied")}</p>{chosen}</div>;
+  return <div>
+    <SearchPicker<EntityOption> label={label} id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} testId={`${aria.id}-picker`}
+      value={def.repeatable ? "" : ids[0] ?? ""} selectedLabel={ids[0] ? nameOf(ids[0]) : undefined} noneLabel={def.required ? "—" : t("lwb1.all")}
+      load={load} getId={(o) => o.id} getLabel={(o) => o.label} reloadKey={scope} onChange={choose} />
+    {chosen}
+  </div>;
+}
+
+function FilterField<Resp, Row>({ spec, def, value, error, onChange, lookup, scope }: { spec: ReportSpec<Resp, Row>; def: FilterDef; value: string; error?: string; onChange: (v: string) => void; lookup?: EntityLookup; scope?: string }) {
   const { t } = useI18n();
   const id = `${spec.id}-${def.key}`;
   const label = t(def.labelKey);
   return <Field id={id} size={def.kind === "date" ? "S" : def.kind === "checkbox" ? "XS" : "M"} label={def.required ? `${label} *` : label} error={error}>
     {(aria) => {
+      if (def.entity) return <EntityFilter def={def} value={value} onChange={onChange} lookup={lookup} scope={scope} label={label} aria={aria} />;
       if (def.kind === "select") return <select {...aria} value={value} onChange={(e) => onChange(e.target.value)}>{!def.required && <option value="">{t("lwb1.all")}</option>}{def.options?.map((o) => <option key={o} value={o}>{t(`${def.optionKeyPrefix ?? `lwb1.opt.${def.key}.`}${o}`)}</option>)}</select>;
       if (def.kind === "checkbox") return <input {...aria} type="checkbox" checked={value === "true"} onChange={(e) => onChange(e.target.checked ? "true" : "")} />;
       return <input {...aria} type={def.kind === "date" ? "date" : "text"} dir="ltr" maxLength={def.maxLength} inputMode={def.kind === "number" ? "numeric" : undefined} value={value} onChange={(e) => onChange(e.target.value)} />;

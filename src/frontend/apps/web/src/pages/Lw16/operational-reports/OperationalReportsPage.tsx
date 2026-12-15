@@ -14,7 +14,7 @@ export interface TaxResponse { from: string; to: string; includedDocuments: numb
 const range: FilterDef[] = [
   { key: "from", labelKey: "lwb1.stmt.from", kind: "date", required: true },
   { key: "to", labelKey: "lwb1.stmt.to", kind: "date", required: true },
-  { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", maxLength: 36 },
+  { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", entity: "branch", maxLength: 36 },
 ];
 
 const dimColumns: ColumnDef<DimRow>[] = [
@@ -35,7 +35,7 @@ const dimSpec = (id: string, titleKey: string, path: string, extra: FilterDef[])
 });
 
 export const branchSpec = dimSpec("branch-summary", "lwb1.op.branch", "/api/v1/company/reports/branch-summary", []);
-export const costCenterSpec = dimSpec("cost-center-summary", "lwb1.op.costCenter", "/api/v1/company/reports/cost-center-summary", [{ key: "costCenterId", labelKey: "lwb1.op.costCenterId", kind: "text", maxLength: 36 }]);
+export const costCenterSpec = dimSpec("cost-center-summary", "lwb1.op.costCenter", "/api/v1/company/reports/cost-center-summary", [{ key: "costCenterId", labelKey: "lwb1.op.costCenterId", kind: "text", entity: "costCenter", maxLength: 36 }]);
 
 const taxColumns: ColumnDef<TaxRow>[] = [
   { key: "docType", headerKey: "lwb1.op.docType", cell: (r) => ltr(r.docType) },

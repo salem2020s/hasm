@@ -13,8 +13,8 @@ export interface TraceResponse { total: number; skip: number; take: number; part
 const paging = { offsetParam: "skip", limitParam: "take" } as const;
 
 const balanceFilters: FilterDef[] = [
-  { key: "itemId", labelKey: "lwb1.trk.itemId", kind: "text", maxLength: 36 },
-  { key: "warehouseId", labelKey: "lwb1.trk.warehouseId", kind: "text", maxLength: 36 },
+  { key: "itemId", labelKey: "lwb1.trk.itemId", kind: "text", entity: "item", maxLength: 36 },
+  { key: "warehouseId", labelKey: "lwb1.trk.warehouseId", kind: "text", entity: "warehouse", maxLength: 36 },
   { key: "kind", labelKey: "lwb1.trk.kind", kind: "select", options: ["lot", "serial"], optionKeyPrefix: "lwb1.trk.kind." },
   { key: "state", labelKey: "lwb1.trk.state", kind: "select", options: ["valid", "expiring_soon", "expired"], optionKeyPrefix: "lwb1.trk.state." },
   { key: "asOf", labelKey: "lwb1.ageing.asOf", kind: "date" },
@@ -57,7 +57,7 @@ export const traceSpec: ReportSpec<TraceResponse, TraceRow> = {
   id: "tracking-trace", titleKey: "lwb1.trk.trace", descriptionKey: "lwb1.trk.trace_description", path: "/api/v1/company/stock-tracking/reports/trace", permission: "company.stocktracking.view", autoRun: false,
   filters: [
     { key: "kind", labelKey: "lwb1.trk.kind", kind: "select", options: ["lot", "serial"], optionKeyPrefix: "lwb1.trk.kind.", required: true },
-    { key: "itemId", labelKey: "lwb1.trk.itemId", kind: "text", required: true, maxLength: 36 },
+    { key: "itemId", labelKey: "lwb1.trk.itemId", kind: "text", entity: "item", required: true, maxLength: 36 },
     { key: "lotCode", labelKey: "lwb1.trk.lotCode", kind: "text", maxLength: 100 },
     { key: "serial", labelKey: "lwb1.trk.serial", kind: "text", maxLength: 100 },
   ],

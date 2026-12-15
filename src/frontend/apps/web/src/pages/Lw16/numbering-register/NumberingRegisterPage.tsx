@@ -1,6 +1,6 @@
 import { Tabs, useI18n } from "@hasm/ui";
 import { useState } from "react";
-import { ltr, txt, vocab, yesNo } from "../kit/cells";
+import { entityRef, ltr, txt, vocab, yesNo } from "../kit/cells";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, FilterDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -19,16 +19,16 @@ export interface ContinuityResponse { missingCap: number; groups: ContinuityGrou
 
 const scopeFilters: FilterDef[] = [
   { key: "docType", labelKey: "lwb1.numreg.docType", kind: "text", maxLength: 40 },
-  { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", maxLength: 36 },
-  { key: "fiscalYearId", labelKey: "lwb1.numreg.fiscalYearId", kind: "text", maxLength: 36 },
+  { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", entity: "branch", maxLength: 36 },
+  { key: "fiscalYearId", labelKey: "lwb1.numreg.fiscalYearId", kind: "text", entity: "fiscalYear", maxLength: 36 },
 ];
 
 const registerColumns: ColumnDef<NumberRow>[] = [
   { key: "docType", headerKey: "lwb1.numreg.docType", cell: (r) => ltr(r.docType) },
   { key: "number", headerKey: "lwb1.numreg.number", cell: (r) => ltr(r.number) },
   { key: "value", headerKey: "lwb1.numreg.value", numeric: true, cell: (r) => ltr(r.value) },
-  { key: "branchId", headerKey: "lwb1.numreg.branchId", cell: (r) => ltr(r.branchId) },
-  { key: "fiscalYearId", headerKey: "lwb1.numreg.fiscalYearId", cell: (r) => ltr(r.fiscalYearId) },
+  { key: "branchId", headerKey: "lwb1.numreg.branchId", cell: (r, { t }) => entityRef(t, r.branchId) },
+  { key: "fiscalYearId", headerKey: "lwb1.numreg.fiscalYearId", cell: (r, { t }) => entityRef(t, r.fiscalYearId) },
   { key: "state", headerKey: "lwb1.numreg.state", cell: (r, { t }) => <span className={`chip ${r.state === "issued" ? "chip-ok" : "chip-warn"}`}>{vocab(t, "lwb1.opt.state.", r.state)}</span> },
   { key: "issuedAtUtc", headerKey: "lwb1.numreg.issuedAtUtc", cell: (r) => ltr(r.issuedAtUtc) },
   { key: "voidReason", headerKey: "lwb1.numreg.voidReason", cell: (r) => txt(r.voidReason) },
@@ -51,8 +51,8 @@ export const registerSpec: ReportSpec<RegisterResponse, NumberRow> = {
 
 const continuityColumns: ColumnDef<ContinuityGroup>[] = [
   { key: "docType", headerKey: "lwb1.numreg.docType", cell: (g) => ltr(g.docType) },
-  { key: "branchId", headerKey: "lwb1.numreg.branchId", cell: (g) => ltr(g.branchId) },
-  { key: "fiscalYearId", headerKey: "lwb1.numreg.fiscalYearId", cell: (g) => ltr(g.fiscalYearId) },
+  { key: "branchId", headerKey: "lwb1.numreg.branchId", cell: (g, { t }) => entityRef(t, g.branchId) },
+  { key: "fiscalYearId", headerKey: "lwb1.numreg.fiscalYearId", cell: (g, { t }) => entityRef(t, g.fiscalYearId) },
   { key: "issued", headerKey: "lwb1.numreg.issued", numeric: true, cell: (g) => ltr(g.issued) },
   { key: "voided", headerKey: "lwb1.numreg.voided", numeric: true, cell: (g) => ltr(g.voided) },
   { key: "minValue", headerKey: "lwb1.numreg.minValue", numeric: true, cell: (g) => ltr(g.minValue) },

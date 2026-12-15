@@ -1,4 +1,4 @@
-import { ltr, yesNo } from "../kit/cells";
+import { entityRef, ltr, yesNo } from "../kit/cells";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -7,7 +7,7 @@ export interface ClearingAccount { accountId: string; currency: string; total: s
 export interface ClearingResponse { from: string; to: string; partialScope: boolean; accounts: ClearingAccount[]; noActivityAccounts: string[] }
 
 const columns: ColumnDef<ClearingAccount>[] = [
-  { key: "accountId", headerKey: "lwb1.ibc.accountId", cell: (a) => ltr(a.accountId) },
+  { key: "accountId", headerKey: "lwb1.ibc.accountId", cell: (a, { t }) => entityRef(t, a.accountId) },
   { key: "currency", headerKey: "lwb1.ibc.currency", cell: (a) => ltr(a.currency) },
   { key: "total", headerKey: "lwb1.ibc.total", numeric: true, cell: (a) => ltr(a.total) },
   { key: "netsToZero", headerKey: "lwb1.ibc.netsToZero", cell: (a, { t }) => a.netsToZero === null ? t("lwb1.ibc.not_asserted") : yesNo(t, a.netsToZero) },
@@ -25,7 +25,7 @@ export const clearingSpec: ReportSpec<ClearingResponse, ClearingAccount> = {
   filters: [
     { key: "from", labelKey: "lwb1.stmt.from", kind: "date", required: true },
     { key: "to", labelKey: "lwb1.stmt.to", kind: "date", required: true },
-    { key: "accountIds", labelKey: "lwb1.ibc.accountIds", kind: "text", required: true, repeatable: true, maxLength: 800 },
+    { key: "accountIds", labelKey: "lwb1.ibc.accountIds", kind: "text", entity: "account", required: true, repeatable: true, maxLength: 800 },
   ],
   columns,
   rowsOf: (r) => r.accounts,

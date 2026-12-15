@@ -13,7 +13,7 @@ export interface DifferenceResponse { items: CurrencyDifference[] }
 export interface ReconFlag { id: string; matchId: string; sessionId: string; journalLineId: string; isOpen: boolean; recordedBy: string; recordedAtUtc: string; reviewedBy: string | null; reviewedAtUtc: string | null; reviewNote: string | null }
 export interface FlagsResponse { items: ReconFlag[]; total: number }
 
-const accountFilter = { key: "bankAccountId", labelKey: "lwb1.rwb.bankAccountId", kind: "text", required: true, inPath: true, maxLength: 36 } as const;
+const accountFilter = { key: "bankAccountId", labelKey: "lwb1.rwb.bankAccountId", kind: "text", entity: "bankAccount", required: true, inPath: true, maxLength: 36 } as const;
 
 const unmatchedColumns: ColumnDef<UnmatchedLine>[] = [
   { key: "date", headerKey: "lwb1.rwb.un.date", cell: (r) => ltr(r.date) },
@@ -75,7 +75,7 @@ export const flagsSpec: ReportSpec<FlagsResponse, ReconFlag> = {
   path: "/api/v1/company/bank-reconciliation/flags",
   autoRun: true,
   filters: [
-    { key: "bankAccountId", labelKey: "lwb1.rwb.bankAccountId", kind: "text", maxLength: 36 },
+    { key: "bankAccountId", labelKey: "lwb1.rwb.bankAccountId", kind: "text", entity: "bankAccount", maxLength: 36 },
     { key: "onlyOpen", labelKey: "lwb1.rwb.fl.onlyOpen", kind: "select", options: ["true", "false"], optionKeyPrefix: "lwb1.rwb.fl.only.", defaultValue: "true" },
   ],
   columns: flagColumns,

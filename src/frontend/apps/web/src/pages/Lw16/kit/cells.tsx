@@ -4,6 +4,12 @@ import { localName } from "../../../ledgerCommon";
 /** Exact values come from the server as strings (decimals, dates, ids): they are shown as given, never re-rounded or re-parsed, always left-to-right inside an RTL page. */
 export const ltr = (value: string | number | null | undefined): ReactNode => <bdi dir="ltr">{value === null || value === undefined || value === "" ? "—" : value}</bdi>;
 
+/**
+ * A master-data reference (party, item, branch, account...) whose row contract carries NO authorized label: never the raw id, a safe localized "name not available" text. Absent stays "—".
+ * Cloud contract gap: the row DTOs need an authorized display label (code/name) per reference; until then the label cannot be shown.
+ */
+export const entityRef = (t: (key: string) => string, id: string | null | undefined): ReactNode => (id === null || id === undefined || id === "" ? "—" : <bdi>{t("lwb1.entity.unresolved")}</bdi>);
+
 /** User text (names, notes, references) keeps its own direction. */
 export const txt = (value: string | null | undefined): ReactNode => <bdi>{value === null || value === undefined || value === "" ? "—" : value}</bdi>;
 

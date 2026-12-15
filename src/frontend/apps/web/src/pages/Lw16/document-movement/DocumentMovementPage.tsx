@@ -1,4 +1,4 @@
-import { ltr, yesNo } from "../kit/cells";
+import { entityRef, ltr, yesNo } from "../kit/cells";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -27,8 +27,8 @@ const columns: ColumnDef<MovementDisplayRow>[] = [
   { key: "docType", headerKey: "lwb1.mov.docType", cell: (d) => ltr(d.docType) },
   { key: "officialNumber", headerKey: "lwb1.mov.officialNumber", cell: (d) => ltr(d.officialNumber) },
   { key: "lineNo", headerKey: "lwb1.mov.lineNo", numeric: true, cell: (d) => ltr(d.lineNo) },
-  { key: "partyId", headerKey: "lwb1.mov.partyId", cell: (d) => ltr(d.partyId) },
-  { key: "itemId", headerKey: "lwb1.mov.itemId", cell: (d) => ltr(d.itemId) },
+  { key: "partyId", headerKey: "lwb1.mov.partyId", cell: (d, { t }) => entityRef(t, d.partyId) },
+  { key: "itemId", headerKey: "lwb1.mov.itemId", cell: (d, { t }) => entityRef(t, d.itemId) },
   { key: "key", headerKey: "lwb1.mov.key", cell: (d) => ltr(d.key) },
   { key: "currency", headerKey: "lwb1.mov.currency", cell: (d) => ltr(d.currency) },
   { key: "documents", headerKey: "lwb1.mov.documents", numeric: true, cell: (d) => ltr(d.documents) },
@@ -50,11 +50,11 @@ export const movementSpec: ReportSpec<MovementResponse, MovementDisplayRow> = {
     { key: "from", labelKey: "lwb1.stmt.from", kind: "date", required: true },
     { key: "to", labelKey: "lwb1.stmt.to", kind: "date", required: true },
     { key: "docType", labelKey: "lwb1.mov.docType", kind: "text", maxLength: 40 },
-    { key: "partyId", labelKey: "lwb1.mov.partyId", kind: "text", maxLength: 36 },
-    { key: "itemId", labelKey: "lwb1.mov.itemId", kind: "text", maxLength: 36 },
-    { key: "itemGroupId", labelKey: "lwb1.mov.itemGroupId", kind: "text", maxLength: 36 },
-    { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", maxLength: 36 },
-    { key: "warehouseId", labelKey: "lwb1.mov.warehouseId", kind: "text", repeatable: true, maxLength: 1900 },
+    { key: "partyId", labelKey: "lwb1.mov.partyId", kind: "text", entity: "party", maxLength: 36 },
+    { key: "itemId", labelKey: "lwb1.mov.itemId", kind: "text", entity: "item", maxLength: 36 },
+    { key: "itemGroupId", labelKey: "lwb1.mov.itemGroupId", kind: "text", entity: "itemGroup", maxLength: 36 },
+    { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", entity: "branch", maxLength: 36 },
+    { key: "warehouseId", labelKey: "lwb1.mov.warehouseId", kind: "text", entity: "warehouse", repeatable: true, maxLength: 1900 },
     { key: "groupBy", labelKey: "lwb1.mov.groupBy", kind: "select", options: ["none", "party", "item", "itemGroup", "warehouse", "branch"], optionKeyPrefix: "lwb1.mov.groupBy.", defaultValue: "none" },
     { key: "view", labelKey: "lwb1.mov.view", kind: "select", options: ["detail", "summary"], optionKeyPrefix: "lwb1.mov.view.", defaultValue: "detail" },
   ],

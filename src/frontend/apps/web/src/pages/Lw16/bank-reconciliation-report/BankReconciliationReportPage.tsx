@@ -28,8 +28,8 @@ export const bankReportSpec: ReportSpec<BankReportResponse, CurrencySection> = {
   permission: "company.reconciliation.view",
   autoRun: false,
   filters: [
-    { key: "bankAccountId", labelKey: "lwb1.bank.bankAccountId", kind: "text", required: true, inPath: true, maxLength: 36 },
-    { key: "sessionId", labelKey: "lwb1.bank.sessionId", kind: "text", maxLength: 36 },
+    { key: "bankAccountId", labelKey: "lwb1.bank.bankAccountId", kind: "text", entity: "bankAccount", required: true, inPath: true, maxLength: 36 },
+    { key: "sessionId", labelKey: "lwb1.bank.sessionId", kind: "text", entity: "bankSession", maxLength: 36 },
   ],
   columns,
   rowsOf: (r) => r.currencies,

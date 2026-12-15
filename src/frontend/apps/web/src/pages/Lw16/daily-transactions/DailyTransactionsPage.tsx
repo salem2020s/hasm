@@ -1,4 +1,4 @@
-import { ltr, vocab } from "../kit/cells";
+import { entityRef, ltr, vocab } from "../kit/cells";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -11,7 +11,7 @@ const columns: ColumnDef<DailyDocument>[] = [
   { key: "documentDate", headerKey: "lwb1.daily.documentDate", cell: (d) => ltr(d.documentDate) },
   { key: "docType", headerKey: "lwb1.daily.docType", cell: (d, { t }) => vocab(t, "lwb1.daily.type.", d.docType) },
   { key: "officialNumber", headerKey: "lwb1.daily.officialNumber", cell: (d) => ltr(d.officialNumber) },
-  { key: "partyId", headerKey: "lwb1.daily.partyId", cell: (d) => ltr(d.partyId) },
+  { key: "partyId", headerKey: "lwb1.daily.partyId", cell: (d, { t }) => entityRef(t, d.partyId) },
   { key: "currency", headerKey: "lwb1.daily.currency", cell: (d) => ltr(d.currency) },
   { key: "status", headerKey: "lwb1.daily.status", cell: (d, { t }) => <span className={`chip ${d.provisional ? "chip-warn" : "chip-ok"}`}>{vocab(t, "lwb1.daily.status.", d.status)}</span> },
   { key: "net", headerKey: "lwb1.daily.net", numeric: true, cell: (d) => ltr(d.net) },
@@ -31,9 +31,9 @@ export const dailySpec: ReportSpec<DailyResponse, DailyDocument> = {
     { key: "to", labelKey: "lwb1.stmt.to", kind: "date", required: true },
     { key: "docType", labelKey: "lwb1.daily.docType", kind: "select", options: ["sales_invoice", "supplier_invoice", "sales_return", "purchase_return"], optionKeyPrefix: "lwb1.daily.type." },
     { key: "status", labelKey: "lwb1.daily.status", kind: "select", options: ["approved", "draft", "submitted", "rejected", "cancelled", "all"], optionKeyPrefix: "lwb1.daily.status." },
-    { key: "partyId", labelKey: "lwb1.daily.partyId", kind: "text", maxLength: 36 },
-    { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", maxLength: 36 },
-    { key: "warehouseId", labelKey: "lwb1.daily.warehouseId", kind: "text", repeatable: true, maxLength: 400 },
+    { key: "partyId", labelKey: "lwb1.daily.partyId", kind: "text", entity: "party", maxLength: 36 },
+    { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", entity: "branch", maxLength: 36 },
+    { key: "warehouseId", labelKey: "lwb1.daily.warehouseId", kind: "text", entity: "warehouse", repeatable: true, maxLength: 400 },
   ],
   paging: { offsetParam: "offset", limitParam: "limit" },
   columns,

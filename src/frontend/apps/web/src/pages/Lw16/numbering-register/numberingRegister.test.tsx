@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { numregAr, numregEn } from "../../../messages.lwb1.numreg";
 import { commonAr, commonEn } from "../../../messages.lwb1.common";
-import { apiError, fakeTransport, renderLw16, sameKeys } from "../kit/testKit";
+import { apiError, fakeLookup, fakeTransport, fakeTransportWithLookup, renderLw16, sameKeys } from "../kit/testKit";
 import { NumberingRegisterPage, type RegisterResponse } from "./NumberingRegisterPage";
 
 const row = (n: number, state: "issued" | "voided" = "issued") => ({
@@ -67,7 +67,7 @@ describe("LW-M16 numbering register", () => {
   });
 
   it("maps a 400 field refusal to the field and keeps the form", async () => {
-    renderLw16(<NumberingRegisterPage transport={fakeTransport(() => apiError(400, "validation_failed", [{ field: "branchId", code: "invalid_value" }]))} />);
+    renderLw16(<NumberingRegisterPage transport={fakeTransportWithLookup(() => apiError(400, "validation_failed", [{ field: "branchId", code: "invalid_value" }]), fakeLookup({ branch: [{ id: "b1", label: "Main branch" }] }))} />);
     expect(await screen.findByText(commonEn["lwb1.field.invalid_value"])).toBeInTheDocument();
     expect(screen.getByLabelText(numregEn["lwb1.numreg.branchId"])).toBeInTheDocument();
   });

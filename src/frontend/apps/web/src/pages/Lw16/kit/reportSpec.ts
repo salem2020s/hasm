@@ -5,6 +5,20 @@ import type { ReactNode } from "react";
 export interface ReportTransport {
   getJson<T>(path: string): Promise<T>;
   download?(path: string): Promise<Blob>;
+  /**
+   * Injected, scoped lookup for entity filters (`FilterDef.entity`). Cloud wires it to authorized, bounded search routes; none is invented here.
+   * Absent: entity filters show "unavailable" and cannot be chosen (no raw-id input is offered). A 403 `ApiError` means refused.
+   */
+  lookup?: EntityLookup;
+  /** Identity of the company/branch/user scope the lookup answers for. When it changes, chosen entity values and their labels are discarded. */
+  lookupScope?: string;
+}
+
+export interface EntityOption { id: string; label: string }
+
+export interface EntityLookup {
+  /** One bounded page of authorized options for an entity kind and a (possibly empty) search text. The page size is the provider's; the screen never asks for "all". */
+  search(entity: string, text: string): Promise<{ items: readonly EntityOption[] }>;
 }
 
 export type FilterKind = "text" | "date" | "select" | "checkbox" | "number";
@@ -24,6 +38,8 @@ export interface FilterDef {
   /** Comma-separated input becomes one repeated query key per value (for example several warehouses). */
   repeatable?: boolean;
   defaultValue?: string;
+  /** The value is an entity id chosen through the injected lookup (kind of record, e.g. "party"). The id stays the wire value; it is never typed or displayed. Free-text filters leave this unset. */
+  entity?: string;
 }
 
 export type FilterValues = Record<string, string>;

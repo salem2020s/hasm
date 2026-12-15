@@ -1,4 +1,4 @@
-import { ltr } from "../kit/cells";
+import { entityRef, ltr } from "../kit/cells";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -13,7 +13,7 @@ const columns: ColumnDef<FlowNode>[] = [
   { key: "officialNumber", headerKey: "lwb1.flow.officialNumber", cell: (n) => n.hidden ? "—" : ltr(n.officialNumber ?? n.id) },
   { key: "status", headerKey: "lwb1.flow.status", cell: (n) => n.hidden ? "—" : ltr(n.status) },
   { key: "documentDate", headerKey: "lwb1.flow.documentDate", cell: (n) => n.hidden ? "—" : ltr(n.documentDate) },
-  { key: "partyId", headerKey: "lwb1.flow.partyId", cell: (n) => n.hidden ? "—" : ltr(n.partyId) },
+  { key: "partyId", headerKey: "lwb1.flow.partyId", cell: (n, { t }) => n.hidden ? "—" : entityRef(t, n.partyId) },
 ];
 
 export const flowSpec: ReportSpec<FlowResponse, FlowNode> = {
@@ -24,7 +24,7 @@ export const flowSpec: ReportSpec<FlowResponse, FlowNode> = {
   permission: "company.commercialdocs.view",
   autoRun: false,
   filters: [
-    { key: "id", labelKey: "lwb1.flow.id", kind: "text", required: true, inPath: true, maxLength: 36 },
+    { key: "id", labelKey: "lwb1.flow.id", kind: "text", entity: "document", required: true, inPath: true, maxLength: 36 },
     { key: "depth", labelKey: "lwb1.flow.depthFilter", kind: "select", options: ["0", "1", "2", "3", "4", "5", "6", "7", "8"], optionKeyPrefix: "lwb1.flow.depth.", defaultValue: "4" },
   ],
   columns,

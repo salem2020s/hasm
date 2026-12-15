@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { reportsAr, reportsEn } from "../../messages.lwb1.reports";
-import { apiError, fakeTransport, renderLw16, sameKeys } from "./kit/testKit";
+import { apiError, fakeLookup, fakeTransport, fakeTransportWithLookup, pickEntity, renderLw16, sameKeys } from "./kit/testKit";
 import { CommercialReconciliationPage } from "./commercial-reconciliation/CommercialReconciliationPage";
 import { ChequeReportPage, StockValuationExportPage } from "./export-reports/ExportReportPages";
 import { InterBranchClearingPage } from "./inter-branch/InterBranchClearingPage";
@@ -13,10 +13,10 @@ const byLbl = (text: string) => screen.getByLabelText((content, el) => el?.tagNa
 
 describe("LW-M16 statement, ageing, clearing, reconciliation, valuation and cheque screens", () => {
   it("renders the statement gated state for 501 statement_source_not_registered and no rows", async () => {
-    const transport = fakeTransport(() => apiError(501, "statement_source_not_registered"));
+    const transport = fakeTransportWithLookup(() => apiError(501, "statement_source_not_registered"), fakeLookup({ party: [{ id: "p1", label: "Customer One" }] }));
     renderLw16(<ReceivablesStatementPage transport={transport} />);
     await userEvent.selectOptions(byLbl(reportsEn["lwb1.stmt.kind"]), "receivable");
-    await userEvent.type(byLbl(reportsEn["lwb1.stmt.partyId"]), "p1");
+    await pickEntity(reportsEn["lwb1.stmt.partyId"], "Customer One");
     await userEvent.type(byLbl(reportsEn["lwb1.stmt.currency"]), "USD");
     await userEvent.type(byLbl(reportsEn["lwb1.stmt.from"]), "2026-01-01");
     await userEvent.type(byLbl(reportsEn["lwb1.stmt.to"]), "2026-01-31");
@@ -47,12 +47,13 @@ describe("LW-M16 statement, ageing, clearing, reconciliation, valuation and cheq
   });
 
   it("clearing balance states that no mapping is configured, repeats the named accounts and marks partial scope", async () => {
-    const transport = fakeTransport(() => ({ from: "2026-01-01", to: "2026-01-31", partialScope: true, noActivityAccounts: ["a9"], accounts: [{ accountId: "a1", currency: "USD", total: "0.00", netsToZero: true, byBranch: [{ branchId: "b1", net: "5.00" }, { branchId: "b2", net: "-5.00" }] }] }));
+    const transport = fakeTransportWithLookup(() => ({ from: "2026-01-01", to: "2026-01-31", partialScope: true, noActivityAccounts: ["a9"], accounts: [{ accountId: "a1", currency: "USD", total: "0.00", netsToZero: true, byBranch: [{ branchId: "b1", net: "5.00" }, { branchId: "b2", net: "-5.00" }] }] }), fakeLookup({ account: [{ id: "a1", label: "Clearing A" }, { id: "a9", label: "Clearing B" }] }));
     renderLw16(<InterBranchClearingPage transport={transport} />);
     expect(screen.getByText(reportsEn["lwb1.ibc.mapping_not_configured"])).toBeInTheDocument();
     await userEvent.type(byLbl(reportsEn["lwb1.stmt.from"]), "2026-01-01");
     await userEvent.type(byLbl(reportsEn["lwb1.stmt.to"]), "2026-01-31");
-    await userEvent.type(byLbl(reportsEn["lwb1.ibc.accountIds"]), "a1, a9");
+    await pickEntity(reportsEn["lwb1.ibc.accountIds"], "Clearing A");
+    await pickEntity(reportsEn["lwb1.ibc.accountIds"], "Clearing B");
     await userEvent.click(screen.getByRole("button", { name: "Run report" }));
     expect(await screen.findByText(/b1: 5.00; b2: -5.00/)).toBeInTheDocument();
     const path = transport.getJson.mock.calls[0][0] as string;
