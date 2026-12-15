@@ -80,6 +80,45 @@ public class OpenItemsReportDocumentsTests
     }
 
     [Fact]
+    public async Task Totals_per_currency_include_amount_allocated_and_open_and_skip_settled_items()
+    {
+        var items = new[] { Item(P1, "SAR", Day, 100m, 30m, "A"), Item(P2, "SAR", Day, 50m, 0m, "B"), Item(P1, "SAR", Day, 20m, 20m, "SETTLED"), Item(P1, "USD", Day, 7m, 2m, "C") };
+        var rows = await Collect(OpenItemsReportDocuments.Build(ReceivablesReadService.Receivable, Day, items));
+        var totals = rows.Where(r => r.Kind == ReportRowKind.Total).ToList();
+        Assert.Equal(2, totals.Count);
+        Assert.Equal(("SAR", 150m, 30m, 120m), ((string)totals[0].Cells[5]!, (decimal)totals[0].Cells[6]!, (decimal)totals[0].Cells[7]!, (decimal)totals[0].Cells[8]!));
+        Assert.Equal(("USD", 7m, 2m, 5m), ((string)totals[1].Cells[5]!, (decimal)totals[1].Cells[6]!, (decimal)totals[1].Cells[7]!, (decimal)totals[1].Cells[8]!));
+        Assert.DoesNotContain(rows, r => r.Kind == ReportRowKind.Detail && Equals(r.Cells[1], "SETTLED"));
+    }
+
+    [Fact]
+    public async Task The_document_is_the_same_for_any_input_order_and_the_filters_summary_names_scope()
+    {
+        var a = Item(P1, "SAR", Day, 10m, 0m, "A"); var b = Item(P2, "SAR", Day, 20m, 0m, "B"); var c = Item(P1, "USD", Day, 5m, 0m, "C");
+        var forward = await Collect(OpenItemsReportDocuments.Build(ReceivablesReadService.Receivable, Day, [a, b, c]));
+        var reversed = await Collect(OpenItemsReportDocuments.Build(ReceivablesReadService.Receivable, Day, [c, b, a]));
+        Assert.Equal(forward.Select(r => string.Join('|', r.Cells.Select(x => x?.ToString()))), reversed.Select(r => string.Join('|', r.Cells.Select(x => x?.ToString()))).ToList());
+        var doc = OpenItemsReportDocuments.Build(ReceivablesReadService.Payable, Day, [], P1, Branch);
+        Assert.Equal($"kind={ReceivablesReadService.Payable};asOf=2026-06-30;party={P1};branch={Branch}", doc.FiltersSummary);
+        Assert.Equal("kind=receivable;asOf=2026-06-30;party=-;branch=-", OpenItemsReportDocuments.Build(ReceivablesReadService.Receivable, Day, []).FiltersSummary);
+    }
+
+    [Fact]
+    public async Task Row_streaming_honours_cancellation()
+    {
+        var doc = OpenItemsReportDocuments.Build(ReceivablesReadService.Receivable, Day, [Item(P1, "SAR", Day, 10m)]);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => { await foreach (var _ in doc.Rows(cts.Token)) { } });
+    }
+
+    [Fact]
+    public void The_internal_document_id_column_is_not_a_default_visible_column()
+    {
+        Assert.False(OpenItemsReportDocuments.Columns.Single(c => c.Key == "documentId").Default);
+    }
+
+    [Fact]
     public void Every_column_has_arabic_and_english_titles_and_unique_keys()
     {
         Assert.All(OpenItemsReportDocuments.Columns, c => { Assert.False(string.IsNullOrWhiteSpace(c.TitleAr)); Assert.False(string.IsNullOrWhiteSpace(c.TitleEn)); });
