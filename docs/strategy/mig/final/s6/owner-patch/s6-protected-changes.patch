@@ -794,6 +794,21 @@ index 941cf542b..14ae9ae78 100644
  
          Assert.Equal(before, (await Sql<long>($"SELECT count(*) FROM {CD.Table}"), await Sql<long>($"SELECT count(*) FROM {CL.Table}"), await Sql<string>($"SELECT string_agg({CD.Status}::text || ':' || {CD.Revision}::text, ',' ORDER BY {CD.Id}) FROM {CD.Table}")));
          Assert.Equal((0L, 0L), (await Rows(PH.Table), await Rows(PL.Table)));
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/ReceiptValuationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/ReceiptValuationTests.cs
+index b860bec21..009d4fbe1 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/ReceiptValuationTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/ReceiptValuationTests.cs
+@@ -302,7 +302,9 @@ END $$;");
+         Assert.Contains("approver and time", await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, Guid.NewGuid(), at)]));
+         Assert.Contains("minor unit is that of the base currency", await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at, 2)]));
+         Assert.Null(await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at)]));
+-        Assert.Contains("append-only", await Tx([$"UPDATE {RV.Table} SET {RV.Basis} = 1"])); Assert.Contains("append-only", await Tx([$"DELETE FROM {RV.Table}"])); Assert.Contains("append-only", await Tx([$"TRUNCATE {RV.Table}"]));
++        Assert.Contains("append-only", await Tx([$"UPDATE {RV.Table} SET {RV.Basis} = 1"])); Assert.Contains("append-only", await Tx([$"DELETE FROM {RV.Table}"])); // the supplier invoice clearing register (0076) references this table, so a plain TRUNCATE is refused by PostgreSQL itself before any trigger ("cannot truncate a table referenced in a foreign key constraint"); CASCADE lets the statement triggers fire, and this table's own trigger (listed first, so it fires first) must refuse with ITS text, not the register's
++        Assert.Contains("receipt valuation rows are append-only", await Tx([$"TRUNCATE {RV.Table} CASCADE"]));
++        Assert.Contains("cannot truncate a table referenced in a foreign key constraint", await Tx([$"TRUNCATE {RV.Table}"]));   // the plain statement stays refused (by the foreign key, a second line of defence)
+         var gr2 = await ReceiptApproved(2, po.Id, (2m, null));
+         var (apr2, at2) = await ApprovedFacts(gr2.Id);
+         var a2 = R(net * 2m / 7m);
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs b/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
 new file mode 100644
 index 000000000..19a7ad16d
