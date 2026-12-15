@@ -62,6 +62,28 @@ public class CashPostingD214QaTests : CashVoucherPostingTestBase
     }
 
     [PostgresFact]
+    public async Task With_the_gate_open_payments_never_overdraw_the_box_and_pending_payments_commit_their_money_no_reversal_path_is_exercised()
+    {
+        await StartP();
+        await OpenViaSupportedComposition();
+        var approver = await Approver();
+        var (p0, r0) = await Submitted("payment", "qa-d214-0003", [10m]);
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await Approve(approver, p0, r0)));   // nothing in the box
+        Assert.Equal((0L, 0L), (await Entries(), await Approvals()));
+        await Fund(100m);
+        var (p1, r1) = await Submitted("payment", "qa-d214-0004", [60m]);
+        var (p2, r2) = await Submitted("payment", "qa-d214-0005", [60m]);
+        var (p3, r3) = await Submitted("payment", "qa-d214-0006", [40m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(approver, p1, r1)).Status);
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await Approve(approver, p2, r2)));   // the pending 60 is committed
+        Assert.Equal(HttpStatusCode.OK, (await Approve(approver, p3, r3)).Status);                                      // exactly the remaining 40
+        Assert.Equal(2L, await Approvals());
+        // each payment entry credits the cash account; the ledger balance moves only when an entry posts
+        Assert.Equal(60m, await Sql<decimal>($"SELECT {Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine.BaseCredit} FROM {Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine.Table} WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine.Account} = '{CashGl}' AND {Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine.Entry} = '{await EntryOf(p1)}'"));
+        Assert.Equal(100m, await Balance(CashGl));
+    }
+
+    [PostgresFact]
     public async Task Opening_the_gate_a_second_time_is_refused_and_the_helper_refuses_a_non_test_port()
     {
         await StartP();
