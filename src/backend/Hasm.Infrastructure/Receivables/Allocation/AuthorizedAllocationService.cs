@@ -125,7 +125,7 @@ public sealed class AuthorizedAllocationService
 
     /// <summary>
     /// Opus L-c: the un-allocation routes take only the allocation id (no <c>sourceId</c> field exists on them), so a hidden source is answered EXACTLY like an unknown id of that route (404 with the route's own not-found code, no field error):
-    /// <c>allocation_not_found</c> / <c>allocation_unallocation_request_not_found</c>. The same-error rule holds: hidden and unknown are indistinguishable. (A request that names a source, i.e. an allocation request, keeps the <c>sourceId</c> field error.)
+    /// <c>allocation_not_found</c> / <c>allocation_unallocation_request_not_found</c>. The same-error rule holds for a hidden SOURCE and a hidden TARGET (status, code, body): hidden and unknown are indistinguishable in the response. Residual (Opus L-3r, not measured): the hidden path does more lookups than the unknown path, so a timing difference may exist; to be judged in the route-activation review. (A request that names a source, i.e. an allocation request, keeps the <c>sourceId</c> field error.)
     /// </summary>
     internal const string UnallocateRequestNotFoundCode = "allocation_not_found";
     internal const string UnallocateApproveNotFoundCode = "allocation_unallocation_request_not_found";
@@ -136,7 +136,7 @@ public sealed class AuthorizedAllocationService
         var eff = await facts.EffectiveAsync(userId, companyId, ct);
         if (!eff.HeldPermissionCodes.Contains(code)) return Fail(ConfigStatus.Forbidden, "forbidden");
         var branch = await facts.BranchOfDocumentAsync(companyId, targetDocumentId, ct);
-        if (branch is not { } b || !eff.Has(code, ScopeTarget.Branch(b))) return Fail(ConfigStatus.NotFound, "not_found");
+        if (branch is not { } b || !eff.Has(code, ScopeTarget.Branch(b))) return Fail(ConfigStatus.NotFound, hiddenSourceNotFoundCode ?? "not_found");   // Opus M-1: on the un-allocation routes a hidden TARGET is answered exactly like an unknown id too
         if (source is { } s && !SourceVisible(eff, code, await (s.Kind == AllocationSourceKind.Document ? facts.BranchOfDocumentAsync(companyId, s.Id, ct) : facts.BranchOfVoucherAsync(companyId, s.Id, ct)))) return hiddenSourceNotFoundCode is { } nf ? Fail(ConfigStatus.NotFound, nf) : SourceNotFound(s.Kind);
         if (!gate.IsOpen) return Fail(ConfigStatus.PreconditionFailed, GateClosedCode);
         return null;

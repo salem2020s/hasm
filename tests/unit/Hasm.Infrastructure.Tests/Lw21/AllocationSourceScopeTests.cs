@@ -122,9 +122,9 @@ public sealed class AllocationSourceScopeTests
     }
 
     [Theory]
-    [InlineData(AllocationSourceKind.CashVoucher, "allocation_source_not_found")]
-    [InlineData(AllocationSourceKind.Document, "allocation_document_not_found")]
-    public async Task Request_unallocation_refuses_a_hidden_source_and_reaches_the_service_for_a_visible_one(AllocationSourceKind kind, string code)
+    [InlineData(AllocationSourceKind.CashVoucher)]
+    [InlineData(AllocationSourceKind.Document)]
+    public async Task Request_unallocation_refuses_a_hidden_source_and_reaches_the_service_for_a_visible_one(AllocationSourceKind kind)
     {
         var (svc, _, ops) = Make(BranchHolder(BranchA, AuthorizedAllocationService.UnallocateRequest));
         var hidden = Guid.NewGuid(); var visible = Guid.NewGuid();
@@ -140,9 +140,9 @@ public sealed class AllocationSourceScopeTests
     }
 
     [Theory]
-    [InlineData(AllocationSourceKind.CashVoucher, "allocation_source_not_found")]
-    [InlineData(AllocationSourceKind.Document, "allocation_document_not_found")]
-    public async Task Approve_unallocation_refuses_a_hidden_source_and_reaches_the_service_for_a_visible_one(AllocationSourceKind kind, string code)
+    [InlineData(AllocationSourceKind.CashVoucher)]
+    [InlineData(AllocationSourceKind.Document)]
+    public async Task Approve_unallocation_refuses_a_hidden_source_and_reaches_the_service_for_a_visible_one(AllocationSourceKind kind)
     {
         var (svc, _, ops) = Make(BranchHolder(BranchA, AuthorizedAllocationService.UnallocateApprove));
         var hidden = Guid.NewGuid(); var visible = Guid.NewGuid();
@@ -182,5 +182,20 @@ public sealed class AllocationSourceScopeTests
         ops.Stored[id] = good;   // resolvable: reaches the audited service
         Assert.Equal("reached_audited_service", (await svc.ApproveAsync(User, Company, id)).Code);
         Assert.Equal(1, ops.Calls);
+    }
+
+    [Fact]
+    public async Task Unallocation_routes_answer_a_hidden_target_exactly_like_an_unknown_id()
+    {
+        var (svc, _, ops) = Make(BranchHolder(BranchA, AuthorizedAllocationService.UnallocateRequest, AuthorizedAllocationService.UnallocateApprove));
+        var hidden = Guid.NewGuid();
+        ops.Stored[hidden] = Stored(hidden, AllocationSourceKind.CashVoucher, VoucherA) with { TargetDocumentId = DocB };   // target at branch B
+        var hr = await svc.RequestUnallocationAsync(User, Company, hidden, null, "r", null); var ur = await svc.RequestUnallocationAsync(User, Company, Guid.NewGuid(), null, "r", null);
+        var ha = await svc.ApproveUnallocationAsync(User, Company, hidden); var ua = await svc.ApproveUnallocationAsync(User, Company, Guid.NewGuid());
+        Assert.Equal((ConfigStatus.NotFound, "allocation_not_found"), (hr.Status, hr.Code)); Assert.Null(hr.Fields);
+        Assert.Equal((ur.Status, ur.Code), (hr.Status, hr.Code)); Assert.Equal(ur.Fields, hr.Fields);
+        Assert.Equal((ConfigStatus.NotFound, "allocation_unallocation_request_not_found"), (ha.Status, ha.Code)); Assert.Null(ha.Fields);
+        Assert.Equal((ua.Status, ua.Code), (ha.Status, ha.Code)); Assert.Equal(ua.Fields, ha.Fields);
+        Assert.Equal(0, ops.Calls);
     }
 }
