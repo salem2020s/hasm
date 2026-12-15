@@ -20,11 +20,12 @@ run({
 --   * outgoing Returned reuses the existing state 4 (outgoing 0 to 4, bank refused; a reason is mandatory, enforced by an ADDITIVE trigger on the 0071 log);
 --   * Stopped (outgoing reversal before presentation) is the existing state 5 Cancelled PLUS a mandatory, append-only stop mark with a reason, written in the transaction of the cancellation (owner question U1: a separate numeric state would need an allow path for removing a constraint);
 --   * a re-presented cheque (incoming 4 to 0) leaves Portfolio again, which the 0071 log cannot record (unique cheque + from state): from the first re-presentation on, EVERY transition of that cheque is recorded in the new cycle transition log (sequence number, cycle number), and the 0071 log is frozen for it by an additive trigger.
--- DEFAULT OFF, FAIL CLOSED: a transition into Portfolio is accepted only while the NEWEST row of the per-company re-presentation setting says enabled; the setting table starts EMPTY (empty means disabled), an ENABLED version needs a legal validation reference (RP-04) and an approver other than
--- the recorder, and the guard stamps the setting version it relied on. Nothing is seeded and nothing writes these tables in production (INERT).
+-- DEFAULT OFF, FAIL CLOSED: a transition into Portfolio is accepted only while the NEWEST row of the per-company re-presentation setting says enabled; the setting table starts EMPTY (empty means disabled), an ENABLED version needs a legal validation reference (RP-04), an approver other than
+-- the recorder AND a cap of 1 to 100 re-presentations (no 'unlimited': the cycle number is bounded at 101 by the log CHECK, so an uncapped cheque could be stranded; owner question O4 fixes the value), and the guard stamps the setting version it relied on. Nothing is seeded and nothing writes these tables in production (INERT).
+-- RACE (accepted, documented): the setting is read at READ COMMITTED after the cheque row lock; a disabling version committed while a re-presentation is in flight does not stop that one transaction, which stamps the older (enabled) version it relied on (auditable). Disabling is prospective.
 -- NOTHING POSTS: no journal entry, no stock effect, no receivable, payable or bank movement is written or read by anything here; "reversing the return entries per policy" is NOT implemented (posting is closed, D-214, D-618; owner question U4).
 -- Runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT and INSERT on the three new tables; never UPDATE, DELETE or TRUNCATE).
--- Cheque identity (company 0083) is NOT touched: no identity column, the unique index of 0071 and the immutable-column list are copied word for word into the replaced row guard. If 0083 replaces that guard first, this file must be regenerated on top of the 0083 body (design 7).
+-- Cheque identity (company 0083) is NOT touched: no identity column, the unique index of 0071 and the immutable-column list are copied word for word into the replaced row guard. If 0083 replaces that guard first, this file must be regenerated on top of the 0083 body (DESIGN section 5).
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0084-cheque-represent-outgoing-states.cjs (logical dictionary: CompanySchema.ChequeRepresentOutgoing.cs). Do not edit by hand: re-run the generator.
 
 -- RULE FUNCTION (replaces 0071, structural graph only, the SQL twin of C# ChequeStateMachine with re-presentation allowed): 0071 plus incoming 4 to 0 and outgoing 0 to 4. Whether 4 to 0 is ALLOWED is not decidable in an IMMUTABLE function: the setting is read by the cycle log guard below.
@@ -50,7 +51,7 @@ CREATE TABLE ${S} (
     CONSTRAINT ${s("CkValues")} CHECK (${s("Version")} >= 1 AND char_length(${s("IdempotencyKey")}) BETWEEN 8 AND 64 AND ${s("PayloadHash")} ~ '^[0-9a-f]{64}$'
         AND (${s("LegalValidationReference")} IS NULL OR (${txt(s("LegalValidationReference"), 500)}))
         AND (${s("MaxRepresentCount")} IS NULL OR ${s("MaxRepresentCount")} BETWEEN 1 AND 100)
-        AND (NOT ${s("Enabled")} OR (${s("LegalValidationReference")} IS NOT NULL AND ${s("ApprovedBy")} IS NOT NULL AND ${s("ApprovedBy")} <> ${s("RecordedBy")}))),
+        AND (NOT ${s("Enabled")} OR (${s("LegalValidationReference")} IS NOT NULL AND ${s("ApprovedBy")} IS NOT NULL AND ${s("ApprovedBy")} <> ${s("RecordedBy")} AND ${s("MaxRepresentCount")} IS NOT NULL))),
     CONSTRAINT ${s("CkActors")} CHECK (${s("RecordedBy")} <> '00000000-0000-0000-0000-000000000000'::uuid AND (${s("ApprovedBy")} IS NULL OR ${s("ApprovedBy")} <> '00000000-0000-0000-0000-000000000000'::uuid))
 );
 CREATE UNIQUE INDEX ${s("UqIdempotency")} ON ${S} (${s("RecordedBy")}, ${s("IdempotencyKey")});
@@ -109,13 +110,14 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'the cheque does not exist'; END IF;
     IF cur <> NEW.${y("FromState")} THEN RAISE EXCEPTION 'the transition does not leave the current state of the cheque'; END IF;
     IF NOT ${RULE}(dir, NEW.${y("FromState")}, NEW.${y("ToState")}) THEN RAISE EXCEPTION 'illegal cheque state transition'; END IF;
+    IF EXISTS (SELECT 1 FROM ${OLDLOG} o WHERE o.${T("ChequeId")} = NEW.${y("ChequeId")} AND o.${T("IdempotencyKey")} = NEW.${y("IdempotencyKey")}) THEN RAISE EXCEPTION 'the idempotency key was already used by a transition of this cheque in the original log'; END IF;
     SELECT count(*), count(*) FILTER (WHERE t.${y("ToState")} = 0) INTO cnt, reps FROM ${Y} t WHERE t.${y("ChequeId")} = NEW.${y("ChequeId")};
     IF NEW.${y("SeqNo")} <> cnt + 1 THEN RAISE EXCEPTION 'cheque cycle transition numbers are gapless'; END IF;
     IF NEW.${y("CycleNo")} <> reps + 1 THEN RAISE EXCEPTION 'the cycle number is one plus the number of earlier re-presentations'; END IF;
     IF NEW.${y("ToState")} = 0 THEN
         SELECT v.${s("Version")}, v.${s("Enabled")}, v.${s("MaxRepresentCount")} INTO ver, en, maxrep FROM ${S} v ORDER BY v.${s("Version")} DESC LIMIT 1;
         IF NOT FOUND OR NOT en THEN RAISE EXCEPTION 're-presentation of returned cheques is not enabled for this company'; END IF;
-        IF maxrep IS NOT NULL AND reps + 1 > maxrep THEN RAISE EXCEPTION 'the maximum number of re-presentations of a cheque is reached'; END IF;
+        IF maxrep IS NULL OR reps + 1 > maxrep THEN RAISE EXCEPTION 'the maximum number of re-presentations of a cheque is reached'; END IF;
         NEW.${y("SettingVersion")} := ver;
     ELSE
         IF reps = 0 THEN RAISE EXCEPTION 'a first-cycle transition is recorded in the original cheque transition log'; END IF;
@@ -188,7 +190,7 @@ BEGIN
         END IF;
     ELSE
         SELECT t.${T("ToState")} INTO lastold FROM ${OLDLOG} t WHERE t.${T("ChequeId")} = cid ORDER BY t.${T("FromState")} DESC LIMIT 1;
-        IF lastold IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'a re-presented cheque left its first cycle in the returned state'; END IF;
+        IF lastold IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'a re-presented cheque did not leave its first cycle in the returned state'; END IF;
         IF maxseq <> k THEN RAISE EXCEPTION 'the cheque cycle transition log has a gap'; END IF;
         SELECT t.${y("ToState")} INTO newest FROM ${Y} t WHERE t.${y("ChequeId")} = cid ORDER BY t.${y("SeqNo")} DESC LIMIT 1;
         IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
