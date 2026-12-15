@@ -15,9 +15,31 @@ Status: WIRED. Shared behaviour: [CONVENTIONS](../CONVENTIONS.md). Configurable 
 ## Notes
 - Policy body: `id,docType,source,branchId,minAmount (string, 4 decimals),requiredApprovals,nameAr,nameEn,isActive,revision,createdAtUtc,updatedAtUtc,journalType,rateOverride,softClosed,closingKind,isStaged,stages[{stage,required,roleId}]` (`:29-36`).
 - Stage-role permission check: cash voucher uses `company.cashvouchers.approve`, cash transfer uses `company.cashtransfers.approve`, every other type uses `company.journal.approve` (service `:27`).
-- What each `source`, `closingKind` or `rateOverride` value means is NOT DESCRIBED here.
+- Separation of duties is NOT configurable: an approver is never the creator or submitter of the document (`ApprovalModel.cs:15`). `source` selects which documents a policy covers: `manual`, `automatic` or `any` (`:8-11`, `:69-79`). `journalType`, `rateOverride`, `softClosed` and `closingKind` are optional RISK CONDITIONS (null or empty or `any` means no condition): `journalType` `normal`, `reversal` or `adjusting`; `closingKind` `closing` (year-end closing entries and their reversals) or `opening` (opening-balance entries and their reversals); `rateOverride` true for a manual exchange-rate override; `softClosed` for a soft-closed period (`:100-125`).
+
+## Request fields (records and validator in `src/backend/Hasm.Infrastructure/Ledger/ApprovalModel.cs:35-220`)
+Field errors are `{field,code}` pairs (stage errors use the field `stages[i].required`, `i` counting from 0). A missing body gives `body` `required`. Create uses `ApprovalPolicyInput`; update uses `ApprovalPolicyDetailsInput` (the same fields WITHOUT `docType`, which never changes).
+
+| Field | Type | Rule and code |
+|---|---|---|
+| `docType` (create only) | string | required (`required`); lower-cased; `^[a-z][a-z_]{0,39}$` AND a type that uses approval policies, uses single-step policies, or is a registered commercial type; otherwise `unknown_document_type` (`:155-159`) |
+| `source` | string | required (`required`); `manual`, `automatic` or `any`, case-insensitive (`invalid_value`) |
+| `branchId` | GUID, optional | null = every branch |
+| `minAmount` | decimal | required (`required`); not negative (`must_not_be_negative`); at most 9 999 999 999 999 999 (`out_of_range`); at most 4 decimals (`too_many_decimals`); BASE-currency amount threshold |
+| `requiredApprovals` | integer | required (`required`) unless stages are given (then it is ignored and stored as 1; a staged policy's total is the sum of its stages); 1 to 5 (`out_of_range`) |
+| `nameAr`, `nameEn` | string | at least one required (both report `name_required`); at most 200 characters each (`too_long`) |
+| `journalType` | string, optional | `normal`, `reversal`, `adjusting`, empty or `any` (`invalid_value`) |
+| `closingKind` | string, optional | `closing`, `opening`, empty or `any` (`invalid_value`) |
+| `rateOverride`, `softClosed` | boolean, optional | risk conditions |
+| `stages` | array, optional | each `{required, roleId}`: `required` integer 1 to 1000 distinct approvers (`required` when absent, `out_of_range`); `roleId` optional GUID (an empty GUID counts as none); stages complete strictly in order; any number of stages |
+
+Cross-field rules:
+- A policy of a REGISTERED COMMERCIAL document type carries none of the journal-only conditions: `journalType`, `rateOverride`, `softClosed` and `closingKind` each answer `not_applicable` (`:178-184`; create only).
+- Cash voucher and cash transfer policies decide the SINGLE approval step (PA-5, D-545): more than one stage or a total other than 1 gives `single_step_only` on `stages` (or on `requiredApprovals` when there are no stages); an `automatic` source gives `source` `not_applicable` (`:171-175`; create only).
+- A stage bound to a role needs an active company role that holds the document type's approve permission, else `role_cannot_approve` on `stages[i].roleId` (service, see the routes table).
 
 ## Sources
 - `src/backend/Hasm.Api/Company/ApprovalPolicyEndpoints.cs:10-90`
 - `src/backend/Hasm.Infrastructure/Ledger/ApprovalPolicyManagementService.cs:14-50`
+- `src/backend/Hasm.Infrastructure/Ledger/ApprovalModel.cs:7-220`
 - `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs:286-289`
