@@ -16,6 +16,8 @@
 //  M11 a new table loses its append-only row trigger, its TRUNCATE trigger or its REVOKE, or a deferred trigger     -> Every_new_table_is_append_only_and_the_commit_time_triggers_are_deferred
 //  M12 the old-log freeze trigger is removed, made AFTER, or stops requiring the outgoing reason                  -> The_old_log_freeze_trigger_is_additive_and_requires_the_outgoing_reason
 //  M13 the 3-argument machine changes (outgoing Returned or re-presentation reachable through it), or the 4-argument one allows 4 to 0 without the flag -> The_three_argument_machine_is_unchanged_and_the_new_overload_adds_exactly_the_two_edges
+//  M17 the licensing cycle row need not be the newest (drop the max(seq) conjunct)                                 -> The_replaced_row_guard_is_the_0071_body_except_the_transition_record_check (N-H1)
+//  M18 the chain check or the first-row check dropped from the consistency function                               -> The_replaced_consistency_function_keeps_the_old_branch_and_checks_both_logs (N-H1)
 //  M15 the cycle guard loses the cross-log idempotency check (M-1)                                              -> The_cycle_guard_is_fail_closed_stamps_the_setting_and_serialises_on_the_cheque_row
 //  M16 an enabled version without a cap is allowed (the 101-cycle CHECK can strand a cheque)                      -> The_setting_check_requires_legal_reference_and_a_different_approver_for_an_enabled_version
 //  M14 Endorsed (6) reachable from any state in function or machine                                               -> Rule_function_edges_equal_the_machine_over_every_direction_from_to_triple
@@ -97,14 +99,17 @@ public sealed class ChequeRepresentOutgoingSchemaTests
         // ORDER- and DUPLICATE-sensitive (review L-4): the replaced body equals the 0071 body line for line, except the header (OR REPLACE) and the single EXISTS line, which becomes the two-part check
         var o = Function(Old, Ch.FnGuard).Split('\n').Select(l => l.Trim()).ToList(); var n = Function(Code, Ch.FnGuard).Split('\n').Select(l => l.Trim()).ToList();
         var at = o.FindIndex(l => l.StartsWith("IF NOT EXISTS (SELECT 1 FROM " + Tr.Table)); Assert.True(at > 0);
-        Assert.Equal(o.Count + 1, n.Count);   // one old line became two
+        Assert.Equal(o.Count + 2, n.Count);   // one old line became three (two alternatives, the second with its newest-row conjunct on its own line)
         Assert.Equal("CREATE OR REPLACE " + o[0]["CREATE ".Length..], n[0]);
         Assert.Equal(o.Skip(1).Take(at - 1).ToList(), n.Skip(1).Take(at - 1).ToList());   // everything before the check, in order (INSERT branch, immutable list, revision and rule checks)
-        Assert.Equal(o.Skip(at + 1).ToList(), n.Skip(at + 2).ToList());   // everything after it, in order (the refusal text, RETURN NEW, END, closing)
-        var check = Normal(n[at] + " " + n[at + 1]);
+        Assert.Equal(o.Skip(at + 1).ToList(), n.Skip(at + 3).ToList());   // everything after it, in order (the refusal text, RETURN NEW, END, closing)
+        var check = Normal(n[at] + " " + n[at + 1] + " " + n[at + 2]);
         // both alternatives bind the SAME cheque, the leaving state, the target state and the CURRENT transaction
         foreach (var (table, c, f, t2, x) in new[] { (Tr.Table, Tr.ChequeId, Tr.FromState, Tr.ToState, Tr.TxId), (Cy.Table, Cy.ChequeId, Cy.FromState, Cy.ToState, Cy.TxId) })
-            Assert.Contains($"FROM {table} t WHERE t.{c} = OLD.{Ch.Id} AND t.{f} = OLD.{Ch.State} AND t.{t2} = NEW.{Ch.State} AND t.{x} = txid_current())", check);
+            Assert.Contains($"FROM {table} t WHERE t.{c} = OLD.{Ch.Id} AND t.{f} = OLD.{Ch.State} AND t.{t2} = NEW.{Ch.State} AND t.{x} = txid_current()", check);
+        // review N-H1: the licensing cycle row must be the NEWEST row of the cheque, so an earlier row of the same transaction with the same edge cannot license a second register change
+        Assert.Contains($"AND t.{Cy.SeqNo} = (SELECT max(u.{Cy.SeqNo}) FROM {Cy.Table} u WHERE u.{Cy.ChequeId} = OLD.{Ch.Id})))", check);
+        Assert.DoesNotContain("max(u.", check[..check.IndexOf(") OR EXISTS", StringComparison.Ordinal)]);   // the 0071-log alternative stays exactly as in 0071
         Assert.StartsWith("IF NOT (EXISTS", check); Assert.EndsWith("THEN", check); Assert.Equal(1, Regex.Matches(check, @"\) OR EXISTS").Count);
     }
 
@@ -116,6 +121,10 @@ public sealed class ChequeRepresentOutgoingSchemaTests
         Assert.Contains("IF rev <> n + k + 1 THEN", f);
         Assert.Contains("IF lastold IS DISTINCT FROM 4 THEN", f);
         Assert.Contains("IF maxseq <> k THEN", f);
+        // review N-H1: continuity, checked at commit independently of the row guards
+        Assert.Contains($"t.{Cy.SeqNo} = 1 AND t.{Cy.FromState} = 4", f);
+        Assert.Contains($"JOIN {Cy.Table} p ON p.{Cy.ChequeId} = t.{Cy.ChequeId} AND p.{Cy.SeqNo} = t.{Cy.SeqNo} - 1 WHERE t.{Cy.ChequeId} = cid AND t.{Cy.FromState} <> p.{Cy.ToState}", f);
+        Assert.Contains("is not a continuous chain", f);
         Assert.Contains($"ORDER BY t.{Tr.FromState} DESC LIMIT 1", f);   // the first-cycle rule is unchanged
         Assert.Contains($"ORDER BY t.{Cy.SeqNo} DESC LIMIT 1", f);
         Assert.Equal(Cy.Table, Regex.Match(Code, $@"CREATE CONSTRAINT TRIGGER {Cy.TrCommit} AFTER INSERT ON (t_[0-9a-f]{{8}}) DEFERRABLE INITIALLY DEFERRED").Groups[1].Value);

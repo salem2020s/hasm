@@ -1,7 +1,7 @@
 // CANDIDATE PostgreSQL facts for company migration 0084 (cheque re-presentation, outgoing Returned, Stopped). Destination once authorized:
 // tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs, on B6TestBase (B6DraftMigrationTests.cs; JournalTestBase): PrepareB6, Sql, Sql<T>, Options, Company, FailMessage(IsolationLevel, params string[]) (statements of ONE transaction at the given isolation level; returns the refusal MESSAGE, null = committed),
 // AsRuntime() (returns an open connection of the REAL runtime role) and TryRt(conn, sql) (refusal message, null = succeeded), all verified by reading B6DraftMigrationTests.cs. The branch is created by raw SQL (the NewBranchId statement of CommercialTestBase). NO Skip. NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED.
-// Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh. Expected counts to register (DP-02, from source discovery): 20 [PostgresFact] + 1 [PostgresRoleFact] = 21.
+// Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh. Expected counts to register (DP-02, from source discovery): 23 [PostgresFact] + 1 [PostgresRoleFact] = 24.
 // Conventions: raw SQL only (the guards are the unit under test, no service is involved); a transition is ONE transaction: the log row FIRST, then the cheque UPDATE (revision + 1); the cheque row guard compares the transaction id the log guard stamps.
 //
 // MUTATION LIST (each must fail at least the named fact; the unit draft ChequeRepresentOutgoingSchemaTests covers the text-level mutations):
@@ -21,9 +21,14 @@
 //  P15 the cycle guard accepts a key already used in the 0071 log                         -> A_key_already_used_in_the_original_log_cannot_be_replayed_as_a_new_cycle_transition
 //  P16 the cycle guard stops refusing RR/SERIALIZABLE, or the consistency check is lost when forced early -> A_cycle_row_is_refused_at_repeatable_read_and_serializable_and_a_constraint_check_forced_early_fails_closed
 //  P17 cap not required or the 101 bound reachable without the cap                         -> The_cap_bounds_the_cycles_so_the_cycle_check_never_strands_a_cheque and the setting fact (cap defects)
+//  P18 the licensing cycle row need not be the newest (N-H1)                               -> A_register_change_without_its_own_row_cannot_ride_on_an_earlier_cycle_row_of_the_same_transaction (reviewer sequence s1..s7)
+//  P19 the commit-time chain check or first-row check is lost (register guard disabled by the owner role in a rolled-back transaction) -> The_commit_time_chain_check_refuses_a_broken_cycle_chain_even_when_the_row_guard_is_out_of_play
+//  P20 SQL rule function and the 4-argument machine differ on any (direction, from, to) triple  -> The_SQL_rule_function_equals_the_four_argument_machine_for_every_triple
 //  P14 a writer other than the cheque + cycle log + setting tables is touched by a re-presentation (any ledger or stock table) -> A_representation_writes_only_the_register_and_the_cycle_log
 using System.Data;
+using Hasm.Infrastructure.Ledger;
 using Npgsql;
+using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRule;
 using Br = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
 using Ch = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Cheque;
 using Tr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeTransition;
@@ -92,7 +97,7 @@ public class ChequeRepresentOutgoingTests : B6TestBase
         Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "customer re-presents"))));
         await AddSetting(1, false);
         Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "customer re-presents"))));
-        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal(4, await Sql<int>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal((short)4, await Sql<short>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
     }
 
     [PostgresFact] public async Task The_setting_table_is_versioned_append_only_and_an_enabled_version_needs_reference_and_a_second_person()
@@ -120,7 +125,7 @@ public class ChequeRepresentOutgoingTests : B6TestBase
     {
         await Setup(); var id = await Returned(); await AddSetting(1, true);
         await Run(Cyc(id, 4, 1, 1, 4, 0, "customer paid the fee"), Cyc(id, 5, 2, 2, 0, 1), Cyc(id, 6, 3, 2, 1, 3));
-        Assert.Equal(3, await Sql<int>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'")); Assert.Equal(6L, await Sql<long>($"SELECT {Ch.Revision} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
+        Assert.Equal((short)3, await Sql<short>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'")); Assert.Equal(6L, await Sql<long>($"SELECT {Ch.Revision} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
         Assert.Equal(3L, await Sql<long>($"SELECT count(*) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
         // Collected is terminal in the second cycle as in the first
         Assert.Contains("illegal", M(await FailMessage(RC, Cyc(id, 7, 4, 2, 3, 1))));
@@ -266,6 +271,46 @@ public class ChequeRepresentOutgoingTests : B6TestBase
         Assert.Equal(1, results.Count(r => r is null)); Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
     }
 
+    /// <summary>The reviewer's counterexample (N-H1), exactly s1..s7 in ONE transaction on a Returned incoming cheque (rev 3, two 0071 rows).</summary>
+    private string[] ReviewerSequence(Guid id) =>
+    [
+        CycRow(id, 1, 1, 4, 0, "r"), Reg(id, 4, 0),   // s1 4 to 0
+        CycRow(id, 2, 2, 0, 1), Reg(id, 5, 1),        // s2 0 to 1
+        CycRow(id, 3, 2, 1, 4), Reg(id, 6, 4),        // s3 1 to 4
+        CycRow(id, 4, 2, 4, 0, "r"), Reg(id, 7, 0),   // s4 4 to 0 (rev 7)
+        Reg(id, 8, 1),                                // register UPDATE 0 to 1 with NO row of its own, once licensed by the old row s2
+        CycRow(id, 5, 3, 1, 4), Reg(id, 9, 4),        // s5 1 to 4
+        CycRow(id, 6, 3, 4, 0, "r"),                  // s6 4 to 0 with NO register update (the cheque stays in 4)
+        CycRow(id, 7, 4, 4, 0, "r"), Reg(id, 10, 0),  // s7 4 to 0 (cycle 4)
+    ];
+
+    [PostgresFact] public async Task A_register_change_without_its_own_row_cannot_ride_on_an_earlier_cycle_row_of_the_same_transaction()
+    {
+        await Setup(); await AddSetting(1, true, 10); var id = await Returned();
+        // review N-H1: before the fix this whole transaction COMMITTED (revision 10 = 2 + 7 + 1, newest target 0 = state); now the unlicensed register change is refused by the row guard
+        Assert.Contains("only together with its transition record", M(await FailMessage(RC, ReviewerSequence(id))));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal((short)4, await Sql<short>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
+        // the honest sequence (row, then its own register change, for every step) still commits
+        Assert.Null(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r").Concat(Cyc(id, 5, 2, 2, 0, 1)).Concat(Cyc(id, 6, 3, 2, 1, 4)).Concat(Cyc(id, 7, 4, 2, 4, 0, "r")).ToArray()));
+    }
+
+    [PostgresFact] public async Task The_commit_time_chain_check_refuses_a_broken_cycle_chain_even_when_the_row_guard_is_out_of_play()
+    {
+        await Setup(); await AddSetting(1, true, 10); var id = await Returned();
+        // the owner role switches the register row guard off INSIDE the transaction (rolled back by the refusal): only the commit-time function can still see the chain 4-0, 0-1, 1-4, 4-0, 4-0 (rows s6 and s7 both leave 4)
+        var message = await FailMessage(RC, [$"ALTER TABLE {Ch.Table} DISABLE TRIGGER {Ch.TrRow}", .. ReviewerSequence(id)]);
+        Assert.Contains("not a continuous chain", M(message));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE tgname = '{Ch.TrRow}' AND tgenabled = 'O'"));   // the guard is enabled again after the rolled-back transaction
+    }
+
+    [PostgresFact] public async Task The_SQL_rule_function_equals_the_four_argument_machine_for_every_triple()
+    {
+        await Setup();
+        foreach (var dir in Enum.GetValues<ChequeDirection>()) foreach (var from in Enum.GetValues<ChequeState>()) foreach (var to in Enum.GetValues<ChequeState>())
+            Assert.Equal(ChequeStateMachine.CanTransition(dir, from, to, true), await Sql<bool>($"SELECT {R.FnCanTransition}({(int)dir + 1}::smallint, {(int)from}::smallint, {(int)to}::smallint)"));
+        Assert.False(await Sql<bool>($"SELECT {R.FnCanTransition}(3::smallint, 0::smallint, 1::smallint)"));
+    }
+
     [PostgresRoleFact] public async Task The_runtime_role_can_only_select_the_setting_and_select_and_insert_the_other_new_tables_and_the_guard_still_freezes_the_register()
     {
         await Setup(); var id = await NewCheque(); await using var rt = await AsRuntime();
@@ -310,7 +355,7 @@ public class ChequeRepresentOutgoingTests : B6TestBase
             { rev++; seq++; stmts.Add(CycRow(id, seq, cycle, from, to, to == 0 ? "r" : null)); stmts.Add(Reg(id, rev, to)); if (to == 0) cycle++; }
         }
         Assert.Null(await FailMessage(RC, [.. stmts]));
-        Assert.Equal(101, await Sql<int>($"SELECT max({Cy.CycleNo}) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
+        Assert.Equal((short)101, await Sql<short>($"SELECT max({Cy.CycleNo}) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
         Assert.Contains("maximum number of re-presentations", M(await FailMessage(RC, CycRow(id, 301, 101, 4, 0, "r"), Reg(id, 304, 0))));
     }
 }
