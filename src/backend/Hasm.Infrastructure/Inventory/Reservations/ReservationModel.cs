@@ -102,7 +102,7 @@ public interface IReservationPosition
 public interface IReservationStore
 {
     /// <summary>
-    /// The production implementation MUST take the costing engine's own position row lock (<c>InventoryCostingService.LockPositionsInWorkAsync</c>, creating the position when absent, warehouse then item order) inside the same
+    /// The production implementation MUST take the costing engine's own position row lock (the engine's position-lock helper in <c>InventoryCostingService</c>, creating the position when absent, warehouse then item order) inside the same
     /// company audited transaction; an advisory lock or a separate transaction would void the create-versus-issue serialization the Q-R7 posting guard relies on (review L-5).
     /// </summary>
     Task<T> WithPositionLockAsync<T>(Guid itemId, Guid warehouseId, Func<IReservationPosition, Task<T>> work, CancellationToken ct);
