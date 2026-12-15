@@ -18,6 +18,8 @@
 | N-15 | LW-M22 M-A persistence | the supplier-invoice clearing register table (0077) is not in CompanySchema on the refreshed base (checked by search: no `supplier_invoice_clearing` constant); only schema-free ports are allowed | CompanySchema.cs | nothing built; ports not started |
 | N-16 | LW-M25 M-A remainder | template table 0078 unauthorized: scheduler has no template source; hosted service and DB lease are Cloud's | lw-m25/WIRING-REQUEST.md | scheduler sweep + in-memory lease delivered |
 | N-17 | LW-M21 M-D behavioural PG test | the allocation seam is pinned statically (9 unit + 3 Api tests); a PostgreSQL behavioural class (forbidden/not-found/501 order, replay) needs user/role/branch fixtures not yet written | lw-m21 | open, executable later |
+| N-18 | LW-M16 document-movement screen | `document-movement-report.md` does not specify the `groups[]` fields of the response; building it would invent a shape | docs/api-contracts/document-movement-report.md | BLOCKED, other 11 slices built |
+| N-19 | LW-M27 notification center shell | indicator, inbox panel, summary polling, preferences (seen/mute) need App.tsx, shared ui and api-client, outside Local's write paths | lw-m27/CLOUD-REQUESTS.md | BLOCKED; cheque-due alert view delivered |
 | N-14 | LW-M18 M-A remainder | contracts/catalog notes/sealed-document batches for the NOT-complete 3.13 rows 8 and 10 are gated by OQ-A, D-471, D-529 and the 5k prerequisites (see CDF-ENUMERATION.md) | lw-m18/CDF-ENUMERATION.md line 29 | nothing built |
 
 Frontend packages (`npm ci --offline`) are not verified yet; needed only for LW-M16/26/27 (FRONTEND-VALIDATION-REQUEST rules apply).
