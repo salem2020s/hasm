@@ -4,42 +4,70 @@
 const { run } = require("./lib-b6-generator.cjs");
 const S = "{{StockReservation}}";
 const s = (n) => `{{StockReservation.${n}}}`;
-const R = "{{ReservationResolution}}", RI = "{{ReservationResolutionItem}}";
-const r = (n) => `{{ReservationResolution.${n}}}`, ri = (n) => `{{ReservationResolutionItem.${n}}}`;
+const RQ = "{{ReservationResolutionRequest}}", R = "{{ReservationResolution}}", RI = "{{ReservationResolutionItem}}";
+const q = (n) => `{{ReservationResolutionRequest.${n}}}`, r = (n) => `{{ReservationResolution.${n}}}`, ri = (n) => `{{ReservationResolutionItem.${n}}}`;
 run({
   defaultNumber: "0079", slug: "stock_reservations", csName: "StockReservation", mapName: "StockReservationMap", seed: "hasm.company.stock-reservation.v1:",
   title: "stock reservations (T-INV-003)",
-  template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations and the Q-R7 resolution record (REVISED per the Opus accounting review resv-qr7-accounting-review-2026-12-15 H-1, M-1, L-1, L-2 and D-662).
--- Forward-only and ADDITIVE: THREE new tables (the stock reservation, the Q-R7 resolution record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
+  template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized; DELTA REVIEWS PENDING for these revised bytes (an earlier approve of the 589242b5 draft does not cover them). Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations and the Q-R7 resolution record (REVISED per the Opus accounting review resv-qr7-accounting-review-2026-12-15 H-1, M-1, L-1, L-2 and D-662).
+-- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 -- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
 -- ASSUMPTIONS (proposals): (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
--- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the record is written once, at approval, by a requester and a DIFFERENT approver, with the shortfall at selection and the revision of every selected reservation.
+-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the REQUEST is stored in the requester's own transaction (pending state), the approval record references it (one approval per request, approver different from the requester, approval time = database transaction time), and the selected reservations (with the revision of each) can be inserted only in the transaction that wrote the approval record, so the approved set is frozen at commit. Lead decisions (not schema): the reversal reference is the costing reversal key; over-cover of the shortfall is allowed (no cap, logged by the application); no approval validity window in this slice.
 -- The database proves the record exists, its position, the selected reservation and its revision, and that requester and approver differ; it cannot prove the permission of either user (application test) and does not check that the selected quantity covers the shortfall or that the reference names a real reversal (application: the reference text is the reversal reference of the design, its type is NOT specified there). The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
 -- Opaque physical names (D-029) generated by tools/schema/company-0079-stock-reservations.cjs. Do not edit by hand: re-run the generator.
 
--- Q-R7 resolution record (D-662, RESERVATION-REVERSAL-RESOLUTION-DESIGN.md section 3): INSERT-ONLY, written once at approval; the maker (requested_by) and the checker (approved_by) differ. Created BEFORE the reservation table because a release references it.
-CREATE TABLE ${R} (
-    ${r("Id")} uuid NOT NULL,
-    ${r("ItemId")} uuid NOT NULL,
-    ${r("WarehouseId")} uuid NOT NULL,
-    ${r("ReversalReference")} text NOT NULL,
-    ${r("Shortfall")} numeric(28,10) NOT NULL,
-    ${r("Reason")} text NOT NULL,
-    ${r("RequestedBy")} uuid NOT NULL,
-    ${r("RequestedAtUtc")} timestamptz NOT NULL,
-    ${r("ApprovedBy")} uuid NOT NULL,
-    ${r("ApprovedAtUtc")} timestamptz NOT NULL,
-    CONSTRAINT ${r("Pk")} PRIMARY KEY (${r("Id")}),
-    CONSTRAINT ${r("FkItem")} FOREIGN KEY (${r("ItemId")}) REFERENCES [[Item.Table]] ([[Item.Id]]),
-    CONSTRAINT ${r("FkWarehouse")} FOREIGN KEY (${r("WarehouseId")}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
-    CONSTRAINT ${r("CkValues")} CHECK (${r("Shortfall")} > 0 AND ${r("ApprovedBy")} <> ${r("RequestedBy")} AND ${r("ApprovedAtUtc")} >= ${r("RequestedAtUtc")}
-        AND ${r("ReversalReference")} = btrim(${r("ReversalReference")}) AND char_length(${r("ReversalReference")}) BETWEEN 1 AND 200
-        AND ${r("Reason")} = btrim(${r("Reason")}) AND char_length(${r("Reason")}) BETWEEN 1 AND 500)
+-- Q-R7 (D-662, RESERVATION-REVERSAL-RESOLUTION-DESIGN.md section 3): step 2 AUTHORIZE has two writers. (1) The REQUEST: the requester selects, gives a reason and the request is stored in the REQUESTER's own transaction (INSERT-ONLY; the pending state lives here, review D2-M2).
+-- reversal_reference is the costing reversal key (lead decision, text 1..200); the shortfall is the shortfall at selection. The request is created BEFORE the reservation table only to keep the file order simple: it references item and warehouse only.
+CREATE TABLE ${RQ} (
+    ${q("Id")} uuid NOT NULL,
+    ${q("ItemId")} uuid NOT NULL,
+    ${q("WarehouseId")} uuid NOT NULL,
+    ${q("ReversalReference")} text NOT NULL,
+    ${q("Shortfall")} numeric(28,10) NOT NULL,
+    ${q("Reason")} text NOT NULL,
+    ${q("RequestedBy")} uuid NOT NULL,
+    ${q("RequestedAtUtc")} timestamptz NOT NULL,
+    CONSTRAINT ${q("Pk")} PRIMARY KEY (${q("Id")}),
+    CONSTRAINT ${q("FkItem")} FOREIGN KEY (${q("ItemId")}) REFERENCES [[Item.Table]] ([[Item.Id]]),
+    CONSTRAINT ${q("FkWarehouse")} FOREIGN KEY (${q("WarehouseId")}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
+    CONSTRAINT ${q("CkValues")} CHECK (${q("Shortfall")} > 0
+        AND ${q("ReversalReference")} = btrim(${q("ReversalReference")}) AND char_length(${q("ReversalReference")}) BETWEEN 1 AND 200
+        AND ${q("Reason")} = btrim(${q("Reason")}) AND char_length(${q("Reason")}) BETWEEN 1 AND 500)
 );
-CREATE FUNCTION ${r("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION ${q("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NEW.${r("ApprovedAtUtc")} > transaction_timestamp() THEN RAISE EXCEPTION 'the approval time of a resolution is not in the future (the database clock decides)'; END IF;
+        IF NEW.${q("RequestedAtUtc")} <> transaction_timestamp() THEN RAISE EXCEPTION 'the request time of a resolution request is the database transaction time (review D2-L1)'; END IF;
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'a reservation resolution request is written once and never changed or deleted';
+END;
+$$;
+CREATE TRIGGER ${q("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${RQ} FOR EACH ROW EXECUTE FUNCTION ${q("FnGuard")}();
+CREATE TRIGGER ${q("TrTruncate")} BEFORE TRUNCATE ON ${RQ} FOR EACH STATEMENT EXECUTE FUNCTION ${q("FnGuard")}();
+
+-- (2) The APPROVAL record: INSERT-ONLY, one per request (unique), written by a DIFFERENT user in the approver's own transaction; position, shortfall, reason and requester are those of the referenced request. written_in_xact binds the record to its transaction (precedent: txid_current() in 0053 and 0067; no system catalog name is used) so the selected reservations can be inserted ONLY in that same transaction: the approved set is frozen at commit (review D2-M1). Over-cover is allowed and not capped (lead decision), no approval validity window in this slice (lead decision).
+CREATE TABLE ${R} (
+    ${r("Id")} uuid NOT NULL,
+    ${r("RequestId")} uuid NOT NULL,
+    ${r("ApprovedBy")} uuid NOT NULL,
+    ${r("ApprovedAtUtc")} timestamptz NOT NULL,
+    ${r("WrittenInXact")} bigint NOT NULL DEFAULT txid_current(),
+    CONSTRAINT ${r("Pk")} PRIMARY KEY (${r("Id")}),
+    CONSTRAINT ${r("UqRequest")} UNIQUE (${r("RequestId")}),
+    CONSTRAINT ${r("FkRequest")} FOREIGN KEY (${r("RequestId")}) REFERENCES ${RQ} (${q("Id")})
+);
+CREATE FUNCTION ${r("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    maker uuid;
+    made timestamptz;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        SELECT x.${q("RequestedBy")}, x.${q("RequestedAtUtc")} INTO maker, made FROM ${RQ} x WHERE x.${q("Id")} = NEW.${r("RequestId")};
+        IF NEW.${r("ApprovedBy")} = maker THEN RAISE EXCEPTION 'a resolution is approved by a different user than the requester (maker-checker)'; END IF;
+        IF NEW.${r("ApprovedAtUtc")} <> transaction_timestamp() OR NEW.${r("ApprovedAtUtc")} < made THEN RAISE EXCEPTION 'the approval time is the database transaction time and not before the request (review D2-L1)'; END IF;
+        IF NEW.${r("WrittenInXact")} <> txid_current() THEN RAISE EXCEPTION 'the transaction stamp of a resolution record is the current transaction'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'a reservation resolution record is written once and never changed or deleted';
@@ -120,9 +148,9 @@ BEGIN
     IF NEW.${s("Status")} NOT IN (1, 2) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
     -- D-662 stale check in the database: a Q-R7 release must be named by the stored resolution record of the same position at the CURRENT revision of this reservation
     IF NEW.${s("Status")} = 1 AND NEW.${s("ReleaseKind")} = 2 THEN
-        IF NOT EXISTS (SELECT 1 FROM ${RI} x JOIN ${R} y ON y.${r("Id")} = x.${ri("ResolutionId")}
+        IF NOT EXISTS (SELECT 1 FROM ${RI} x JOIN ${R} y ON y.${r("Id")} = x.${ri("ResolutionId")} JOIN ${RQ} z ON z.${q("Id")} = y.${r("RequestId")}
                        WHERE x.${ri("ResolutionId")} = NEW.${s("ResolutionRef")} AND x.${ri("ReservationId")} = OLD.${s("Id")} AND x.${ri("RevisionAtSelection")} = OLD.${s("Revision")}
-                         AND y.${r("ItemId")} = OLD.${s("ItemId")} AND y.${r("WarehouseId")} = OLD.${s("WarehouseId")}) THEN
+                         AND z.${q("ItemId")} = OLD.${s("ItemId")} AND z.${q("WarehouseId")} = OLD.${s("WarehouseId")}) THEN
             RAISE EXCEPTION 'a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)'; END IF;
     END IF;
     RETURN NEW;
@@ -151,10 +179,10 @@ CREATE INDEX ${ri("IxReservation")} ON ${RI} (${ri("ReservationId")});
 CREATE FUNCTION ${ri("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NOT EXISTS (SELECT 1 FROM ${S} a JOIN ${R} b ON b.${r("Id")} = NEW.${ri("ResolutionId")}
-                       WHERE a.${s("Id")} = NEW.${ri("ReservationId")} AND a.${s("ItemId")} = b.${r("ItemId")} AND a.${s("WarehouseId")} = b.${r("WarehouseId")}
+        IF NOT EXISTS (SELECT 1 FROM ${S} a JOIN ${R} b ON b.${r("Id")} = NEW.${ri("ResolutionId")} JOIN ${RQ} c ON c.${q("Id")} = b.${r("RequestId")}
+                       WHERE b.${r("WrittenInXact")} = txid_current() AND a.${s("Id")} = NEW.${ri("ReservationId")} AND a.${s("ItemId")} = c.${q("ItemId")} AND a.${s("WarehouseId")} = c.${q("WarehouseId")}
                          AND a.${s("Status")} = 0 AND a.${s("Revision")} = NEW.${ri("RevisionAtSelection")}) THEN
-            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision (resolution_stale)'; END IF;
+            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote the approval record (resolution_stale; the approved set is frozen at commit)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'the selected reservations of a resolution record are written once and never changed or deleted';

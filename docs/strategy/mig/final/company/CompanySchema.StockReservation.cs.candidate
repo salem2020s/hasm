@@ -4,23 +4,37 @@ namespace Hasm.Infrastructure.CompanyDatabase;
 // Physical names are opaque (D-029), derived deterministically from the logical token, and fixed: changing one requires a new migration.
 public static partial class CompanySchema
 {
+    public static class ReservationResolutionRequest
+    {
+        public const string Table = "t_fe5696fa";
+        public const string Id = "c_61229849";
+        public const string ItemId = "c_c86cfb93";
+        public const string WarehouseId = "c_7f59f9cc";
+        public const string ReversalReference = "c_29996c04";
+        public const string Shortfall = "c_4c88857e";
+        public const string Reason = "c_7e3222ba";
+        public const string RequestedBy = "c_1b6c1dee";
+        public const string RequestedAtUtc = "c_c5c4fa44";
+        public const string Pk = "k_bbdec367";
+        public const string FkItem = "k_2c39ca80";
+        public const string FkWarehouse = "k_40147cdf";
+        public const string CkValues = "k_da7dfda0";
+        public const string FnGuard = "f_0c5edab8";
+        public const string TrRow = "r_07aaf4b1";
+        public const string TrTruncate = "r_75df6f6a";
+    }
+
     public static class ReservationResolution
     {
         public const string Table = "t_1006366a";
         public const string Id = "c_96da1fa5";
-        public const string ItemId = "c_7f408c9e";
-        public const string WarehouseId = "c_33045425";
-        public const string ReversalReference = "c_77641d0d";
-        public const string Shortfall = "c_592a1b3c";
-        public const string Reason = "c_da317b1f";
-        public const string RequestedBy = "c_efdc881d";
-        public const string RequestedAtUtc = "c_1b64df1e";
+        public const string RequestId = "c_eb02e612";
         public const string ApprovedBy = "c_622c20c8";
         public const string ApprovedAtUtc = "c_b64147e7";
+        public const string WrittenInXact = "c_aea92e9f";
         public const string Pk = "k_6b97642e";
-        public const string FkItem = "k_04c7d6f0";
-        public const string FkWarehouse = "k_9e15bb05";
-        public const string CkValues = "k_dae4f70e";
+        public const string UqRequest = "k_65bb2ac4";
+        public const string FkRequest = "k_b5689371";
         public const string FnGuard = "f_7c99e394";
         public const string TrRow = "r_1c16f773";
         public const string TrTruncate = "r_82562b5c";
@@ -80,21 +94,31 @@ public static partial class CompanySchema
 
     private static IReadOnlyDictionary<string, string> StockReservationMap { get; } = new Dictionary<string, string>
     {
+        ["ReservationResolutionRequest"] = ReservationResolutionRequest.Table,
+        ["ReservationResolutionRequest.Id"] = ReservationResolutionRequest.Id,
+        ["ReservationResolutionRequest.ItemId"] = ReservationResolutionRequest.ItemId,
+        ["ReservationResolutionRequest.WarehouseId"] = ReservationResolutionRequest.WarehouseId,
+        ["ReservationResolutionRequest.ReversalReference"] = ReservationResolutionRequest.ReversalReference,
+        ["ReservationResolutionRequest.Shortfall"] = ReservationResolutionRequest.Shortfall,
+        ["ReservationResolutionRequest.Reason"] = ReservationResolutionRequest.Reason,
+        ["ReservationResolutionRequest.RequestedBy"] = ReservationResolutionRequest.RequestedBy,
+        ["ReservationResolutionRequest.RequestedAtUtc"] = ReservationResolutionRequest.RequestedAtUtc,
+        ["ReservationResolutionRequest.Pk"] = ReservationResolutionRequest.Pk,
+        ["ReservationResolutionRequest.FkItem"] = ReservationResolutionRequest.FkItem,
+        ["ReservationResolutionRequest.FkWarehouse"] = ReservationResolutionRequest.FkWarehouse,
+        ["ReservationResolutionRequest.CkValues"] = ReservationResolutionRequest.CkValues,
+        ["ReservationResolutionRequest.FnGuard"] = ReservationResolutionRequest.FnGuard,
+        ["ReservationResolutionRequest.TrRow"] = ReservationResolutionRequest.TrRow,
+        ["ReservationResolutionRequest.TrTruncate"] = ReservationResolutionRequest.TrTruncate,
         ["ReservationResolution"] = ReservationResolution.Table,
         ["ReservationResolution.Id"] = ReservationResolution.Id,
-        ["ReservationResolution.ItemId"] = ReservationResolution.ItemId,
-        ["ReservationResolution.WarehouseId"] = ReservationResolution.WarehouseId,
-        ["ReservationResolution.ReversalReference"] = ReservationResolution.ReversalReference,
-        ["ReservationResolution.Shortfall"] = ReservationResolution.Shortfall,
-        ["ReservationResolution.Reason"] = ReservationResolution.Reason,
-        ["ReservationResolution.RequestedBy"] = ReservationResolution.RequestedBy,
-        ["ReservationResolution.RequestedAtUtc"] = ReservationResolution.RequestedAtUtc,
+        ["ReservationResolution.RequestId"] = ReservationResolution.RequestId,
         ["ReservationResolution.ApprovedBy"] = ReservationResolution.ApprovedBy,
         ["ReservationResolution.ApprovedAtUtc"] = ReservationResolution.ApprovedAtUtc,
+        ["ReservationResolution.WrittenInXact"] = ReservationResolution.WrittenInXact,
         ["ReservationResolution.Pk"] = ReservationResolution.Pk,
-        ["ReservationResolution.FkItem"] = ReservationResolution.FkItem,
-        ["ReservationResolution.FkWarehouse"] = ReservationResolution.FkWarehouse,
-        ["ReservationResolution.CkValues"] = ReservationResolution.CkValues,
+        ["ReservationResolution.UqRequest"] = ReservationResolution.UqRequest,
+        ["ReservationResolution.FkRequest"] = ReservationResolution.FkRequest,
         ["ReservationResolution.FnGuard"] = ReservationResolution.FnGuard,
         ["ReservationResolution.TrRow"] = ReservationResolution.TrRow,
         ["ReservationResolution.TrTruncate"] = ReservationResolution.TrTruncate,
