@@ -1,7 +1,7 @@
 // CANDIDATE PostgreSQL facts for company migration 0086 (migration evidence retention). Destination once authorized:
 // tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs (extends B6TestBase of B6DraftMigrationTests.cs: PrepareB6, Sql<T>, Scalar, FailMessage, AsRuntime). NO Skip.
 // NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED. Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh.
-// Expected counts to register (DP-02): 11 [PostgresFact] + 1 [PostgresRoleFact] = 12, counts from source discovery.
+// Expected counts to register (DP-02): 10 [PostgresFact] + 2 [PostgresRoleFact] = 12, counts from source discovery (the race fact opens runtime-role connections, so it is a [PostgresRoleFact]).
 // Prerequisite: migration 0085 (stage tables) is part of the same database; a stage reaches Prepared through the 0085 conventions (event FIRST, then the stage UPDATE, in one transaction; helpers repeated below).
 // The first PostgreSQL run must check every refusal TEXT asserted here against the real message (the texts are the ones of the candidate SQL).
 using System.Data;
@@ -21,6 +21,8 @@ public class MigrationEvidenceTests : B6TestBase
     private const string Hash = "1111111111111111111111111111111111111111111111111111111111111111", WrongHash = "9999999999999999999999999999999999999999999999999999999999999999";
     private const IsolationLevel RC = IsolationLevel.ReadCommitted;
     private static string M(string? message) => message ?? "(committed)";
+    private async Task<bool> Scalar(string sql) => await Sql<bool>(sql);
+    private static async Task<bool> Scalar(NpgsqlConnection conn, string sql) { await using var cmd = new NpgsqlCommand(sql, conn); return (bool)(await cmd.ExecuteScalarAsync())!; }
 
     private static string NewStage(Guid id) => $"INSERT INTO {St.Table} ({St.Id},{St.Kind},{St.State},{St.Revision},{St.Profile},{St.CutoverDate},{St.TimezoneId},{St.PreparedBy},{St.CreatedAtUtc},{St.UpdatedAtUtc}) VALUES ('{id}',1,1,1,1,DATE '2026-01-01','Asia/Riyadh','{P}',now(),now())";
     private static string Event(Guid stage, long rev, int action, int from, int to, Guid actor, string? plan = null, string? digest = null) =>
@@ -50,11 +52,13 @@ public class MigrationEvidenceTests : B6TestBase
         var a2 = Guid.NewGuid(); var i2 = Guid.NewGuid();
         Assert.Null(await FailMessage(RC, Att(a2, s, sha: Hash.Replace('1', '2'), size: 77), $"INSERT INTO {Ei.Table} VALUES ('{i2}','{s}',2,NULL,'{a2}','{WrongHash}',5,'{WrongHash}','{WrongHash}','{U1}',TIMESTAMPTZ '2000-01-01')"));
         Assert.Equal(77L, await Sql<long>($"SELECT {Ei.SizeBytes} FROM {Ei.Table} WHERE {Ei.Id}='{i2}'"));
+        Assert.Equal(Hash.Replace('1', '2'), await Sql<string>($"SELECT trim({Ei.ContentSha256}) FROM {Ei.Table} WHERE {Ei.Id}='{i2}'"));            // the attachment's hash, not the caller's WrongHash
+        Assert.Equal(Digest, await Sql<string>($"SELECT trim({Ei.EvidenceDigest}) FROM {Ei.Table} WHERE {Ei.Id}='{i2}'"));                          // the stage's digest, not the caller's WrongHash
         Assert.Equal(Plan, await Sql<string>($"SELECT trim({Ei.PlanHash}) FROM {Ei.Table} WHERE {Ei.Id}='{i2}'"));
         Assert.True(await Scalar($"SELECT {Ei.RecordedAtUtc} > TIMESTAMPTZ '2020-01-01' FROM {Ei.Table} WHERE {Ei.Id}='{i2}'"));
     }
 
-    [PostgresFact] public async Task Evidence_is_accepted_only_for_a_stage_holding_a_plan_hash_and_digest()
+    [PostgresFact] public async Task Evidence_is_accepted_only_for_a_stage_in_state_prepared_approved_applied_or_accepted()
     {
         await PrepareB6();
         var draft = Guid.NewGuid(); Assert.Null(await FailMessage(RC, NewStage(draft)));
@@ -62,12 +66,12 @@ public class MigrationEvidenceTests : B6TestBase
         var approved = await ApprovedStage(); Assert.NotEqual(default, (await Evidence(approved)).Item);                                                                    // Approved
         var rejected = await PreparedStage(); Assert.Null(await FailMessage(RC, Event(rejected, 3, 3, 2, 6, A), Upd(rejected, 3, $"{St.State}=6")));
         var b = Guid.NewGuid(); Assert.Contains("evidence_stage_state", M(await FailMessage(RC, Att(b, rejected), Item(Guid.NewGuid(), rejected, b))));                    // Rejected
-        var cancelled = await PreparedStage(); Assert.Null(await FailMessage(RC, Event(cancelled, 3, 5, 2, 7, P), Upd(cancelled, 3, $"{St.State}=7")));
+        var cancelled = await PreparedStage(); Assert.Null(await FailMessage(RC, Event(cancelled, 3, 6, 2, 7, P), Upd(cancelled, 3, $"{St.State}=7")));
         var c = Guid.NewGuid(); Assert.Contains("evidence_stage_state", M(await FailMessage(RC, Att(c, cancelled), Item(Guid.NewGuid(), cancelled, c))));                  // Cancelled
         Assert.Contains("evidence_stage_unknown", M(await FailMessage(RC, Item(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()))));
     }
 
-    [PostgresFact] public async Task Only_an_active_encrypted_attachment_of_kind_migration_evidence_of_the_same_stage_can_be_evidence()
+    [PostgresFact] public async Task Only_an_encrypted_attachment_of_kind_migration_evidence_of_the_same_stage_can_be_evidence()
     {
         await PrepareB6(); var s = await PreparedStage(); var other = await PreparedStage();
         async Task<string> Try(string attInsert, Guid a) => M(await FailMessage(RC, attInsert, Item(Guid.NewGuid(), s, a)));
@@ -75,44 +79,37 @@ public class MigrationEvidenceTests : B6TestBase
         var wrongKind = Guid.NewGuid(); Assert.Contains("evidence_attachment_mismatch", await Try(Att(wrongKind, s, kind: "journal_entry"), wrongKind));
         var wrongSubject = Guid.NewGuid(); Assert.Contains("evidence_attachment_mismatch", await Try(Att(wrongSubject, other), wrongSubject));
         Assert.Contains("evidence_attachment_mismatch", M(await FailMessage(RC, Item(Guid.NewGuid(), s, Guid.NewGuid()))));                                              // unknown attachment
-        var removed = Guid.NewGuid();   // an attachment removed before it is referenced (state 2 needs removal data)
-        Assert.Null(await FailMessage(RC, Att(removed, s)));
-        Assert.Null(await FailMessage(RC, $"UPDATE {At.Table} SET {At.State}=2,{At.RemovedBy}='{P}',{At.RemovedAtUtc}=now(),{At.RemovalReason}='mistake',{At.Revision}=2 WHERE {At.Id}='{removed}'"));
-        Assert.Contains("evidence_attachment_removed", M(await FailMessage(RC, Item(Guid.NewGuid(), s, removed))));
+        // (the removed-attachment branch of the guard is unreachable for this kind: the removal trigger refuses first; it stays as defence in depth and is covered by the removal fact)
     }
-
     [PostgresFact] public async Task Evidence_items_are_append_only_with_no_update_delete_or_truncate()
     {
         await PrepareB6(); var s = await PreparedStage(); var (i, _) = await Evidence(s);
         Assert.Contains("append-only", M(await FailMessage(RC, $"UPDATE {Ei.Table} SET {Ei.SizeBytes}=1 WHERE {Ei.Id}='{i}'")));
         Assert.Contains("append-only", M(await FailMessage(RC, $"DELETE FROM {Ei.Table} WHERE {Ei.Id}='{i}'")));
-        // a lone TRUNCATE fails on the foreign keys of the referencing tables before any trigger runs (the AccountingEventRecord precedent): name the referencing tables, expect the trigger text, not the FK error
-        var m = M(await FailMessage(RC, $"TRUNCATE {Ei.Table}"));
-        Assert.True(m.Contains("append-only") || m.Contains("truncate"), m);
+        Assert.Contains("never deleted or truncated", M(await FailMessage(RC, $"TRUNCATE {Ei.Table}")));      // no table references the item table, so the lone TRUNCATE reaches the trigger
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Ei.Table}"));
     }
-
-    [PostgresFact] public async Task A_referenced_attachment_can_never_be_removed_but_its_key_can_be_rewrapped_and_an_unreferenced_one_is_unaffected()
+    [PostgresFact] public async Task An_attachment_of_kind_migration_evidence_can_never_be_removed_at_any_isolation_level_but_its_key_can_be_rewrapped_and_other_kinds_are_unaffected()
     {
         await PrepareB6(); var s = await PreparedStage(); var (_, a) = await Evidence(s);
-        Assert.Contains("evidence_attachment_not_removable", M(await FailMessage(RC, $"UPDATE {At.Table} SET {At.State}=2,{At.RemovedBy}='{P}',{At.RemovedAtUtc}=now(),{At.RemovalReason}='cleanup',{At.Revision}=2 WHERE {At.Id}='{a}'")));
-        Assert.Null(await FailMessage(RC, $"UPDATE {At.Table} SET {At.KeyId}='k2',{At.Revision}=2 WHERE {At.Id}='{a}'"));                                                   // rotation (D-082) stays possible
-        var free = Guid.NewGuid();
-        Assert.Null(await FailMessage(RC, Att(free, s), $"UPDATE {At.Table} SET {At.State}=2,{At.RemovedBy}='{P}',{At.RemovedAtUtc}=now(),{At.RemovalReason}='mistake',{At.Revision}=2 WHERE {At.Id}='{free}'"));
-        Assert.Equal(1L, await Sql<long>($"SELECT {At.State} - 1 + 1 FROM {At.Table} WHERE {At.Id}='{a}'"));                                                                // still active
+        string Remove(Guid id) => $"UPDATE {At.Table} SET {At.State}=2,{At.RemovedBy}='{P}',{At.RemovedAtUtc}=now(),{At.RemovalReason}='cleanup',{At.Revision}=2 WHERE {At.Id}='{id}'";
+        foreach (var level in new[] { RC, IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("evidence_attachment_not_removable", M(await FailMessage(level, Remove(a))), level.ToString());
+        var free = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Att(free, s)));                                                                                           // never referenced, same kind: also unremovable (preservation default)
+        Assert.Contains("evidence_attachment_not_removable", M(await FailMessage(RC, Remove(free))));
+        Assert.Null(await FailMessage(RC, $"UPDATE {At.Table} SET {At.KeyId}='k2',{At.Revision}=2 WHERE {At.Id}='{a}'"));                                                   // rotation stays possible
+        var ordinary = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Att(ordinary, s, kind: "journal_entry"), Remove(ordinary)));                                        // other kinds keep the 0024 behaviour
+        Assert.Equal(1L, await Sql<long>($"SELECT {At.State}::bigint FROM {At.Table} WHERE {At.Id}='{a}'"));                                                                // still active
     }
-
-    [PostgresFact] public async Task One_original_per_template_and_plan_one_report_per_digest_and_one_item_per_attachment()
+    [PostgresFact] public async Task One_item_per_attachment_several_originals_and_reports_are_allowed_and_role_and_template_are_tied_by_a_check()
     {
         await PrepareB6(); var s = await PreparedStage(); var (_, a1) = await Evidence(s);
-        var dup = Guid.NewGuid(); Assert.Contains("duplicate key", M(await FailMessage(RC, Att(dup, s), Item(Guid.NewGuid(), s, dup))));                                    // same template, same plan hash
-        Assert.Contains("duplicate key", M(await FailMessage(RC, Item(Guid.NewGuid(), s, a1, 1, "other_template"))));                                                      // same attachment twice
-        Assert.NotNull((await Evidence(s, 1, "opening_open_items")).Item.ToString());                                                                                       // another template is fine
-        await Evidence(s, 2); var r2 = Guid.NewGuid();
-        Assert.Contains("duplicate key", M(await FailMessage(RC, Att(r2, s), Item(Guid.NewGuid(), s, r2, 2, null))));                                                       // second report for the same digest
-        var bad = Guid.NewGuid(); Assert.Contains("violates check", M(await FailMessage(RC, Att(bad, s), Item(Guid.NewGuid(), s, bad, 2, "x_code"))));                    // role 2 has no template; role 1 needs one
+        Assert.Contains("duplicate key", M(await FailMessage(RC, Item(Guid.NewGuid(), s, a1, 1, "other_template"))));                                                      // the same attachment twice
+        await Evidence(s); await Evidence(s, 2); await Evidence(s, 2);                                                                                                    // more originals of one template and several reports: additional evidence, no invented limit
+        Assert.Equal(4L, await Sql<long>($"SELECT count(*) FROM {Ei.Table} WHERE {Ei.StageId}='{s}'"));
+        var bad = Guid.NewGuid(); Assert.Contains("violates check", M(await FailMessage(RC, Att(bad, s), Item(Guid.NewGuid(), s, bad, 2, "x_code"))));                    // role 2 has no template
+        var bad2 = Guid.NewGuid(); Assert.Contains("violates check", M(await FailMessage(RC, Att(bad2, s), Item(Guid.NewGuid(), s, bad2, 1, null))));                    // role 1 needs one
+        var bad3 = Guid.NewGuid(); Assert.Contains("violates check", M(await FailMessage(RC, Att(bad3, s), Item(Guid.NewGuid(), s, bad3, 3, null))));                    // the role set is closed
     }
-
     [PostgresFact] public async Task A_withdrawn_and_re_prepared_stage_keeps_the_old_items_and_accepts_items_of_the_new_plan()
     {
         await PrepareB6(); var s = await PreparedStage(); var (old, _) = await Evidence(s);
@@ -136,6 +133,7 @@ public class MigrationEvidenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Hold(s, 2, U2))); Assert.False(await Scalar(held));
         Assert.Null(await FailMessage(RC, Hold(s, 1, U2))); Assert.True(await Scalar(held));                                                                              // a new hold after the release
         Assert.Contains("hold_stage_unknown", M(await FailMessage(RC, Hold(Guid.NewGuid(), 1, U1))));
+        foreach (var level in new[] { IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("hold_lock_needs_read_committed", M(await FailMessage(level, Hold(s, 2, U1))), level.ToString());   // the same refusal at every level but READ COMMITTED
     }
 
     [PostgresFact] public async Task Hold_events_are_numbered_without_gaps_by_the_guard_and_are_append_only()
@@ -144,24 +142,27 @@ public class MigrationEvidenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Hold(s, 1, U1))); Assert.Null(await FailMessage(RC, Hold(s, 2, U2))); Assert.Null(await FailMessage(RC, Hold(s, 1, U1)));
         Assert.Equal("1,2,3", await Sql<string>($"SELECT string_agg({Eh.Seq}::text, ',' ORDER BY {Eh.Seq}) FROM {Eh.Table} WHERE {Eh.StageId}='{s}'"));
         foreach (var stmt in new[] { $"UPDATE {Eh.Table} SET {Eh.Reason}='x'", $"DELETE FROM {Eh.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
-        Assert.True(M(await FailMessage(RC, $"TRUNCATE {Eh.Table}")).Contains("append-only"));
+        Assert.Contains("never deleted or truncated", M(await FailMessage(RC, $"TRUNCATE {Eh.Table}")));
         // a hold may be placed on a stage in any state, including a Draft without evidence
         var draft = Guid.NewGuid(); Assert.Null(await FailMessage(RC, NewStage(draft))); Assert.Null(await FailMessage(RC, Hold(draft, 1, U1)));
     }
 
-    [PostgresFact] public async Task A_removal_racing_an_evidence_insert_cannot_both_succeed()
+    [PostgresRoleFact] public async Task A_removal_by_a_snapshot_that_predates_a_committed_evidence_item_is_still_refused()
     {
-        await PrepareB6(); var s = await PreparedStage(); var a = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Att(a, s)));
-        await using var one = await AsRuntime(); await using var two = await AsRuntime();
-        await using var tx = await one.BeginTransactionAsync(RC);
-        await using (var ins = new NpgsqlCommand(Item(Guid.NewGuid(), s, a), one, tx)) await ins.ExecuteNonQueryAsync();                                                     // holds FOR SHARE on the attachment row
-        var removal = Task.Run(async () => { await using var cmd = new NpgsqlCommand($"UPDATE {At.Table} SET {At.State}=2,{At.RemovedBy}='{P}',{At.RemovedAtUtc}=now(),{At.RemovalReason}='race',{At.Revision}=2 WHERE {At.Id}='{a}'", two); try { await cmd.ExecuteNonQueryAsync(); return (string?)null; } catch (PostgresException e) { return e.MessageText; } });
-        for (var n = 0; n < 100 && !await Scalar($"SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE {At.Table}%')"); n++) await Task.Delay(50);   // pg_locks/pg_stat_activity, not a fixed delay
-        await tx.CommitAsync();
-        Assert.Contains("evidence_attachment_not_removable", M(await removal));
-        Assert.Equal(1L, await Sql<long>($"SELECT {At.State} FROM {At.Table} WHERE {At.Id}='{a}'"));
+        // H-1 of the review: the rule depends only on the attachment row, so a REPEATABLE READ or SERIALIZABLE remover whose snapshot was taken BEFORE another session committed the item is refused too (no lock wait is involved)
+        await PrepareB6();
+        foreach (var level in new[] { IsolationLevel.RepeatableRead, IsolationLevel.Serializable })
+        {
+            var s = await PreparedStage(); var a = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Att(a, s)));
+            await using var remover = await AsRuntime(); await using var tx = await remover.BeginTransactionAsync(level);
+            await using (var snap = new NpgsqlCommand($"SELECT count(*) FROM {Ei.Table}", remover, tx)) await snap.ExecuteScalarAsync();                                       // the snapshot is taken here
+            Assert.Null(await FailMessage(RC, Item(Guid.NewGuid(), s, a)));                                                                                                  // another session commits the item
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => { await using var rm = new NpgsqlCommand($"UPDATE {At.Table} SET {At.State}=2,{At.RemovedBy}='{P}',{At.RemovedAtUtc}=now(),{At.RemovalReason}='race',{At.Revision}=2 WHERE {At.Id}='{a}'", remover, tx); await rm.ExecuteNonQueryAsync(); });
+            Assert.Contains("evidence_attachment_not_removable", ex.MessageText);
+            await tx.RollbackAsync();
+            Assert.Equal(1L, await Sql<long>($"SELECT {At.State}::bigint FROM {At.Table} WHERE {At.Id}='{a}'"));
+        }
     }
-
     [PostgresFact] public async Task Nothing_is_seeded_and_no_retention_period_object_exists()
     {
         await PrepareB6();

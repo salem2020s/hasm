@@ -3,5 +3,5 @@
         // Phase 3.27 M8 (company 0086, provisional number): migration evidence retention. Append-only evidence items (references to encrypted attachments) and the append-only legal hold flag events; no purge path; inert until the wiring slice.
         (CompanySchema.MigrationEvidenceItem.Table, ["SELECT", "INSERT"]),   // append-only; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
         (CompanySchema.MigrationEvidenceHold.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
-// 2. The item guard locks the attachment row FOR SHARE and the stage row FOR NO KEY UPDATE: both need an UPDATE privilege that the runtime role already holds (the attachment table has table-level UPDATE; the stage table has the
-//    column-level UPDATE of company 0085). No new grant is needed for them. The new BEFORE UPDATE trigger on the attachment table needs none.
+// 2. The item guard and the hold guard lock the stage row FOR NO KEY UPDATE: that needs an UPDATE privilege that the runtime role already holds (the column-level UPDATE of company 0085 on the stage). No new grant is needed. The new BEFORE UPDATE trigger on the attachment table
+//    takes no lock and reads no table, so it needs no privilege.
