@@ -55,6 +55,8 @@ public interface IReconciliationReopenPort
     ReopenRequest? Get(Guid requestId);
     /// <summary>True when a Pending or Approved request of the session exists whose expiry is after <paramref name="nowUtc"/> (expired ones are never live).</summary>
     bool HasLiveRequest(Guid sessionId, DateTimeOffset nowUtc);
+    /// <summary>True when an Executed request of the session exists: the closed session is Superseded (design section 3, derived) and has a successor, so it is never reopened a second time (FIN-14). An implementation must answer from durable state; there is deliberately no default.</summary>
+    bool HasExecutedRequest(Guid sessionId);
     /// <summary>Marks every Pending or Approved request of the session that expired at or before <paramref name="nowUtc"/> as Expired (idempotent).</summary>
     void ExpireStale(Guid sessionId, DateTimeOffset nowUtc);
     /// <summary>Atomic insert: false when a live request of the session already exists (the future PostgreSQL implementation is a partial unique index).</summary>
@@ -93,6 +95,7 @@ public sealed class ReconciliationReopenWorkflow(IReconciliationReopenPort port,
         var stored = port.GetStoredSeal(sessionId);
         if (stored is null || !string.Equals(stored, ReconciliationEvidenceSeal.Compute(evidence), StringComparison.Ordinal))
         { Audit("reopen_integrity_refused", sessionId, actor, "seal_mismatch"); return Refuse("evidence_seal_mismatch"); }
+        if (port.HasExecutedRequest(sessionId)) { Audit("reopen_refused", sessionId, actor, "session_superseded"); return Refuse("session_superseded"); }
         if (periods.TouchesFinalClosedPeriod(sessionId)) { Audit("reopen_refused", sessionId, actor, "final_closed_period"); return Refuse("period_final_closed"); }
         var now = clock();
         port.ExpireStale(sessionId, now);
