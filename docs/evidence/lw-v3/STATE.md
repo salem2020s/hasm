@@ -42,4 +42,11 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-UI-005 | NOT-STARTED | |
 | T-WIN-001 | BLOCKED (external, Cloud-reserved) | no local work permitted |
 
+## Sweep notes (source examined, no further runnable child found yet)
+- T-AR-006/T-FX-001 area: FxSettlementGate (7 tests incl. null/blank/rate cases) and RealizedFxSettlementPlanner already cover the inert interface; settlement persistence needs 0082/mapping (not authorized).
+- T-CASH-005: ChequeStateMachineTests exist (11 refs); ChequePolicyGate.ActivationAuthorized=false (R-01 evidence pending): no activation work possible.
+- T-RPT-005/006: ReportDesignEngine already refuses design_mixed_currency (ReportDesignerServiceTests 7 refs, Formula tests 4); persistence 0078 not authorized.
+- T-INV-001: see NEEDS N-6.
+Still to examine (NOT-STARTED rows above): remaining CDF, ACC-010, INV-003, PUR-001, SAL-001/003/004, AR-001/003/005/007, CASH-002/003/004/006, MIG-001/002/005..009, ADM-004..006, RPT-001/002/007, PRT-001/003, QA-*, IDN-004, SEC-005, UPD-003, LNX-003/005, UI-005.
+
 Count: 71 eligible-to-examine + WIN-001 = 72. No parent is BLOCKED except WIN-001; NOT-STARTED rows are examined in order of readiness (see METRICS for the running sweep).
