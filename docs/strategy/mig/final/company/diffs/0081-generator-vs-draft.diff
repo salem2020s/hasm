@@ -1,83 +1,74 @@
-2,26c2,3
-< // DRAFT, NOT AUTHORIZED. Lives outside the migrations directory on purpose: the migration loader cannot pick it up, and nothing here is registered, compiled or run by CI.
-< // Draft generator for a PROPOSED company migration 0067 (reversal dimension guard, PA-3, docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md). The number 0067 is a proposal only (see section 8 of the design).
-< // It follows tools/schema/company-0065-cash-transfer-approval.cjs: logical tokens {{Entity.Name}}, opaque names = prefix + first 8 hex digits of SHA-256("hasm.company.reversal-dimension-guard.v1:" + token),
-< // existing names written [[Entity.Name]] and resolved from the committed dictionaries.
-< // If it is ever authorized: copy to tools/schema/company-0067-reversal-dimension-guard.cjs (change outSql to the Migrations directory, add the .cs dictionary output like 0065), run --write and --check.
-< // Usage from the repository root (this DRAFT only writes into docs/drafts):  node docs/drafts/company-0067-reversal-dimension-guard.cjs.draft --write-draft | --check-draft
-< const fs = require("fs");
-< const path = require("path");
-< const crypto = require("crypto");
-< 
-< const root = path.resolve(__dirname, "..", "..");
-< const infra = path.join(root, "src", "backend", "Hasm.Infrastructure");
-< const MIGRATION = "0067";
-< const outDraft = path.join(__dirname, `${MIGRATION}_company_reversal_dimension_guard.sql.draft`);
-< 
-< function parseDictionary(file) {
-<   const text = fs.readFileSync(path.join(infra, "CompanyDatabase", file), "utf8");
-<   const map = new Map();
-<   for (const m of text.matchAll(/public static class (\w+)\s*\{([\s\S]*?)\n    \}/g))
-<     for (const c of m[2].matchAll(/public const string (\w+) = "([tcfkr]_[0-9a-f]{8})";/g)) map.set(`${m[1]}.${c[1]}`, c[2]);
-<   return map;
-< }
-< const EXISTING = new Map([...parseDictionary("CompanySchema.LedgerJournal.cs")]);
-< const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unknown existing name " + key); return v; };
-< 
+4c4
+< // 0081 is a PLACEHOLDER of the draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645. Class B (accounting input, guard): each object needs its own exact-SQL authorization (ODP-01 B) and an Opus accounting plus database-safety review.
 ---
-> // Deterministic generator for COMPANY migration 0081, reversal dimension guard (PA-3, T-CASH-001, docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md).
-> // 0081 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; owner-approved number). Converted from docs/drafts/company-0067-reversal-dimension-guard.cjs.draft onto tools/schema/lib-b6-generator.cjs (pattern company-0075-print-templates.cjs); the SQL template is byte-for-byte the old TEMPLATE except the first line, and the opaque names (seed hasm.company.reversal-dimension-guard.v1:) are unchanged.
-28c5,9
-< const TEMPLATE = `-- DRAFT NOT AUTHORIZED. Proposed migration ${MIGRATION}: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md, reworked after review). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md.
+> // 0081 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md). Class B (accounting input, guard): each object needs its own exact-SQL authorization (ODP-01 B) and an Opus accounting plus database-safety review.
+6,7c6,7
+< const SRC = "{{FxRateSource}}", RATE = "{{FxSourcedRate}}", CLS = "{{FxAccountClassification}}";
+< const o = (n) => `{{FxRateSource.${n}}}`, r = (n) => `{{FxSourcedRate.${n}}}`, c = (n) => `{{FxAccountClassification.${n}}}`;
 ---
-> const { run } = require("./lib-b6-generator.cjs");
-> run({
->   defaultNumber: "0081", slug: "reversal_dimension_guard", csName: "ReversalDimensionGuard", mapName: "ReversalDimensionGuardMap", seed: "hasm.company.reversal-dimension-guard.v1:",
->   title: "the reversal dimension guard (PA-3, T-CASH-001)",
->   template: (MIGRATION) => `-- Migration ${MIGRATION}: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
-70,111c51,52
-< `;
-< 
-< function prefixOf(token) {
-<   const last = token.split(".").pop();
-<   if (/^Fn[A-Z]/.test(last)) return "f_";
-<   if (/^Tr[A-Z]/.test(last)) return "r_";
-<   return "c_";
-< }
-< const physical = (token) => prefixOf(token) + crypto.createHash("sha256").update("hasm.company.reversal-dimension-guard.v1:" + token).digest("hex").slice(0, 8);
-< 
-< function existingNames() {
-<   const names = new Set();
-<   const dir = path.join(infra, "CompanyDatabase", "Migrations");
-<   for (const f of fs.readdirSync(dir)) {
-<     const num = /^(\d{4})_/.exec(f);
-<     if (!num || num[1] >= MIGRATION || !f.endsWith(".sql")) continue;
-<     for (const m of fs.readFileSync(path.join(dir, f), "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
-<   }
-<   return names;
-< }
-< 
-< function generate() {
-<   const body = TEMPLATE.replace(/\[\[([A-Za-z0-9.]+)\]\]/g, (_, k) => ext(k));
-<   const tokens = [...new Set([...body.matchAll(/\{\{([A-Za-z0-9.]+)\}\}/g)].map((m) => m[1]))];
-<   const taken = existingNames(), byToken = new Map(), seen = new Map();
-<   for (const t of tokens) {
-<     const name = physical(t);
-<     if (taken.has(name)) throw new Error(`collision with an existing name: ${t} -> ${name}`);
-<     if (seen.has(name)) throw new Error(`collision inside the migration: ${t} and ${seen.get(name)}`);
-<     seen.set(name, t); byToken.set(t, name);
-<   }
-<   return body.replace(/\{\{([A-Za-z0-9.]+)\}\}/g, (_, t) => byToken.get(t));
-< }
-< 
-< const sql = generate();
-< const mode = process.argv[2];
-< if (mode === "--write-draft") { fs.writeFileSync(outDraft, sql); console.log("written " + outDraft); }
-< else if (mode === "--check-draft") {
-<   const ok = fs.existsSync(outDraft) && fs.readFileSync(outDraft, "utf8").replace(/\r\n/g, "\n") === sql;
-<   if (!ok) { console.error("draft SQL differs from the draft generator"); process.exit(1); }
-<   console.log("draft SQL matches the draft generator");
-< } else { console.error("usage: --write-draft | --check-draft"); process.exit(2); }
+> const SRC = "{{FxRateSource}}", KND = "{{FxRateKind}}", RATE = "{{FxSourcedRate}}", CLS = "{{FxAccountClassification}}";
+> const k = (n) => `{{FxRateKind.${n}}}`, o = (n) => `{{FxRateSource.${n}}}`, r = (n) => `{{FxSourcedRate.${n}}}`, c = (n) => `{{FxAccountClassification.${n}}}`;
+12,13c12,15
+< -- Proposed company migration ${MIGRATION} (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash). Former residual questions FXQ-1..6 are RESOLVED under D-048 in docs/strategy/mig/0082-FX-RESOLUTIONS.md (file 0082-FX-RESOLUTIONS.md); Q-FX-003 / Q-FX-006 (legal source evidence) remain external-evidence limitations: NO source is seeded.
+< -- Forward-only and ADDITIVE: THREE new tables, guard functions and triggers; the existing exchange-rate table (migration 0008) and every posting object are UNTOUCHED; nothing is seeded (NO source, NO rate, NO classification: no Syrian legal rate source or fallback is invented, FX-3).
 ---
-> `,
-> });
+> -- Migration ${MIGRATION} (number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, D-659). Former residual questions FXQ-1..6 are RESOLVED under D-048 in docs/strategy/mig/0082-FX-RESOLUTIONS.md (file 0082-FX-RESOLUTIONS.md); Q-FX-003 / Q-FX-006 (legal source evidence) remain external-evidence limitations: NO source is seeded.
+> -- Forward-only and ADDITIVE: FOUR new tables (a rate-kind reference table, sources, sourced rates, classification), guard functions and triggers; the existing exchange-rate table (migration 0008) and every posting object are UNTOUCHED; nothing is seeded except the three rate KINDS (reference vocabulary: spot, closing, estimated; NO source, NO rate, NO classification: no Syrian legal rate source or fallback is invented, FX-3).
+> -- REVIEW M-1 (no DROP in the loader, so a kind or link rule fixed by a CHECK would be permanent): the allowed kinds and what each kind may do (feed a posting rate, is an estimate) live in the insert-only kind table, enforced by the guard function; a later migration widens the rule by INSERTING a kind row (for example an average rate kind for FX-5), never by dropping a constraint.
+> -- REVIEW L-2 (stated, not enforceable here): the classification table has no link to a revaluation run (no run table exists yet), so the database cannot refuse a classification effective before an already-executed revaluation; the revaluation slices (d)/(e) must add that rule with the run table, and the application refuses it until then.
+56c58,78
+< -- Kinds: 1 spot, 2 closing, 3 estimated (lack of exchangeability, IAS 21.19A: separately classified and controlled). Status: 1 proposed, 2 confirmed (ACTIVE), 3 superseded, 4 rejected.
+---
+> -- Rate kinds (reference vocabulary, INSERT-ONLY, three rows seeded below; widening = a later migration inserts a row, no DROP needed): 1 spot, 2 closing, 3 estimated (lack of exchangeability, IAS 21.19A: separately classified and controlled).
+> CREATE TABLE ${KND} (
+>     ${k("Code")} smallint NOT NULL,
+>     ${k("NameEn")} text NOT NULL,
+>     ${k("FeedsPostingRate")} boolean NOT NULL,
+>     ${k("IsEstimate")} boolean NOT NULL,
+>     CONSTRAINT ${k("Pk")} PRIMARY KEY (${k("Code")}),
+>     CONSTRAINT ${k("CkValues")} CHECK (${k("Code")} >= 1 AND ${k("NameEn")} = btrim(${k("NameEn")}) AND char_length(${k("NameEn")}) BETWEEN 1 AND 60)
+> );
+> CREATE FUNCTION ${k("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
+> BEGIN
+>     RAISE EXCEPTION 'rate kinds are never changed or deleted (a new kind is a new row)';
+> END;
+> $$;
+> CREATE TRIGGER ${k("TrUpdate")} BEFORE UPDATE ON ${KND} FOR EACH ROW EXECUTE FUNCTION ${k("FnRefuse")}();
+> CREATE TRIGGER ${k("TrDelete")} BEFORE DELETE ON ${KND} FOR EACH ROW EXECUTE FUNCTION ${k("FnRefuse")}();
+> CREATE TRIGGER ${k("TrTruncate")} BEFORE TRUNCATE ON ${KND} FOR EACH STATEMENT EXECUTE FUNCTION ${k("FnRefuse")}();
+> -- FXQ-1: ONLY a confirmed (or later superseded) SPOT rate feeds the append-only posting rate table (migration 0008); closing and estimated rates never write a posting rate. Only CONFIRMED closing rates are read by the revaluation run; estimated rates feed neither.
+> INSERT INTO ${KND} (${k("Code")}, ${k("NameEn")}, ${k("FeedsPostingRate")}, ${k("IsEstimate")}) VALUES (1, 'spot', true, false), (2, 'closing', false, false), (3, 'estimated', false, true);
+> 
+> -- Kind: a code of the kind table above. Status: 1 proposed, 2 confirmed (ACTIVE), 3 superseded, 4 rejected.
+77a100
+>     CONSTRAINT ${r("FkKind")} FOREIGN KEY (${r("Kind")}) REFERENCES ${KND} (${k("Code")}),
+81c104
+<     CONSTRAINT ${r("CkValues")} CHECK (${r("Rate")} > 0 AND ${r("Revision")} >= 1 AND ${r("Kind")} IN (1, 2, 3) AND ${r("Status")} IN (1, 2, 3, 4)
+---
+>     CONSTRAINT ${r("CkValues")} CHECK (${r("Rate")} > 0 AND ${r("Revision")} >= 1 AND ${r("Status")} IN (1, 2, 3, 4)
+86,90c109,110
+<     -- documented source and evidence for observed rates; method note (and no invented source) for estimated rates
+<     CONSTRAINT ${r("CkKind")} CHECK ((${r("Kind")} IN (1, 2) AND ${r("SourceId")} IS NOT NULL AND ${r("EvidenceReference")} IS NOT NULL AND ${r("EstimateNote")} IS NULL)
+<         OR (${r("Kind")} = 3 AND ${r("EstimateNote")} IS NOT NULL AND ${r("EvidenceReference")} IS NOT NULL)),
+<     -- FXQ-1 resolution: ONLY a confirmed (or later superseded) SPOT rate feeds the append-only posting rate table (migration 0008) and records that row; closing and estimated rates never write a posting rate (the revaluation run reads them here)
+<     CONSTRAINT ${r("CkLink")} CHECK ((${r("Kind")} = 1 AND ${r("Status")} IN (2, 3)) = (${r("ExchangeRateId")} IS NOT NULL)),
+---
+>     -- review M-1: the kind-dependent rules (observed rate needs source and evidence and no estimate note; estimate needs note and evidence; link only for a kind that feeds a posting rate) are enforced by the guard function from the kind table, so a later kind needs no DROP. A link exists only for a confirmed or superseded rate.
+>     CONSTRAINT ${r("CkLink")} CHECK (${r("ExchangeRateId")} IS NULL OR ${r("Status")} IN (2, 3)),
+104a125,128
+>         IF (SELECT x.${k("IsEstimate")} FROM ${KND} x WHERE x.${k("Code")} = NEW.${r("Kind")}) THEN
+>             IF NEW.${r("EstimateNote")} IS NULL OR NEW.${r("EvidenceReference")} IS NULL THEN RAISE EXCEPTION 'an estimated rate needs a method note and evidence'; END IF;
+>         ELSIF NEW.${r("SourceId")} IS NULL OR NEW.${r("EvidenceReference")} IS NULL OR NEW.${r("EstimateNote")} IS NOT NULL THEN
+>             RAISE EXCEPTION 'an observed rate needs a documented source and evidence and no estimate note'; END IF;
+111a136,137
+>     IF OLD.${r("Status")} <> 1 AND (NEW.${r("DecidedBy")} IS DISTINCT FROM OLD.${r("DecidedBy")} OR NEW.${r("DecidedAtUtc")} IS DISTINCT FROM OLD.${r("DecidedAtUtc")} OR NEW.${r("DecisionNote")} IS DISTINCT FROM OLD.${r("DecisionNote")}) THEN
+>         RAISE EXCEPTION 'the confirmation evidence (who, when, note) of a decided sourced rate never changes (review M-3)'; END IF;
+113a140,143
+>     IF NEW.${r("DecidedAtUtc")} IS DISTINCT FROM OLD.${r("DecidedAtUtc")} AND (NEW.${r("DecidedAtUtc")} > transaction_timestamp() OR NEW.${r("DecidedAtUtc")} < NEW.${r("EnteredAtUtc")}) THEN
+>         RAISE EXCEPTION 'the decision time is not in the future and not before the entry (review L-1: the database clock decides)'; END IF;
+>     IF OLD.${r("Status")} = 1 AND NEW.${r("Status")} = 2 AND (NEW.${r("ExchangeRateId")} IS NOT NULL) <> (SELECT x.${k("FeedsPostingRate")} FROM ${KND} x WHERE x.${k("Code")} = NEW.${r("Kind")}) THEN
+>         RAISE EXCEPTION 'a confirmed rate links a posting rate exactly when its kind feeds the posting rate'; END IF;
+115c145
+<     IF OLD.${r("Status")} = 1 AND NEW.${r("Status")} = 2 AND NEW.${r("Kind")} = 1 THEN
+---
+>     IF OLD.${r("Status")} = 1 AND NEW.${r("Status")} = 2 AND NEW.${r("ExchangeRateId")} IS NOT NULL THEN

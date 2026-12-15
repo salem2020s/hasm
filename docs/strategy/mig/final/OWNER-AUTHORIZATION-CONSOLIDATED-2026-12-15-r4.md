@@ -1,3 +1,5 @@
+> **SUPERSEDED by r5 (`OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r5.md`, 2026-12-15): the header cleanup (L-3) and the dense renumbering (D-668) changed the bytes and numbers of every ready migration; every hash below that is not repeated in r5 is VOID. Do not authorize from this document.**
+
 # Owner authorization package, consolidated, revision 4 (2026-12-15, r4): company migration chain on the S6 delta-8 anchor
 
 Prepared by Cloud on `claude/owner-package-r4` (base `origin/feature/batch-1-2-cloud` `0c5ef0adb`). Documentation only; no patch, candidate, r2, r3, verifier or protected file is edited. r4 supersedes r3 for the company chain only; r3 and r2 (`docs/strategy/mig/OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r2.md`, D-659/D-660 numbering) stay as written for everything not stated here. Every hash below was recomputed with `sha256sum` on the committed bytes of this tree on 2026-12-15 and the machine block in section 9 was checked with the verifier (section 10).

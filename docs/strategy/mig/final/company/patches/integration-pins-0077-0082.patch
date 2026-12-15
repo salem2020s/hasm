@@ -7,7 +7,7 @@ index fcc646b05..27aeaa9fe 100644
      {
          await Prepare();
 -        Assert.Equal(76L, await Count(Company, SystemSchema.MigrationJournalTable));
-+        Assert.Equal(86L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(82L, await Count(Company, SystemSchema.MigrationJournalTable));
          var main = Assert.Single(await Branches().ListAsync(Company.Id));
          Assert.Equal("MAIN", main.Data.Code);
          Assert.Equal(MainArabic, main.Data.NameAr);                      // logical Unicode order
@@ -16,7 +16,7 @@ index fcc646b05..27aeaa9fe 100644
          var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
-+        Assert.Equal([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
++        Assert.Equal([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
          Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
          Assert.Equal(1L, await Count(legacy, Br.Table));
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
@@ -25,10 +25,10 @@ index fcc646b05..27aeaa9fe 100644
          var legacy = await ReadyCompany([.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 2)]);
          var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
 -        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
-+        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
++        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
          Assert.Equal(1L, await Count(legacy, Br.Table));
 -        Assert.Equal(76L, await Count(legacy, SystemSchema.MigrationJournalTable));
-+        Assert.Equal(86L, await Count(legacy, SystemSchema.MigrationJournalTable));
++        Assert.Equal(82L, await Count(legacy, SystemSchema.MigrationJournalTable));
      }
  
      [PostgresFact]
@@ -41,7 +41,7 @@ index 55ca25f13..302544e8d 100644
      {
          await Prepare();
 -        Assert.Equal(76L, await Count(Company, SystemSchema.MigrationJournalTable));
-+        Assert.Equal(86L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(82L, await Count(Company, SystemSchema.MigrationJournalTable));
          Assert.Empty(await Chart().ListAsync(Company.Id));
          Assert.Equal(ChartSettingsView.Defaults, await Chart().GetSettingsAsync(Company.Id));          // a read never creates the settings row
          Assert.Equal(0L, await Count(Company, Ac.Table));
@@ -50,7 +50,7 @@ index 55ca25f13..302544e8d 100644
          var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
-+        Assert.Equal([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
++        Assert.Equal([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
          Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
          Assert.Equal(0L, await Count(legacy, Ac.Table));                          // nothing is seeded
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
@@ -63,7 +63,7 @@ index f2603b615..2643ee0f3 100644
      {
          await Prepare();
 -        Assert.Equal(76L, await Count(Company, SystemSchema.MigrationJournalTable));   // 0001-0005 (0004 branches 3.1B, 0005 warehouses 3.1C)
-+        Assert.Equal(86L, await Count(Company, SystemSchema.MigrationJournalTable));   // 0001-0005 (0004 branches 3.1B, 0005 warehouses 3.1C)
++        Assert.Equal(82L, await Count(Company, SystemSchema.MigrationJournalTable));   // 0001-0005 (0004 branches 3.1B, 0005 warehouses 3.1C)
          foreach (var t in new[] { Cfg.Profile.Table, Cfg.Settings.Table, Cfg.CompanyCurrency.Table, Cfg.ConfigRevision.Table })
              Assert.Equal(0L, await Count(Company, t));                                         // nothing is seeded or created by a read
          Assert.True(await Count(Company, Cfg.Currency.Table) >= 150);
@@ -72,7 +72,7 @@ index f2603b615..2643ee0f3 100644
          var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
-+        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
++        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
          Assert.Equal(7, await InCompany<int>(legacy.PhysicalDatabaseName, "SELECT a FROM zz_existing"));
          Assert.True(await Count(legacy, Cfg.Currency.Table) >= 150);
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
@@ -85,7 +85,7 @@ index 438a5f016..a6d3037d0 100644
      }
  
 -    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0077_extra.sql", sql);
-+    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0087_extra.sql", sql);
++    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0083_extra.sql", sql);
      private static IReadOnlyList<MigrationScript> WithExtra(string sql) => [.. MigrationScript.LoadEmbeddedCompany(), Extra(sql)];
  
      private async Task<bool> DatabaseExists(string name)
@@ -94,7 +94,7 @@ index 438a5f016..a6d3037d0 100644
          Assert.True(await DatabaseExists(c.PhysicalDatabaseName));
          Assert.Equal(c.Id, await InCompany<Guid>(c.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
 -        Assert.Equal(76L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
-+        Assert.Equal(86L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(82L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
      }
  
      // ---- repeated provisioning -----------------------------------------------------------
@@ -103,7 +103,7 @@ index 438a5f016..a6d3037d0 100644
          Assert.Equal(ProvisioningOutcome.Provisioned, retry.Outcome);
          Assert.False(retry.DatabaseCreated);
 -        Assert.Equal([77], retry.AppliedMigrations); // migrations 1-76 already applied before the failure
-+        Assert.Equal([87], retry.AppliedMigrations); // migrations 1-86 already applied before the failure
++        Assert.Equal([83], retry.AppliedMigrations); // migrations 1-82 already applied before the failure
          var ready = (await registry.GetAsync(c.Id))!;
          Assert.Equal(ProvisioningState.Ready, ready.State);
          Assert.Equal(2, ready.ProvisioningAttempts);
@@ -112,7 +112,7 @@ index 438a5f016..a6d3037d0 100644
          Assert.Equal(2, ready.ProvisioningAttempts);
          Assert.Equal(c.Id, await InCompany<Guid>(c.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
 -        Assert.Equal(76L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
-+        Assert.Equal(86L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(82L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
      }
  
      // ---- consistency and safety ----------------------------------------------------------
@@ -125,7 +125,7 @@ index becfaf87f..74d6a9635 100644
          // What it may do.
          Assert.Equal(c.Id, await Run<Guid>(conn, $"SELECT {I.CompanyId} FROM {I.Table}"));
 -        Assert.Equal(76L, await Run<long>(conn, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
-+        Assert.Equal(86L, await Run<long>(conn, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(82L, await Run<long>(conn, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
          Assert.Equal(0L, await Run<long>(conn, $"SELECT count(*) FROM {B.Table}"));
  
          // What it must not: modify or truncate audit events (a privilege failure, before any trigger runs).
@@ -134,7 +134,7 @@ index becfaf87f..74d6a9635 100644
          var first = await AdminTool.Run(Configured(), "migrate-companies");
          Assert.Equal(0, first.Exit);
 -        Assert.Contains($"Company {legacy.Id}: Migrated (applied 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0037, 0038, 0039, 0040, 0041, 0042, 0043, 0044, 0045, 0046, 0047, 0048, 0049, 0050, 0051, 0052, 0053, 0054, 0055, 0056, 0057, 0058, 0059, 0060, 0061, 0062, 0063, 0064, 0065, 0066, 0067, 0068, 0069, 0070, 0071, 0072, 0073, 0074, 0075, 0076)", first.Out);
-+        Assert.Contains($"Company {legacy.Id}: Migrated (applied 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0037, 0038, 0039, 0040, 0041, 0042, 0043, 0044, 0045, 0046, 0047, 0048, 0049, 0050, 0051, 0052, 0053, 0054, 0055, 0056, 0057, 0058, 0059, 0060, 0061, 0062, 0063, 0064, 0065, 0066, 0067, 0068, 0069, 0070, 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0079, 0080, 0081, 0082, 0083, 0084, 0085, 0086)", first.Out);
++        Assert.Contains($"Company {legacy.Id}: Migrated (applied 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0037, 0038, 0039, 0040, 0041, 0042, 0043, 0044, 0045, 0046, 0047, 0048, 0049, 0050, 0051, 0052, 0053, 0054, 0055, 0056, 0057, 0058, 0059, 0060, 0061, 0062, 0063, 0064, 0065, 0066, 0067, 0068, 0069, 0070, 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0079, 0080, 0081, 0082)", first.Out);
          Assert.Contains($"Company {current.Id}: UpToDate", first.Out);
          Assert.Contains("grant-company-runtime", first.Out);                     // reminder to re-grant after a migration
  
@@ -143,7 +143,7 @@ index becfaf87f..74d6a9635 100644
          Assert.Contains("1 failed", run.Out);
          AssertNoLeak([run.All], good, bad);
 -        Assert.Equal(76L, await InCompany<long>(good.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
-+        Assert.Equal(86L, await InCompany<long>(good.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(82L, await InCompany<long>(good.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
      }
  
      [PostgresFact]
@@ -156,7 +156,7 @@ index 0871974ee..515c6ed00 100644
  public class CompanyRuntimeResolutionTests : CompanyRuntimeTestBase
  {
 -    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0077_extra.sql", sql);
-+    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0087_extra.sql", sql);
++    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0083_extra.sql", sql);
      private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
  
      [PostgresFact]
@@ -165,7 +165,7 @@ index 0871974ee..515c6ed00 100644
  {
      private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
 -    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0077_extra.sql", sql);
-+    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0087_extra.sql", sql);
++    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0083_extra.sql", sql);
  
      private async Task<long> JournalRows(CompanyRecord c) =>
          await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}");
@@ -174,7 +174,7 @@ index 0871974ee..515c6ed00 100644
          var c = await ReadyCompany();
          Assert.True(await HasAuditTable(c));
 -        Assert.Equal(76L, await JournalRows(c));
-+        Assert.Equal(86L, await JournalRows(c));
++        Assert.Equal(82L, await JournalRows(c));
          Assert.Equal(0L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {CompanySchema.BusinessAudit.Table}"));
      }
  
@@ -183,7 +183,7 @@ index 0871974ee..515c6ed00 100644
  
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
-+        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
++        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
          Assert.True(await HasAuditTable(legacy));
          Assert.Equal(7, await InCompany<int>(legacy.PhysicalDatabaseName, "SELECT a FROM zz_existing"));
          Assert.Equal(legacy.Id, await InCompany<Guid>(legacy.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
@@ -192,7 +192,7 @@ index 0871974ee..515c6ed00 100644
          Assert.Equal(CompanyMigrationStatus.UpToDate, second.Status);
          Assert.Empty(second.Applied);
 -        Assert.Equal(76L, await JournalRows(legacy));
-+        Assert.Equal(86L, await JournalRows(legacy));
++        Assert.Equal(82L, await JournalRows(legacy));
          Assert.Equal(checksums, await InCompany<string>(legacy.PhysicalDatabaseName, $"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}"));
      }
  
@@ -201,7 +201,7 @@ index 0871974ee..515c6ed00 100644
          Assert.All(statuses, s => Assert.Contains(s, new[] { CompanyMigrationStatus.Migrated, CompanyMigrationStatus.UpToDate, CompanyMigrationStatus.Busy }));
          Assert.Equal(1, statuses.Count(s => s == CompanyMigrationStatus.Migrated));
 -        Assert.Equal(76L, await JournalRows(legacy));
-+        Assert.Equal(86L, await JournalRows(legacy));
++        Assert.Equal(82L, await JournalRows(legacy));
          Assert.True(await HasAuditTable(legacy));
      }
  
@@ -210,14 +210,14 @@ index 0871974ee..515c6ed00 100644
          var b = outcomes.Single(o => o.CompanyId == bad.Id);
          Assert.Equal(CompanyMigrationStatus.Migrated, g.Status);
 -        Assert.Equal([77], g.Applied);
-+        Assert.Equal([87], g.Applied);
++        Assert.Equal([83], g.Applied);
          Assert.Equal(CompanyMigrationStatus.Failed, b.Status);
          Assert.Equal("pg_P0001", b.ErrorCode);                  // a classification code only, never a message
          Assert.Empty(b.Applied);
 -        Assert.Equal(77L, await JournalRows(good));   // 0001-0076 plus the extra 0077
 -        Assert.Equal(76L, await JournalRows(bad));
-+        Assert.Equal(87L, await JournalRows(good));   // 0001-0086 plus the extra 0087
-+        Assert.Equal(86L, await JournalRows(bad));
++        Assert.Equal(83L, await JournalRows(good));   // 0001-0082 plus the extra 0083
++        Assert.Equal(82L, await JournalRows(bad));
          Assert.Equal(0L, await InCompany<long>(bad.PhysicalDatabaseName, "SELECT count(*) FROM information_schema.tables WHERE table_name = 'zz_added'"));
          Assert.Equal(ProvisioningState.Ready, (await Registry.GetAsync(bad.Id))!.State);       // never marked Failed or dropped
          Assert.Equal(1L, await Scalar<long>("SELECT count(*) FROM pg_database WHERE datname = @n", ("n", bad.PhysicalDatabaseName)));
@@ -231,8 +231,8 @@ index c88aa85fd..a31f35278 100644
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
 -        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76));   // the SAME list the resolver holds
-+        Assert.Equal([45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
-+        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82 or 83 or 84 or 85 or 86));   // the SAME list the resolver holds
++        Assert.Equal([45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
++        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82));   // the SAME list the resolver holds
  
          // everything that existed is unchanged and every document is role 0; nothing is back-filled
          Assert.Equal(before, await Fingerprint());
@@ -245,7 +245,7 @@ index 6db17f225..eb491e03f 100644
      {
          await Prepare();
 -        Assert.Equal(76L, await Count(Company, SystemSchema.MigrationJournalTable));
-+        Assert.Equal(86L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(82L, await Count(Company, SystemSchema.MigrationJournalTable));
          Assert.Empty(await Calendar().ListAsync(Company.Id));
          Assert.Equal(0L, await Count(Company, Fy.Table));
          Assert.Equal(0L, await Count(Company, Fp.Table));
@@ -254,7 +254,7 @@ index 6db17f225..eb491e03f 100644
          var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
-+        Assert.Equal([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
++        Assert.Equal([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
          Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
          Assert.Equal(0L, await Count(legacy, Fy.Table));                          // nothing is seeded
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
@@ -268,8 +268,8 @@ index 14ae9ae78..34db5ffb4 100644
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
 -        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76));   // the SAME list the resolver holds
-+        Assert.Equal([46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
-+        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82 or 83 or 84 or 85 or 86));   // the SAME list the resolver holds
++        Assert.Equal([46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
++        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82));   // the SAME list the resolver holds
  
          Assert.Equal(before, (await Sql<long>($"SELECT count(*) FROM {CD.Table}"), await Sql<long>($"SELECT count(*) FROM {CL.Table}"), await Sql<string>($"SELECT string_agg({CD.Status}::text || ':' || {CD.Revision}::text, ',' ORDER BY {CD.Id}) FROM {CD.Table}")));
          Assert.Equal((0L, 0L), (await Rows(PH.Table), await Rows(PL.Table)));
@@ -282,7 +282,7 @@ index cd6136699..f400595be 100644
      {
          await Prepare();
 -        Assert.Equal(76L, await Count(Company, SystemSchema.MigrationJournalTable));
-+        Assert.Equal(86L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(82L, await Count(Company, SystemSchema.MigrationJournalTable));
          Assert.Empty(await Warehouses().ListAsync(Company.Id));
          Assert.Equal(0L, await Count(Company, Wh.Table));
          Assert.Equal(0L, await Count(Company, Wr.Table));
@@ -291,24 +291,24 @@ index cd6136699..f400595be 100644
          var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
          Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
 -        Assert.Equal([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], outcome.Applied);
-+        Assert.Equal([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86], outcome.Applied);
++        Assert.Equal([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82], outcome.Applied);
          Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
          Assert.Equal(branchRowsBefore, await Count(legacy, Br.Table));
          Assert.Equal(0L, await Count(legacy, Wh.Table));                          // nothing is seeded
-diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanyChain0078To0082ColumnUpdatePinTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanyChain0078To0082ColumnUpdatePinTests.cs
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanyChain0077To0081ColumnUpdatePinTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanyChain0077To0081ColumnUpdatePinTests.cs
 new file mode 100644
 index 000000000..3eaae13e0
 --- /dev/null
-+++ b/tests/unit/Hasm.Infrastructure.Tests/CompanyChain0078To0082ColumnUpdatePinTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/CompanyChain0077To0081ColumnUpdatePinTests.cs
 @@ -0,0 +1,58 @@
 +using Hasm.Infrastructure.CompanyDatabase;
 +
 +namespace Hasm.Infrastructure.Tests;
 +
 +/// <summary>
-+/// Pins the exact column-level UPDATE lists of company migrations 0078 (report designer), 0080 (recurring templates) and 0082 (FX rate sources) (company patch chain review L-1), like the 0079 pin: a column added to or removed from a list, or a table granted a table-level UPDATE, fails here and needs a deliberate review. No database.
++/// Pins the exact column-level UPDATE lists of company migrations 0077 (report designer), 0079 (recurring templates) and 0081 (FX rate sources) (company patch chain review L-1), like the 0078 pin: a column added to or removed from a list, or a table granted a table-level UPDATE, fails here and needs a deliberate review. No database.
 +/// </summary>
-+public class CompanyChain0078To0082ColumnUpdatePinTests
++public class CompanyChain0077To0081ColumnUpdatePinTests
 +{
 +    private static string[] Columns(string table) => Assert.Single(CompanyRuntimePrivileges.ColumnUpdates, t => t.Table == table).Columns.OrderBy(x => x, StringComparer.Ordinal).ToArray();
 +

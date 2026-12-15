@@ -19,10 +19,10 @@ index 000000000..028958cd5
 +namespace Hasm.Database.IntegrationTests;
 +
 +/// <summary>
-+/// The PostgreSQL store of the reservation-resolution service (SqlReservationResolutionStore, INERT, not registered) against real PostgreSQL with the company chain 0079 applied. NOT EXECUTED when authored (the authoring VM must not run
++/// The PostgreSQL store of the reservation-resolution service (SqlReservationResolutionStore, INERT, not registered) against real PostgreSQL with the company chain 0078 applied. NOT EXECUTED when authored (the authoring VM must not run
 +/// PostgreSQL facts): the lead runs them through scripts/test-pg/cloud-validate.sh. The mandatory-reversal source is a test double (GAP G-1/G-2 of the report: no allow-list exists); reservations are written as the OWNER of the disposable
 +/// database, every value a literal. Disposable cluster only.
-+/// TODO before ACTIVATION (review L-1): add a PostgresRoleFact that runs the store as the real runtime role (0079 protected patch D4-M1 grants SELECT, INSERT and the seven release columns); these facts run as the database owner and do not prove the grants.
++/// TODO before ACTIVATION (review L-1): add a PostgresRoleFact that runs the store as the real runtime role (0078 protected patch D4-M1 grants SELECT, INSERT and the seven release columns); these facts run as the database owner and do not prove the grants.
 +/// </summary>
 +public class ReservationResolutionStoreFacts : NegativeStockTestBase
 +{
