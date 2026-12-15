@@ -1,16 +1,39 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
-index 640f3cefd..294a4f25b 100644
+index ed17680a0..b54b9a6e6 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -145,6 +145,8 @@ jobs:
-         run: node tools/schema/company-0074-bank-reconciliation.cjs --check
-       - name: Verify the company 0075 (print templates, Phase 3.20-3.26) generated schema is current
+@@ -147,6 +147,8 @@ jobs:
          run: node tools/schema/company-0075-print-templates.cjs --check
+       - name: Verify the company 0076 (supplier invoice clearing register, Phase 3.15 S6) generated schema is current
+         run: node tools/schema/company-0076-supplier-invoice-clearing-register.cjs --check
 +      - name: Verify the company 0078 (report designer, T-RPT-006) generated schema is current
 +        run: node tools/schema/company-0078-report-designer.cjs --check
        - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
+index 6ff7abc0a..46dfaf0db 100644
+--- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
+@@ -248,6 +248,9 @@ public static class CompanyRuntimePrivileges
+         (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
+         (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
+         (CompanySchema.SupplierInvoiceClearing.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S6 (company 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register; PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert until the wiring slice writes rows
++        // Company 0078 (report designer persistence (T-RPT-006); versions insert-only; never DELETE or TRUNCATE).
++        (CompanySchema.ReportDesign.Table, ["SELECT", "INSERT"]),
++        (CompanySchema.ReportDesignVersion.Table, ["SELECT", "INSERT"]),
+     ];
+ 
+     /// <summary>
+@@ -269,6 +272,8 @@ public static class CompanyRuntimePrivileges
+         (CompanySchema.BankMatch.Table, [CompanySchema.BankMatch.VoidedBy, CompanySchema.BankMatch.VoidedAtUtc]),
+         (CompanySchema.BankMatchFlag.Table, [CompanySchema.BankMatchFlag.Status, CompanySchema.BankMatchFlag.ReviewedBy, CompanySchema.BankMatchFlag.ReviewedAtUtc, CompanySchema.BankMatchFlag.ReviewNote]),
+         (CompanySchema.PrintTemplate.Table, [CompanySchema.PrintTemplate.NameAr, CompanySchema.PrintTemplate.NameEn, CompanySchema.PrintTemplate.IsActive, CompanySchema.PrintTemplate.Revision, CompanySchema.PrintTemplate.UpdatedAtUtc]),
++        // Company 0078: the mutable columns of a report design header (not its owner, base definition or creation time)
++        (CompanySchema.ReportDesign.Table, [CompanySchema.ReportDesign.NameAr, CompanySchema.ReportDesign.NameEn, CompanySchema.ReportDesign.Visibility, CompanySchema.ReportDesign.IsDisabled, CompanySchema.ReportDesign.CurrentVersion, CompanySchema.ReportDesign.Revision, CompanySchema.ReportDesign.UpdatedAtUtc]),
+     ];
+ 
+     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ReportDesigner.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ReportDesigner.cs
 new file mode 100644
 index 000000000..4d85a4b69
@@ -117,9 +140,22 @@ index 000000000..4d85a4b69
 +        ["ReportDesign.TrConsistent"] = ReportDesign.TrConsistent,
 +    };
 +}
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
+index c9f3b17c2..249f0337f 100644
+--- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
+@@ -55,7 +55,7 @@ public static partial class CompanySchema
+     public static IReadOnlyDictionary<string, string> Map => map.Value;
+ 
+     private static readonly Lazy<IReadOnlyDictionary<string, string>> map = new(() =>
+-        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).ToDictionary(kv => kv.Key, kv => kv.Value));
++        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).ToDictionary(kv => kv.Key, kv => kv.Value));
+ 
+     private static IReadOnlyDictionary<string, string> Phase1Map { get; } = new Dictionary<string, string>
+     {
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_report_designer.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_report_designer.sql
 new file mode 100644
-index 000000000..e166d4be1
+index 000000000..f010efc01
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_report_designer.sql
 @@ -0,0 +1,112 @@
@@ -235,9 +271,59 @@ index 000000000..e166d4be1
 +$$;
 +CREATE CONSTRAINT TRIGGER r_f901e7af AFTER INSERT ON t_a0744538 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_044400dd();
 +CREATE CONSTRAINT TRIGGER r_747dd5e3 AFTER INSERT OR UPDATE ON t_19e93c55 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_369a6689();
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
+index 12cc18c38..e65070be5 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
+@@ -44,5 +44,7 @@ internal static class CommercialAccountingTestTables
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion.Table,
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateSeal.Table,
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076)
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign.Table,   // company 0078
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion.Table,   // company 0078
+     ];
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
+index d677639bb..76c427591 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
+@@ -275,6 +275,7 @@ public class ConfigurationSchemaContractTests
+         CompanySchema.BankStatementImport.Table, CompanySchema.BankStatementLine.Table, CompanySchema.BankLineReview.Table, CompanySchema.BankReconciliationSession.Table, CompanySchema.BankMatch.Table, CompanySchema.BankMatchFlag.Table,   // B6 draft (migration 0074, owner-authorized SQL bytes): bank statement import, lines (copied statement amounts, evidence only), reviews, reconciliation sessions, matches and flags; reconciliation never posts or changes a ledger balance
+         CompanySchema.PrintTemplate.Table, CompanySchema.PrintTemplateVersion.Table, CompanySchema.PrintTemplateSeal.Table,   // B6 draft (migration 0075, owner-authorized SQL bytes): print templates, their versions and seals (presentation only, no amount, no ledger effect)
+         CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register: quantities and base amounts COPIED from the sealed invoice line and the receipt valuation, the journal entry id and the declared GRNI account; inert until the wiring slice
++        CompanySchema.ReportDesign.Table, CompanySchema.ReportDesignVersion.Table,   // company 0078
+         CompanySchema.StocktakeTrackingCount.Table,   // Phase 3.8C S4a (migration 0063, D-491): the per-lot and per-serial count rows of a DRAFT stocktake line (no cost, journal or stock effect)
+         CompanySchema.TrackingQuantityOnlyAck.Table,   // Phase 3.8C OQ-3 (migration 0062, D-488): the append-only, single-row company acknowledgement that serial tracking is quantity-only (a person, a reason and a time; no amount, no balance, no financial history; no runtime privilege)
+         CompanySchema.TrackingSettings.Table,   // Phase 3.8C S3a (migration 0060): the singleton "expiring soon" window (a display setting in days, no amount, no balance, no financial history)
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
+index fdde29a3f..fbc18fd2d 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
+@@ -51,7 +51,7 @@ public class CompanySchemaTests
+         var system = MigrationScript.LoadEmbedded();
+         var company = MigrationScript.LoadEmbeddedCompany();
+         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], system.Select(s => s.Version));
+-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], company.Select(s => s.Version));
++        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78], company.Select(s => s.Version));
+         Assert.DoesNotContain(system, s => s.Name.Contains("identity"));
+         Assert.DoesNotContain(company, s => s.Name.Contains("registry"));
+     }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs b/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
+index 0c47377ea..8e55c1888 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
+@@ -121,7 +121,7 @@ public class TrackingLedgerSchemaDerivationTests
+         Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedBy, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedAtUtc, header);
+         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignment.Table).Privileges);
+         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignmentLine.Table).Privileges);
+-        Assert.Equal(8, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
++        Assert.Equal(9, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
+         var statements = CompanyRuntimePrivileges.SchemaStatements("r");
+         Assert.Contains(statements, s => s.StartsWith("GRANT UPDATE (") && s.Contains(IS.State) && s.Contains(IS.WarehouseId) && s.Contains(IS.Table));
+         Assert.DoesNotContain(statements, s => s.Contains("FUNCTION"));   // no statement grants or revokes a function: the barrier is the table privilege (SELECT only), and a function ACL would not survive a restore
 diff --git a/tools/schema/company-0078-report-designer.cjs b/tools/schema/company-0078-report-designer.cjs
 new file mode 100644
-index 000000000..e24bb1ee2
+index 000000000..a42ef7663
 --- /dev/null
 +++ b/tools/schema/company-0078-report-designer.cjs
 @@ -0,0 +1,123 @@

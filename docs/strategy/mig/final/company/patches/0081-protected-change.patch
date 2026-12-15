@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
-index 93b11e37e..3825c4f2e 100644
+index 399fb862c..e60aa7749 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -151,6 +151,8 @@ jobs:
+@@ -153,6 +153,8 @@ jobs:
          run: node tools/schema/company-0079-stock-reservations.cjs --check
        - name: Verify the company 0080 (recurring template, T-PRT-002) generated schema is current
          run: node tools/schema/company-0080-recurring-template.cjs --check
@@ -35,6 +35,19 @@ index 000000000..7a3b2a281
 +        ["ReversalDimensionGuard.TrDimensions"] = ReversalDimensionGuard.TrDimensions,
 +    };
 +}
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
+index 102b5a922..95f42e691 100644
+--- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
+@@ -55,7 +55,7 @@ public static partial class CompanySchema
+     public static IReadOnlyDictionary<string, string> Map => map.Value;
+ 
+     private static readonly Lazy<IReadOnlyDictionary<string, string>> map = new(() =>
+-        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).ToDictionary(kv => kv.Key, kv => kv.Value));
++        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).Concat(ReversalDimensionGuardMap).ToDictionary(kv => kv.Key, kv => kv.Value));
+ 
+     private static IReadOnlyDictionary<string, string> Phase1Map { get; } = new Dictionary<string, string>
+     {
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0081_company_reversal_dimension_guard.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0081_company_reversal_dimension_guard.sql
 new file mode 100644
 index 000000000..7dcb8fb02
@@ -83,6 +96,19 @@ index 000000000..7dcb8fb02
 +CREATE TRIGGER r_b08413eb BEFORE UPDATE OF c_4e4c6448 ON t_f3158869 FOR EACH ROW
 +    WHEN (NEW.c_960dbf25 = 2 AND NEW.c_4e4c6448 IN (2, 3, 4) AND NEW.c_4e4c6448 IS DISTINCT FROM OLD.c_4e4c6448)
 +    EXECUTE FUNCTION f_d04ab08a();
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
+index 339ee9234..4899471b8 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
+@@ -51,7 +51,7 @@ public class CompanySchemaTests
+         var system = MigrationScript.LoadEmbedded();
+         var company = MigrationScript.LoadEmbeddedCompany();
+         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], system.Select(s => s.Version));
+-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80], company.Select(s => s.Version));
++        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81], company.Select(s => s.Version));
+         Assert.DoesNotContain(system, s => s.Name.Contains("identity"));
+         Assert.DoesNotContain(company, s => s.Name.Contains("registry"));
+     }
 diff --git a/tools/schema/company-0081-reversal-dimension-guard.cjs b/tools/schema/company-0081-reversal-dimension-guard.cjs
 new file mode 100644
 index 000000000..439d186e1
