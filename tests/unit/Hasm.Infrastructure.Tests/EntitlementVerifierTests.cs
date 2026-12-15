@@ -154,6 +154,15 @@ public class EntitlementVerifierTests
     }
 
     [Fact]
+    public void Same_p256_key_under_two_encodings_is_one_key_for_the_key_set_rule()
+    {
+        using var k = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var spki = k.ExportSubjectPublicKeyInfo();
+        var withTrailing = spki.Concat(new byte[] { 0 }).ToArray(); // different bytes, imports as the same key (bytesRead < length)
+        Assert.False(EntitlementCodec.KeySetIsValid([new("a", spki), new("b", withTrailing)]));
+    }
+
+    [Fact]
     public void Domain_separation_raw_payload_signature_and_other_domain_are_refused()
     {
         var f = new F(); var b = EntitlementCodec.Encode(F.Sub());
