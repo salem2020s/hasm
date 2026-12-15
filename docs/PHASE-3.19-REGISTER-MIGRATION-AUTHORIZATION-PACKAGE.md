@@ -1,5 +1,8 @@
 # Phase 3.19 slices b and c: Class B migration authorization package (company migration 0071 PROVISIONAL, cheque register and cheque policy)
 
+ANSWERED (canonical): Q-CASH-004..007 ACCEPTED-CONDITIONAL (= Q-CHQ-1..5), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 Revision 2 (after the independent Opus review of `123e6b34`, record `docs/review-records/BRANCH-3.19-register-review.md` on `origin/docs/review-319`: M-1 and L-1 to L-5 addressed; the SQL and its hash changed, so the owner presentation uses ONLY the hash in this revision).
 
 Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/3.19-register-local` (based on `origin/batch/inert-backend-1`, which holds the pure `ChequeStateMachine`). The migration file exists ONLY on this branch; it must not be merged to `main` or applied to any database (production, development or test other than the disposable 5433 cluster) until the owner authorizes this exact diff. No PR is open. Nothing is activated: no service is registered, no endpoint or permission exists, D-214 stays closed, nothing posts, no preset account code, the policy table starts empty (= disabled).

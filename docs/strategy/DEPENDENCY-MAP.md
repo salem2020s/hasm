@@ -1,5 +1,8 @@
 # Dependency map of the remaining work
 
+ANSWERED (canonical): DP-04/05/14 = Q-MIG-001/002/003 ACCEPTED-CONDITIONAL; Q-R1..Q-R9 = Q-INV-005 APPROVED, Q-INV-006 ACCEPTED-CONDITIONAL (D-646), Q-INV-002; Q-FX-001/002 APPROVED, Q-FX-004/005/008 per register (Q-FX-003/006 stay OPEN); Q-CASH-004/5/6 ACCEPTED-CONDITIONAL; Q-SAL-001 APPROVED (D-634, D-637, D-640, D-646, OWNER-CONSOLIDATED-REQUEST.md reconciliation table), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 Status: documentation only; analysis input for the two-batch strategy. Basis `origin/main` `bdaf9a99` (see `REMAINING-WORK-INVENTORY.md` for the task list, ids and evidence). Labels as in the inventory: VERIFIED(source), ESTIMATE, PROPOSED, UNVERIFIED. The edges below are my reading of the tasks' definitions of completion, of `tools/roadmap/phases.js` prerequisites, of the owner decision package and of the code (for example `Program.cs` pins); they are PROPOSED edges, each recorded with a type so the lead can challenge them. 158 task-to-task edges, 25 owner-decision gates (DP-01..DP-25) and 58 Batch-0 placeholder gates are listed.
 
 ## 1. Edge types
