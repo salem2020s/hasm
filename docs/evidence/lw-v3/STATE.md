@@ -32,7 +32,9 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-CASH-002 | BLOCKED | PA1/4/8 exact-SQL approvals absent and no PA test class exists; NEEDS N-11b |
 | T-CASH-003..006 | NOT-STARTED | |
 | T-MIG-003, T-MIG-004 | IN-PROGRESS | child: opening validators/reconciliation residual refusals (V3MigrationReconciliationResidualTests 6/6) |
-| T-MIG-001, 002, 005..009 | NOT-STARTED | |
+| T-MIG-001, 002, 006, 007, 008 | IN-PROGRESS | examined: existing stage (110+20 refs), analysis runner (7), encryption (60+), trial counter (53) tests cover the schema-free surface; persistence/real apply blocked on 0084/0051 |
+| T-MIG-005 | BLOCKED | no reference-history contract or SQL (NEEDS N-12) |
+| T-MIG-009 | BLOCKED | revision-3 stage contract absent; Cloud review/wiring (NEEDS N-12) |
 | T-ADM-004..006 | NOT-STARTED | |
 | T-RPT-001, 002, 005, 006, 007 | NOT-STARTED | |
 | T-PRT-001 | IN-PROGRESS | child: print label resolver fail-closed tests (V3PrintLabelResolverFailClosedTests 9/9); permitted-name paths are PG facts (CommercialPrintSourceTests); P20 review/Cloud wiring pending |
