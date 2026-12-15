@@ -4,16 +4,49 @@
 const { run } = require("./lib-b6-generator.cjs");
 const S = "{{StockReservation}}";
 const s = (n) => `{{StockReservation.${n}}}`;
+const R = "{{ReservationResolution}}", RI = "{{ReservationResolutionItem}}";
+const r = (n) => `{{ReservationResolution.${n}}}`, ri = (n) => `{{ReservationResolutionItem.${n}}}`;
 run({
   defaultNumber: "0079", slug: "stock_reservations", csName: "StockReservation", mapName: "StockReservationMap", seed: "hasm.company.stock-reservation.v1:",
   title: "stock reservations (T-INV-003)",
-  template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations.
--- Forward-only and ADDITIVE: ONE new table, its guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
+  template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations and the Q-R7 resolution record (REVISED per the Opus accounting review resv-qr7-accounting-review-2026-12-15 H-1, M-1, L-1, L-2 and D-662).
+-- Forward-only and ADDITIVE: THREE new tables (the stock reservation, the Q-R7 resolution record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 -- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
--- ASSUMPTIONS (proposals): (A1) status values 1 active, 2 released, 3 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 4 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 4);
--- (A2) the idempotency key is unique per company (contract 4.2 says the engine convention is reused; the exact scope is an implementation choice); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4) Q-R7: a release made to resolve a reversal conflict carries release_kind 2 and a non-null resolution reference (the id of the audited, authorized resolution record of the Q-R7 workflow, see docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md);
--- the database cannot verify the authorization itself, only that the reference is present. The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
+-- ASSUMPTIONS (proposals): (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
+-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the record is written once, at approval, by a requester and a DIFFERENT approver, with the shortfall at selection and the revision of every selected reservation.
+-- The database proves the record exists, its position, the selected reservation and its revision, and that requester and approver differ; it cannot prove the permission of either user (application test) and does not check that the selected quantity covers the shortfall or that the reference names a real reversal (application: the reference text is the reversal reference of the design, its type is NOT specified there). The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
 -- Opaque physical names (D-029) generated by tools/schema/company-0079-stock-reservations.cjs. Do not edit by hand: re-run the generator.
+
+-- Q-R7 resolution record (D-662, RESERVATION-REVERSAL-RESOLUTION-DESIGN.md section 3): INSERT-ONLY, written once at approval; the maker (requested_by) and the checker (approved_by) differ. Created BEFORE the reservation table because a release references it.
+CREATE TABLE ${R} (
+    ${r("Id")} uuid NOT NULL,
+    ${r("ItemId")} uuid NOT NULL,
+    ${r("WarehouseId")} uuid NOT NULL,
+    ${r("ReversalReference")} text NOT NULL,
+    ${r("Shortfall")} numeric(28,10) NOT NULL,
+    ${r("Reason")} text NOT NULL,
+    ${r("RequestedBy")} uuid NOT NULL,
+    ${r("RequestedAtUtc")} timestamptz NOT NULL,
+    ${r("ApprovedBy")} uuid NOT NULL,
+    ${r("ApprovedAtUtc")} timestamptz NOT NULL,
+    CONSTRAINT ${r("Pk")} PRIMARY KEY (${r("Id")}),
+    CONSTRAINT ${r("FkItem")} FOREIGN KEY (${r("ItemId")}) REFERENCES [[Item.Table]] ([[Item.Id]]),
+    CONSTRAINT ${r("FkWarehouse")} FOREIGN KEY (${r("WarehouseId")}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
+    CONSTRAINT ${r("CkValues")} CHECK (${r("Shortfall")} > 0 AND ${r("ApprovedBy")} <> ${r("RequestedBy")} AND ${r("ApprovedAtUtc")} >= ${r("RequestedAtUtc")}
+        AND ${r("ReversalReference")} = btrim(${r("ReversalReference")}) AND char_length(${r("ReversalReference")}) BETWEEN 1 AND 200
+        AND ${r("Reason")} = btrim(${r("Reason")}) AND char_length(${r("Reason")}) BETWEEN 1 AND 500)
+);
+CREATE FUNCTION ${r("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.${r("ApprovedAtUtc")} > transaction_timestamp() THEN RAISE EXCEPTION 'the approval time of a resolution is not in the future (the database clock decides)'; END IF;
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'a reservation resolution record is written once and never changed or deleted';
+END;
+$$;
+CREATE TRIGGER ${r("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${R} FOR EACH ROW EXECUTE FUNCTION ${r("FnGuard")}();
+CREATE TRIGGER ${r("TrTruncate")} BEFORE TRUNCATE ON ${R} FOR EACH STATEMENT EXECUTE FUNCTION ${r("FnGuard")}();
 
 CREATE TABLE ${S} (
     ${s("Id")} uuid NOT NULL,
@@ -22,8 +55,9 @@ CREATE TABLE ${S} (
     ${s("Quantity")} numeric(28,10) NOT NULL,
     ${s("Status")} smallint NOT NULL,
     ${s("PurposeReference")} text NULL,
-    ${s("Reason")} text NULL,
-    ${s("IdempotencyKey")} text NOT NULL,
+    ${s("Reason")} text NOT NULL,
+    ${s("IdempotencyKey")} text NULL,
+    ${s("RequestFingerprint")} text NULL,
     ${s("CreatedBy")} uuid NOT NULL,
     ${s("CreatedAtUtc")} timestamptz NOT NULL,
     ${s("ExpiresAtUtc")} timestamptz NOT NULL,
@@ -34,23 +68,25 @@ CREATE TABLE ${S} (
     ${s("ResolutionRef")} uuid NULL,
     ${s("Revision")} bigint NOT NULL,
     CONSTRAINT ${s("Pk")} PRIMARY KEY (${s("Id")}),
-    CONSTRAINT ${s("UqIdempotency")} UNIQUE (${s("IdempotencyKey")}),
+    CONSTRAINT ${s("UqIdempotency")} UNIQUE (${s("CreatedBy")}, ${s("IdempotencyKey")}),
+    CONSTRAINT ${s("FkResolution")} FOREIGN KEY (${s("ResolutionRef")}) REFERENCES ${R} (${r("Id")}),
     CONSTRAINT ${s("FkItem")} FOREIGN KEY (${s("ItemId")}) REFERENCES [[Item.Table]] ([[Item.Id]]),
     CONSTRAINT ${s("FkWarehouse")} FOREIGN KEY (${s("WarehouseId")}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
-    CONSTRAINT ${s("CkValues")} CHECK (${s("Quantity")} > 0 AND ${s("Revision")} >= 1 AND ${s("Status")} IN (1, 2, 3, 4) AND ${s("ExpiresAtUtc")} > ${s("CreatedAtUtc")}
-        AND ${s("IdempotencyKey")} = btrim(${s("IdempotencyKey")}) AND char_length(${s("IdempotencyKey")}) BETWEEN 1 AND 128 AND ${s("ExpiresAtUtc")} <= ${s("CreatedAtUtc")} + interval '30 days'
+    CONSTRAINT ${s("CkValues")} CHECK (${s("Quantity")} > 0 AND ${s("Revision")} >= 1 AND ${s("Status")} IN (0, 1, 2, 3) AND ${s("ExpiresAtUtc")} > ${s("CreatedAtUtc")}
+        AND (${s("IdempotencyKey")} IS NULL OR (${s("IdempotencyKey")} = btrim(${s("IdempotencyKey")}) AND char_length(${s("IdempotencyKey")}) BETWEEN 1 AND 128 AND ${s("RequestFingerprint")} IS NOT NULL))
+        AND (${s("RequestFingerprint")} IS NULL OR char_length(${s("RequestFingerprint")}) BETWEEN 1 AND 1500) AND ${s("ExpiresAtUtc")} <= ${s("CreatedAtUtc")} + interval '30 days'
         AND (${s("PurposeReference")} IS NULL OR (${s("PurposeReference")} = btrim(${s("PurposeReference")}) AND char_length(${s("PurposeReference")}) BETWEEN 1 AND 200))
-        AND (${s("Reason")} IS NULL OR (${s("Reason")} = btrim(${s("Reason")}) AND char_length(${s("Reason")}) BETWEEN 1 AND 500))
+        AND ${s("Reason")} = btrim(${s("Reason")}) AND char_length(${s("Reason")}) BETWEEN 1 AND 500
         AND (${s("ReleaseReason")} IS NULL OR (${s("ReleaseReason")} = btrim(${s("ReleaseReason")}) AND char_length(${s("ReleaseReason")}) BETWEEN 1 AND 500))),
     CONSTRAINT ${s("CkState")} CHECK (
-        (${s("Status")} = 1 AND ${s("ReleasedBy")} IS NULL AND ${s("ReleasedAtUtc")} IS NULL AND ${s("ReleaseKind")} IS NULL AND ${s("ReleaseReason")} IS NULL AND ${s("ResolutionRef")} IS NULL)
-        OR (${s("Status")} = 2 AND ${s("ReleasedBy")} IS NOT NULL AND ${s("ReleasedAtUtc")} IS NOT NULL AND ${s("ReleaseKind")} IN (1, 2) AND ${s("ReleaseReason")} IS NOT NULL
+        (${s("Status")} = 0 AND ${s("ReleasedBy")} IS NULL AND ${s("ReleasedAtUtc")} IS NULL AND ${s("ReleaseKind")} IS NULL AND ${s("ReleaseReason")} IS NULL AND ${s("ResolutionRef")} IS NULL)
+        OR (${s("Status")} = 1 AND ${s("ReleasedBy")} IS NOT NULL AND ${s("ReleasedAtUtc")} IS NOT NULL AND ${s("ReleaseKind")} IN (1, 2) AND ${s("ReleaseReason")} IS NOT NULL
             AND ((${s("ReleaseKind")} = 2) = (${s("ResolutionRef")} IS NOT NULL)))
-        OR (${s("Status")} = 3 AND ${s("ReleasedBy")} IS NULL AND ${s("ReleasedAtUtc")} IS NOT NULL AND ${s("ReleaseKind")} IS NULL AND ${s("ReleaseReason")} IS NULL AND ${s("ResolutionRef")} IS NULL)
-        OR (${s("Status")} = 4))
+        OR (${s("Status")} = 2 AND ${s("ReleasedBy")} IS NULL AND ${s("ReleasedAtUtc")} IS NOT NULL AND ${s("ReleaseKind")} IS NULL AND ${s("ReleaseReason")} IS NULL AND ${s("ResolutionRef")} IS NULL)
+        OR (${s("Status")} = 3))
 );
 -- the active sum of one position: covers the sum without touching the heap for the quantity and the expiry test (expiry is evaluated against transaction_timestamp() in the ONE shared SQL expression of the application, never in an index predicate)
-CREATE INDEX ${s("IxActive")} ON ${S} (${s("ItemId")}, ${s("WarehouseId")}) INCLUDE (${s("Quantity")}, ${s("ExpiresAtUtc")}) WHERE ${s("Status")} = 1;
+CREATE INDEX ${s("IxActive")} ON ${S} (${s("ItemId")}, ${s("WarehouseId")}) INCLUDE (${s("Quantity")}, ${s("ExpiresAtUtc")}) WHERE ${s("Status")} = 0;
 
 CREATE FUNCTION ${s("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -62,7 +98,7 @@ DECLARE
     wh_active boolean;
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NEW.${s("Status")} <> 1 OR NEW.${s("Revision")} <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
+        IF NEW.${s("Status")} <> 0 OR NEW.${s("Revision")} <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
         IF NEW.${s("CreatedAtUtc")} > transaction_timestamp() THEN RAISE EXCEPTION 'the creation time of a reservation is not in the future (review L-5: the 30-day maximum is measured from a real instant)'; END IF;
         IF NEW.${s("ExpiresAtUtc")} <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;
         SELECT i.[[Item.ItemType]], i.[[Item.IsLot]], i.[[Item.IsSerial]], i.[[Item.HasExpiry]], i.[[Item.IsActive]] INTO goods, is_lot, is_serial, has_expiry, item_active FROM [[Item.Table]] i WHERE i.[[Item.Id]] = NEW.${s("ItemId")};
@@ -73,15 +109,22 @@ BEGIN
         RETURN NEW;
     END IF;
     IF NEW.${s("Id")} <> OLD.${s("Id")} OR NEW.${s("ItemId")} <> OLD.${s("ItemId")} OR NEW.${s("WarehouseId")} <> OLD.${s("WarehouseId")} OR NEW.${s("Quantity")} <> OLD.${s("Quantity")}
-       OR NEW.${s("PurposeReference")} IS DISTINCT FROM OLD.${s("PurposeReference")} OR NEW.${s("Reason")} IS DISTINCT FROM OLD.${s("Reason")} OR NEW.${s("IdempotencyKey")} <> OLD.${s("IdempotencyKey")}
+       OR NEW.${s("PurposeReference")} IS DISTINCT FROM OLD.${s("PurposeReference")} OR NEW.${s("Reason")} IS DISTINCT FROM OLD.${s("Reason")} OR NEW.${s("IdempotencyKey")} IS DISTINCT FROM OLD.${s("IdempotencyKey")} OR NEW.${s("RequestFingerprint")} IS DISTINCT FROM OLD.${s("RequestFingerprint")}
        OR NEW.${s("CreatedBy")} <> OLD.${s("CreatedBy")} OR NEW.${s("CreatedAtUtc")} <> OLD.${s("CreatedAtUtc")} OR NEW.${s("ExpiresAtUtc")} <> OLD.${s("ExpiresAtUtc")} THEN
         RAISE EXCEPTION 'the item, warehouse, quantity, expiry and creation stamps of a reservation never change (a correction is a new reservation)'; END IF;
     IF NEW.${s("Revision")} <> OLD.${s("Revision")} + 1 THEN RAISE EXCEPTION 'the revision of a reservation advances by one'; END IF;
-    IF OLD.${s("Status")} <> 1 THEN RAISE EXCEPTION 'a reservation that left the active state is final'; END IF;
+    IF OLD.${s("Status")} <> 0 THEN RAISE EXCEPTION 'a reservation that left the active state is final'; END IF;
     -- review M-5: the database clock decides, never a caller-supplied timestamp
-    IF NEW.${s("Status")} = 3 AND transaction_timestamp() < OLD.${s("ExpiresAtUtc")} THEN RAISE EXCEPTION 'a reservation is marked expired at or after its expiry only'; END IF;
+    IF NEW.${s("Status")} = 2 AND transaction_timestamp() < OLD.${s("ExpiresAtUtc")} THEN RAISE EXCEPTION 'a reservation is marked expired at or after its expiry only'; END IF;
     IF NEW.${s("ReleasedAtUtc")} > transaction_timestamp() OR NEW.${s("ReleasedAtUtc")} < OLD.${s("CreatedAtUtc")} THEN RAISE EXCEPTION 'the release time is not in the future and not before the creation'; END IF;
-    IF NEW.${s("Status")} NOT IN (2, 3) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
+    IF NEW.${s("Status")} NOT IN (1, 2) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
+    -- D-662 stale check in the database: a Q-R7 release must be named by the stored resolution record of the same position at the CURRENT revision of this reservation
+    IF NEW.${s("Status")} = 1 AND NEW.${s("ReleaseKind")} = 2 THEN
+        IF NOT EXISTS (SELECT 1 FROM ${RI} x JOIN ${R} y ON y.${r("Id")} = x.${ri("ResolutionId")}
+                       WHERE x.${ri("ResolutionId")} = NEW.${s("ResolutionRef")} AND x.${ri("ReservationId")} = OLD.${s("Id")} AND x.${ri("RevisionAtSelection")} = OLD.${s("Revision")}
+                         AND y.${r("ItemId")} = OLD.${s("ItemId")} AND y.${r("WarehouseId")} = OLD.${s("WarehouseId")}) THEN
+            RAISE EXCEPTION 'a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)'; END IF;
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -93,5 +136,31 @@ $$;
 CREATE TRIGGER ${s("TrRow")} BEFORE INSERT OR UPDATE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnGuard")}();
 CREATE TRIGGER ${s("TrDelete")} BEFORE DELETE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnRefuse")}();
 CREATE TRIGGER ${s("TrTruncate")} BEFORE TRUNCATE ON ${S} FOR EACH STATEMENT EXECUTE FUNCTION ${s("FnRefuse")}();
+
+-- Q-R7 selected reservations of a resolution record: one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY.
+CREATE TABLE ${RI} (
+    ${ri("ResolutionId")} uuid NOT NULL,
+    ${ri("ReservationId")} uuid NOT NULL,
+    ${ri("RevisionAtSelection")} bigint NOT NULL,
+    CONSTRAINT ${ri("Pk")} PRIMARY KEY (${ri("ResolutionId")}, ${ri("ReservationId")}),
+    CONSTRAINT ${ri("FkResolution")} FOREIGN KEY (${ri("ResolutionId")}) REFERENCES ${R} (${r("Id")}),
+    CONSTRAINT ${ri("FkReservation")} FOREIGN KEY (${ri("ReservationId")}) REFERENCES ${S} (${s("Id")}),
+    CONSTRAINT ${ri("CkValues")} CHECK (${ri("RevisionAtSelection")} >= 1)
+);
+CREATE INDEX ${ri("IxReservation")} ON ${RI} (${ri("ReservationId")});
+CREATE FUNCTION ${ri("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NOT EXISTS (SELECT 1 FROM ${S} a JOIN ${R} b ON b.${r("Id")} = NEW.${ri("ResolutionId")}
+                       WHERE a.${s("Id")} = NEW.${ri("ReservationId")} AND a.${s("ItemId")} = b.${r("ItemId")} AND a.${s("WarehouseId")} = b.${r("WarehouseId")}
+                         AND a.${s("Status")} = 0 AND a.${s("Revision")} = NEW.${ri("RevisionAtSelection")}) THEN
+            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision (resolution_stale)'; END IF;
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'the selected reservations of a resolution record are written once and never changed or deleted';
+END;
+$$;
+CREATE TRIGGER ${ri("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${RI} FOR EACH ROW EXECUTE FUNCTION ${ri("FnGuard")}();
+CREATE TRIGGER ${ri("TrTruncate")} BEFORE TRUNCATE ON ${RI} FOR EACH STATEMENT EXECUTE FUNCTION ${ri("FnGuard")}();
 `,
 });

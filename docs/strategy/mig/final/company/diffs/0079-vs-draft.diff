@@ -1,6 +1,141 @@
-1c1
+1,2c1,2
 < -- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration 0079 (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): stock reservations.
+< -- Forward-only and ADDITIVE: ONE new table, its guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 ---
-> -- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration 0079 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations.
-57a58
+> -- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration 0079 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): stock reservations and the Q-R7 resolution record (REVISED per the Opus accounting review resv-qr7-accounting-review-2026-12-15 H-1, M-1, L-1, L-2 and D-662).
+> -- Forward-only and ADDITIVE: THREE new tables (the stock reservation, the Q-R7 resolution record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
+4,6c4,6
+< -- ASSUMPTIONS (proposals): (A1) status values 1 active, 2 released, 3 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 4 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 4);
+< -- (A2) the idempotency key is unique per company (contract 4.2 says the engine convention is reused; the exact scope is an implementation choice); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4) Q-R7: a release made to resolve a reversal conflict carries release_kind 2 and a non-null resolution reference (the id of the audited, authorized resolution record of the Q-R7 workflow, see docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md);
+< -- the database cannot verify the authorization itself, only that the reference is present. The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
+---
+> -- ASSUMPTIONS (proposals): (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
+> -- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the record is written once, at approval, by a requester and a DIFFERENT approver, with the shortfall at selection and the revision of every selected reservation.
+> -- The database proves the record exists, its position, the selected reservation and its revision, and that requester and approver differ; it cannot prove the permission of either user (application test) and does not check that the selected quantity covers the shortfall or that the reference names a real reversal (application: the reference text is the reversal reference of the design, its type is NOT specified there). The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
+8a9,39
+> -- Q-R7 resolution record (D-662, RESERVATION-REVERSAL-RESOLUTION-DESIGN.md section 3): INSERT-ONLY, written once at approval; the maker (requested_by) and the checker (approved_by) differ. Created BEFORE the reservation table because a release references it.
+> CREATE TABLE t_1006366a (
+>     c_96da1fa5 uuid NOT NULL,
+>     c_7f408c9e uuid NOT NULL,
+>     c_33045425 uuid NOT NULL,
+>     c_77641d0d text NOT NULL,
+>     c_592a1b3c numeric(28,10) NOT NULL,
+>     c_da317b1f text NOT NULL,
+>     c_efdc881d uuid NOT NULL,
+>     c_1b64df1e timestamptz NOT NULL,
+>     c_622c20c8 uuid NOT NULL,
+>     c_b64147e7 timestamptz NOT NULL,
+>     CONSTRAINT k_6b97642e PRIMARY KEY (c_96da1fa5),
+>     CONSTRAINT k_04c7d6f0 FOREIGN KEY (c_7f408c9e) REFERENCES t_2f2a7184 (c_be51f22e),
+>     CONSTRAINT k_9e15bb05 FOREIGN KEY (c_33045425) REFERENCES t_d2006f04 (c_a9f73cc2),
+>     CONSTRAINT k_dae4f70e CHECK (c_592a1b3c > 0 AND c_622c20c8 <> c_efdc881d AND c_b64147e7 >= c_1b64df1e
+>         AND c_77641d0d = btrim(c_77641d0d) AND char_length(c_77641d0d) BETWEEN 1 AND 200
+>         AND c_da317b1f = btrim(c_da317b1f) AND char_length(c_da317b1f) BETWEEN 1 AND 500)
+> );
+> CREATE FUNCTION f_7c99e394() RETURNS trigger LANGUAGE plpgsql AS $$
+> BEGIN
+>     IF TG_OP = 'INSERT' THEN
+>         IF NEW.c_b64147e7 > transaction_timestamp() THEN RAISE EXCEPTION 'the approval time of a resolution is not in the future (the database clock decides)'; END IF;
+>         RETURN NEW;
+>     END IF;
+>     RAISE EXCEPTION 'a reservation resolution record is written once and never changed or deleted';
+> END;
+> $$;
+> CREATE TRIGGER r_1c16f773 BEFORE INSERT OR UPDATE OR DELETE ON t_1006366a FOR EACH ROW EXECUTE FUNCTION f_7c99e394();
+> CREATE TRIGGER r_82562b5c BEFORE TRUNCATE ON t_1006366a FOR EACH STATEMENT EXECUTE FUNCTION f_7c99e394();
+> 
+16,17c47,49
+<     c_0e382915 text NULL,
+<     c_b0c57dd1 text NOT NULL,
+---
+>     c_0e382915 text NOT NULL,
+>     c_b0c57dd1 text NULL,
+>     c_573dacb3 text NULL,
+28c60,61
+<     CONSTRAINT k_bdb1680d UNIQUE (c_b0c57dd1),
+---
+>     CONSTRAINT k_bdb1680d UNIQUE (c_75626d8c, c_b0c57dd1),
+>     CONSTRAINT k_6c9aea69 FOREIGN KEY (c_2da65358) REFERENCES t_1006366a (c_96da1fa5),
+31,32c64,66
+<     CONSTRAINT k_1248ae41 CHECK (c_dc933a56 > 0 AND c_9ca283f4 >= 1 AND c_0ecd553e IN (1, 2, 3, 4) AND c_283c196a > c_47a14ac6
+<         AND c_b0c57dd1 = btrim(c_b0c57dd1) AND char_length(c_b0c57dd1) BETWEEN 1 AND 128 AND c_283c196a <= c_47a14ac6 + interval '30 days'
+---
+>     CONSTRAINT k_1248ae41 CHECK (c_dc933a56 > 0 AND c_9ca283f4 >= 1 AND c_0ecd553e IN (0, 1, 2, 3) AND c_283c196a > c_47a14ac6
+>         AND (c_b0c57dd1 IS NULL OR (c_b0c57dd1 = btrim(c_b0c57dd1) AND char_length(c_b0c57dd1) BETWEEN 1 AND 128 AND c_573dacb3 IS NOT NULL))
+>         AND (c_573dacb3 IS NULL OR char_length(c_573dacb3) BETWEEN 1 AND 1500) AND c_283c196a <= c_47a14ac6 + interval '30 days'
+34c68
+<         AND (c_0e382915 IS NULL OR (c_0e382915 = btrim(c_0e382915) AND char_length(c_0e382915) BETWEEN 1 AND 500))
+---
+>         AND c_0e382915 = btrim(c_0e382915) AND char_length(c_0e382915) BETWEEN 1 AND 500
+37,38c71,72
+<         (c_0ecd553e = 1 AND c_1f07ec52 IS NULL AND c_639a3d1d IS NULL AND c_d186c153 IS NULL AND c_0eaee2af IS NULL AND c_2da65358 IS NULL)
+<         OR (c_0ecd553e = 2 AND c_1f07ec52 IS NOT NULL AND c_639a3d1d IS NOT NULL AND c_d186c153 IN (1, 2) AND c_0eaee2af IS NOT NULL
+---
+>         (c_0ecd553e = 0 AND c_1f07ec52 IS NULL AND c_639a3d1d IS NULL AND c_d186c153 IS NULL AND c_0eaee2af IS NULL AND c_2da65358 IS NULL)
+>         OR (c_0ecd553e = 1 AND c_1f07ec52 IS NOT NULL AND c_639a3d1d IS NOT NULL AND c_d186c153 IN (1, 2) AND c_0eaee2af IS NOT NULL
+40,41c74,75
+<         OR (c_0ecd553e = 3 AND c_1f07ec52 IS NULL AND c_639a3d1d IS NOT NULL AND c_d186c153 IS NULL AND c_0eaee2af IS NULL AND c_2da65358 IS NULL)
+<         OR (c_0ecd553e = 4))
+---
+>         OR (c_0ecd553e = 2 AND c_1f07ec52 IS NULL AND c_639a3d1d IS NOT NULL AND c_d186c153 IS NULL AND c_0eaee2af IS NULL AND c_2da65358 IS NULL)
+>         OR (c_0ecd553e = 3))
+44c78
+< CREATE INDEX k_e210ac8e ON t_b28f67a5 (c_81d57a41, c_01c066fb) INCLUDE (c_dc933a56, c_283c196a) WHERE c_0ecd553e = 1;
+---
+> CREATE INDEX k_e210ac8e ON t_b28f67a5 (c_81d57a41, c_01c066fb) INCLUDE (c_dc933a56, c_283c196a) WHERE c_0ecd553e = 0;
+56c90
+<         IF NEW.c_0ecd553e <> 1 OR NEW.c_9ca283f4 <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
+---
+>         IF NEW.c_0ecd553e <> 0 OR NEW.c_9ca283f4 <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
+57a92
 >         IF NEW.c_283c196a <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;
+66c101
+<        OR NEW.c_721c2835 IS DISTINCT FROM OLD.c_721c2835 OR NEW.c_0e382915 IS DISTINCT FROM OLD.c_0e382915 OR NEW.c_b0c57dd1 <> OLD.c_b0c57dd1
+---
+>        OR NEW.c_721c2835 IS DISTINCT FROM OLD.c_721c2835 OR NEW.c_0e382915 IS DISTINCT FROM OLD.c_0e382915 OR NEW.c_b0c57dd1 IS DISTINCT FROM OLD.c_b0c57dd1 OR NEW.c_573dacb3 IS DISTINCT FROM OLD.c_573dacb3
+70c105
+<     IF OLD.c_0ecd553e <> 1 THEN RAISE EXCEPTION 'a reservation that left the active state is final'; END IF;
+---
+>     IF OLD.c_0ecd553e <> 0 THEN RAISE EXCEPTION 'a reservation that left the active state is final'; END IF;
+72c107
+<     IF NEW.c_0ecd553e = 3 AND transaction_timestamp() < OLD.c_283c196a THEN RAISE EXCEPTION 'a reservation is marked expired at or after its expiry only'; END IF;
+---
+>     IF NEW.c_0ecd553e = 2 AND transaction_timestamp() < OLD.c_283c196a THEN RAISE EXCEPTION 'a reservation is marked expired at or after its expiry only'; END IF;
+74c109,116
+<     IF NEW.c_0ecd553e NOT IN (2, 3) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
+---
+>     IF NEW.c_0ecd553e NOT IN (1, 2) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
+>     -- D-662 stale check in the database: a Q-R7 release must be named by the stored resolution record of the same position at the CURRENT revision of this reservation
+>     IF NEW.c_0ecd553e = 1 AND NEW.c_d186c153 = 2 THEN
+>         IF NOT EXISTS (SELECT 1 FROM t_bb064b99 x JOIN t_1006366a y ON y.c_96da1fa5 = x.c_14c82da7
+>                        WHERE x.c_14c82da7 = NEW.c_2da65358 AND x.c_5718ef08 = OLD.c_ca5ef27b AND x.c_e9156dd4 = OLD.c_9ca283f4
+>                          AND y.c_7f408c9e = OLD.c_81d57a41 AND y.c_33045425 = OLD.c_01c066fb) THEN
+>             RAISE EXCEPTION 'a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)'; END IF;
+>     END IF;
+85a128,153
+> 
+> -- Q-R7 selected reservations of a resolution record: one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY.
+> CREATE TABLE t_bb064b99 (
+>     c_14c82da7 uuid NOT NULL,
+>     c_5718ef08 uuid NOT NULL,
+>     c_e9156dd4 bigint NOT NULL,
+>     CONSTRAINT k_ac19181d PRIMARY KEY (c_14c82da7, c_5718ef08),
+>     CONSTRAINT k_99b0a22d FOREIGN KEY (c_14c82da7) REFERENCES t_1006366a (c_96da1fa5),
+>     CONSTRAINT k_f04395d7 FOREIGN KEY (c_5718ef08) REFERENCES t_b28f67a5 (c_ca5ef27b),
+>     CONSTRAINT k_8bfaa4fc CHECK (c_e9156dd4 >= 1)
+> );
+> CREATE INDEX k_5259f54b ON t_bb064b99 (c_5718ef08);
+> CREATE FUNCTION f_937529a5() RETURNS trigger LANGUAGE plpgsql AS $$
+> BEGIN
+>     IF TG_OP = 'INSERT' THEN
+>         IF NOT EXISTS (SELECT 1 FROM t_b28f67a5 a JOIN t_1006366a b ON b.c_96da1fa5 = NEW.c_14c82da7
+>                        WHERE a.c_ca5ef27b = NEW.c_5718ef08 AND a.c_81d57a41 = b.c_7f408c9e AND a.c_01c066fb = b.c_33045425
+>                          AND a.c_0ecd553e = 0 AND a.c_9ca283f4 = NEW.c_e9156dd4) THEN
+>             RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision (resolution_stale)'; END IF;
+>         RETURN NEW;
+>     END IF;
+>     RAISE EXCEPTION 'the selected reservations of a resolution record are written once and never changed or deleted';
+> END;
+> $$;
+> CREATE TRIGGER r_fda3beec BEFORE INSERT OR UPDATE OR DELETE ON t_bb064b99 FOR EACH ROW EXECUTE FUNCTION f_937529a5();
+> CREATE TRIGGER r_96bf62dd BEFORE TRUNCATE ON t_bb064b99 FOR EACH STATEMENT EXECUTE FUNCTION f_937529a5();
