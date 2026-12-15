@@ -129,7 +129,7 @@ public static class UpdateFileSteps
 
     /// <summary>The health check hook (D-175 step 8): a false answer or an exception fails the update. Nothing to undo.</summary>
     public static IUpdateStep HealthCheck(IUpdateHealthCheck check) => new UpdateDelegateStep("health-check", _ => "",
-        async (c, ct) => { if (!await check.CheckAsync(c, ct)) throw new UpdateApplyException("health_check_failed"); },
+        async (c, ct) => { if (!await check.CheckAsync(c, ct)) throw new UpdateApplyException((check as IUpdateHealthFailureCode)?.FailureCode ?? "health_check_failed"); },
         (_, _, _) => Task.CompletedTask);
 
     /// <summary>The point of no return (D-176: <c>UpdateApplied</c> is written, then the installation reopens). After this step a failure is forward only.</summary>
