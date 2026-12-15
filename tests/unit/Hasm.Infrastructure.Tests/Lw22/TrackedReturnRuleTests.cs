@@ -42,6 +42,72 @@ public sealed class TrackedReturnRuleTests
     }
 
     [Fact]
+    public void The_identifier_is_trimmed_but_otherwise_matched_exactly()
+    {
+        Assert.True(TrackedReturnRule.Decide(Lot(), Req(id: "  LOT-1 ")).Accepted);
+        Assert.Equal(TrackedReturnRefusal.LineageRequired, TrackedReturnRule.Decide(Lot(), Req(id: "lot-1")).RefusalCode);
+        Assert.Equal(TrackedReturnRefusal.LineageRequired, TrackedReturnRule.Decide(Lot(), Req(id: "LOT-1x")).RefusalCode);
+    }
+
+    [Fact]
+    public void A_refusal_carries_no_disposition_and_an_acceptance_carries_no_refusal_code()
+    {
+        var refused = TrackedReturnRule.Decide(Lot(), Req(0m));
+        Assert.Equal((false, null), (refused.Accepted, refused.Disposition));
+        var ok = TrackedReturnRule.Decide(Lot(), Req());
+        Assert.Equal((true, null), (ok.Accepted, ok.RefusalCode));
+    }
+
+    [Fact]
+    public void Refusal_precedence_is_quantity_then_lineage_then_customer_then_serial_then_balance()
+    {
+        // Every defect at once: the non-positive quantity is reported first.
+        Assert.Equal(TrackedReturnRefusal.NonPositiveQuantity, TrackedReturnRule.Decide(Lot(cust: Guid.NewGuid()), Req(-1m, "nope")).RefusalCode);
+        // Wrong lot AND other customer: lineage wins, so another customer's lot is not even confirmed to exist.
+        Assert.Equal(TrackedReturnRefusal.LineageRequired, TrackedReturnRule.Decide(Lot(cust: Guid.NewGuid()), Req(id: "nope")).RefusalCode);
+        // Other customer AND over-quantity: the customer refusal wins.
+        Assert.Equal(TrackedReturnRefusal.NotDispatchedToCustomer, TrackedReturnRule.Decide(Lot(cust: Guid.NewGuid()), Req(99m)).RefusalCode);
+        // Serial of 2 on a serial already returned: the quantity-shape refusal wins over balance.
+        var returned = new TrackedDispatchFact(Cust, TrackingKind.Serial, "SN-9", 1m, 1m, null);
+        Assert.Equal(TrackedReturnRefusal.SerialQuantityMustBeOne, TrackedReturnRule.Decide(returned, Req(2m, "SN-9", TrackingKind.Serial)).RefusalCode);
+    }
+
+    [Fact]
+    public void Returning_exactly_the_remaining_quantity_is_accepted_and_a_second_full_return_is_refused()
+    {
+        Assert.True(TrackedReturnRule.Decide(Lot(10m, 7m), Req(3m)).Accepted);
+        // After that return the recorded returned quantity is 10; any further return is refused (no double return).
+        Assert.Equal(TrackedReturnRefusal.QuantityExceedsDispatched, TrackedReturnRule.Decide(Lot(10m, 10m), Req(0.001m)).RefusalCode);
+        // Fractional lot quantities are honoured exactly.
+        Assert.True(TrackedReturnRule.Decide(Lot(10m, 9.5m), Req(0.5m)).Accepted);
+        Assert.Equal(TrackedReturnRefusal.QuantityExceedsDispatched, TrackedReturnRule.Decide(Lot(10m, 9.5m), Req(0.501m)).RefusalCode);
+    }
+
+    [Fact]
+    public void A_corrupt_negative_returned_quantity_fails_closed()
+    {
+        Assert.Equal(TrackedReturnRefusal.QuantityExceedsDispatched, TrackedReturnRule.Decide(Lot(10m, -5m), Req(1m)).RefusalCode);
+    }
+
+    [Fact]
+    public void An_expired_over_quantity_return_is_still_refused_and_an_expired_partial_is_not_saleable()
+    {
+        var expired = Today.AddDays(-30);
+        Assert.Equal(TrackedReturnRefusal.QuantityExceedsDispatched, TrackedReturnRule.Decide(Lot(10m, 9m, expired), Req(2m)).RefusalCode);
+        var partial = TrackedReturnRule.Decide(Lot(10m, 5m, expired), Req(5m));
+        Assert.Equal((true, ReturnDisposition.NotSaleable), (partial.Accepted, partial.Disposition));
+        // A serial with an expiry follows the same rule.
+        var serial = new TrackedDispatchFact(Cust, TrackingKind.Serial, "SN-9", 1m, 0m, expired);
+        Assert.Equal(ReturnDisposition.NotSaleable, TrackedReturnRule.Decide(serial, Req(1m, "SN-9", TrackingKind.Serial)).Disposition);
+    }
+
+    [Fact]
+    public void A_null_request_is_a_programming_error()
+    {
+        Assert.Throws<ArgumentNullException>(() => TrackedReturnRule.Decide(Lot(), null!));
+    }
+
+    [Fact]
     public void The_quantity_cannot_exceed_dispatched_minus_returned_and_a_serial_is_exactly_one()
     {
         Assert.True(TrackedReturnRule.Decide(Lot(10m, 8m), Req(2m)).Accepted);
