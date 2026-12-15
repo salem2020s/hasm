@@ -16,6 +16,18 @@ Status: WIRED as a configuration workflow; drafting and approving a policy activ
 | POST | /api/v1/company/flow-mode/drafts/{id}/reject | `company.flowmode.approve` | 200 draft + ETag | 400, 403, 404, 409, 412, 428 | body `{reason}`, 16 KiB (`:45`; service `:354`) |
 | POST | /api/v1/company/flow-mode/drafts/{id}/cancel | `company.flowmode.configure` | 200 draft + ETag | 400, 403, 404, 409, 412, 428 | service `:336` |
 
+## Request fields (create POST and update PUT body `{flow,allowDirect,allowSeparate,reason,acknowledgementText}`; record `FlowModeDraftInput`, `FlowModeValidation.Check`, `FlowModeModel.cs:35`, `:58-77`; errors answer `400 validation_failed` with `fields[{field,code}]`; absent body gives `body` `required`)
+| Field | Rule and codes |
+|---|---|
+| `flow` | one of `sales_outbound`, `purchase_inbound` (a CLOSED list owned by code, `BusinessFlows.All`; `unknown_flow`); on update a different flow gives `flow_cannot_change` |
+| `allowDirect`, `allowSeparate` | booleans; at least one must be true (`allowedModes` `at_least_one_mode`) |
+| `reason` | required after trimming (`required`); at most 500 characters, no control characters (`invalid_text`) |
+| `acknowledgementText` | allowed only when BOTH modes are allowed (`only_when_both_modes`); at most 1000 characters; control characters other than newline, carriage return and tab are refused (`invalid_text`); required at SUBMIT when both modes are allowed (`acknowledgement_required`) |
+| reject body `{reason}` | 1 to 500 characters without control characters (`reason_required`, `FlowModePolicyService.cs:185`) |
+| list queries | `flow` must be known (`unknown_flow`); a `status` that does not parse gives `status` `invalid_request` |
+
+Draft status (persisted): 1 draft, 2 submitted, 3 approved, 4 rejected, 5 cancelled. The approved policy carries a content hash (SHA-256 over flow, version, the two flags, reason and acknowledgement; PostgreSQL recomputes it, `FlowModeModel.cs:43-55`).
+
 ## Notes
 Draft status values: `draft`, `submitted`, `approved`, `rejected`, `cancelled` (`:49`). Draft body fields: `id,flow,allowDirect,allowSeparate,reason,acknowledgementText,status,revision,createdBy,createdAtUtc,lastEditedBy,updatedAtUtc,submittedBy,submittedAtUtc,decidedBy,decidedAtUtc,decisionReason` (`:53-58`). Policy body fields: `id,flow,version,allowDirect,allowSeparate,reason,acknowledgementText,createdBy,...,contentHash` (`:60-64`). Success statuses for create (201) follows the `CreatedEtag` pattern of the sibling group and was not re-read for this file.
 
