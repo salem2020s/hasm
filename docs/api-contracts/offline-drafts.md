@@ -23,16 +23,16 @@ Response `200`: `{ "accepted": true, "code": "ok" | "draft_key_exists", "replayO
 ## Refusal and conflict vocabulary
 | code | HTTP | meaning |
 |---|---|---|
-| `ok` | 200 | the draft would be accepted now |
+| `ok` | 200 | exactly: the checks below passed (shape, registered type and mode, permission on the branch, branch active, party role, document is a draft at `baseRevision`, key probe). NOT a promise of acceptance: the real create/update stays authoritative and revalidates items, units, accounting period, price/currency rules and Trial/licence limits |
 | `forbidden` | 403 | caller lacks the permission on the branch/type |
 | `invalid_request` | 400 | shape error; `fields` lists `{field, code}` (codes as the online create) |
 | `draft_type_not_eligible` | 400 | docType not registered |
 | `draft_sources_unsupported` | 400 | lines carry source references; not revalidated offline (fail-closed) |
 | `draft_conflict` | 409 | the server document is at another revision than `baseRevision`; `currentRevision` returned |
 | `draft_needs_review` | 409 | the draft references something that changed (branch inactive or missing, no party role) or the document is no longer a draft |
-| `draft_license_read_only` | 409 | licence expired: the queue is read-only (rule exists as a tested pure function; Cloud decides where the licence state is read) |
+| `draft_license_read_only` | 409 | APPROVAL refused (licence expired or Trial limit; PHASE-4.7 conflict rule 5, SRS 19.6). Never returned for create, edit or validate: drafts stay creatable and editable offline and online after expiry. The rule exists as the pure function `ApprovalLicenseGate`; approval itself is online and enforced there; Cloud decides where the licence state is read |
 | `draft_key_exists` | 200 | see above |
-| `draft_not_found` | 404 | `documentId` names no document |
+| `draft_not_found` | 404 | `documentId` names no document (only for a caller holding the update permission company-wide; a branch-scoped caller gets `forbidden`, as the online path) |
 
 ## Idempotency (S1 audit result, no migration)
 A create replayed with the same (docType, creator, idempotencyKey) and payload returns the original document (`Replayed=true`); another payload is `idempotency_key_reused`. Edits are fenced by `expectedRevision` (`revision_conflict`). Both columns exist; this phase needs no migration.

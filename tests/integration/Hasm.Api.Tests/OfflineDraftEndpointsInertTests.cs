@@ -1,11 +1,24 @@
 using Hasm.Api.LocalWork;
+using Hasm.Infrastructure.OfflineDrafts;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Hasm.Api.Tests;
 
 /// <summary>LB-3 S0: the offline-draft endpoints exist as an inert class (unmapped, no DI registration), carry exactly the two documented routes, are authorized and bounded. Cloud wires them (REQUEST-001).</summary>
-public sealed class OfflineDraftEndpointsInertTests
+public sealed class OfflineDraftEndpointsInertTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    /// <summary>L-1 (LB-3 review): the routing table of the real host, so mapping from any file (not only Program.cs) is caught. Changes deliberately when Cloud wires the endpoints.</summary>
+    [Fact]
+    public void The_real_host_routing_table_has_no_offline_draft_route_and_no_service()
+    {
+        var paths = factory.Services.GetServices<EndpointDataSource>().SelectMany(s => s.Endpoints).OfType<RouteEndpoint>().Select(e => "/" + (e.RoutePattern.RawText ?? "").Trim('/')).ToList();
+        Assert.DoesNotContain(paths, p => p.Contains("/drafts", StringComparison.OrdinalIgnoreCase));
+        Assert.Null(factory.Services.GetService<OfflineDraftService>());
+    }
+
     private static string Repo()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

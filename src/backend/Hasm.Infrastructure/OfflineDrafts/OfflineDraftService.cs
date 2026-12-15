@@ -45,7 +45,10 @@ public sealed partial class OfflineDraftService(AccessService access, CompanyDat
 
     /// <summary>
     /// Revalidates one queued draft against current server state without persisting anything. Order: shape (400-class) -> type eligibility -> permission on the branch -> reads (branch, party, document revision, key probe).
-    /// A permission refusal never reveals whether a branch, party or document exists.
+    /// A permission refusal never reveals whether a branch, party or document exists. The result <c>ok</c> means exactly: the shape, type, mode, permission, branch active, party role, document status and revision and key probe
+    /// checks listed in the contract passed. It is NOT a promise: the real create stays authoritative and revalidates items, units, accounting period, price/currency rules and Trial/licence limits
+    /// (the online shape validator is private to the commercial service and is deliberately not reused, so the dry run stays free of any online side effect).
+    /// L-2 note: the unregistered-type refusal precedes the permission check because it needs no state and the registered types are already visible to every viewer through the eligible-types list.
     /// </summary>
     public async Task<OfflineDraftVerdict> ValidateAsync(Guid user, Guid company, OfflineDraftRequest? request, CancellationToken ct = default)
     {
@@ -115,7 +118,8 @@ public sealed partial class OfflineDraftService(AccessService access, CompanyDat
         {
             q.Parameters.AddWithValue("i", id);
             await using var r = await q.ExecuteReaderAsync(ct);
-            if (!await r.ReadAsync(ct)) return OfflineDraftVerdict.Refuse(OfflineDraftCodes.NotFound);
+            if (!await r.ReadAsync(ct))   // as the online path (Authorized): only a company-wide holder of the update permission learns that a document does not exist; a branch-scoped caller gets the plain refusal
+                return eff.Has(PermissionCatalog.Codes.CommercialUpdate, ScopeTarget.Company) ? OfflineDraftVerdict.Refuse(OfflineDraftCodes.NotFound) : OfflineDraftVerdict.Refuse(OfflineDraftCodes.Forbidden);
             docBranch = r.GetGuid(0); storedType = r.GetString(1).Trim(); status = r.GetInt16(2); revision = r.GetInt64(3);
         }
         // a caller with no update authority over the document's own branch (or type) gets the same refusal as for any other forbidden call, never a status or revision
@@ -152,8 +156,9 @@ public sealed partial class OfflineDraftService(AccessService access, CompanyDat
     }
 
     /// <summary>
-    /// The licence-expired rule of D-048 as a pure function (test case only in LB-3, not wired): an expired licence leaves the offline queue READ-ONLY, so a draft is never revalidated for create or edit.
-    /// Cloud decides where the licence state is read; Local touches no licensing code.
+    /// The licence rule of docs/PHASE-4.7.md conflict rule (5) and SRS 19.6 as a pure function: an expired licence or an exceeded Trial limit never blocks creating, editing or validating an offline DRAFT
+    /// (create, edit and <see cref="ValidateAsync"/> never consult it); it refuses only APPROVAL. This service has no approve path (approval is online and enforced there), so the function is kept for the approve
+    /// path that Cloud wires; it is not called by any draft operation. Cloud decides where the licence state is read; Local touches no licensing code.
     /// </summary>
-    public static OfflineDraftVerdict? LicenseGate(bool licenseReadOnly) => licenseReadOnly ? OfflineDraftVerdict.Refuse(OfflineDraftCodes.LicenseReadOnly) : null;
+    public static OfflineDraftVerdict? ApprovalLicenseGate(bool licenseReadOnly) => licenseReadOnly ? OfflineDraftVerdict.Refuse(OfflineDraftCodes.LicenseReadOnly) : null;
 }
