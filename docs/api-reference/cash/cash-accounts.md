@@ -18,6 +18,21 @@ Status: WIRED (`MapCashAccountEndpoints`, `src/backend/Hasm.Api/Company/CashAcco
 ## Order of checks
 Session and company; `If-Match` syntax on changing routes (400 `invalid_if_match`); then the service: the caller must hold the permission somewhere (`403`), then the resource is looked up and checked against the permission on the account's branch (`404` like unknown id).
 
+## Request fields (create POST and update PUT; record `CashAccountInput`, validator `CashAccountRules.TryNormalize`)
+All fields are JSON strings except the two ids (GUIDs). Strings are trimmed; an empty string counts as absent. Violations answer `400 validation_failed` with `fields[{field,code}]`.
+
+| Field | Type | Create | Update | Limits and codes |
+|---|---|---|---|---|
+| `kind` | string `cashbox` or `bank` (case-insensitive) | required (`required`) | optional; a different value gives `immutable` | other text `invalid` |
+| `code` | string | required | optional; a different value gives `immutable` | upper-cased; must match `^[A-Z0-9][A-Z0-9._-]{0,29}$` (`invalid`); non-ASCII refused; duplicate gives `409 cash_account_code_taken` |
+| `nameAr`, `nameEn` | string | at least one required (reported as `nameAr` `required`) | same | at most 200 characters each (`too_long`) |
+| `branchId` | GUID | required (empty GUID also `required`) | required | - |
+| `accountId` | GUID (GL account) | required (empty GUID also `required`) | required | must be an active non-group asset account admitting the base currency and not yet bound (`409 gl_account_already_bound` for a bound one; candidates via `gl-candidates`) |
+| `bankName`, `bankBranchName` | string | optional for `bank`; any value for `cashbox` gives `not_allowed_for_cashbox` | same | at most 200 characters (`too_long`) |
+| `accountNumber` | string | optional, `bank` only (`not_allowed_for_cashbox` otherwise) | omitted or the masked value sent back = unchanged | spaces and hyphens removed, upper-cased, 4 to 34 ASCII letters or digits (`invalid`); a value containing `*`, `•` or `·` gives `masked_value`; stored encrypted, never returned in full |
+
+Currency is not a request field: it is the company base currency taken by the service on create (`CashAccountService.cs:102,113`; none selected gives `409 base_currency_not_selected`; a bound GL account not admitting it gives `validation_failed` `accountId` `account_currency_not_base`, `:375`). Body limit 16 KiB.
+
 ## Account body (`Body`, `:50-56`)
 `id,kind(bank|cashbox),code,nameAr,nameEn,branchId,accountId,currency,bankName,bankBranchName,account{id,code,nameAr,nameEn},accountNumberMasked,hasAccountNumber,isActive,revision,createdAtUtc,updatedAtUtc`. The full account number is never part of a list or detail body (`:28-29`).
 
@@ -26,6 +41,7 @@ Cash movement report: `GET /api/v1/company/reports/cash-movement` is documented 
 
 ## Sources
 - `src/backend/Hasm.Api/Company/CashAccountEndpoints.cs:26-157`
+- `src/backend/Hasm.Infrastructure/Cash/CashAccountModel.cs:32` (record), `:49-128` (validator)
 - `src/backend/Hasm.Infrastructure/Cash/CashAccountManagementService.cs:21-87`
 - `src/backend/Hasm.Infrastructure/Cash/CashAccountService.cs:370-371`
 - `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs:379-383`
