@@ -69,10 +69,10 @@ public sealed class ApprovalServiceClaimPort(ApprovalService approvals, AuditTra
 {
     public async Task<string?> ClaimAsync(ApprovalOperation operation, ApprovalPayload payload, CancellationToken ct)
     {
+        if (executorUserId == Guid.Empty) return "executor_required";   // before any connection is opened (IDN-004 L-6)
         await using var conn = new NpgsqlConnection(systemConnectionString);
         await conn.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
-        if (executorUserId == Guid.Empty) return "executor_required";
         var claim = new ApprovalClaim(approvals, requestId, executedBy) { ExecutorUserId = executorUserId };
         var result = await approvals.ClaimAsync(conn, tx, claim, operation, payload, ct);
         if (!result.IsOk) return result.Code ?? "approval_refused";

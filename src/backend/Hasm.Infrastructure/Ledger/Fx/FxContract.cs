@@ -9,7 +9,7 @@ public enum FxRateStatus { Proposed = 1, Confirmed = 2, Superseded = 3, Rejected
 /// <summary>A sourced rate record (evidence and confirmation layer; D-646 FX-3). Rate direction as <see cref="CurrencyMath"/>: base units per one foreign unit.</summary>
 public sealed record FxSourcedRate(long Id, string CurrencyCode, FxRateKind Kind, decimal Rate, DateOnly EffectiveDate, Guid EnteredBy, FxRateStatus Status, Guid? ConfirmedBy, string? EvidenceReference, string? MethodNote, long? SupersedesId = null, string? DecisionNote = null);
 
-/// <summary>Catalogue permission codes this contract relies on (all already in PermissionCatalog; no gap, none invented).</summary>
+/// <summary>Catalogue permission codes this contract relies on (all already in PermissionCatalog; none invented). FXQ-6 of the 0082 package names DRAFT codes (company.fx.rates.enter/.confirm, classification propose/approve) that do not exist in the catalogue; reconciling or adding codes needs the owner's permission authorization (D-554 pattern), so these existing codes stay until then (see docs/review-records/idn004-cu10-followups.md).</summary>
 public static class FxPermissionCodes
 {
     public const string EnterRate = "company.exchangerates.create";
@@ -138,8 +138,8 @@ public sealed class FxRevaluationService(FxRevaluationGate gate, IFxClassificati
         foreach (var b in balances)
         {
             if (!cfg.TryClassify(b.AccountId, asOf, out var cls)) return Blocked(FxRevaluationBlock.UnclassifiedAccount, b.AccountId, b.CurrencyCode);
-            if (cls != FxAccountClass.Monetary) continue;
-            if (b.ForeignOutstanding < 0 || b.CarryingBase < 0) return Blocked(FxRevaluationBlock.InvalidBalance, b.AccountId, b.CurrencyCode);   // NonMonetary and Excluded are never remeasured
+            if (cls != FxAccountClass.Monetary) continue;   // NonMonetary and Excluded are never remeasured
+            if (b.ForeignOutstanding < 0 || b.CarryingBase < 0) return Blocked(FxRevaluationBlock.InvalidBalance, b.AccountId, b.CurrencyCode);
             var rate = rates.FindConfirmedClosing(b.CurrencyCode, asOf);
             if (rate is null || !FxRateControl.UsableForRevaluation(rate) || !string.Equals(rate.CurrencyCode, b.CurrencyCode, StringComparison.OrdinalIgnoreCase) || rate.EffectiveDate != asOf) return Blocked(FxRevaluationBlock.MissingConfirmedClosingRate, b.AccountId, b.CurrencyCode);
             var delta = FxDifferenceArithmetic.RemeasurementDifference(b.Side, b.ForeignOutstanding, b.CarryingBase, rate.Rate, baseMinorUnits);
