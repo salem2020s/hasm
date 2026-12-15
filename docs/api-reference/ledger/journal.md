@@ -19,6 +19,26 @@ Status: WIRED (`MapJournalEndpoints`, `src/backend/Hasm.Api/Company/JournalEndpo
 | GET | /api/v1/company/ledger-settings | `company.ledgersettings.view` (company) | 200 `{roundingAccountId,revision,configured}` + ETag | 403 | `:145-150`; service `LedgerSettingsService.cs:100` |
 | PUT | /api/v1/company/ledger-settings | `company.ledgersettings.configure` (company) | 200 settings + ETag | 400 invalid_if_match, 403, 412, 428 | body limit 512 KiB (`:35`, `:152-158`); service `:103` |
 
+## Request fields (create POST and update PUT; records `JournalInput`, `JournalLineInput`, `JournalModel.cs:42-44`; checks in `JournalService.cs:533-670`; errors answer `400 validation_failed` with `fields[{field,code}]`)
+| Field | Rule and codes |
+|---|---|
+| `entryDate` | required (`required`); 2000-01-01 to 2100-12-31 (`out_of_range`) |
+| `description` | optional; trimmed, NFC; at most 500 characters (`too_long`) |
+| `branchId` | required (`required`); must exist (`branch_not_found`) and be active (`branch_inactive`) |
+| `adjustsId` | optional GUID of an entry the new one adjusts; an unknown one gives `adjustsId` `entry_not_found` (`:240`) |
+| `lines[]` | required and not empty (`required`); at most 500 (`too_many`) |
+| `lines[i].accountId` | required (`required`); must exist (`account_not_found`) and be a postable account: active and not a group (`account_not_postable`) |
+| `lines[i].currency` | optional, default the base currency; upper-cased; must be enabled (`currency_not_enabled`) with defined minor units (`currency_minor_units_undefined`); a base-only account refuses another currency and a specific-currency account refuses a different one (`currency_policy_violation`) |
+| `lines[i].debit`, `lines[i].credit` | exactly one positive: both or neither gives `credit` `debit_and_credit` or `debit` `amount_required`; negative gives `must_not_be_negative`; at most 999 999 999 999 999 (`out_of_range`); no more decimals than the line currency minor units (`too_many_decimals`); a base amount that rounds to zero gives `base_amount_rounds_to_zero` |
+| `lines[i].branchId` | optional (default the entry branch); `branch_not_found`, `branch_inactive` |
+| `lines[i].rateOverride`, `lines[i].rateOverrideReason` | only for a non-base currency (`not_allowed_for_base_currency` otherwise) and only for a caller holding the rate-override permission (otherwise `403 rate_override_forbidden`); the reason is required, 5 to 200 characters (`required`, `too_long`); the override must be a valid rate (`out_of_range` for non-positive or too large, else the shared rate codes). Without an override the effective rate of the entry date is used (`rate_missing` when none) |
+| `lines[i].allocations[]` | cost-centre allocations; at most 50 per line (`too_many`); a line uses percentages or amounts, never both (`percent_and_amount_mixed`); percentages total exactly 100. The remaining allocation rules (leaf, active, distinct centres, amount totals, cost-centre policy) were NOT re-read here |
+
+### Other bodies
+- Decision POST `{approve,comment}` (`ApprovalDecisionInput`, `:359-362`): `approve` required (`required`); a rejection needs a `comment` (`required`); at most 500 characters (`too_long`).
+- Reverse POST `{entryDate,description}` (`ReversalInput`, `:519-525`): `entryDate` required (`required`), `description` at most 500 characters; `If-Match` required (`428 precondition_required`). An entry owned by a cash voucher cannot be reversed here (`VoucherOwnedEntryProtection`).
+- Ledger settings PUT `{roundingAccountId}` (`LedgerSettingsInput`): the body must be present (`body` `required`, `TryNormalizeSettings`); the rounding-account rules are in `LedgerSettingsService` and were NOT re-read here.
+
 ## Order of checks
 Session and company; for `Run` routes the `If-Match` syntax (`400 invalid_if_match`, `JournalEndpoints.cs:131`); then the entry is loaded and the permission is evaluated against every branch the entry touches (`JournalManagementService.cs:74-80`). The list route refuses an unknown `status` with `400 invalid_status` before any permission check (`:89`).
 
