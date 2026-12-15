@@ -181,13 +181,27 @@ public class CommercialDocumentCloserMigrationTests : PostgresTestBase
             Assert.Equal(CreateUserStatus.Created, created.Status);
             return created.User!;
         }
+        // the schema is BEFORE the emergency flag column (system migration 0048), which the current access service reads, so memberships, assignments and the custom role are written by plain SQL with the columns of the old schema
+        await using var db = new NpgsqlConnection(connection);
+        await db.OpenAsync();
+        async Task Exec(string sql, params (string Name, object? Value)[] ps)
+        {
+            await using var cmd = new NpgsqlCommand(sql, db);
+            foreach (var (n, v) in ps) cmd.Parameters.AddWithValue(n, v ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        async Task Member(Guid user, Guid? grantedBy) => await Exec($"INSERT INTO {SystemSchema.UserCompanyAccess.Table} ({SystemSchema.UserCompanyAccess.UserId},{SystemSchema.UserCompanyAccess.CompanyId},{SystemSchema.UserCompanyAccess.GrantedAtUtc},{SystemSchema.UserCompanyAccess.GrantedBy}) VALUES (@u,@c,now(),@g)", ("u", user), ("c", company), ("g", grantedBy));
+        async Task Assign(Guid user, Guid role) => await Exec($"INSERT INTO {Ra.Table} ({Ra.Id},{Ra.UserId},{Ra.CompanyId},{Ra.RoleId},{Ra.ScopeKind},{Ra.ScopeId},{Ra.GrantedAtUtc},{Ra.GrantedBy}) VALUES (@i,@u,@c,@r,0,NULL,now(),NULL)", ("i", Guid.NewGuid()), ("u", user), ("c", company), ("r", role));
         var admin = await User("upgrade-admin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await access.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
+        await Member(admin.Id, null);
+        await Assign(admin.Id, PresetRoles.CompanyAdministratorId);
         var approver = await User("upgrade-approver");
-        Assert.True((await access.GrantMembershipAsync(admin.Id, company, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await access.GrantCommercialApproverUnapprovedAsync(approver.Login, company));
-        var custom = await access.CreateRoleAsync(admin.Id, company, "clerk", [PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialUpdate, PermissionCatalog.Codes.CommercialCancel]);
-        Assert.True(custom.IsOk, custom.Code);
+        await Member(approver.Id, admin.Id);
+        await Assign(approver.Id, PresetRoles.CommercialApproverId);
+        var clerk = Guid.NewGuid();
+        await Exec($"INSERT INTO {Ro.Table} ({Ro.Id},{Ro.CompanyId},{Ro.PresetKey},{Ro.Name},{Ro.IsActive},{Ro.CreatedAtUtc},{Ro.CreatedBy},{Ro.UpdatedAtUtc}) VALUES (@i,@c,NULL,'clerk',true,now(),@a,now())", ("i", clerk), ("c", company), ("a", admin.Id));
+        foreach (var code in new[] { PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialUpdate, PermissionCatalog.Codes.CommercialCancel })
+            await Exec($"INSERT INTO {Rp.Table} ({Rp.RoleId},{Rp.Permission}) VALUES (@r,@p)", ("r", clerk), ("p", code));
 
         var rolesBefore = await Rows(Ro.Table);
         var permissionsBefore = await Rows(Rp.Table);
