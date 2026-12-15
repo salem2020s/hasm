@@ -163,7 +163,8 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ].map((c) => [c, "backup destination-protection and audit-epoch cutover engines (Backup/DestinationProtection.cs, Backup/Cutover/AuditEpochs.cs, Phase CP-9a, code only): refusal tokens of inert engines with no Hasm.Api endpoint and no caller; translate AR and EN when the backup endpoint slice is added"])),
   ...Object.fromEntries([
     "allowlist_downgraded", "allowlist_invalid", "allowlist_key_not_compromised", "allowlist_malformed", "allowlist_signature_invalid", "allowlist_signer_untrusted", "allowlist_unknown_signer", "allowlist_verification_error", "allowlist_wrong_key",
-  ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),  ...Object.fromEntries([
+  ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),
+  ...Object.fromEntries([
     "evidence_seal_mismatch", "period_final_closed", "reopen_already_requested", "reopen_not_enabled", "request_expired", "request_not_approved", "request_not_cancellable", "request_not_found", "session_not_closed", "reason_invalid",
   ].map((c) => [c, "refusal codes of the bank-reconciliation reopen workflow (BankReconciliation/ReconciliationReopenWorkflow, LW-M3): inert, default disabled (reopen_not_enabled), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
   ...Object.fromEntries([
