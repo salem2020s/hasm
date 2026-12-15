@@ -247,6 +247,8 @@ internal sealed class CompensationPlanExecutor(CompanyDatabaseResolver resolver,
 
         // ---- step 8: verification against the derived end state, the compensation journals, the executed status
         await VerifyAsync(work, plan.ItemId, content, ct);
+        // Q-R7 (D-646, review M-2): the per-entry reservation check is skipped inside the epoch; every touched position is checked once, here, so a plan that leaves reserved stock uncovered is refused and rolled back
+        await costing.EnsureReservationsCoveredAsync(work, scope, plan.ItemId, schedule.Operations.SelectMany(o => o.Entries).Select(e => e.WarehouseId), ct);
         await Probe("verified", work);
         await journals.WriteAsync(work, plan.Id, executionId, lineCount, ct);
         await using (var q = new NpgsqlCommand($"UPDATE {CP.Table} SET {CP.Status} = @s, {CP.Revision} = {CP.Revision} + 1, {CP.UpdatedAtUtc} = @at WHERE {CP.Id} = @id AND {CP.Revision} = @rev AND {CP.Status} = @approved", work.Connection, work.Transaction))

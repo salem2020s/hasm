@@ -35,8 +35,10 @@ namespace Hasm.Infrastructure.Costing;
 /// (<c>insufficient_stock</c>). Back-dated entries are refused (<c>backdated_not_supported</c>): back-dated movements need the impact preview and recalculation of a later slice.</para>
 /// <para><b>Corrections.</b> Nothing is edited: a correction is a reversal (compensating entries that restore exactly what was consumed or remove exactly what was received) followed by a new operation.</para>
 /// </summary>
-public sealed partial class InventoryCostingService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, CompanyInventoryService inventory, TimeProvider clock)
+public sealed partial class InventoryCostingService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, CompanyInventoryService inventory, TimeProvider clock, IReservedStockReader? reservedReader = null)
 {
+    private readonly IReservedStockReader reserved = reservedReader ?? new SqlReservedStockReader();
+
     private sealed class Replay : Exception;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -259,6 +261,10 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         var qtyAfter = pos.Quantity + direction * quantity;
         var valueAfter = pos.Value + direction * amount;
         if (qtyAfter.Sign < 0 || valueAfter.Sign < 0) throw new CostingException("insufficient_stock");
+        // Q-R7 (D-646): an outflow may not leave less than the active reservations of the position. Read from the database AFTER the position lock (the caller holds it), a no-op only while the reservations table is absent.
+        // Inside an epoch scope the per-entry check is skipped (the compensation schedule dips below the final quantity on purpose, review M-2): the executor runs EnsureReservationsCoveredAsync once per position at the end of the plan.
+        if (direction < 0 && cx.Scope is null)
+            await ReservationPostingRule.EnsureCoveredAsync(reserved, cx.Work, pos.ItemId, pos.WarehouseId, Q(qtyAfter), ct);
         // Phase 3.8B-3 (R3, D4): while a negative-stock obligation of this item and warehouse is open the position holds nothing; no inflow enters it except through the caller that settles or reverses the obligation
         if (direction > 0 && !cx.ObligationAware.Contains((pos.ItemId, pos.WarehouseId)))
         {
