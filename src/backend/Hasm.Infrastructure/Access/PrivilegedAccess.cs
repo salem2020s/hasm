@@ -41,6 +41,8 @@ public static class PrivilegedAccess
         "company.stockreassignment",
         // review L2 of PR #172 (when in doubt, privileged): the ledger settings and the cost-center policies configure which controls apply to postings (the journal controls and the cost-center requirement), so changing them changes what the ledger lets through
         "company.ledgersettings", "company.costcenterpolicies",
+        // D-639 (catalogue-only prerequisites): the read-only migration analysis and the back-date override.
+        "company.migration", "company.backdatedposting",
     };
 
     /// <summary>Individual permissions that are privileged although their resource is ordinary (review M3): <c>company.imports.configure</c> authorizes the import maintenance, including the encryption-key rewrap of imported files.</summary>
@@ -88,6 +90,8 @@ public static class PrivilegedAccess
         "company.printtemplates",
         // LW-M14 wiring (D-638): the document report export (branch) is ordinary.
         "company.documentreports", "company.allocations", "company.allocations.unallocate",
+        // D-639: warehouse-scoped stock reservations (ordinary, no override code) and the closing-rate confirmation sub-resource (Approve is privileged by action).
+        "company.reservations", "company.exchangerates.closing",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>
