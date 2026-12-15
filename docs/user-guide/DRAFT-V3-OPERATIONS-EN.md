@@ -40,7 +40,9 @@ Read [../api-reference/README.md](../api-reference/README.md) first.
 
 ## 5. Linux server package (DRAFT; NOT verified on a real Linux host)
 Source: `scripts/linux/*.sh`, `deploy/linux/*`, [../runbooks/linux/INSTALL.md](../runbooks/linux/INSTALL.md).
-- The package build writes a sorted manifest `SHA256SUMS` over every file, with NUL-safe traversal, and refuses file names with a newline and any symlink or special file.
+- The package build writes a sorted manifest `SHA256SUMS` over every file, with NUL-safe traversal, and refuses file names with a newline or a backslash and any symlink or special file.
+- Extract the archive into a new, empty, root-owned 0700 directory (verify the archive checksum first); see docs/runbooks/linux/INSTALL.md step 2 for why (check-then-use gap between verification and copy).
+- `V3-health-smoke.sh` checks liveness and readiness by exact JSON status. Its test suite was observed by the owner against a loopback stub server only (earlier 11-check version: passed=11 failed=0); this is not validation on a native host.
 - `install-layout.sh` validates the package against that manifest before any other step (also with `--dry-run`) and exits with code 4 and changes nothing on: missing, empty or malformed manifest, missing or extra file, checksum mismatch, duplicate entry, unsafe path, symlink.
 - **Limit:** the manifest is inside the package and unsigned, so it detects damage, not authorship. Authenticity needs the archive checksum from a separate trusted channel; no signature process exists yet.
 - The installer never starts or enables a service and never overwrites a real environment file. The backup unit now declares `Wants=network-online.target` together with its existing `After=`.
