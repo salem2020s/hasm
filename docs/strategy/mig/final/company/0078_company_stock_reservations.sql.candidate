@@ -175,7 +175,7 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM t_b28f67a5 a JOIN t_fe5696fa c ON c.c_61229849 = NEW.c_a2a5166d
                        WHERE c.c_0ccbd1bf = txid_current() AND a.c_ca5ef27b = NEW.c_5718ef08 AND a.c_81d57a41 = c.c_c86cfb93 AND a.c_01c066fb = c.c_7f59f9cc
                          AND a.c_0ecd553e = 0 AND a.c_9ca283f4 = NEW.c_e9156dd4) THEN
-            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
+            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the commit of its request)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'the selected reservations of a resolution request are written once and never changed or deleted';

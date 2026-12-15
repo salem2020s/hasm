@@ -1,3 +1,5 @@
+> **SUPERSEDED BY `LOCAL-VALIDATION-R7-2026-12-15.md` (D-669).** The r6 0078 bytes failed on PostgreSQL (SQLSTATE 42601, unescaped apostrophe); Run B of this document (`validation/r6-run-b`) must NOT be used as evidence. Run A (`validation/r6-run-a`) contains none of 0077..0082 and is unaffected in content, but use the r7 document and branches.
+
 # Local WSL validation of the r6 migration package (2026-12-15)
 
 Status: PROCEDURE for the owner's local WSL environment (owner decision 2026-12-15: begin parallel validation now; the Cloud run continues). Throwaway, UNMERGED, no-PR branches. Results are LOCAL EVIDENCE (never hosted CI, never a full-suite claim by themselves). Validation only: it authorizes no migration, activation, merge or protected change. Exact-hash authorization stays PENDING (r6 package `OWNER-AUTHORIZATION-CONSOLIDATED-2026-12-15-r6.md`). All hashes are for the r6 bytes; any change voids them.

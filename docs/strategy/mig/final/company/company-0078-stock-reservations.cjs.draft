@@ -186,7 +186,7 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM ${S} a JOIN ${RQ} c ON c.${q("Id")} = NEW.${ri("RequestId")}
                        WHERE c.${q("WrittenInXact")} = txid_current() AND a.${s("Id")} = NEW.${ri("ReservationId")} AND a.${s("ItemId")} = c.${q("ItemId")} AND a.${s("WarehouseId")} = c.${q("WarehouseId")}
                          AND a.${s("Status")} = 0 AND a.${s("Revision")} = NEW.${ri("RevisionAtSelection")}) THEN
-            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
+            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the commit of its request)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'the selected reservations of a resolution request are written once and never changed or deleted';
