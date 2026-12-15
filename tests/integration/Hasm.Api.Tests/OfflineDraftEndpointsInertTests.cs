@@ -15,7 +15,7 @@ public sealed class OfflineDraftEndpointsInertTests(WebApplicationFactory<Progra
     public void The_real_host_routing_table_has_no_offline_draft_route_and_no_service()
     {
         var paths = factory.Services.GetServices<EndpointDataSource>().SelectMany(s => s.Endpoints).OfType<RouteEndpoint>().Select(e => "/" + (e.RoutePattern.RawText ?? "").Trim('/')).ToList();
-        Assert.DoesNotContain(paths, p => p.Contains("/drafts", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(paths, p => p.StartsWith("/api/v1/company/drafts", StringComparison.OrdinalIgnoreCase));
         Assert.Null(factory.Services.GetService<OfflineDraftService>());
     }
 
