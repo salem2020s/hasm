@@ -15,6 +15,7 @@ public static partial class CompanySchema
         public const string Reason = "c_7e3222ba";
         public const string RequestedBy = "c_1b6c1dee";
         public const string RequestedAtUtc = "c_c5c4fa44";
+        public const string WrittenInXact = "c_0ccbd1bf";
         public const string Pk = "k_bbdec367";
         public const string FkItem = "k_2c39ca80";
         public const string FkWarehouse = "k_40147cdf";
@@ -31,7 +32,6 @@ public static partial class CompanySchema
         public const string RequestId = "c_eb02e612";
         public const string ApprovedBy = "c_622c20c8";
         public const string ApprovedAtUtc = "c_b64147e7";
-        public const string WrittenInXact = "c_aea92e9f";
         public const string Pk = "k_6b97642e";
         public const string UqRequest = "k_65bb2ac4";
         public const string FkRequest = "k_b5689371";
@@ -40,14 +40,31 @@ public static partial class CompanySchema
         public const string TrTruncate = "r_82562b5c";
     }
 
+    public static class ReservationResolutionItem
+    {
+        public const string Table = "t_bb064b99";
+        public const string RequestId = "c_a2a5166d";
+        public const string ReservationId = "c_5718ef08";
+        public const string RevisionAtSelection = "c_e9156dd4";
+        public const string Pk = "k_ac19181d";
+        public const string FkRequest = "k_35b23d66";
+        public const string FkReservation = "k_f04395d7";
+        public const string CkValues = "k_8bfaa4fc";
+        public const string IxReservation = "k_5259f54b";
+        public const string FnGuard = "f_937529a5";
+        public const string TrRow = "r_fda3beec";
+        public const string TrTruncate = "r_96bf62dd";
+    }
+
     public static class StockReservation
     {
         public const string Table = "t_b28f67a5";
         public const string Id = "c_ca5ef27b";
+        public const string Status = "c_0ecd553e";
+        public const string Revision = "c_9ca283f4";
         public const string ItemId = "c_81d57a41";
         public const string WarehouseId = "c_01c066fb";
         public const string Quantity = "c_dc933a56";
-        public const string Status = "c_0ecd553e";
         public const string PurposeReference = "c_721c2835";
         public const string Reason = "c_0e382915";
         public const string IdempotencyKey = "c_b0c57dd1";
@@ -60,7 +77,6 @@ public static partial class CompanySchema
         public const string ReleaseKind = "c_d186c153";
         public const string ReleaseReason = "c_0eaee2af";
         public const string ResolutionRef = "c_2da65358";
-        public const string Revision = "c_9ca283f4";
         public const string Pk = "k_3c69e5a8";
         public const string UqIdempotency = "k_bdb1680d";
         public const string FkResolution = "k_6c9aea69";
@@ -76,22 +92,6 @@ public static partial class CompanySchema
         public const string TrTruncate = "r_4c0b18cf";
     }
 
-    public static class ReservationResolutionItem
-    {
-        public const string Table = "t_bb064b99";
-        public const string ResolutionId = "c_14c82da7";
-        public const string ReservationId = "c_5718ef08";
-        public const string RevisionAtSelection = "c_e9156dd4";
-        public const string Pk = "k_ac19181d";
-        public const string FkResolution = "k_99b0a22d";
-        public const string FkReservation = "k_f04395d7";
-        public const string CkValues = "k_8bfaa4fc";
-        public const string IxReservation = "k_5259f54b";
-        public const string FnGuard = "f_937529a5";
-        public const string TrRow = "r_fda3beec";
-        public const string TrTruncate = "r_96bf62dd";
-    }
-
     private static IReadOnlyDictionary<string, string> StockReservationMap { get; } = new Dictionary<string, string>
     {
         ["ReservationResolutionRequest"] = ReservationResolutionRequest.Table,
@@ -103,6 +103,7 @@ public static partial class CompanySchema
         ["ReservationResolutionRequest.Reason"] = ReservationResolutionRequest.Reason,
         ["ReservationResolutionRequest.RequestedBy"] = ReservationResolutionRequest.RequestedBy,
         ["ReservationResolutionRequest.RequestedAtUtc"] = ReservationResolutionRequest.RequestedAtUtc,
+        ["ReservationResolutionRequest.WrittenInXact"] = ReservationResolutionRequest.WrittenInXact,
         ["ReservationResolutionRequest.Pk"] = ReservationResolutionRequest.Pk,
         ["ReservationResolutionRequest.FkItem"] = ReservationResolutionRequest.FkItem,
         ["ReservationResolutionRequest.FkWarehouse"] = ReservationResolutionRequest.FkWarehouse,
@@ -115,19 +116,23 @@ public static partial class CompanySchema
         ["ReservationResolution.RequestId"] = ReservationResolution.RequestId,
         ["ReservationResolution.ApprovedBy"] = ReservationResolution.ApprovedBy,
         ["ReservationResolution.ApprovedAtUtc"] = ReservationResolution.ApprovedAtUtc,
-        ["ReservationResolution.WrittenInXact"] = ReservationResolution.WrittenInXact,
         ["ReservationResolution.Pk"] = ReservationResolution.Pk,
         ["ReservationResolution.UqRequest"] = ReservationResolution.UqRequest,
         ["ReservationResolution.FkRequest"] = ReservationResolution.FkRequest,
         ["ReservationResolution.FnGuard"] = ReservationResolution.FnGuard,
-        ["ReservationResolution.TrRow"] = ReservationResolution.TrRow,
-        ["ReservationResolution.TrTruncate"] = ReservationResolution.TrTruncate,
+        ["ReservationResolutionItem"] = ReservationResolutionItem.Table,
+        ["ReservationResolutionItem.RequestId"] = ReservationResolutionItem.RequestId,
         ["StockReservation"] = StockReservation.Table,
         ["StockReservation.Id"] = StockReservation.Id,
+        ["ReservationResolutionItem.ReservationId"] = ReservationResolutionItem.ReservationId,
+        ["StockReservation.Status"] = StockReservation.Status,
+        ["StockReservation.Revision"] = StockReservation.Revision,
+        ["ReservationResolutionItem.RevisionAtSelection"] = ReservationResolutionItem.RevisionAtSelection,
+        ["ReservationResolution.TrRow"] = ReservationResolution.TrRow,
+        ["ReservationResolution.TrTruncate"] = ReservationResolution.TrTruncate,
         ["StockReservation.ItemId"] = StockReservation.ItemId,
         ["StockReservation.WarehouseId"] = StockReservation.WarehouseId,
         ["StockReservation.Quantity"] = StockReservation.Quantity,
-        ["StockReservation.Status"] = StockReservation.Status,
         ["StockReservation.PurposeReference"] = StockReservation.PurposeReference,
         ["StockReservation.Reason"] = StockReservation.Reason,
         ["StockReservation.IdempotencyKey"] = StockReservation.IdempotencyKey,
@@ -140,7 +145,6 @@ public static partial class CompanySchema
         ["StockReservation.ReleaseKind"] = StockReservation.ReleaseKind,
         ["StockReservation.ReleaseReason"] = StockReservation.ReleaseReason,
         ["StockReservation.ResolutionRef"] = StockReservation.ResolutionRef,
-        ["StockReservation.Revision"] = StockReservation.Revision,
         ["StockReservation.Pk"] = StockReservation.Pk,
         ["StockReservation.UqIdempotency"] = StockReservation.UqIdempotency,
         ["StockReservation.FkResolution"] = StockReservation.FkResolution,
@@ -150,16 +154,12 @@ public static partial class CompanySchema
         ["StockReservation.CkState"] = StockReservation.CkState,
         ["StockReservation.IxActive"] = StockReservation.IxActive,
         ["StockReservation.FnGuard"] = StockReservation.FnGuard,
-        ["ReservationResolutionItem"] = ReservationResolutionItem.Table,
-        ["ReservationResolutionItem.ResolutionId"] = ReservationResolutionItem.ResolutionId,
-        ["ReservationResolutionItem.ReservationId"] = ReservationResolutionItem.ReservationId,
-        ["ReservationResolutionItem.RevisionAtSelection"] = ReservationResolutionItem.RevisionAtSelection,
         ["StockReservation.FnRefuse"] = StockReservation.FnRefuse,
         ["StockReservation.TrRow"] = StockReservation.TrRow,
         ["StockReservation.TrDelete"] = StockReservation.TrDelete,
         ["StockReservation.TrTruncate"] = StockReservation.TrTruncate,
         ["ReservationResolutionItem.Pk"] = ReservationResolutionItem.Pk,
-        ["ReservationResolutionItem.FkResolution"] = ReservationResolutionItem.FkResolution,
+        ["ReservationResolutionItem.FkRequest"] = ReservationResolutionItem.FkRequest,
         ["ReservationResolutionItem.FkReservation"] = ReservationResolutionItem.FkReservation,
         ["ReservationResolutionItem.CkValues"] = ReservationResolutionItem.CkValues,
         ["ReservationResolutionItem.IxReservation"] = ReservationResolutionItem.IxReservation,

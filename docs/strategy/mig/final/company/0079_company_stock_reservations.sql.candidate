@@ -17,6 +17,7 @@ CREATE TABLE t_fe5696fa (
     c_7e3222ba text NOT NULL,
     c_1b6c1dee uuid NOT NULL,
     c_c5c4fa44 timestamptz NOT NULL,
+    c_0ccbd1bf bigint NOT NULL DEFAULT txid_current(),
     CONSTRAINT k_bbdec367 PRIMARY KEY (c_61229849),
     CONSTRAINT k_2c39ca80 FOREIGN KEY (c_c86cfb93) REFERENCES t_2f2a7184 (c_be51f22e),
     CONSTRAINT k_40147cdf FOREIGN KEY (c_7f59f9cc) REFERENCES t_d2006f04 (c_a9f73cc2),
@@ -28,6 +29,7 @@ CREATE FUNCTION f_0c5edab8() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.c_c5c4fa44 <> transaction_timestamp() THEN RAISE EXCEPTION 'the request time of a resolution request is the database transaction time (review D2-L1)'; END IF;
+        IF NEW.c_0ccbd1bf <> txid_current() THEN RAISE EXCEPTION 'the transaction stamp of a resolution request is the current transaction (review D3-M1)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'a reservation resolution request is written once and never changed or deleted';
@@ -36,13 +38,12 @@ $$;
 CREATE TRIGGER r_07aaf4b1 BEFORE INSERT OR UPDATE OR DELETE ON t_fe5696fa FOR EACH ROW EXECUTE FUNCTION f_0c5edab8();
 CREATE TRIGGER r_75df6f6a BEFORE TRUNCATE ON t_fe5696fa FOR EACH STATEMENT EXECUTE FUNCTION f_0c5edab8();
 
--- (2) The APPROVAL record: INSERT-ONLY, one per request (unique), written by a DIFFERENT user in the approver's own transaction; position, shortfall, reason and requester are those of the referenced request. written_in_xact binds the record to its transaction (precedent: txid_current() in 0053 and 0067; no system catalog name is used) so the selected reservations can be inserted ONLY in that same transaction: the approved set is frozen at commit (review D2-M1). Over-cover is allowed and not capped (lead decision), no approval validity window in this slice (lead decision).
+-- (2) The APPROVAL record: INSERT-ONLY, one per request (unique), written by a DIFFERENT user in a DIFFERENT transaction than the request; position, shortfall, reason and requester are those of the referenced request. the REQUEST carries written_in_xact (txid_current(), precedent 0053 and 0067) and the requester's selected reservations are inserted ONLY in that transaction, so the requested set is frozen at the request's commit (review D2-M1, D3-M1 b); the approval is refused in the same transaction as its request (D3-M1 a) and re-verifies that every selected reservation is still active at its selected revision. Over-cover is allowed and not capped (lead decision), no approval validity window in this slice (lead decision).
 CREATE TABLE t_1006366a (
     c_96da1fa5 uuid NOT NULL,
     c_eb02e612 uuid NOT NULL,
     c_622c20c8 uuid NOT NULL,
     c_b64147e7 timestamptz NOT NULL,
-    c_aea92e9f bigint NOT NULL DEFAULT txid_current(),
     CONSTRAINT k_6b97642e PRIMARY KEY (c_96da1fa5),
     CONSTRAINT k_65bb2ac4 UNIQUE (c_eb02e612),
     CONSTRAINT k_b5689371 FOREIGN KEY (c_eb02e612) REFERENCES t_fe5696fa (c_61229849)
@@ -56,7 +57,10 @@ BEGIN
         SELECT x.c_1b6c1dee, x.c_c5c4fa44 INTO maker, made FROM t_fe5696fa x WHERE x.c_61229849 = NEW.c_eb02e612;
         IF NEW.c_622c20c8 = maker THEN RAISE EXCEPTION 'a resolution is approved by a different user than the requester (maker-checker)'; END IF;
         IF NEW.c_b64147e7 <> transaction_timestamp() OR NEW.c_b64147e7 < made THEN RAISE EXCEPTION 'the approval time is the database transaction time and not before the request (review D2-L1)'; END IF;
-        IF NEW.c_aea92e9f <> txid_current() THEN RAISE EXCEPTION 'the transaction stamp of a resolution record is the current transaction'; END IF;
+        IF EXISTS (SELECT 1 FROM t_fe5696fa x WHERE x.c_61229849 = NEW.c_eb02e612 AND x.c_0ccbd1bf = txid_current()) THEN RAISE EXCEPTION 'a resolution is approved in a different transaction than its request (review D3-M1: one actor cannot invent a requester)'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM t_bb064b99 y WHERE y.c_a2a5166d = NEW.c_eb02e612) THEN RAISE EXCEPTION 'a resolution request names at least one reservation (resolution_stale)'; END IF;
+        IF EXISTS (SELECT 1 FROM t_bb064b99 y JOIN t_b28f67a5 a ON a.c_ca5ef27b = y.c_5718ef08 WHERE y.c_a2a5166d = NEW.c_eb02e612 AND (a.c_0ecd553e <> 0 OR a.c_9ca283f4 <> y.c_e9156dd4)) THEN
+            RAISE EXCEPTION 'a reservation of the request changed since it was selected (resolution_stale)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'a reservation resolution record is written once and never changed or deleted';
@@ -137,8 +141,8 @@ BEGIN
     IF NEW.c_0ecd553e NOT IN (1, 2) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
     -- D-662 stale check in the database: a Q-R7 release must be named by the stored resolution record of the same position at the CURRENT revision of this reservation
     IF NEW.c_0ecd553e = 1 AND NEW.c_d186c153 = 2 THEN
-        IF NOT EXISTS (SELECT 1 FROM t_bb064b99 x JOIN t_1006366a y ON y.c_96da1fa5 = x.c_14c82da7 JOIN t_fe5696fa z ON z.c_61229849 = y.c_eb02e612
-                       WHERE x.c_14c82da7 = NEW.c_2da65358 AND x.c_5718ef08 = OLD.c_ca5ef27b AND x.c_e9156dd4 = OLD.c_9ca283f4
+        IF NOT EXISTS (SELECT 1 FROM t_1006366a y JOIN t_bb064b99 x ON x.c_a2a5166d = y.c_eb02e612 JOIN t_fe5696fa z ON z.c_61229849 = y.c_eb02e612
+                       WHERE y.c_96da1fa5 = NEW.c_2da65358 AND x.c_5718ef08 = OLD.c_ca5ef27b AND x.c_e9156dd4 = OLD.c_9ca283f4
                          AND z.c_c86cfb93 = OLD.c_81d57a41 AND z.c_7f59f9cc = OLD.c_01c066fb) THEN
             RAISE EXCEPTION 'a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)'; END IF;
     END IF;
@@ -154,13 +158,13 @@ CREATE TRIGGER r_b616196d BEFORE INSERT OR UPDATE ON t_b28f67a5 FOR EACH ROW EXE
 CREATE TRIGGER r_74a1070e BEFORE DELETE ON t_b28f67a5 FOR EACH ROW EXECUTE FUNCTION f_68291f09();
 CREATE TRIGGER r_4c0b18cf BEFORE TRUNCATE ON t_b28f67a5 FOR EACH STATEMENT EXECUTE FUNCTION f_68291f09();
 
--- Q-R7 selected reservations of a resolution record: one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY.
+-- Q-R7 selected reservations of a resolution REQUEST (the requester's chosen set, review D3-M1 b): one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY, inserted only in the request's own transaction.
 CREATE TABLE t_bb064b99 (
-    c_14c82da7 uuid NOT NULL,
+    c_a2a5166d uuid NOT NULL,
     c_5718ef08 uuid NOT NULL,
     c_e9156dd4 bigint NOT NULL,
-    CONSTRAINT k_ac19181d PRIMARY KEY (c_14c82da7, c_5718ef08),
-    CONSTRAINT k_99b0a22d FOREIGN KEY (c_14c82da7) REFERENCES t_1006366a (c_96da1fa5),
+    CONSTRAINT k_ac19181d PRIMARY KEY (c_a2a5166d, c_5718ef08),
+    CONSTRAINT k_35b23d66 FOREIGN KEY (c_a2a5166d) REFERENCES t_fe5696fa (c_61229849),
     CONSTRAINT k_f04395d7 FOREIGN KEY (c_5718ef08) REFERENCES t_b28f67a5 (c_ca5ef27b),
     CONSTRAINT k_8bfaa4fc CHECK (c_e9156dd4 >= 1)
 );
@@ -168,10 +172,10 @@ CREATE INDEX k_5259f54b ON t_bb064b99 (c_5718ef08);
 CREATE FUNCTION f_937529a5() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NOT EXISTS (SELECT 1 FROM t_b28f67a5 a JOIN t_1006366a b ON b.c_96da1fa5 = NEW.c_14c82da7 JOIN t_fe5696fa c ON c.c_61229849 = b.c_eb02e612
-                       WHERE b.c_aea92e9f = txid_current() AND a.c_ca5ef27b = NEW.c_5718ef08 AND a.c_81d57a41 = c.c_c86cfb93 AND a.c_01c066fb = c.c_7f59f9cc
+        IF NOT EXISTS (SELECT 1 FROM t_b28f67a5 a JOIN t_fe5696fa c ON c.c_61229849 = NEW.c_a2a5166d
+                       WHERE c.c_0ccbd1bf = txid_current() AND a.c_ca5ef27b = NEW.c_5718ef08 AND a.c_81d57a41 = c.c_c86cfb93 AND a.c_01c066fb = c.c_7f59f9cc
                          AND a.c_0ecd553e = 0 AND a.c_9ca283f4 = NEW.c_e9156dd4) THEN
-            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote the approval record (resolution_stale; the approved set is frozen at commit)'; END IF;
+            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'the selected reservations of a resolution record are written once and never changed or deleted';
