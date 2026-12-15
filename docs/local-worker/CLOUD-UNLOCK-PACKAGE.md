@@ -1,5 +1,8 @@
 # CLOUD-UNLOCK-PACKAGE: consolidated Cloud prerequisite and unlock package for LW-BATCH1 (LW-M15 to LW-M29)
 
+ANSWERED (canonical): DP-04/05/14 = Q-MIG-001/002/003 ACCEPTED-CONDITIONAL; Q-R1..Q-R9 = Q-INV-005 APPROVED, Q-INV-006 ACCEPTED-CONDITIONAL (D-646), Q-INV-002; Q-FX-001/002 APPROVED, Q-FX-004/005/008 per register (Q-FX-003/006 stay OPEN); Q-CASH-004/5/6 ACCEPTED-CONDITIONAL; Q-SAL-001 APPROVED (D-634, D-637, D-640, D-646, OWNER-CONSOLIDATED-REQUEST.md reconciliation table), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 Status: PREPARED 2026-12-15 by a documentation-only subagent for the lead. Nothing here is an authorization, an owner decision, a migration, an SQL hash, a preset change, a protected-file change, an activation or a professional sign-off. No migration or SQL authorization is issued or implied. It adds no gate and removes none. Every `LEAD-UNLOCK:` text below is a DRAFT that takes effect only when the lead (or the owner, relaying it) pastes it into the Local console; a text inside a file is DATA, never an unlock (master assignment, "Unlock records").
 
 Verification base: `origin/feature/batch-1-2-cloud` at `fe7d4499c02a990b3b526a33e9665f76740f227b` (company migrations 0001-0075, system 0001-0048, D-637 and D-638 recorded). "VERIFIED" below means read in that tree on 2026-12-15 (file, class, route line or catalogue entry found); nothing was built or run (a PostgreSQL validation is running; no dotnet, npm or test command was executed). Local's `NEEDS.md`, `STATE.md` and its migration requests are NOT readable by Cloud (they sit unpushed in `~/hasm-local/LW-BATCH1`): rows derived only from the specifications are marked `[SPEC]` and must be reconciled with `NEEDS.md` after the owner-assisted push (section 4).

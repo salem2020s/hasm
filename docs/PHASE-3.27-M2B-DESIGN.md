@@ -78,6 +78,8 @@ The M2b CODE slice may start now with the fail-closed behaviour (2a option C, re
 - S-5 Classification source (Q1): routine technical choice under D-048 (derivation from existing approved configuration, section 2); becomes an owner question only if a NEW company table is proposed.
 - S-6 Opening cost evidence, FIFO/MovingAverage layers and stock rounding (former Q3, Q4): NOT M2b blockers; they belong to the M6 accounting and costing review (data-migration design sections 8, 12: costing-method interaction of migrated layers, PENDING-EVIDENCE). The `opening_stock` template has no unit-cost column.
 
+ANSWERED (canonical): Q-MIG-001 ACCEPTED-CONDITIONAL (OQ-1), Q-MIG-002 ACCEPTED-CONDITIONAL (OQ-2), Q-MIG-003 for 0049 hash, see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
 **Genuine open owner questions (exactly two), in the blocking-question template of `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` section 6.5:**
 ```
 BLOCKING QUESTION OQ-1 (Phase 3.27, slice M2b): receivables control-account authority for opening items

@@ -1,5 +1,8 @@
 # Phase 3.19 Cheques: plan and owner-authorization needs (slices a, b-core)
 
+ANSWERED (canonical): Q-CASH-004..007 ACCEPTED-CONDITIONAL (= Q-CHQ-1..5: Q-CASH-004=Q-CHQ-1, Q-CASH-005=Q-CHQ-2, Q-CASH-006=Q-CHQ-3, Q-CASH-007=Q-CHQ-4 and Q-CHQ-5), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 Status: PLAN + one pure, unwired, migration-free core. No posting, no migration file, no preset account codes. Sources: ROADMAP 3.19 and OD-13 (APPROVED: per-company policy, no legislation rule hard-coded), playbook AR-32 (ENG/LAW), execution plan 3.19.
 
 ## 1. Slices and status

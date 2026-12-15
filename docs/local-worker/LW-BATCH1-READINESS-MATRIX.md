@@ -1,5 +1,8 @@
 # LW-BATCH1 readiness matrix (LW-M15..LW-M29), Cloud lead, 2026-12-15
 
+ANSWERED (canonical): DP-04/05/14 = Q-MIG-001/002/003 ACCEPTED-CONDITIONAL; Q-R1..Q-R9 = Q-INV-005 APPROVED, Q-INV-006 ACCEPTED-CONDITIONAL (D-646), Q-INV-002; Q-FX-001/002 APPROVED, Q-FX-004/005/008 per register (Q-FX-003/006 stay OPEN); Q-CASH-004/5/6 ACCEPTED-CONDITIONAL; Q-SAL-001 APPROVED (D-634, D-637, D-640, D-646, OWNER-CONSOLIDATED-REQUEST.md reconciliation table), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 Purpose: for each milestone, what Local can complete from a single refresh base, and what can NOT be delivered in advance. Status vocabulary: AVAILABLE (on `feature/batch-1-2-cloud` now, verified), IN FLIGHT (branch exists, not merged), BLOCKED-OWNER, BLOCKED-AUTH (needs exact-hash/protected authorization), NOT BUILT. Nothing here authorizes SQL, a gate or a grant. Source facts: `LW-BATCH1-RECONCILIATION.md` (D.1, C.4-C.6) re-verified against the branch head recorded below. Items marked IN FLIGHT must be merged before the base is built; the matrix is final only when none is left.
 
 | Milestone | Source code / contracts | Permission codes | Schema | Tests / validation | Completable by Local from the base alone? | Residual (cannot be advanced now) |

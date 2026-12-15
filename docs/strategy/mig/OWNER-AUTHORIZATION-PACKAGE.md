@@ -1,5 +1,8 @@
 # Consolidated migration draft package for owner exact-hash authorization (DRAFT ONLY)
 
+ANSWERED (canonical): DP-04/05/14 = Q-MIG-001/002/003 ACCEPTED-CONDITIONAL; Q-R1..Q-R9 = Q-INV-005 APPROVED, Q-INV-006 ACCEPTED-CONDITIONAL (D-646), Q-INV-002; Q-FX-001/002 APPROVED, Q-FX-004/005/008 per register (Q-FX-003/006 stay OPEN); Q-CASH-004/5/6 ACCEPTED-CONDITIONAL; Q-SAL-001 APPROVED (D-634, D-637, D-640, D-646, OWNER-CONSOLIDATED-REQUEST.md reconciliation table), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 Prepared 2026-12-15 on branch `claude/mig-drafts` (base `origin/feature/batch-1-2-cloud` `fe7d4499c`). Method: `sha256sum` of the exact file bytes (LF, ASCII, single trailing LF).
 
 ## 0. The precise statement
