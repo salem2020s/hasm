@@ -52,6 +52,9 @@ public class ReconciliationSessionManagerTests
         public Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long rev, CancellationToken ct) { Calls.Add("Close"); LastActor = (actor, companyId); return Task.FromResult(ConfigResult<ReconciliationSessionView>.Ok(Session! with { IsOpen = false, ClosedBy = actor })); }
         public Task<IReadOnlyList<StatementLine>> UnmatchedStatementLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct) { Calls.Add("StmtLines"); return Task.FromResult(StatementLines); }
         public Task<IReadOnlyList<LedgerCandidate>> UnmatchedLedgerLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct) { Calls.Add("LedgerLines"); return Task.FromResult(LedgerLines); }
+        public IReadOnlyList<BankMatchView> Matches = [];
+        public (Guid Account, Guid Session)? ListedMatchesFor;
+        public Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct) { Calls.Add("ListMatches"); ListedMatchesFor = (bankAccountId, sessionId); return Task.FromResult(Matches); }
     }
 
     private static ReconciliationSessionView OpenSession(Guid? reviewedBy = null, bool open = true) =>

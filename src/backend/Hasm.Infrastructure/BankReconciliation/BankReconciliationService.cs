@@ -449,6 +449,21 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         return await r.ReadAsync(ct) ? new BankMatchView(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetDecimal(4), r.GetGuid(5), r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)) : null;
     }
 
+    /// <summary>
+    /// FIN-12 (LW-M14 N-E-1): the ACTIVE (not voided) matches of ONE session of ONE bank account, in the deterministic order matched-at then id. Scope is applied in the WHERE clause (session AND bank account of the match row), never after the read; a session id of another bank account yields nothing. Read only.
+    /// </summary>
+    public async Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var c = new NpgsqlCommand($"SELECT {Mat.Id}, {Mat.SessionId}, {Mat.StatementLineId}, {Mat.JournalLineId}, {Mat.MatchedAmount}, {Mat.MatchedBy}, {Mat.MatchedAtUtc}, {Mat.VoidedBy}, {Mat.VoidedAtUtc} FROM {Mat.Table} WHERE {Mat.SessionId} = @s AND {Mat.BankAccountId} = @a AND {Mat.VoidedAtUtc} IS NULL ORDER BY {Mat.MatchedAtUtc}, {Mat.Id}", conn);
+        c.Parameters.AddWithValue("s", sessionId);
+        c.Parameters.AddWithValue("a", bankAccountId);
+        var list = new List<BankMatchView>();
+        await using var r = await c.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add(new BankMatchView(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetDecimal(4), r.GetGuid(5), r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)));
+        return list;
+    }
+
     /// <summary>Matchable statement lines of the account (accepted, or held and accepted by a reviewer; never duplicates or undecided held lines) with their UNMATCHED remainder (signed like the statement), for <see cref="StatementMatcher"/>. Fully matched lines are absent.</summary>
     public async Task<IReadOnlyList<StatementLine>> UnmatchedStatementLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct = default)
     {
