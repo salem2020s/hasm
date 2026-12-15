@@ -244,6 +244,8 @@ public class ReservationServiceTests
     {
         Assert.Equal("hours", (await Svc().CreateAsync(U1, Company, Req(hours: 1.00001m))).Fields![0].Field);
         Assert.True((await Svc().CreateAsync(U1, Company, Req(hours: 1.5m))).IsOk);
+        var r = await Svc().CreateAsync(U1, Company, Req(hours: 0.0166667m));   // one minute: not a multiple of 3 minutes
+        Assert.True(r.IsOk); Assert.Equal(r.Value!.CreatedAtUtc.AddMinutes(1), r.Value.ExpiresAtUtc);
     }
 
     // ---- concurrency (position lock stand-in) ----
