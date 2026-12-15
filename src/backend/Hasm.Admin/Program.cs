@@ -1083,32 +1083,14 @@ try
             {
                 var preTrust = UpdateTrust.Parse(File.ReadAllBytes(updateTrustFile!));
                 var verified = UpdatePackageVerifier.VerifyFile(args[1], preTrust, updateEnv);
-                var live = await UpdateLiveFactsReader.ReadAsync(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
-                var report = UpdateJournalPreflight.Evaluate(verified.Manifest, live);
-                var findings = report.Findings.ToList();
-                var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
-                // Check 5 (database part): the database admin may create databases, the role admin may create roles. An unreadable fact is a refusal.
-                var privs = await UpdateLivePreflightReader.ReadAdminPrivilegesAsync(options.BuildSystemConnectionString(admin: true), options.BuildRoleAdminConnectionString(), CancellationToken.None);
-                findings.AddRange(UpdateAdminPrivilegeCheck.Evaluate(privs).Findings);
-                // Check 6 (snapshot only: the trial migration that would be compared against is not built). The roles must at least be readable.
-                var roleNames = await UpdateLivePreflightReader.RuntimeRoleNamesAsync(options, registry, CancellationToken.None);
-                var roles = await UpdateLivePreflightReader.ReadRolesAsync(options.BuildRoleAdminConnectionString(), roleNames, CancellationToken.None);
-                if (roles is null) findings.Add(new("role_snapshot_unreadable", "roles"));
-                // Check 7 runs only when the install directory is stated (the updater cannot guess where the new version goes); otherwise it is reported as NOT run.
-                var spaceRun = updateInstallDir is not null;
-                if (spaceRun)
-                {
-                    var sizes = await UpdateLivePreflightReader.ReadDatabaseSizesAsync(options, registry, CancellationToken.None);
-                    var payload = UpdateLivePreflightReader.PayloadBytes(verified.Manifest);
-                    var free = UpdateLivePreflightReader.FreeBytes(updateInstallDir!);
-                    // The free space of the database host is never visible through SQL: it always needs the typed acknowledgement (D-173 check 7, split model).
-                    var space = sizes is null || payload is null || free is null ? null : new SpaceFacts(sizes, payload.Value, free.Value, null, updateDbSpaceAck);
-                    findings.AddRange(UpdateSpaceCheck.Evaluate(space).Findings);
-                }
+                // CLOUD-OPS-1 C05 (REQUEST-003): the SAME runner the apply re-runs (D-175 step 1); the findings are exactly its findings, in check order
+                var preResult = await UpdatePreflightRunner.RunAsync(new LiveUpdatePreflightFacts(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true))), verified.Manifest, updateInstallDir, updateDbSpaceAck, CancellationToken.None);
+                var findings = preResult.Findings.ToList();
+                var spaceRun = preResult.SpaceChecked;
                 foreach (var f in findings) Console.Error.WriteLine($"Refused: {f.Code} ({f.Tag}).");
                 var ok = findings.Count == 0;
                 Console.WriteLine(ok
-                    ? $"Preflight ok for package version {verified.Manifest.Version}: {live.Count} database(s); checks 3, 5 (database part) and 6 (snapshot readable only)" + (spaceRun ? " and 7" : "; check 7 NOT run (no --install-dir)") + ". Trial migration was NOT run. Nothing was changed."
+                    ? $"Preflight ok for package version {verified.Manifest.Version}: {preResult.LiveDatabases} database(s); checks 3, 5 (database part) and 6 (snapshot readable only)" + (spaceRun ? " and 7" : "; check 7 NOT run (no --install-dir)") + ". Trial migration was NOT run. Nothing was changed."
                     : "Preflight refused. Nothing was changed.");
                 return ok ? Ok : Failed;
             }
@@ -1409,7 +1391,7 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null);
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null, UpdateApplyCommands.DbSpaceAckOf(args));
         return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }

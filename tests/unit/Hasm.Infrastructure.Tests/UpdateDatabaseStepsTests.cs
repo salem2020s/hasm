@@ -158,6 +158,16 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         }
     }
 
+    private sealed class NoFacts : IUpdatePreflightFacts
+    {
+        public Task<IReadOnlyList<LiveDatabaseFacts>> ReadLiveFactsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<AdminPrivilegeFacts?> ReadAdminPrivilegesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<RoleFacts>?> ReadRuntimeRolesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DatabaseSize>?> ReadDatabaseSizesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public long? PayloadBytes(UpdateManifest manifest) => throw new NotSupportedException();
+        public long? FreeBytes(string directory) => throw new NotSupportedException();
+    }
+
     private sealed class NoLocks : IUpdateWindowLocks
     {
         private sealed class L(UpdateWindowLockKind k) : IUpdateWindowLock { public UpdateWindowLockKind Kind => k; public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
@@ -1030,15 +1040,16 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     public async Task The_real_ports_cannot_be_built_without_the_approval_gate_or_the_audit_writer()
     {
         var r = NewRig();
-        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, null!, new UpdateWindowLockHolder(new NoLocks())));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, null!, new FakeGate(), new UpdateWindowLockHolder(new NoLocks())));
-        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, null!, new UpdateWindowLockHolder(new NoLocks()), new NoFacts()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, null!, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts()));
+        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts());
         Assert.NotNull(ports.Approval); Assert.NotNull(ports.Audit);
         var names = ports.Plan().Select(s => s.Name).ToList();
         // C04: the window lock steps are FIRST (before the marker) and LAST (after reopen) because CreateAsync requires the holder
-        Assert.Equal(["window-locks-acquire", "open-marker", "stage", "quiesce", "audit-started", "pre-update-backup", "copy-system", "copy-11111111111111111111111111111111", "copy-22222222222222222222222222222222", "install", "switch",
+        Assert.Equal(["window-locks-acquire", "open-marker", "stage", "preflight-rerun", "quiesce", "audit-started", "pre-update-backup", "copy-system", "copy-11111111111111111111111111111111", "copy-22222222222222222222222222222222", "install", "switch",
             "migrate-system", "migrate-11111111111111111111111111111111", "migrate-22222222222222222222222222222222", "health-check", "applied-marker", "reopen", "window-locks-release"], names);
-        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), null!, new NoFacts()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), null!));   // C06: the preflight facts are REQUIRED (the re-run cannot be left out)
     }
 
     [Fact]
@@ -1052,7 +1063,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.False(asked.Wire);
         Assert.Equal("update_apply_prerequisites_unbuilt", asked.RefusalCode);               // M-4: refused with the list while anything is unbuilt
         // the list is pinned: an item leaves it only in the change that builds it (and updates this test and docs/PHASE-4.4.md)
-        Assert.Equal(["trial_migration_on_copies", "preflight_rerun_at_apply", "run_retention_restore_provisioning_locks", "full_health_check", "forward_resume_command",
+        Assert.Equal(["trial_migration_on_copies", "run_retention_restore_provisioning_locks", "full_health_check", "forward_resume_command",
             "runtime_grants_after_migration", "update_commit_and_release"], UpdateApplyReadiness.UnbuiltPrerequisites);
         // and the tool calls it before wiring anything: the default path passes null ports
         var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
@@ -1118,7 +1129,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.False(r.Ops.Dbs.ContainsKey("sysdb"));                                         // no database under the system name
         await Assert.ThrowsAsync<UpdateApplyException>(() => r.Ops.ListTargetsAsync(default));  // the live read really fails now (the registry is unreadable)
         // the real composition path: targets come from the journal, not from the live registry
-        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), default, r.State);
+        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), default, r.State);
         using var o = new StringWriter(); using var e = new StringWriter();
         UpdateApplyCommands.Run(["update-rollback", "--state-dir", r.State, "--install-dir", r.Install], o, e, ports);
         Assert.Contains("rolled back", e.ToString());
@@ -1126,7 +1137,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         // without the journaled list the factory could not even have been built from the live read
         var r2 = NewRig();
         r2.Ops.Dbs.Remove("sysdb");
-        await Assert.ThrowsAsync<UpdateApplyException>(() => UpdateDatabasePorts.CreateAsync(r2.Ops, r2.Migrator, r2.Backup, r2.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks())));
+        await Assert.ThrowsAsync<UpdateApplyException>(() => UpdateDatabasePorts.CreateAsync(r2.Ops, r2.Migrator, r2.Backup, r2.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts()));
         Assert.Empty(UpdateDatabasePorts.JournaledTargets(r2.State));                         // an update that never reached quiesce has no targets and no database intents
     }
 

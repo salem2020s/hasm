@@ -13,7 +13,6 @@ public static class UpdateApplyReadiness
     public static IReadOnlyList<string> UnbuiltPrerequisites { get; } =
     [
         "trial_migration_on_copies",                 // D-173 preflight check 4 (and the check 6 before/after role comparison)
-        "preflight_rerun_at_apply",                  // D-175 step 1: checks 1-3 and 5-7 again inside the apply
         "run_retention_restore_provisioning_locks",  // D-175 step 2: the backup run, retention, restore and provisioning locks held for the window
         "full_health_check",                         // D-175 step 8: schema gate, catalog privilege proof, audit-verify heads, key ids, new-binary health mode (only the migration-name comparison exists)
         "forward_resume_command",                    // after a failure in reopen or an ambiguous stop in the point of no return the roles stay NOLOGIN and no command resumes forward
