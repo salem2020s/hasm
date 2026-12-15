@@ -26,7 +26,7 @@
 < 
 ---
 > // Deterministic generator for COMPANY migration 0080, reversal dimension guard (PA-3, T-CASH-001, docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md).
-> // 0080 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; owner-approved number). Converted from docs/drafts/company-0067-reversal-dimension-guard.cjs.draft onto tools/schema/lib-b6-generator.cjs (pattern company-0075-print-templates.cjs); the SQL template is byte-for-byte the old TEMPLATE except the first line, and the opaque names (seed hasm.company.reversal-dimension-guard.v1:) are unchanged.
+> // 0080 is the number allocated by D-668 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md). Converted from docs/drafts/company-0067-reversal-dimension-guard.cjs.draft onto tools/schema/lib-b6-generator.cjs (pattern company-0075-print-templates.cjs); the SQL template is byte-for-byte the old TEMPLATE except the first line, and the opaque names (seed hasm.company.reversal-dimension-guard.v1:) are unchanged.
 28c5,9
 < const TEMPLATE = `-- DRAFT NOT AUTHORIZED. Proposed migration ${MIGRATION}: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md, reworked after review). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md.
 ---
@@ -34,7 +34,7 @@
 > run({
 >   defaultNumber: "0080", slug: "reversal_dimension_guard", csName: "ReversalDimensionGuard", mapName: "ReversalDimensionGuardMap", seed: "hasm.company.reversal-dimension-guard.v1:",
 >   title: "the reversal dimension guard (PA-3, T-CASH-001)",
->   template: (MIGRATION) => `-- Migration ${MIGRATION}: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
+>   template: (MIGRATION) => `-- Migration ${MIGRATION}: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md.
 70,111c51,52
 < `;
 < 

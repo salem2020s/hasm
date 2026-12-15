@@ -231,7 +231,7 @@ index 000000000..1dacb4d1f
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_stock_reservations.sql
 @@ -0,0 +1,185 @@
-+-- Migration 0078: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined) and D-662; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
++-- Migration 0078: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); resolution record per D-662; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md.
 +-- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see CompanyRuntimePrivileges). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 +-- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
 +-- DESIGN CHOICES: (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
@@ -542,7 +542,7 @@ index 000000000..be19e6a8f
 @@ -0,0 +1,198 @@
 +#!/usr/bin/env node
 +// Deterministic generator for COMPANY migration 0078, stock reservations (T-INV-003; docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md sections 4, 5, 9).
-+// Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
++// Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is the number allocated by D-668 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
 +const { run } = require("./lib-b6-generator.cjs");
 +const S = "{{StockReservation}}";
 +const s = (n) => `{{StockReservation.${n}}}`;
@@ -551,7 +551,7 @@ index 000000000..be19e6a8f
 +run({
 +  defaultNumber: "0078", slug: "stock_reservations", csName: "StockReservation", mapName: "StockReservationMap", seed: "hasm.company.stock-reservation.v1:",
 +  title: "stock reservations (T-INV-003)",
-+  template: (MIGRATION) => `-- Migration ${MIGRATION}: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined) and D-662; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
++  template: (MIGRATION) => `-- Migration ${MIGRATION}: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); resolution record per D-662; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md.
 +-- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see CompanyRuntimePrivileges). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 +-- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
 +-- DESIGN CHOICES: (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);

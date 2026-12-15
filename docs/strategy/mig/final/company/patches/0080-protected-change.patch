@@ -54,7 +54,7 @@ index 000000000..7dcb8fb02
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0080_company_reversal_dimension_guard.sql
 @@ -0,0 +1,42 @@
-+-- Migration 0080: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
++-- Migration 0080: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md.
 +-- Forward-only and ADDITIVE: ONE new function and ONE new trigger on the journal entry table. NO existing function, trigger, constraint, table, column or row is replaced, dropped or modified; nothing is seeded. No SECURITY DEFINER.
 +--
 +-- WHAT IT ADDS. The posting-grade validation (f_ba4c6a0d, migrations 0008/0009) already requires every reversal (type 2) to mirror its original at submit, approve and post: line count, reverses_line, account, currency, rate, rate id,
@@ -117,13 +117,13 @@ index 000000000..439d186e1
 @@ -0,0 +1,52 @@
 +#!/usr/bin/env node
 +// Deterministic generator for COMPANY migration 0080, reversal dimension guard (PA-3, T-CASH-001, docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md).
-+// 0080 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; owner-approved number). Converted from docs/drafts/company-0067-reversal-dimension-guard.cjs.draft onto tools/schema/lib-b6-generator.cjs (pattern company-0075-print-templates.cjs); the SQL template is byte-for-byte the old TEMPLATE except the first line, and the opaque names (seed hasm.company.reversal-dimension-guard.v1:) are unchanged.
++// 0080 is the number allocated by D-668 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md). Converted from docs/drafts/company-0067-reversal-dimension-guard.cjs.draft onto tools/schema/lib-b6-generator.cjs (pattern company-0075-print-templates.cjs); the SQL template is byte-for-byte the old TEMPLATE except the first line, and the opaque names (seed hasm.company.reversal-dimension-guard.v1:) are unchanged.
 +// Like the 0044 to 0066 functions: NOT SECURITY DEFINER, no search_path, no dynamic SQL (safe because the runtime role holds no CREATE and no TEMP privilege).
 +const { run } = require("./lib-b6-generator.cjs");
 +run({
 +  defaultNumber: "0080", slug: "reversal_dimension_guard", csName: "ReversalDimensionGuard", mapName: "ReversalDimensionGuardMap", seed: "hasm.company.reversal-dimension-guard.v1:",
 +  title: "the reversal dimension guard (PA-3, T-CASH-001)",
-+  template: (MIGRATION) => `-- Migration ${MIGRATION}: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
++  template: (MIGRATION) => `-- Migration ${MIGRATION}: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md.
 +-- Forward-only and ADDITIVE: ONE new function and ONE new trigger on the journal entry table. NO existing function, trigger, constraint, table, column or row is replaced, dropped or modified; nothing is seeded. No SECURITY DEFINER.
 +--
 +-- WHAT IT ADDS. The posting-grade validation (f_ba4c6a0d, migrations 0008/0009) already requires every reversal (type 2) to mirror its original at submit, approve and post: line count, reverses_line, account, currency, rate, rate id,

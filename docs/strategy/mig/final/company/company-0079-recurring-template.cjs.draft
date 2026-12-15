@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Deterministic generator for COMPANY migration 0079, the durable recurring template, the skip record and the
 // exclusivity guard (T-PRT-002, LW-M12 MIGRATION-REQUEST-1, docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 1). Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs.
-// To be copied (protected path, owner authorization) to tools/schema/company-0079-recurring-template.cjs together with a reviewed re-allocation of the number. 0079 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
+// To be copied (protected path, owner authorization) to tools/schema/company-0079-recurring-template.cjs together with a reviewed re-allocation of the number. 0079 is the number allocated by D-668 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
 const { run } = require("./lib-b6-generator.cjs");
 const T = "{{RecurringTemplate}}", K = "{{RecurringRunSkip}}";
 const t = (n) => `{{RecurringTemplate.${n}}}`, k = (n) => `{{RecurringRunSkip.${n}}}`, x = (n) => `{{RecurringRunExclusion.${n}}}`;
@@ -10,7 +10,7 @@ const R = (n) => `[[RecurringRun.${n}]]`;
 run({
   defaultNumber: "0079", slug: "recurring_template", csName: "RecurringTemplate", mapName: "RecurringTemplateMap", seed: "hasm.company.recurring-template.v1:",
   title: "the durable recurring template, run skip and claim/skip exclusivity (T-PRT-002)",
-  template: (MIGRATION) => `-- Migration ${MIGRATION}: the durable recurring template, the skip record, and the claim/skip exclusivity guard (T-PRT-002; docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 1; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, D-659).
+  template: (MIGRATION) => `-- Migration ${MIGRATION}: the durable recurring template, the skip record, and the claim/skip exclusivity guard (T-PRT-002; docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 1; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
 -- DEFAULTS RECONCILED (D-663, docs/strategy/mig/DEFAULTS-RECONCILIATION-2026-12-15.md): Q-CDF-010/011 are answered by D-634 D4 and D-637 (drafts default; submit into the ordinary approval is the default option; catch-up window 0 days, company-configurable up to 31; stale claim 30 minutes then claim_expired; bounded idempotent retry). These are engine and configuration behaviour, not schema: this migration stores NO approval mode, NO retry flag, NO catch-up window and NO stale-claim column; an answer that needs a stored field is outside this migration.
 -- DESIGN CHOICES: (A1) the cycle rule (unit, every, start date, time zone, document type) is IMMUTABLE after creation (changing it would re-map cycle indexes to dates and break the (template, cycle) idempotency of migration 0073); only the end date, the payload reference and the pause state change.
 -- (A2) skip is a SEPARATE insert-only record, not a new status value of the existing run table, so no existing 0073 object (check constraint, guard function) is replaced: migration 0073 stays byte-identical. (A3) skipping is allowed while a template is paused. (A4) the payload reference is an opaque text of 1..200 characters (the payload store is not part of this migration).

@@ -1,7 +1,7 @@
 1c1
 < -- DRAFT NOT AUTHORIZED. Proposed company migration 0077 (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md, Class A candidate).
 ---
-> -- Migration 0077: report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, D-659).
+> -- Migration 0077: report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
 2c2
 < -- ASSUMES recommended defaults; INVALID if the owner answers otherwise. The owner items DP-03 (designer permission codes) and Q-RPT-003/004/005 concern permission codes and report behaviour, not columns; if an answer needs a stored field the draft is void.
 ---

@@ -1,6 +1,6 @@
 # PostgreSQL expected-count registry request for the reservation-resolution SQL store facts (DP-02 bookkeeping; NOT applied)
 
-> RENUMBERED (D-668, 2026-12-15): company numbers in this document follow the dense numbering 0077 report designer (was 0078), 0078 stock reservations (was 0079), 0079 recurring template (was 0080), 0080 reversal dimension guard (was 0081), 0081 FX rate sources (was 0082), 0082 indexed audit evidence (was 0086). The scratch placeholders 0077/0083/0084/0085 named in older text are no longer needed (0076..0082 are contiguous). Hashes quoted here are the CURRENT ones of the r5 package; counts are unchanged.
+> RENUMBERED (D-668, 2026-12-15): company numbers in this document follow the dense numbering 0077 report designer (was 0078), 0078 stock reservations (was 0079), 0079 recurring template (was 0080), 0080 reversal dimension guard (was 0081), 0081 FX rate sources (was 0082), 0082 indexed audit evidence (was 0086). The scratch placeholders 0077/0083/0084/0085 named in older text are no longer needed (0076..0082 are contiguous). Hashes quoted here are the CURRENT ones of the r6 package; counts are unchanged.
 
 `.github/workflows/backend.yml` is protected and is NOT edited here. Date 2026-12-15. Nothing was executed (PG NOT RUN: the authoring VM must not run PostgreSQL facts); the count comes from source discovery and equals `dotnet test --list-tests` of the built integration project in a throwaway patched tree (11 discovered, 0 build errors).
 
