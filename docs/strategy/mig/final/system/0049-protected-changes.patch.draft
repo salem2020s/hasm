@@ -18,7 +18,7 @@ diff --git a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwit
      /// <summary>
      /// SAFEGUARD-CHANGE ALLOWLIST (frozen). A migration may contain a matched "ALTER TABLE t DISABLE TRIGGER x ... ALTER TABLE t ENABLE TRIGGER x"
 -    /// pair ONLY when it is listed here. The first 26 entries are exactly the migrations on <c>main</c> that already used the pattern when the rule was introduced (the 27th and the 28th are the approved NEW uses of X4: the cash account presets and the short-close preset); they
-+    /// pair ONLY when it is listed here. The first 26 entries are exactly the migrations on <c>main</c> that already used the pattern when the rule was introduced (the 27th and the 28th are the approved NEW uses of X4: the cash account presets and the short-close preset); they (the 30th is M2b: the Migration Analyst preset, system 0049, D-640/D-659.)
++    /// pair ONLY when it is listed here. The first 26 entries are exactly the migrations on <c>main</c> that already used the pattern when the rule was introduced (the 27th and the 28th are the approved NEW uses of X4: the cash account presets and the short-close preset); they (the 29th is PA-7, the Cash Approver preset, system 0046; the 30th is M2b, the Migration Analyst preset, system 0049, D-640/D-659.)
      /// are all SYSTEM migrations (no company migration uses it). Each pauses the permission-immutability trigger (and, in some, the role-permission trigger) of the
      /// system database for exactly one versioned insert of permission rows into a preset role, inside the migration's own transaction, and re-enables it before the
      /// transaction ends (the runner verifies this after every script). Applied migrations are immutable, so they are listed, never rewritten. Adding an entry is a
@@ -28,7 +28,7 @@ diff --git a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwit
              ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
 +        // M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659): the Migration Analyst preset (dedicated privileged role, one permission company.migration.analyze, no grant to anybody). Checksum = sha256 of the generated file
 +        // (tools/schema/system-0049-migration-analyst-preset.cjs). Applies only with the owner's authorization of this exact protected change.
-+        new(MigrationSet.System, 49, "0049_system_migration_analyst_preset.sql", "0b288b1ebbe1ea33a98082f72be0e6d348c2231714c88c947cbb73a491316a43",
++        new(MigrationSet.System, 49, "0049_migration_analyst_preset.sql", "0b288b1ebbe1ea33a98082f72be0e6d348c2231714c88c947cbb73a491316a43",
 +            ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
      ];
  }
@@ -41,7 +41,7 @@ diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationTriggerSwitchAllowlis
          "0041_commercial_document_closer.sql",   // X4-PRESET-ROLE (D-254): the short-close preset (D-201); renumbered with its allowlist entry if the merge order changes
 -        "0046_cash_approver_preset.sql"   // PA-7 (owner-authorized 2026-12-11): the Cash Approver preset
 +        "0046_cash_approver_preset.sql",   // PA-7 (owner-authorized 2026-12-11): the Cash Approver preset
-+        "0049_system_migration_analyst_preset.sql"   // M2b (D-640/D-659): the Migration Analyst preset
++        "0049_migration_analyst_preset.sql"   // M2b (D-640/D-659): the Migration Analyst preset
      ];
  
      private static IReadOnlyList<MigrationScript> System_ => MigrationScript.LoadEmbedded();

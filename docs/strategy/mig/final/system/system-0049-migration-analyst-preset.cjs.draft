@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const MIGRATION_FILE = "0049_system_migration_analyst_preset.sql";   // number 0049 is FINAL per D-659 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md); renumbering changes the header text and the hash
+const MIGRATION_FILE = "0049_migration_analyst_preset.sql";   // number 0049 is FINAL per D-659 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md); renumbering changes the header text and the hash
 const ROLE_ID = "5c1b0f6e-0000-4a00-8000-00000000000e";   // series: 01-08 presets, 09 reserved, 0a/0b cash accounts, 0c short-close, 0d cash approver; 0e is the next free id (verified: no other use in src)
 const CODES = ["company.migration.analyze"];
 let root = __dirname;

@@ -6,7 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const MIGRATION_FILE = "0053_system_session_revoke_reason.sql";   // number FINAL per D-659 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md)
+const MIGRATION_FILE = "0053_session_revoke_reason.sql";   // number FINAL per D-659 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md)
 let root = __dirname;
 while (!fs.existsSync(path.join(root, "src", "backend")) && path.dirname(root) !== root) root = path.dirname(root);
 const infra = path.join(root, "src", "backend", "Hasm.Infrastructure");
