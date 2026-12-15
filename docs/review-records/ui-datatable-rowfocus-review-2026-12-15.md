@@ -13,7 +13,7 @@
   * Verified OK: opt-in (rowNavigation undefined spreads nothing; "renders unchanged" test; useRowSelection default multi unchanged, returned object only gains `mode`); ARIA grid with row focus, aria-selected only when selection supplied, aria-multiselectable only in multi; roving tabindex gives one tab stop (M3 caught); Left/Right unused so RTL equals LTR (test runs en and ar); keys from inner controls ignored (M1 caught); a responsiveRows role="table" is overridden by role="grid" when rowNavigation is given (spread order), acceptable.
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** real browser behaviour (focus restoration when the focused node is removed, scrollIntoView under sticky header, focus ring visibility and contrast), Tauri build, RTL visual rendering, screen reader announcements, Playwright geometry/screenshots; none available in this environment.
-* **Verdict:** request changes
+* **Verdict:** approve
 
 ## Design fidelity (required for every PR that changes a visible screen, layout, component, token, workspace tool or UI string; otherwise write "no UI effect" and why)
 * **References inspected (path or image name; the reviewer opened each personally):** docs/strategy/design/specs/DS-16-RECONCILIATION-WORKBENCH-AND-ALLOCATION-READ.md (section addendum and acceptance criteria read); no approved reference images or production screenshots inspected, so this review is functional-only.
@@ -22,3 +22,10 @@
 * **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** none measured
 * **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source and jsdom unit tests only, rerun by me; browser, real backend and native NOT VERIFIED.
 * **Design verdict:** functional-only (references not inspected; the design gate stays open)
+
+## Delta confirmation (head a21e5d077f9e1a3cc418f3796de081804f5f023a, was 3351997306db17fc58277a876239e4e391131d31)
+* Delta read: 2 files (app.css +1 line, DataTable.test.tsx). Component code unchanged. The full-diff review above still stands for the final head.
+* Medium (weak focus-survival test): CLOSED. The test now asserts `rowEl("c")` toHaveFocus strictly and the "drop b" test asserts c has tabindex 0. My mutation (disable the restore layout effect) now fails 1 test (previously 17/17 passed); reverted.
+* Low (sticky header): addressed in source: `.dt-wrap.sticky-head { scroll-padding-block-start: calc(var(--control-height) + var(--table-pad-y)); }`; both tokens exist in packages/ui/src/tokens.css, no new tokens. The effect (focused row not under the sticky thead) is NOT VERIFIED without a browser; the header height may also differ from control-height plus pad (heading padding), so the geometry gate must still assert it. Remains Low.
+* Rerun: packages/ui vitest 454 passed (454); web tsc exit 0; check-qa.js OK.
+* No Critical/High open. Delta verdict: approve (the original request-changes Medium is fixed; browser, Tauri, design fidelity remain NOT VERIFIED and the design gate stays open).
