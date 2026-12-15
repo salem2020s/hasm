@@ -17,4 +17,6 @@ Every row below is output I saw; nothing else is claimed. LOCAL EVIDENCE only.
 
 | 10 | owner-run `bash scripts/linux/tests/test-linux-package.sh` (output supplied by the owner via /run, not run by Local) | exit 0, passed=27 failed=0 (syntax, unit hardening, loopback bind, no secrets, builder/installer/check-postgres refusals). Not a real Linux host validation (P-11) |
 
+| 11 | owner-run `npm --prefix src/frontend run test:geometry` | exit 1, 24 of 24 failed, none reached a page: `browserType.launch: Executable doesn't exist at /home/salem/.cache/ms-playwright/chromium-1194/chrome-linux/chrome` (Playwright Chromium not installed; the dev web server built). Environmental BLOCKER, no geometry result exists (needs `npx playwright install`, a network download: owner action) |
+
 Not run (superseded for the Linux shell test by row 10): Playwright, geometry, screenshots, `scripts/linux/tests/test-linux-package.sh` (bash refused; owner /run requested), Windows, hosted CI. D-214 results are not evidence that any gate may be opened outside a disposable cluster.
