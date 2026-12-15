@@ -8,7 +8,7 @@ Base: 2224d4f0b. Order (assignment): (g), (d), (c), (b), (a), (e), (f), (h). Eve
 | d | `UpdateOpenMarkerGuard` + pending-set pin test | DONE locally (6/6); REQUEST-001 PENDING-CLOUD |
 | c | `IUpdateWindowLocks` + steps, fakes | DONE locally (8/8); REQUEST-002 PENDING-CLOUD |
 | b | `UpdatePreflightRunner` + apply step | DONE locally (7/7); REQUEST-003 PENDING-CLOUD |
-| a | trial migration on streamed copies, role comparison (PG facts via local-pg-test.sh) | queued |
+| a | trial migration on streamed copies, role comparison (PG facts via local-pg-test.sh) | DONE locally (unit 9/9, PG 4/4); REQUEST-004 PENDING-CLOUD |
 | e | `UpdateDatabaseHealthCheck` extension via ports | queued |
 | f | forward-resume command class | queued |
 | h | commit / release components | queued |
