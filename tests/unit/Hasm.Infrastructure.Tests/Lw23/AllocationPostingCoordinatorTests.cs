@@ -80,4 +80,16 @@ public sealed class AllocationPostingCoordinatorTests
             .Where(f => !f.Replace('\\', '/').Contains("/Receivables/Posting/") && File.ReadAllText(f).Contains("AllocationPostingCoordinator")).ToList();
         Assert.Empty(offenders);
     }
+
+    [Fact]
+    public async Task A_plan_with_an_empty_account_or_a_total_other_than_the_request_amount_is_refused_and_writes_nothing()
+    {
+        foreach (var bad in new[] { new AllocationJournalPlan([new(Guid.Empty, 50m, 0m), new(A2, 0m, 50m)]), new AllocationJournalPlan([new(A1, 50m, 0m), new(Guid.Empty, 0m, 50m)]), new AllocationJournalPlan([new(A1, 60m, 0m), new(A2, 0m, 60m)]) })
+        {
+            var reg = new InMemoryAllocationPostingRegister();
+            var r = await new AllocationPostingCoordinator(new FixedAllocationPostingGate(true), new Map(bad), reg).PostAsync(Req());
+            Assert.Equal((AllocationPostingStatus.MappingUnavailable, "allocation_posting_mapping_unavailable", (Guid?)null), (r.Status, r.Code, r.EntryId));
+            Assert.Equal(0, reg.Count);
+        }
+    }
 }

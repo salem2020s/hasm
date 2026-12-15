@@ -34,10 +34,12 @@ public static class AllocationEndpoints
     public static void MapAllocationEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/company/receivables").RequireAuthorization();
-        g.MapPost("/allocations", Request);
-        g.MapPost("/allocations/{id}/approve", Approve);
-        g.MapPost("/allocations/{id}/unallocation-requests", RequestUnallocation);
-        g.MapPost("/allocation-unallocations/{id}/approve", ApproveUnallocation);
+        // Opus L-1: the same filters as the sibling write groups: canonical 36-character "D" id, and the 16 KiB action body limit (these bodies are a few short fields)
+        g.AddEndpointFilter(StrictJson.CanonicalIdFilter);
+        g.MapPost("/allocations", Request).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
+        g.MapPost("/allocations/{id}/approve", Approve).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
+        g.MapPost("/allocations/{id}/unallocation-requests", RequestUnallocation).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
+        g.MapPost("/allocation-unallocations/{id}/approve", ApproveUnallocation).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
     }
 
     private static object Record(AllocationRecordView r) => new

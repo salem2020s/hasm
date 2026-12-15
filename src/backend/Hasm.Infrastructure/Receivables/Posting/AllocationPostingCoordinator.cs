@@ -10,6 +10,10 @@ public sealed record AllocationJournalLine(Guid AccountId, decimal Debit, decima
 /// <summary>The journal shape of a posting, supplied by the mapping port (the receivable control account mapping is an OPEN owner decision, DP-04 OQ-1 / DP-07: Local invents none).</summary>
 public sealed record AllocationJournalPlan(IReadOnlyList<AllocationJournalLine> Lines);
 
+/// <summary>
+/// <c>Posted</c> means "recorded in the posting register", NOT "posted to the ledger" (Opus L-4): no journal entry is written by this inert coordinator. Open (needs the reviewed D-214 posting package, gate stays closed): an un-allocation is not yet
+/// limited to the amount of the posted allocation (the register keeps no amount; a port change is needed).
+/// </summary>
 public enum AllocationPostingStatus { Posted = 1, Replayed = 2, GateClosed = 3, MappingUnavailable = 4, Unbalanced = 5, InvalidRequest = 6, AllocationNotPosted = 7 }
 
 public sealed record AllocationPostingResult(AllocationPostingStatus Status, string? Code, Guid? EntryId);
@@ -68,6 +72,9 @@ public sealed class AllocationPostingCoordinator(IAllocationPostingGate gate, IA
         if (plan is null || plan.Lines.Count < 2) return new(AllocationPostingStatus.MappingUnavailable, "allocation_posting_mapping_unavailable", null);
         if (plan.Lines.Any(l => l.Debit < 0 || l.Credit < 0 || (l.Debit > 0 && l.Credit > 0)) || plan.Lines.Sum(l => l.Debit) != plan.Lines.Sum(l => l.Credit) || plan.Lines.Sum(l => l.Debit) <= 0)
             return new(AllocationPostingStatus.Unbalanced, "allocation_posting_unbalanced", null);
+        // Opus L-4 (deterministic part): a plan line without an account, or a plan whose total differs from the approved amount of the request, is not a usable plan (nothing is recorded)
+        if (plan.Lines.Any(l => l.AccountId == Guid.Empty) || plan.Lines.Sum(l => l.Debit) != request.Amount)
+            return new(AllocationPostingStatus.MappingUnavailable, "allocation_posting_mapping_unavailable", null);
         return new(AllocationPostingStatus.Posted, null, await register.RecordAsync(request.CompanyId, request.Kind, request.SourceId, request.AllocationId, plan, ct));
     }
 }
