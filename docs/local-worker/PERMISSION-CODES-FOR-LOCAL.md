@@ -17,7 +17,7 @@ Source of truth is `PermissionCatalog.cs`. All codes below are CATALOGUE ONLY: i
 | `company.backdatedposting.override` | Company | privileged | D-639 | back-date override (Q-ACC-008); never bypasses a closed period |
 | `company.reportdesigner.design` / `.run` / `.share` | Company | privileged resource (Q-RPT-005, D-637, PRESET-MATRIX A8) | D-642 | M25 M-B, M26 designer; run also needs the base report's permission |
 | `company.commercialdocs.flow` | Branch | ordinary | D-642 | M21/M16 document flow |
-| `company.cheques.register` / `.transition` | Branch | ordinary (final class and any grant owner AUTH, Q-CASH-007) | D-642 | M23, M27 cheque write screens (names per the D-637 answer to Q-CHQ-4) |
+| `company.cheques.register` (ordinary) / `.transition` (PRIVILEGED until Q-CASH-007 is decided, D-096; settling or returning has a money effect and no approve code exists) | Branch | see left (any grant owner AUTH, Q-CASH-007) | D-642 | M23, M27 cheque write screens (names per the D-637 answer to Q-CHQ-4) |
 | `company.recurring.create` / `.update` / `.skip` | Company | privileged | D-642 | M25 M-A template admin (update = edit, pause, resume; skip = one cycle) |
 | `company.allocations.view` / `.allocate` / `.unallocate.request` ordinary, `.unallocate.approve` privileged | Branch | see left | D-637/D-638 | M21 M-D, M23 |
 | `company.documentreports.export`, `company.numbering.export`, `company.reconciliation.export`, `company.stocktracking.export` | see D-638 | see D-638 | D-638 | M16/M17 exports |

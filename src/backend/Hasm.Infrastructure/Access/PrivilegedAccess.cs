@@ -52,7 +52,10 @@ public static class PrivilegedAccess
     /// <summary>Individual permissions that are privileged although their resource is ordinary (review M3): <c>company.imports.configure</c> authorizes the import maintenance, including the encryption-key rewrap of imported files.</summary>
     public static IReadOnlySet<string> PrivilegedPermissions { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "company.imports.configure", "company.cashaccounts.update", "company.cashaccounts.activate",
+        "company.imports.configure", "company.cashaccounts.update",
+        "company.cashaccounts.activate",
+        // D-642 delta review: a cheque transition (settle, return) has a money effect and no approve code exists; privileged until Q-CASH-007 is decided (D-096). company.cheques.register stays ordinary.
+        "company.cheques.transition",
         // Phase 3.14 S2a: docs/PHASE-3.14.md section 6 lists view, create, submit and cancel of vouchers as ordinary and does NOT classify the voucher's update; its pin sentence (section 8) names "update" among the privileged
         // actions. An unclassified permission is privileged (D-096, when in doubt), so editing a draft voucher counts as privileged until the lead or the owner says otherwise.
         "company.cashvouchers.update",

@@ -24,7 +24,7 @@ public class PrivilegedAccessTests
             ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.approvalpolicies", "company.attachmentquota", "company.attachmentretention", "company.attachmentssensitive", "company.backdatedposting",
              "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.fxclassification", "company.journalsoftclosed", "company.ledgersettings", "company.migration", "company.migration.profile", "company.purchasemappings", "company.purchasing.pricing", "company.reconciliation", "company.recurring", "company.reportdesigner", "company.settings", "company.stockexpiry", "company.stockreassignment", "company.stocktracking"],
             PrivilegedAccess.PrivilegedResources.OrderBy(x => x, StringComparer.Ordinal).ToArray());
-        Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.imports.configure", "company.printtemplates.publish", "company.printtemplates.retire", "company.purchasing.update", "company.sales.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.cheques.transition", "company.imports.configure", "company.printtemplates.publish", "company.printtemplates.retire", "company.purchasing.update", "company.sales.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(
             [PermissionAction.Approve, PermissionAction.FinalClose, PermissionAction.NegativeException, PermissionAction.Override, PermissionAction.Reopen],
             PrivilegedAccess.PrivilegedActions.OrderBy(a => a.ToString(), StringComparer.Ordinal).ToArray());
@@ -146,7 +146,7 @@ public class PrivilegedAccessTests
             ("company.fxrevaluation.request", ScopeKind.Company, false), ("company.fxrevaluation.approve", ScopeKind.Company, true), ("company.fxclassification.configure", ScopeKind.Company, true),
             ("company.reportdesigner.design", ScopeKind.Company, true), ("company.reportdesigner.run", ScopeKind.Company, true), ("company.reportdesigner.share", ScopeKind.Company, true),
             ("company.commercialdocs.flow", ScopeKind.Branch, false),
-            ("company.cheques.register", ScopeKind.Branch, false), ("company.cheques.transition", ScopeKind.Branch, false),
+            ("company.cheques.register", ScopeKind.Branch, false), ("company.cheques.transition", ScopeKind.Branch, true),
             ("company.recurring.create", ScopeKind.Company, true), ("company.recurring.update", ScopeKind.Company, true), ("company.recurring.skip", ScopeKind.Company, true),
         ];
         foreach (var (code, scope, privileged) in expected)
