@@ -41,7 +41,7 @@ public static class EntitlementVerifier
             if (!EntitlementCodec.IsLowS(sig)) return Refuse("license_signature_invalid");
 
             // The embedded key set is validated as a whole, deterministically: an invalid id (for example one containing '.') or a duplicate id makes the set unusable (fail closed), never silently skipped.
-            if (keys.Any(k => k is null || !EntitlementCodec.IsKeyId(k.KeyId ?? "")) || keys.Select(k => k.KeyId).Distinct(StringComparer.Ordinal).Count() != keys.Count) return Refuse("license_key_invalid");
+            if (!EntitlementCodec.KeySetIsValid(keys)) return Refuse("license_key_invalid");
             var reg = keys.FirstOrDefault(k => string.Equals(k.KeyId, id, StringComparison.Ordinal));
             if (reg is null) return Refuse("license_unknown_key");
             using var ecdsa = ImportP256(reg.SubjectPublicKeyInfo);

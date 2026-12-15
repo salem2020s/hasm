@@ -152,6 +152,22 @@ public static class EntitlementCodec
 
     public static string Assemble(byte[] payload, string keyId, byte[] signature) => Prefix + Base64UrlEncode(payload) + "." + keyId + ":" + Base64UrlEncode(signature);
 
+    /// <summary>D-569 key-set rule (T-LIC-001): a trusted key set is usable only if every id is valid and unique AND no two entries carry the same public key (compared by SPKI bytes and, for parseable P-256 keys, by canonical fingerprint). Otherwise a holder of a key marked compromised under id B could sign with the same key registered as a good id A and bypass the compromised flag. The whole set fails closed.</summary>
+    public static bool KeySetIsValid(IReadOnlyList<EntitlementPublicKey> keys)
+    {
+        if (keys is null || keys.Any(k => k is null || !IsKeyId(k.KeyId ?? "") || k.SubjectPublicKeyInfo is null)) return false;
+        if (keys.Select(k => k.KeyId).Distinct(StringComparer.Ordinal).Count() != keys.Count) return false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var k in keys)
+        {
+            var id = Convert.ToHexString(SHA256.HashData(k.SubjectPublicKeyInfo));
+            try { using var e = ECDsa.Create(); e.ImportSubjectPublicKeyInfo(k.SubjectPublicKeyInfo, out _); id = "P" + PublicKeyFingerprint(e); }
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException) { /* unparseable: compared by raw bytes only */ }
+            if (!seen.Add(id)) return false;
+        }
+        return true;
+    }
+
     public static string PublicKeyFingerprint(ECDsa k) => Convert.ToHexString(SHA256.HashData(k.ExportSubjectPublicKeyInfo())).ToLowerInvariant();
 
     /// <summary>Import-side helper (NOT used by the verifier): removes ONE trailing LF or CRLF a file editor or download may add. The verifier itself accepts no whitespace anywhere.</summary>
