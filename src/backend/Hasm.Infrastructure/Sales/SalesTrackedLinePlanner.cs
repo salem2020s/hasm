@@ -64,7 +64,7 @@ public static class SalesTrackedLinePlanner
             foreach (var r in l.Rows)
             {
                 var hasLot = !string.IsNullOrEmpty(r.Lot); var hasSerial = !string.IsNullOrEmpty(r.Serial);
-                if (hasLot == hasSerial || r.Quantity <= 0m) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.RowShapeInvalid, l.LineNo);
+                if (hasLot == hasSerial || r.Lot is { Length: 0 } || r.Serial is { Length: 0 } || r.Quantity <= 0m) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.RowShapeInvalid, l.LineNo);
                 if (hasSerial && r.Quantity != 1m) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.SerialQuantityNotOne, l.LineNo);
             }
             if (l.Rows.Sum(r => r.Quantity) != l.BaseQuantity) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.QuantityMismatch, l.LineNo);
