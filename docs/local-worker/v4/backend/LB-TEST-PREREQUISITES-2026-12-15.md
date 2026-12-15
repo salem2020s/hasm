@@ -24,7 +24,7 @@ Run `scripts/test-pg/local-pg-test.sh --list` first; class names and registry co
 - A newly authored PostgreSQL class needs `--expect <Class>=<N>` with N counted from source; the gate requires executed equals expected and skipped zero for PostgreSQL facts. Cloud adds the registry line; Local never edits `backend.yml`.
 
 ## Evidence format
-Per slice in `docs/evidence/lb-<n>/PROGRESS.md`: command, class, expected N, executed N, skipped, failures by name, head SHA, label LOCAL EVIDENCE. Unit tests: filter and counts from the console summary.
+Per slice in `docs/evidence/lb-<n>/PROGRESS.md`: command, class, expected N, executed N, skipped, failures by name, head SHA, label LOCAL EVIDENCE. Unit tests: filter and counts from the console summary. Skipped must be zero everywhere: the CI guard rejects `Skip =`, `[Ignore]`, `[Explicit]`, `Assert.Skip`, `[SkippableFact]` and conditional skips, so Local writes none. Items waiting for a Cloud wiring step are listed in a separate PENDING-CLOUD section of `PROGRESS.md` and never counted as passed.
 
 ## NOT VERIFIED
 Windows-native behaviour (PowerShell adapters, named mutex, ACLs, installer, signed packages, certificate), the real NuGet restore hosts, the real Claude Agent SDK containment, real PostgreSQL through the owner machine wrapper for these classes, and any hosted-CI outcome. Real signed-package update exercise needs T-WIN-005 / T-UPD-001 and stays NOT VERIFIED.
