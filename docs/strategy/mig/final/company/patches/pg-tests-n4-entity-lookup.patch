@@ -1,9 +1,9 @@
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
 new file mode 100644
-index 000000000..da08fbe2c
+index 000000000..e09541025
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,233 @@
 +using System.Net;
 +using System.Text.Json;
 +using Hasm.Api.Company;
@@ -207,6 +207,18 @@ index 000000000..da08fbe2c
 +        var both = await SignIn(await Holder([PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.PurchasingView], ScopeKind.Company, null));
 +        Assert.Equal(new[] { sale.Id, purchase.Id }.Order(), Ids((await Get($"{L}/document?limit=50", both)).Body).Order());
 +        Assert.Equal([sale.Id], Json((await Get($"{L}/document/labels?ids={sale.Id}&ids={purchase.Id}", noPurchasing)).Body).GetProperty("labels").EnumerateArray().Select(l => l.GetProperty("id").GetGuid()));
++    }
++
++    [PostgresFact]
++    public async Task Sales_documents_need_the_sales_view_in_the_query()
++    {
++        await Start();
++        var branch = await NewBranchId("ELS1"); var customer = await NewCustomerId("ELSC"); var supplier = await NewSupplier("ELSS"); var (item, unit) = await NewItemAndUnit("ELSI"); var approver = await NewApprover();
++        var sale = await ApprovedSale(SalesDocumentTypes.SalesInvoice, branch, customer, approver, null, null, (item, unit, 1m));
++        var purchase = await ApprovedPurchase(PurchaseDocumentTypes.SupplierInvoice, branch, supplier, approver, null, null, (item, unit, 1m, 5m));
++        var noSales = await SignIn(await Holder([PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.PurchasingView], ScopeKind.Company, null));
++        Assert.Equal([purchase.Id], Ids((await Get($"{L}/document?limit=50", noSales)).Body));
++        Assert.Equal([purchase.Id], Json((await Get($"{L}/document/labels?ids={sale.Id}&ids={purchase.Id}", noSales)).Body).GetProperty("labels").EnumerateArray().Select(l => l.GetProperty("id").GetGuid()));
 +    }
 +
 +    [PostgresFact]
