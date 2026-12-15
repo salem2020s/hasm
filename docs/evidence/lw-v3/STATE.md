@@ -6,8 +6,8 @@ Statuses: NOT-STARTED, IN-PROGRESS, BLOCKED-PARTIAL, BLOCKED, DELIVERED-VALIDATE
 | ID | Ledger tasks | Status | Evidence / note |
 |---|---|---|---|
 | V3-I01 | T-LNX-001, T-LNX-004 | BLOCKED-PARTIAL | Implemented: NUL-safe sorted manifest, pre-install verification (exit 4), backup unit Wants=, tests, INSTALL.md. NOT validated: needs N-1 (dotnet restore) and N-2 (owner runs shell suite). Real Linux host external. |
-| V3-I02 | T-PRT-002 | NOT-STARTED | |
-| V3-I03 | T-INV-010 | NOT-STARTED | |
+| V3-I02 | T-PRT-002 | BLOCKED-PARTIAL | Source had a silent `Take(cap)` (templates beyond the cap vanished). Added RecurringTemplateOutcome.Deferred (appended last) + DeferredDetail; deferred templates get no lease and no engine call. 3 new test methods (one Theory with 4 cases: cap boundary, no lease/claims, cancellation, next-sweep pickup). Not compiled or run: N-1. T-PRT-002 durable lease/retry parts stay BLOCKED (0080). |
+| V3-I03 | T-INV-010 | BLOCKED-PARTIAL | Added CostOfSalesNotApplicableReason.InvalidLedgerData=3: in-period positive reversal or negative recognition returns not-applicable with null total; zero amounts, outside-period lines and boundaries unchanged. 4 new tests. Not compiled or run: N-1. Statement endpoint contract stays BLOCKED (ACC-002). |
 | V3-I04 | T-UI-002, T-UI-003, T-UI-004, T-UI-006 (Local residual) | NOT-STARTED | |
 | V3-I05 | T-QA-007 | NOT-STARTED | |
 

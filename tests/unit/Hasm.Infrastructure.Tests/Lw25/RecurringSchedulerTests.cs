@@ -176,6 +176,60 @@ public sealed class RecurringSchedulerTests
         Assert.Equal(1, factory.Created);
     }
 
+    private static RecurringScheduler Capped(int cap, Store store, Factory factory, InMemoryRecurringLeaseStore leases, Clock clock) =>
+        new(new RecurringRunEngine(store, factory, clock), leases, "w1", null, cap);
+
+    [Theory]
+    [InlineData(3, 3, 0)]   // exactly at the cap: nothing deferred
+    [InlineData(3, 4, 1)]   // one over: the last one is deferred
+    [InlineData(3, 5, 2)]
+    [InlineData(0, 2, 2)]   // a zero cap defers everything
+    public async Task Templates_beyond_the_cap_are_reported_deferred_in_order_and_never_leased_or_claimed(int cap, int count, int deferred)
+    {
+        var clock = new Clock(Noon); var store = new Store(clock); var factory = new Factory(); var leases = new InMemoryRecurringLeaseStore(clock);
+        var scheduler = Capped(cap, store, factory, leases, clock);
+        var templates = Enumerable.Range(1, count).Select(i => Daily(Tpl(i), new DateOnly(2026, 6, 10))).ToList();
+        var reports = await scheduler.SweepAsync(Actor, Company, templates);
+        Assert.Equal(count, reports.Count);                                   // every template is visible in the report
+        Assert.Equal(templates.Select(t => t.TemplateId), reports.Select(r => r.TemplateId));
+        var deferredReports = reports.Where(r => r.Outcome == RecurringTemplateOutcome.Deferred).ToList();
+        Assert.Equal(deferred, deferredReports.Count);
+        Assert.All(deferredReports, r => { Assert.Null(r.Pass); Assert.Equal(RecurringScheduler.DeferredDetail, r.Detail); });
+        Assert.All(reports.Take(count - deferred), r => Assert.Equal(RecurringTemplateOutcome.Ran, r.Outcome));
+        Assert.Equal(count - deferred, store.Claims);                          // the engine was only invoked for processed templates
+        Assert.Equal(count - deferred, factory.Created);
+        foreach (var r in deferredReports) Assert.False(leases.IsHeld(RecurringScheduler.LeaseKey(Company, r.TemplateId)));
+    }
+
+    [Fact]
+    public async Task A_deferred_template_acquires_no_lease_even_when_another_worker_holds_it()
+    {
+        var clock = new Clock(Noon); var store = new Store(clock); var factory = new Factory(); var leases = new InMemoryRecurringLeaseStore(clock);
+        await using var other = await leases.TryAcquireAsync(RecurringScheduler.LeaseKey(Company, Tpl(2)), "w2", TimeSpan.FromMinutes(5), default);
+        var reports = await Capped(1, store, factory, leases, clock).SweepAsync(Actor, Company, [Daily(Tpl(1), new DateOnly(2026, 6, 10)), Daily(Tpl(2), new DateOnly(2026, 6, 10))]);
+        Assert.Equal(RecurringTemplateOutcome.Ran, reports[0].Outcome);
+        Assert.Equal(RecurringTemplateOutcome.Deferred, reports[1].Outcome);   // deferred, not LeaseHeldElsewhere: the lease was never attempted
+        Assert.Equal("w2", other!.Owner);
+        Assert.True(leases.IsHeld(RecurringScheduler.LeaseKey(Company, Tpl(2))));
+    }
+
+    [Fact]
+    public async Task Cancellation_still_throws_inside_the_cap_and_a_deferred_template_is_picked_up_by_the_next_sweep()
+    {
+        var clock = new Clock(Noon); var store = new Store(clock); var factory = new Factory(); var leases = new InMemoryRecurringLeaseStore(clock);
+        var scheduler = Capped(1, store, factory, leases, clock);
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => scheduler.SweepAsync(Actor, Company, [Daily(Tpl(1), new DateOnly(2026, 6, 10))], cts.Token));
+        Assert.Equal(0, store.Claims);
+        var t1 = Daily(Tpl(1), new DateOnly(2026, 6, 10)); var t2 = Daily(Tpl(2), new DateOnly(2026, 6, 10));
+        var first = await scheduler.SweepAsync(Actor, Company, [t1, t2]);
+        Assert.Equal(RecurringTemplateOutcome.Deferred, first[1].Outcome);
+        Assert.Equal(1, factory.Created);
+        var second = await scheduler.SweepAsync(Actor, Company, [t2]);        // the caller re-offers the deferred template
+        Assert.Equal(RecurringTemplateOutcome.Ran, second[0].Outcome);
+        Assert.Equal(2, factory.Created);
+    }
+
     [Fact]
     public async Task Invalid_input_runs_nothing()
     {

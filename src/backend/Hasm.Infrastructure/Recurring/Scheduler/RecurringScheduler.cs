@@ -48,7 +48,8 @@ public sealed class InMemoryRecurringLeaseStore(TimeProvider clock) : IRecurring
     }
 }
 
-public enum RecurringTemplateOutcome { Ran, LeaseHeldElsewhere, Failed }
+/// <summary>Deferred (appended last, existing values unchanged): the template was beyond the per-sweep cap and was not touched in this sweep.</summary>
+public enum RecurringTemplateOutcome { Ran, LeaseHeldElsewhere, Failed, Deferred }
 
 public sealed record RecurringTemplateReport(Guid TemplateId, RecurringTemplateOutcome Outcome, RecurringPassResult? Pass, string? Detail = null);
 
@@ -61,6 +62,7 @@ public sealed class RecurringScheduler(RecurringRunEngine engine, IRecurringLeas
 {
     private readonly TimeSpan _ttl = leaseTtl ?? TimeSpan.FromMinutes(5);
     public const string LeaseKeyPrefix = "recurring:";
+    public const string DeferredDetail = "sweep_cap_reached";
 
     public static string LeaseKey(Guid companyId, Guid templateId) => $"{LeaseKeyPrefix}{companyId:N}:{templateId:N}";
 
@@ -68,8 +70,16 @@ public sealed class RecurringScheduler(RecurringRunEngine engine, IRecurringLeas
     {
         var reports = new List<RecurringTemplateReport>();
         if (actor == Guid.Empty || companyId == Guid.Empty || templates is null || string.IsNullOrWhiteSpace(workerId) || _ttl <= TimeSpan.Zero) return reports;
-        foreach (var template in templates.Take(maxTemplatesPerSweep))
+        var cap = Math.Max(0, maxTemplatesPerSweep);
+        for (var i = 0; i < templates.Count; i++)
         {
+            var template = templates[i];
+            if (i >= cap)
+            {
+                // beyond the per-sweep cap: visible in the report, no lease, no engine call, no ledger claim; the next sweep decides (no durable policy here)
+                reports.Add(new(template.TemplateId, RecurringTemplateOutcome.Deferred, null, DeferredDetail));
+                continue;
+            }
             ct.ThrowIfCancellationRequested();
             try
             {
