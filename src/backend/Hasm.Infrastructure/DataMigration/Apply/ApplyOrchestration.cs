@@ -1,0 +1,53 @@
+namespace Hasm.Infrastructure.DataMigration.Apply;
+
+public enum CounterDecision { Unavailable = 0, Allowed = 1, LimitReached = 2 }
+
+/// <summary>Port: the Trial transaction counter (D-569 / LIC-003). NO production implementation is authorized or installed, so a composed host registers none and every counted content kind is refused (no counter bypass).</summary>
+public interface ITrialCounterGate { Task<CounterDecision> ReserveAsync(Guid companyId, Guid stageId, int countedTransactions, CancellationToken ct = default); }
+
+/// <summary>Port: the ONE atomic unit that writes the prepared opening plan. <paramref name="commitStage"/> is the stage compare-and-set; an implementation MUST write the plan and call it inside one database transaction and commit only when it returned
+/// true (any failure, or false, rolls everything back). Needs company SQL (M5/M6/M10): NOT authorized, NOT installed; fakes only.</summary>
+public interface IOpeningApplyUnit { Task<bool> ExecuteAsync(Guid companyId, Guid stageId, OpeningPlan plan, Func<CancellationToken, Task<bool>> commitStage, CancellationToken ct = default); }
+
+/// <summary>
+/// DATA-15 (T-MIG-007/008/009 seams): the apply orchestration, ENABLED ONLY BY POLICY. Order (fail closed): content kinds are derived from the PLAN itself (never claimed by the caller) and every kind that counts toward the Trial limit needs
+/// <see cref="ITrialCounterGate"/> to answer Allowed (Unavailable gives <c>counter_authorization_missing</c>: no bypass, D-569/LIC-003 open); the plan content hash must be intact and bound to the stage's frozen plan hash
+/// (<c>plan_changed_since_approval</c>); the stage machine then decides (default policy: <c>apply_not_authorized</c>, duty separation, fresh reconciliation and evidence digest, verified backup, rehearsed recovery, open cutover period); only when it
+/// allows, the plan is written and the stage advanced in ONE unit. A failure inside the unit leaves the stage Approved and nothing written (resume = the same call again); an applied stage is immutable and never applied twice.
+/// </summary>
+public sealed class MigrationApplyOrchestrator(MigrationStageService stages, IMigrationStageStore store, IOpeningApplyUnit unit, ITrialCounterGate? counter = null)
+{
+    public static IReadOnlyList<MigrationContentKind> KindsOf(OpeningPlan plan)
+    {
+        var kinds = new List<MigrationContentKind>();
+        if (plan.OpenItems.Count > 0) kinds.Add(MigrationContentKind.OpeningOpenItems);
+        if (plan.StockLayers.Count > 0) kinds.Add(MigrationContentKind.OpeningStock);
+        return kinds;
+    }
+
+    public async Task<MigrationStageResult> ApplyAsync(Guid companyId, Guid stageId, Guid actor, long expectedRevision, OpeningPlan plan, MigrationTransitionEvidence evidence, IReadOnlyList<MigrationContentKind>? extraKinds = null, CancellationToken ct = default)
+    {
+        var stage = await store.GetAsync(companyId, stageId, ct);
+        if (stage is null || stage.CompanyId != companyId) return MigrationStageResult.Refused("stage_not_found");
+        if (stage.State is MigrationStageState.Applied or MigrationStageState.Accepted) return MigrationStageResult.Refused("opening_data_immutable");
+
+        var counted = KindsOf(plan).Concat(extraKinds ?? []).Where(MigrationTrialCounting.CountsTowardTransactionLimit).ToList();
+        if (counted.Count > 0)
+        {
+            var decision = counter is null ? CounterDecision.Unavailable : await counter.ReserveAsync(companyId, stageId, counted.Count, ct);
+            if (decision == CounterDecision.Unavailable) return MigrationStageResult.Refused("counter_authorization_missing");
+            if (decision == CounterDecision.LimitReached) return MigrationStageResult.Refused("trial_limit_reached");
+        }
+
+        if (!string.Equals(OpeningPlanBuilder.Rehash(plan), plan.ContentHash, StringComparison.Ordinal) || !string.Equals(plan.AnalysisPlanHash, stage.FrozenPlanHash, StringComparison.Ordinal))
+            return MigrationStageResult.Refused("plan_changed_since_approval");
+
+        MigrationStageResult? failure = null;
+        var result = await stages.TransitionAsync(companyId, stageId, actor, MigrationAction.Apply, expectedRevision, evidence, async (commit, c) =>
+        {
+            try { return await unit.ExecuteAsync(companyId, stageId, plan, commit, c); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { failure = MigrationStageResult.Refused("apply_unit_failed"); return false; }
+        }, ct);
+        return failure ?? result;
+    }
+}
