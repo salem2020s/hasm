@@ -9,7 +9,7 @@ Rules are NOT copied here; this file only orders them and says how to PROVE each
 1. `git fetch origin`; `scripts/session/disk-guard.sh ensure 15`.
 2. Lock: `scripts/session/session-lock.sh status`; `acquire --session <id>` (same-owner resume restores the stored deadlines). Then `verify-owner --session <id> --for assign` must print `RESULT OWNER ok`; NOT_OWNER means stop. Resolve `<id>` from get_session (`session_...`).
 3. State: `scripts/ops/session-brief.sh <id>` (lock, main, open PRs with exact heads, disk); last section of `docs/RESTART-HANDOFF.md`; `node scripts/ops/hasm-query.js handoff|status|ready`. Grep, never load `INTEGRATION-STATUS.md`/`DECISIONS.md` whole.
-4. Heartbeat: `session-lock.sh heartbeat --session <id>`; the printed `seq` must be greater than before (re-run `status` to confirm).
+4. Heartbeat: `session-lock.sh heartbeat --session <id>`; the stored `last_activity` must advance to now (`seq` counts state changes, not heartbeats; re-run `status` to confirm).
 5. Wake-up crons (session-only, lost on restart; `CronList` first, create only what is missing): guard `3,28,53 * * * *`; heartbeat/watchdog `13,43 * * * *` (SESSION-ROTATION section 12 item 3 defines its job); two one-shots at `stop_new_local` and `drain_local` from `session-lock.sh deadlines --session <id>`. Subscribe to every open PR (`subscribe_pr_activity`).
 6. Monitors (30-minute platform cap, so re-arm at each heartbeat): `scripts/ops/session-watch.sh` (WATCH-READY must appear) and one `scripts/ops/agent-watchdog.sh <agent-id> <worktree>` per running subagent with a STALL-only filter.
 7. PostgreSQL: only `scripts/test-pg/cloud-validate.sh` per `docs/CLOUD-PG-VALIDATION.md`; verify the wrapper is the trusted copy: `git show origin/main:scripts/test-pg/cloud-validate.sh | cmp - scripts/test-pg/cloud-validate.sh`. Never run `run-isolated.sh`/`dotnet test` against PostgreSQL directly; never bypass admission.
@@ -20,9 +20,9 @@ Rules are NOT copied here; this file only orders them and says how to PROVE each
 `session-lock.sh deadlines --session <id>` prints `stop_new_local` (normally 20:45 Vienna: no new substantial tasks) and `drain_local` (21:00: `drain`, handover, `ready`, cancel own crons). Manual or resumed sessions inherit the same stored deadlines of the lock's `acquired_at`; a container restart of the same owner restores them and does not reset them. After DRAINING no assignments.
 
 ## C. Runtime verification (report each line as ACTIVE or NOT VERIFIED)
-- `CronList` shows guard, heartbeat, both one-shots; at least one fire was observed (a heartbeat `seq` increment after a `13`/`43` minute), not assumed.
+- `CronList` shows guard, heartbeat, both one-shots; at least one fire was observed (`last_activity` advancing at a `13`/`43` minute without a manual heartbeat: observed 2026-12-15 08:53:28Z), not assumed.
 - Monitor tasks running (WATCH-READY seen; watchdog first line per agent).
-- `verify-owner` prints OWNER ok; heartbeat `seq` increments; `disk-guard` free space; `cmp` above silent; `ListAgents` count within the cap.
+- `verify-owner` prints OWNER ok; heartbeat `last_activity` advances; `disk-guard` free space; `cmp` above silent; `ListAgents` count within the cap.
 - Anything not proven is reported NOT VERIFIED in the first report, never assumed.
 
 ## D. After a container restart or context reset
