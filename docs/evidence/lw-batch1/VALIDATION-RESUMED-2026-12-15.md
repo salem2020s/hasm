@@ -12,4 +12,7 @@ Every row below is output I saw; nothing else is claimed. LOCAL EVIDENCE only.
 | 6 | unit `--filter FullyQualifiedName~RealizedFxSettlementPlannerTests` | Passed 6/6 |
 | 7 | `npm --prefix src/frontend run build` (tsc and vite build) | succeeded, built in 736 ms; chunk-size warning only |
 
+| 8 | PG (registry-expected, executed == expected, 0 skipped): DocumentFlowEndpointTests 2/2, ReconciliationReportEndpointTests 3/3, DocumentMovementEndpointTests 7/7, Lw14RouteHardeningTests 1/1, DailyTransactionIsolationTests 2/2, DocumentMovementIsolationTests 2/2, AllocationReadEndpointTests 5/5, PrintSourcesEndpointTests 6/6 | PASS each |
+| 9 | PG `CommercialPrintSourceTests` (expected 5) | FAIL 4/5: `Only_approved_documents_print_over_http_and_a_branch_the_user_cannot_view_answers_not_found` throws JsonReaderException `'%' is an invalid start of a value` at Lw14/CommercialPrintSourceTests.cs:173. Cause: `Assert.True(ok.Status == OK, Why("...", ok))` builds its message eagerly and `Why` reads `r.Error`, which JSON-parses a successful PDF body (`%PDF`). A defect of the test helper, not of the product; the file is Cloud's (Lw14 is outside Local's write paths): see NEEDS N-27 |
+
 Not run: Playwright, geometry, screenshots, `scripts/linux/tests/test-linux-package.sh` (bash refused; owner /run requested), Windows, hosted CI. D-214 results are not evidence that any gate may be opened outside a disposable cluster.
