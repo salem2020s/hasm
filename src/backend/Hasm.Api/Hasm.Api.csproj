@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Hasm.Infrastructure\Hasm.Infrastructure.csproj" />
+    <InternalsVisibleTo Include="Hasm.Api.Tests" />   <!-- N-4b: the lookup refusal mapping is tested through the real HTTP result mapper -->
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
   </ItemGroup>
 
