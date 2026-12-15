@@ -53,11 +53,36 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
     }
 
     [Fact]
-    public void Pins_the_CURRENT_pending_set_no_privileged_command_calls_the_guard_yet_PENDING_CLOUD()
+    public void A_state_path_that_is_not_a_readable_directory_fails_closed_with_update_state_unreadable()
     {
-        // Changes deliberately when Cloud wires a command: that change removes the command from PendingCommands and adds its refusal test.
-        Assert.Equal(["grant-company-runtime", "provision-company", "register-company", "backup-company", "backup-run", "backup-replicate", "backup-retention-apply", "approval-approve", "backup-destination-retire-approve"],
-            UpdateOpenMarkerGuard.PendingCommands);
+        var file = Path.Combine(dir, "not-a-directory");
+        File.WriteAllText(file, "x");
+        Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.IsOpen(file)).Code);
+        Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.Require(file)).Code);
+    }
+
+    [Fact]
+    public void Every_Program_cs_command_is_classified_exactly_once_guarded_by_default_or_on_the_read_only_allow_list()
+    {
+        var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
+        var commands = System.Text.RegularExpressions.Regex.Matches(program, "case \"([a-z][a-z0-9-]*)\"")
+            .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(commands);
+        var guarded = UpdateOpenMarkerGuard.GuardRequired; var readOnly = UpdateOpenMarkerGuard.ReadOnly;
+        Assert.Empty(guarded.Intersect(readOnly));                                              // never both
+        Assert.Equal(guarded.Count, guarded.Distinct().Count()); Assert.Equal(readOnly.Count, readOnly.Distinct().Count());
+        var classified = guarded.Concat(readOnly).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(commands.OrderBy(c => c, StringComparer.Ordinal), classified.OrderBy(c => c, StringComparer.Ordinal));   // a new command fails until classified; a name that is not a command fails too
+        Assert.DoesNotContain("provision-company", classified);
+        foreach (var w in UpdateOpenMarkerGuard.WiredCommands) Assert.Contains(w, guarded);
+    }
+
+    [Fact]
+    public void Pins_the_CURRENT_wiring_state_no_command_calls_the_guard_yet_PENDING_CLOUD()
+    {
+        // Changes deliberately when Cloud wires a command: it moves from PendingCommands to WiredCommands with its refusal test.
+        Assert.Empty(UpdateOpenMarkerGuard.WiredCommands);
+        Assert.Equal(UpdateOpenMarkerGuard.GuardRequired, UpdateOpenMarkerGuard.PendingCommands);
         var root = RepositoryRoot();
         var program = File.ReadAllText(Path.Combine(root, "src", "backend", "Hasm.Admin", "Program.cs"));
         Assert.DoesNotContain("UpdateOpenMarkerGuard", program);
