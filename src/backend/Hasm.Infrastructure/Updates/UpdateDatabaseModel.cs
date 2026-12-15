@@ -17,6 +17,8 @@ public static class UpdateDbNaming
 {
     public static string CopyName(string updateId, string liveName) => Make('c', updateId, liveName);
     public static string RetainedName(string updateId, string liveName) => Make('x', updateId, liveName);
+    /// <summary>LB-1 (a): the disposable trial-migration copy of a live database (preflight check 4); a distinct kind letter, so it can never collide with a copy or a retained name.</summary>
+    public static string TrialName(string updateId, string liveName) => Make('t', updateId, liveName);
 
     private static string Make(char kind, string updateId, string liveName)
     {

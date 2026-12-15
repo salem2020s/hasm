@@ -1,0 +1,6 @@
+# REQUEST-003 preflight runner wiring (item b) - PENDING-CLOUD
+
+What: (1) `Hasm.Admin/Program.cs` `case "update-preflight":` (~line 1058): replace the inline composition (lines ~1065-1086) by `UpdatePreflightRunner.RunAsync(new LiveUpdatePreflightFacts(options, registry), verified.Manifest, updateInstallDir, updateDbSpaceAck, ct)` and print `result.Findings`; the output text keeps "check 7 NOT run" when `!result.SpaceChecked`.
+(2) `UpdateCommandAsync` (~lines 1343-1387, `UpdateDatabasePorts.CreateAsync(...)` at ~1386): pass `new LiveUpdatePreflightFacts(...)` and the space acknowledgement; add `UpdatePreflightSteps.Rerun(facts, ack)` to `UpdateApplyPorts.Plan()` directly AFTER `UpdateFileSteps.Stage()` (it reads `ctx.Staging.Manifest`) and before `Quiesce`; update the plan-order pin in `UpdateDatabaseStepsTests`. The apply must pass an install directory (the step runs check 7 with `ctx.InstallDirectory`).
+(3) Remove `preflight_rerun_at_apply` from `UnbuiltPrerequisites` in that change.
+Note: check 6 before/after comparison and check 4 (trial migration) come with slice (a); `RolesBefore` of the runner result is its input. The apply step uses the first finding's code as the refusal; the full list is only on the standalone command.

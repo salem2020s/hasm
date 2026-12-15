@@ -103,6 +103,19 @@ public static class UpdateApplyCommands
         TryAudit(ports, refused ? UpdateAuditEvents.UpdateRefused : UpdateAuditEvents.UpdateRolledBack, $"id={id};step={step};code={code}", e);
     }
 
+    /// <summary>LB-1 (g): audits a rollback that itself failed (step and stable code of the LAST RollbackFailed journal record). Best effort like the other outcome events: the journal already holds the settled state.</summary>
+    private static void AuditRollbackFailed(UpdateApplyPorts ports, UpdateApplyJournal journal, string id, TextWriter e)
+    {
+        var rec = journal.Read().Records.LastOrDefault(r => r.Phase == UpdateJournalPhase.RollbackFailed);
+        TryAudit(ports, UpdateAuditEvents.UpdateRollbackFailed, $"id={id};step={rec?.Step ?? "-"};code={rec?.Detail ?? "-"}", e);
+    }
+
+    private static void AuditRollbackOutcome(UpdateRunResult result, UpdateApplyPorts ports, UpdateApplyJournal journal, string id, TextWriter e)
+    {
+        if (result == UpdateRunResult.RolledBack) AuditRolledBack(ports, journal, id, e);
+        else if (result == UpdateRunResult.RollbackFailed) AuditRollbackFailed(ports, journal, id, e);
+    }
+
     private static void TryAudit(UpdateApplyPorts ports, short eventType, string detail, TextWriter e)
     {
         if (ports.Audit is null) return;
@@ -159,7 +172,7 @@ public static class UpdateApplyCommands
             }
             var ctx = new UpdateRunContext(id, state, install, package, trust, env, p.Platform!, previous);
             var result = new UpdateApplyEngine(journal, ports.Plan()).RunAsync(ctx).GetAwaiter().GetResult();
-            if (result == UpdateRunResult.RolledBack) AuditRolledBack(ports, journal, id, e);
+            AuditRollbackOutcome(result, ports, journal, id, e);
             return Report(result, o, e);
         }
         finally { if (privateCopy is not null) { try { File.Delete(privateCopy); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* private directory; removed with the state */ } } }
@@ -191,7 +204,7 @@ public static class UpdateApplyCommands
         if (st.Outcome is UpdateOutcome.Applied or UpdateOutcome.Committed || st.PastPointOfNoReturn) throw new UpdateApplyException("rollback_not_offered");
         var ctx = new UpdateRunContext(id, state, install, "", new UpdateTrust(1, [])   /* rollback verifies nothing: it only compensates from the journal */, null, "", UpdateActivePointer.Read(install));
         var result = new UpdateApplyEngine(journal, ports.Plan()).RollbackAsync(ctx).GetAwaiter().GetResult();
-        if (result == UpdateRunResult.RolledBack) AuditRolledBack(ports, journal, id, e);
+        AuditRollbackOutcome(result, ports, journal, id, e);
         return Report(result, o, e);
     }
 

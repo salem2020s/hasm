@@ -1,0 +1,67 @@
+namespace Hasm.Infrastructure.Updates;
+
+/// <summary>The locks D-175 step 2 holds for the update window (a fixed acquisition order, the enum order, so two holders cannot deadlock).</summary>
+public enum UpdateWindowLockKind { BackupRun = 0, Retention = 1, Restore = 2, Provisioning = 3 }
+
+/// <summary>One held lock. Disposing releases it; disposing twice is harmless.</summary>
+public interface IUpdateWindowLock : IAsyncDisposable { UpdateWindowLockKind Kind { get; } }
+
+/// <summary>
+/// Port over the four existing lock owners (backup run, retention, restore, provisioning; the adapters live where those locks live and are Cloud-wired, LB-1 REQUEST-002). Returns null when the lock is
+/// held by someone else (never waits, never steals); a connection or lock error throws and the step fails closed.
+/// </summary>
+public interface IUpdateWindowLocks
+{
+    Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct);
+}
+
+/// <summary>Holds the locks of one update window in memory. A process that dies loses them with its connections, so a resumed process re-acquires (the acquire step is idempotent).</summary>
+public sealed class UpdateWindowLockHolder(IUpdateWindowLocks locks) : IAsyncDisposable
+{
+    public const string BusyCode = "window_lock_busy";
+    private readonly List<IUpdateWindowLock> held = [];
+    public int HeldCount => held.Count;
+    public IReadOnlyList<UpdateWindowLockKind> HeldKinds => held.Select(h => h.Kind).ToList();
+
+    /// <summary>All or nothing, in enum order: when any lock is busy (or fails) the ones already taken are released and the step fails with <see cref="BusyCode"/>.</summary>
+    public async Task AcquireAllAsync(CancellationToken ct)
+    {
+        await ReleaseAllAsync();                              // idempotent re-run: never hold a lock twice
+        try
+        {
+            foreach (var kind in Enum.GetValues<UpdateWindowLockKind>().Order())
+            {
+                var l = await locks.TryAcquireAsync(kind, ct);
+                if (l is null) throw new UpdateApplyException(BusyCode);
+                held.Add(l);
+            }
+        }
+        catch { await ReleaseAllAsync(); throw; }
+    }
+
+    /// <summary>Releases in reverse order; a failing release does not stop the others (the first failure is rethrown afterwards).</summary>
+    public async Task ReleaseAllAsync()
+    {
+        Exception? first = null;
+        for (var i = held.Count - 1; i >= 0; i--)
+        {
+            try { await held[i].DisposeAsync(); } catch (Exception ex) { first ??= ex; }
+        }
+        held.Clear();
+        if (first is not null) throw new UpdateApplyException("window_lock_release_failed");
+    }
+
+    public ValueTask DisposeAsync() => new(ReleaseAllAsync());
+}
+
+/// <summary>The two steps of the window: acquire (first of the plan, before the marker) and release (last, after reopen). Compensation of the acquire releases on every rollback path.</summary>
+public static class UpdateWindowLockSteps
+{
+    public const string AcquireName = "window-locks-acquire", ReleaseName = "window-locks-release";
+
+    public static IUpdateStep Acquire(UpdateWindowLockHolder holder) => new UpdateDelegateStep(AcquireName, _ => string.Join(',', Enum.GetValues<UpdateWindowLockKind>().Order().Select(k => k.ToString())),
+        (_, ct) => holder.AcquireAllAsync(ct), (_, _, _) => holder.ReleaseAllAsync());
+
+    public static IUpdateStep Release(UpdateWindowLockHolder holder) => new UpdateDelegateStep(ReleaseName, _ => "",
+        (_, _) => holder.ReleaseAllAsync(), (_, _, _) => Task.CompletedTask);
+}
