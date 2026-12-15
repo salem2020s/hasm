@@ -75,7 +75,7 @@ public sealed class ReportCatalogAndAggregationTests
         var rows = await Collect(doc);
         Assert.True((bool)rows[2].Cells[^1]!);
         using var ms = new MemoryStream();
-        await new CsvReportRenderer().RenderAsync(doc, doc.Columns, ms, default, "en");
+        await new CsvReportRenderer().RenderAsync(doc, doc.Columns.Select((_, i) => i).ToList(), ms, default, "en");
         var csv = Encoding.UTF8.GetString(ms.ToArray());
         Assert.Contains("120", csv);
         Assert.Contains("00000000-0000-0000-0000-000000000001", csv);

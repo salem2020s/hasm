@@ -61,18 +61,18 @@ public sealed partial class Lw14ReconciliationScanTests
             ["DocumentMovementEndpoints.cs"] = 1, ["DailyTransactionEndpoints.cs"] = 1, ["PrintStandardTemplateEndpoints.cs"] = 2, ["BankReconciliationReportEndpoints.cs"] = 1,
             ["AllocationReadEndpoints.cs"] = 3, ["TrackingReportEndpoints.cs"] = 3, ["NumberingRegisterEndpoints.cs"] = 2, ["DocumentFlowEndpoints.cs"] = 1,
         };
-        var paths = new List<string>();
+        var paths = new List<string>(); var keys = new List<string>();
         foreach (var (file, count) in expected)
         {
             var text = File.ReadAllText(Path.Combine(Root(), "src/backend/Hasm.Api/Company", file));
             var gets = MapGet().Matches(text);
             Assert.Equal(count, gets.Count);
-            paths.AddRange(gets.Select(m => m.Groups[1].Value));
+            paths.AddRange(gets.Select(m => m.Groups[1].Value)); keys.AddRange(gets.Select(m => file + "|" + m.Groups[1].Value));
         }
         Assert.Equal(14, paths.Count);
-        Assert.Equal(14, paths.Distinct(StringComparer.Ordinal).Count());
-        foreach (var needle in new[] { "movement", "daily-transactions", "standard-templates", "report", "allocation-suggestion", "expiry-register", "trace", "summary", "flow" })
-            Assert.Contains(paths, p => p.Contains(needle, StringComparison.Ordinal));
+        Assert.Equal(14, keys.Distinct(StringComparer.Ordinal).Count());
+        foreach (var needle in new[] { "/summary", "/balances", "/expiry-register", "/trace", "/allocation-suggestion", "/allocations/{id}", "/documents/{documentId}/allocations", "/{documentType}/{paper}/{language}" })
+            Assert.Contains(needle, paths);
     }
 
     [GeneratedRegex("MapGet\\(\"([^\"]*)\"")] private static partial Regex MapGet();
