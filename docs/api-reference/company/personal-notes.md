@@ -13,6 +13,16 @@ Status: WIRED. Shared behaviour: [CONVENTIONS](../CONVENTIONS.md). Personal note
 
 ## Notes
 - Summary fields: `id,title,companyId,bodyLength,revision,createdAtUtc,updatedAtUtc`; full note adds `body` (`:65-66`).
+- Request fields (`CreateNoteRequest(Title, Body, CompanyId)`, `UpdateNoteRequest(Title, Body)`, `PersonalNoteEndpoints.cs:10-11`; checks in `PersonalNoteService.CheckText`, `:84-93`). The service answers ONE failure code, not a field list, in this order:
+
+| Field | Create | Update | Rule and code |
+|---|---|---|---|
+| `title` | required | required | trimmed; empty gives `title_required`; more than 200 characters `title_too_long` |
+| `body` | required (may be an empty string) | required | `null` gives `invalid_body`; more than the configured limit (default and hard maximum 15000 characters) `body_too_long` |
+| title and body text | | | control, format, line or paragraph separator, private-use, unassigned or surrogate characters give `invalid_text` (the title also refuses line breaks: `CleanText(cleanTitle, false)`; the body allows them: `true`) |
+| `companyId` | optional GUID; absent means a GLOBAL note | not accepted (the scope never changes) | an empty GUID gives `invalid_scope` (`:146`) |
+
+  Per-user note count: default 500, hard maximum 5000 (`MaxNotesPerUser`, clamped `:28-31`); the code answered when the cap is reached was NOT re-verified. Listing: `companyId` and `global` together, or an empty `companyId`, give `invalid_scope` (`:103`).
 - Do not put real personal data in notes used as examples; the examples of this repository use none.
 
 ## Sources
