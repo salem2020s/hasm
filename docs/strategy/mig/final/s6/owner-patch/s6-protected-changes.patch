@@ -669,7 +669,7 @@ index 25dddd9d2..becfaf87f 100644
  
      [PostgresFact]
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs b/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs
-index 19804389d..4995cd18c 100644
+index 19804389d..0871974ee 100644
 --- a/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs
 +++ b/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs
 @@ -15,7 +15,7 @@ namespace Hasm.Database.IntegrationTests;
@@ -735,8 +735,9 @@ index 19804389d..4995cd18c 100644
          Assert.Equal(CompanyMigrationStatus.Failed, b.Status);
          Assert.Equal("pg_P0001", b.ErrorCode);                  // a classification code only, never a message
          Assert.Empty(b.Applied);
-         Assert.Equal(76L, await JournalRows(good));   // 0001-0075 plus the extra 0076
+-        Assert.Equal(76L, await JournalRows(good));   // 0001-0075 plus the extra 0076
 -        Assert.Equal(75L, await JournalRows(bad));
++        Assert.Equal(77L, await JournalRows(good));   // 0001-0076 plus the extra 0077
 +        Assert.Equal(76L, await JournalRows(bad));
          Assert.Equal(0L, await InCompany<long>(bad.PhysicalDatabaseName, "SELECT count(*) FROM information_schema.tables WHERE table_name = 'zz_added'"));
          Assert.Equal(ProvisioningState.Ready, (await Registry.GetAsync(bad.Id))!.State);       // never marked Failed or dropped

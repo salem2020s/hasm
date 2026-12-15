@@ -10,7 +10,7 @@ Status: PREPARED FOR OWNER REVIEW. NOT AUTHORIZED. Design approved by the owner 
 | `0076_company_supplier_invoice_clearing_register.sql.candidate` | (2) FINAL-CANDIDATE SQL, 329 lines, 35146 bytes; byte-identical to what the patched `tools/schema` generator writes (checked in a throwaway copy) | `8effeff3a89ae2b51bcee10983f1d1aac4d856619d1becadbd84e96d521dd9aa` |
 | `CompanySchema.SupplierInvoiceClearing.cs.candidate` | (3) schema dictionary (45 entries + `SupplierInvoiceClearingMap`) | `e640fd99d5b2225073526075c086a4632deba83a6bb58cde28e2523ccd267713` |
 | `verify-candidate-equivalence.cjs` | read-only proof that the candidate is a plain renaming of the approved draft | `1f98f2cd27eac0067335f4de08830452d52a333b0f985a5665922c4fccd08be3` |
-| `owner-patch/s6-protected-changes.patch` | (4) NOT APPLIED. Everything that needs the owner: generator under `tools/schema`, the migration, the dictionary, `CompanySchema.cs`, `CompanyRuntimePrivileges.cs`, `backend.yml` (check step, registry line, registry total 3634 -> 3747), pinned-count test updates, the two test classes. `git apply --check` passes on this branch | `15ec3faf409bf0140b11b608e3789aa697528fd29fdb7d098fd8da91b528eebf` |
+| `owner-patch/s6-protected-changes.patch` | (4) NOT APPLIED. Everything that needs the owner: generator under `tools/schema`, the migration, the dictionary, `CompanySchema.cs`, `CompanyRuntimePrivileges.cs`, `backend.yml` (check step, registry line, registry total 3634 -> 3747), pinned-count test updates, the two test classes. `git apply --check` passes on this branch | `973601ea41ae2363d243b38ebe440e9f81bcb08a8a6743c9c84a8379f047f30c` |
 | `SupplierInvoiceClearingRegisterTests.cs.draft` | PostgreSQL class 1 (10 facts), compile-checked, NOT RUN | `d9fe5a736cb211ee9beb8e4bb21b9309d44c310aef02a70167f9885d1e5b1811` |
 | `SupplierInvoiceClearingRegisterCasesTests.cs.draft` | PostgreSQL classes 2 and 3: `SupplierInvoiceClearingRegisterCasesTests` (101 facts: 76 of the 77 rev5 cases, C31-C33, C35-C40, mutants m1-m16) and `SupplierInvoiceClearingGateDrillTests` (2 facts, C34 on a company migrated only to 0075), compile-checked, NOT RUN | `7e10d099f68c89d80d68e21477446c51acf009c254eba1c98dc3fb7606fb1faf` |
 | `SupplierInvoiceClearingSchemaDerivationTests.cs.draft` | unit-level tests (5; candidate loaded from the embedded migration once installed), RUN and passing | `e40a7ccb72f12572e35c46ad0c0d077dfb68ccb1dd753b8d4dc985d953688c0a` |
@@ -222,6 +222,33 @@ Revision 6 mutants required by the design record (authored as `m10_*` to `m16_*`
 * Rebuilt in a patched throwaway copy after the fix: integration project 0 errors; full unit project 6133/6133. PostgreSQL NOT RUN.
 * N-3: m9 is a labelled documentation test and is NOT counted as a kill; 15 of the 16 mutants must flip (m1-m8, m10-m16); m9 must NOT flip.
 * N-2: R5_57 stays the one missing case. The purchase skeleton composition registers only purchase document types and no sales type, so a sales invoice target cannot be approved there without a new composition (not invented here). The class of mutant that survives without it: a link trigger that also demands register rows for a NON-purchase (sales) target document; no rev6 mutant targets that scoping, and the other cases that exercise it (R5_58, a combined-mode purchase invoice, and R5_55/56) do not cover a sales target.
+
+### 6.7 Line-by-line pinned-count table (review N-4; precedent commit 2082356a2, migration 71 -> 75)
+
+Rule: a company built from the embedded set holds 76 journal rows (0001-0076); a company that also applied the injected extra holds 77 (extra number 0077; precedent: 0072 -> 0076 when the set grew). A failed or untouched company stays at 76.
+
+| file:line | old | new | reason (precedent treatment) |
+|---|---|---|---|
+| BranchTests:79, 127 | 75L | 76L | journal count after migrating all embedded scripts (2082356a2: 71 -> 75) |
+| BranchTests:105, 125 | list ending 75 | ending 76 | applied versions of a legacy company |
+| ChartTests:65, CompanyConfigurationTests:99, FiscalTests:80, WarehouseTests:62 | 75L | 76L | same journal count |
+| ChartTests:82, CompanyConfigurationTests:118, FiscalTests:96, CompanyRuntimeTests:272, ExecutionIntegrityTests:649, PurchaseFoundationTests (Applied list) | list ending 75 | ending 76 | applied-version lists |
+| ExecutionIntegrityTests:650, PurchaseFoundationTests:500 | `... or 75` | `... or 75 or 76` | resolver script filter must include the new version |
+| CompanyProvisioningTests:35 and CompanyRuntimeTests:18, 228 | `0076_extra.sql` | `0077_extra.sql` | the injected extra must stay the next number (2082356a2: 0072 -> 0076) |
+| CompanyProvisioningTests:76 | applied list ending 75 | ending 76 | default provisioning applies 1-76 |
+| CompanyProvisioningTests:83, 269 | 75L | 76L | default Provisioner without the extra: 76 rows |
+| CompanyProvisioningTests:216 | `[76]` | `[77]` | retry applies only the extra, comment "migrations 1-76 already applied" (precedent [72] -> [76]) |
+| CompanyRuntimeTests:257, 292, 349 | 75L | 76L | migrated legacy company, no extra |
+| CompanyRuntimeTests:368 | `[76]` | `[77]` | extra applied once to the good company |
+| CompanyRuntimeTests:372 | 76L (was wrong in the previous patch) | 77L | good company: 0001-0076 plus the extra 0077 (N-4; precedent 72 -> 76 for the same line) |
+| CompanyRuntimeTests:373 | 75L | 76L | bad company: extra failed, 0001-0076 only (precedent 71 -> 75) |
+| CompanyRuntimeIsolationTests:186, 611 | 75L | 76L | admin tool / migrate-companies on companies without the extra |
+| CompanyRuntimeIsolationTests:586 | `... 0074, 0075` | `... 0074, 0075, 0076` | applied-migrations message text |
+| MigrationAdminRefusalTests:121, CompanyBackupServiceTests:167, 370, MigrationGuardPostCheckTests (`Next`) | computed from the embedded set | unchanged | no literal; follows the set automatically |
+| Drill classes pinned to an older max version (AccountingEventRecord, IssueLineRecord, Expiry, Tracking*, Stocktake, Revenue, Reversal drills; `<= 49..59`) | unchanged | unchanged | they migrate a company up to a fixed version; their placeholder tables come from `CommercialAccountingTestTables` (register table added to `Since0072`) |
+| Drill SupplierInvoiceClearingGateDrillTests C34 | 75L | 75L | company migrated only to 0075 (N-1) |
+
+Systematic pass done by listing every `MigrationJournalTable`, `Applied`, `AppliedMigrations`, `_extra`, `LoadEmbeddedCompany` and `7x`/`or 75` occurrence in the patched integration tests; only CompanyRuntimeTests:372 was wrong. Re-checked in the patched copy: `git apply --check` OK, integration build 0 errors, full unit project 6133/6133 (nice). PostgreSQL NOT RUN.
 
 ## 7. Open risks and items needing a decision
 
