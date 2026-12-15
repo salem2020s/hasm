@@ -185,6 +185,7 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
     "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
+    "migrate-database" => UpdateTrialDatabaseCommand.IsValid(args),   // CLOUD-OPS-1 C07: the NEW tool's database-explicit mode, restricted to owned trial copies
     "update-status" or "update-apply" or "update-rollback" => Hasm.Infrastructure.Updates.UpdateApplyCommands.IsValid(args),   // Phase 4.4 (LW-M1): usage parsing lives with the logic
     "update-preflight" => ParseUpdatePreflightArgs(),
     "layout-check" => ParseLayoutCheckArgs(),
@@ -1098,6 +1099,17 @@ try
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is NpgsqlException) { Console.Error.WriteLine("Refused: database_unreachable. Nothing was changed."); return Failed; }
         }
+        case "migrate-database":
+        {
+            // CLOUD-OPS-1 C07 (REQUEST-004): migrates ONE owned trial copy through the approved migration path; every refusal happens before the target is connected
+            var trialArgs = UpdateTrialDatabaseCommand.Parse(args)!;
+            await using var trialOps = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), new PgBackupTool(options));
+            var refusal = await UpdateTrialDatabaseCommand.RunAsync(trialArgs, n => trialOps.DatabaseExistsAsync(n, CancellationToken.None), (n, id) => trialOps.IsOwnedByUpdateAsync(n, id, CancellationToken.None),
+                async (n, kind) => await new MigrationRunner(options.BuildCompanyAdminConnectionString(n)) { AllowSuperuser = options.AllowSuperuserMigrationAccount }.ApplyAsync(kind == UpdateTargetKind.System ? MigrationScript.LoadEmbedded() : MigrationScript.LoadEmbeddedCompany()));
+            if (refusal is not null) { Console.Error.WriteLine($"Refused: {refusal}. The live databases were not touched."); return Failed; }
+            Console.WriteLine("Trial copy migrated.");
+            return Ok;
+        }
         case "migrate-companies":
         {
             var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
@@ -1391,7 +1403,7 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null, UpdateApplyCommands.DbSpaceAckOf(args));
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops)), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null, UpdateApplyCommands.DbSpaceAckOf(args));
         return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }

@@ -30,6 +30,7 @@ public static class UpdateOpenMarkerGuard
     /// <summary>The update commands themselves: they enforce the marker with their OWN update id (a foreign marker refuses), so the generic guard does not apply.</summary>
     public static IReadOnlyDictionary<string, string> UpdateOwn { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["migrate-database"] = "runs INSIDE the update window (the marker is open by design) as the new tool's trial migration of an owned hupdt copy; it refuses every other database name itself",
         ["update-apply"] = "opens the marker and refuses a foreign one", ["update-rollback"] = "refuses a foreign marker, compensates its own",
     };
 

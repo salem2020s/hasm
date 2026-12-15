@@ -3,7 +3,7 @@ namespace Hasm.Infrastructure.Updates;
 /// <summary>The ports the installer phase (4.5) supplies; until then nothing creates this, so <c>update-apply</c> and <c>update-rollback</c> refuse (<c>update_apply_not_wired</c>). Every list is optional and ordered as in D-175.</summary>
 public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHealthCheck Health, IReadOnlyList<IUpdateStep> Quiesce, IReadOnlyList<IUpdateStep> Copies, IReadOnlyList<IUpdateStep> Migrate, Func<UpdateRunContext, CancellationToken, Task>? OnApplied = null,
     IReadOnlyList<IUpdateStep>? Reopen = null, IUpdateApprovalGate? Approval = null, IUpdateAuditWriter? Audit = null, UpdateWindowLockHolder? WindowLocks = null,
-    IUpdatePreflightFacts? PreflightFacts = null, string? DatabaseSpaceAcknowledgement = null)
+    IUpdatePreflightFacts? PreflightFacts = null, string? DatabaseSpaceAcknowledgement = null, IReadOnlyList<IUpdateStep>? Trial = null)
 {
     /// <summary>D-175 order: marker, stage (verify and extract), quiesce, pre-update backup, copies, install, switch, migrate, health, applied, reopen (forward only).</summary>
     public IReadOnlyList<IUpdateStep> Plan() => WindowLocks is null ? CorePlan() :
@@ -13,7 +13,7 @@ public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHeal
 
     private IReadOnlyList<IUpdateStep> CorePlan() =>
     [
-        UpdateFileSteps.OpenMarker(), UpdateFileSteps.Stage(), .. (PreflightFacts is null ? Array.Empty<IUpdateStep>() : [UpdatePreflightSteps.Rerun(PreflightFacts, DatabaseSpaceAcknowledgement)]), .. Quiesce, UpdateFileSteps.PreUpdateBackup(Backup), .. Copies,
+        UpdateFileSteps.OpenMarker(), UpdateFileSteps.Stage(), .. (PreflightFacts is null ? Array.Empty<IUpdateStep>() : [UpdatePreflightSteps.Rerun(PreflightFacts, DatabaseSpaceAcknowledgement)]), .. Quiesce, .. (Trial ?? []), UpdateFileSteps.PreUpdateBackup(Backup), .. Copies,
         UpdateFileSteps.InstallSideBySide(), UpdateFileSteps.SwitchPointer(), .. Migrate, UpdateFileSteps.HealthCheck(Health), UpdateFileSteps.PointOfNoReturn(OnApplied), .. (Reopen ?? []),
     ];
 }
@@ -103,7 +103,7 @@ public static class UpdateApplyCommands
     }
 
     /// <summary>The steps before the copies changed nothing durable: such a failure is <c>UpdateRefused</c>; any later one is <c>UpdateRolledBack</c> (D-176). Written AFTER the state is settled, so no audit write sits between the copies and the outcome.</summary>
-    private static readonly HashSet<string> BeforeCopies = ["open-marker", "stage", UpdateDatabaseSteps.QuiesceName, UpdateDatabaseSteps.StartedName, "pre-update-backup"];
+    private static readonly HashSet<string> BeforeCopies = ["open-marker", "stage", UpdatePreflightSteps.Name, UpdateTrialSteps.Name, UpdateDatabaseSteps.QuiesceName, UpdateDatabaseSteps.StartedName, "pre-update-backup"];
 
     private static void AuditRolledBack(UpdateApplyPorts ports, UpdateApplyJournal journal, string id, TextWriter e)
     {

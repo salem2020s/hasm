@@ -149,7 +149,7 @@ public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
         Track(id, f);
         var state = Path.Combine(Path.GetTempPath(), "hasm-ct1-" + id);
         var audit = new SystemStreamUpdateAuditWriter(f.Ops.BuildSystemConnectionString(admin: true), Audit);
-        var ports = await UpdateDatabasePorts.CreateAsync(f.Db, migrator, new Backup(), audit, new Gate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts());
+        var ports = await UpdateDatabasePorts.CreateAsync(f.Db, migrator, new Backup(), audit, new Gate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!));
         // the database part of the plan (no package is staged here: the file steps have their own tests)
         IReadOnlyList<IUpdateStep> plan = [.. ports.Quiesce, .. ports.Copies, .. ports.Migrate, UpdateFileSteps.HealthCheck(new Healthy(healthy)), UpdateFileSteps.PointOfNoReturn(ports.OnApplied), .. ports.Reopen!];
         var journal = new UpdateApplyJournal(state);
