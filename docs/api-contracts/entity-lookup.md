@@ -10,7 +10,7 @@ Status: MAPPED (N-4b). Read-only. Full behaviour and kind table: `docs/review-re
 ## Rules
 * Authenticated session required (`401` otherwise, before any database access); the company comes ONLY from the session (a company id in `scope` must equal it); `Cache-Control: no-store`; no new permission code: each kind reuses the existing view permission of its own list (per branch where that list is per branch).
 * Every refusal (no permission, unknown, unsupported or wrong-case kind, malformed or foreign scope, no grant on the scope branch, non-existent branch) is the SAME `403 { "error": "forbidden" }`, decided before any input (text, limit, cursor, language) is judged: no existence oracle. A non-member of the company never reaches the service (company selection is refused).
-* `400 validation_failed` only for transport shape (unknown or repeated parameter, non-numeric `limit`) and, for an authorized caller, an invalid `q`, `lang`, `cursor` or `ids`.
+* `400 validation_failed` only for transport shape, judged for EVERY caller before authorization and independent of kind and permission (unknown or repeated parameter, non-numeric `limit`, and for `labels` an invalid `ids`: malformed or empty GUID, more than 100; `Lw14Http.TryGuids`), which reveals nothing; and, for an authorized caller only, an invalid `q`, `lang` or `cursor`.
 * Read-only: no write route exists (pinned by `EntityLookupRouteTests`).
 
 ## Wiring and tests
