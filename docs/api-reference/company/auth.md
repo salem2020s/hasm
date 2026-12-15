@@ -20,6 +20,21 @@ Client kinds: `web` (default) or `desktop`; any other value is `400 invalid_requ
 | POST | /api/v1/admin/users | identity administrator policy plus authenticated | 201 `{id,login,displayName,state,isIdentityAdministrator}` | 400 invalid_request, invalid_login, invalid_display_name or weak_password, 403 admin_approval_required, 409 login_taken | body `{login,displayName,password,isIdentityAdministrator}`; the administrator flag is never accepted on creation (`:198-214`) |
 | POST | /api/v1/admin/users/{id}/state | identity administrator policy plus a FRESH second factor | 204 | 400 invalid_request, 403 forbidden or reactivation_approval_required (with `companies`) or a relayed approval refusal code, 404 not_found, 409 cannot_change_own_state, last_company_administrator, last_identity_administrator or admin_approval_required | body `{state,approvalRequestId}`; state is `active`, `disabled` or `locked`; the approval request is consumed only when the re-activation would revive a privileged grant (`:216-250`) |
 
+## Request fields
+Read from `LoginName.cs:13-29`, `PasswordPolicy.cs:9-21`, `AuthService.cs:491-494`, `AuthEndpoints.cs:46-51,210-211`.
+
+| Field | Rule | Codes |
+|---|---|---|
+| `client` | `web` (default) or `desktop` | 400 `invalid_request` |
+| `login` (create user) | trimmed, NFKC-normalised, lower-cased; must match `^[a-z0-9][a-z0-9._@-]{2,63}$` (3..64 characters); input at most 256 characters | 400 `invalid_login`; 409 `login_taken` |
+| `displayName` | trimmed, 1..100 characters, no control characters | 400 `invalid_display_name` |
+| `password` / `newPassword` | length 12..128 (no composition rules), at least 4 distinct characters, not equal to the login (case-insensitive, trimmed); problems are returned in `problems[]` | `too_short`, `too_long`, `too_repetitive`, `same_as_login` under `weak_password` |
+| `currentPassword` | must match the stored password | 400 `invalid_current_password` |
+| `state` | `active`, `disabled` or `locked` | 400 `invalid_request` |
+| `isIdentityAdministrator` | never accepted on creation | 403 `admin_approval_required` when requested |
+
+Not re-verified: the format of `code` (TOTP and recovery) and `challenge`, and the login throttling numbers (configuration).
+
 ## Notes
 - The relayed approval refusal codes are: `approval_not_found`, `not_approved`, `expired`, `already_executed`, `payload_mismatch`, `executor_is_approver`, `executor_is_target`, `approver_no_longer_eligible`, `requester_no_longer_eligible`, `cooling_off`, `epoch_mismatch`, `operation_mismatch`, `conflict`, `approval_payload_too_large`, `executor_required`; any other is `approval_refused` (`:246-250`).
 - Identity administration is not company-scoped; it is not gated by the selected company's MFA policy (`:34-36`).

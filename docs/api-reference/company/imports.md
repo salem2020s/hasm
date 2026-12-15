@@ -36,6 +36,27 @@ Status: WIRED. Shared behaviour: [CONVENTIONS](../CONVENTIONS.md). Company from 
 | POST | /api/v1/company/imports/{id}/apply | `company.imports.apply` plus adapter upload permission | 200 batch | 400, 403, 404, 409, 412, 428 | the approver must still hold the permissions (service `:165-172`); WHAT gets written is the adapter's behaviour and is NOT DESCRIBED here |
 | GET | /api/v1/company/imports/{id}/decisions | `company.imports.view` | 200 `{decisions[]}` | 403, 404 | `:296`; service `:180` |
 
+## Request fields
+Read from `ImportModel.cs:41,49`, `ImportService.cs:266-292,406-407`, `ImportMapping.cs:35-70`, `ImportTemplateService.cs:49,210-238`.
+
+| Body | Field | Rule | Codes |
+|---|---|---|---|
+| stage | `sheet` | optional int, default 0, must be 0..sheets-1 | `invalid_worksheet` |
+| stage | `headerRow` | optional int, default 1, 1..1000 | `invalid_header_row` |
+| stage | `encoding` | optional, default `utf-8`, trimmed and lower-cased (documented values utf-8, utf-16, windows-1256; the accepted set is decided in the file reader and was NOT re-verified) | `file` + reader code |
+| stage | `delimiter` | optional; one character, or the two characters `\t` meaning tab; empty = detect | `invalid` |
+| stage | (state) | `expectedRevision` from `If-Match` required; batch status must be uploaded, staged, mapped, validated or failed; original must still exist | 428 `precondition_required`, 412 `revision_conflict`, 409 `batch_not_stageable`, 409 `original_unavailable`, 409 `original_corrupted` |
+| settings PUT | `retentionDays` | required int, 1..`MaxRetentionDays` (default 3650) | `out_of_range` |
+| settings PUT | `pendingExpiryDays` | required int, 1..`MaxRetentionDays` | `out_of_range` |
+| settings PUT | (defaults) | when never configured the effective values are 30 and 30; an unchanged PUT returns the current settings with no new revision and no event | |
+| mapping PUT | root | must be a JSON object with a `fields` object | `mapping` `required`, `mapping.fields` `required` |
+| mapping PUT | `options.decimalSeparator`, `options.thousandsSeparator`, `options.dateFormat` | each must be in the fixed allowed list (list NOT re-verified here); thousands separator may not equal the decimal separator | `invalid`, `same_as_decimal` |
+| template save | `name` | cleaned name; invalid is refused | `name_invalid` |
+| template save | `mapping.fields` | at least one field | `required` |
+| template retire / apply | `name` | cleaned name | `name_invalid` |
+
+Not re-verified: the `comment` rules of approve and reject, the `resolutions[]` item shape, and `expectedVersion` handling.
+
 ## Notes
 - Batch body fields: `id,adapter,adapterVersion,status,fileName,fileKind,fileSize,fileSha256,keyId,options,sheets[],rowCount,rowsHash,planHash,revision,createdBy,createdAtUtc,updatedAtUtc,submittedBy,submittedAtUtc,expiresAtUtc,terminalAtUtc,originalAvailable,rowsAvailable,purgeAfterUtc,mapping,plan,result` (`:56-63`).
 - "Plus adapter permission" is as read from the `Authorized(..., adapterUpload: true)` argument; the exact adapter permission code per adapter is NOT DETERMINABLE here.

@@ -15,6 +15,25 @@ Status: WIRED. Shared behaviour: [CONVENTIONS](../CONVENTIONS.md). Files are kep
 | POST | /api/v1/company/attachments/maintenance/verify | `company.attachmentssensitive.upload` | 200 verification counts | 403 | fields clean, checkedCount, ok, totalSensitive, totalBytes, missing, hashMismatch, keyUnavailable, unreadable, orphanFiles, keyIdsInUse (`:218-227`; service `:703-705`) |
 | GET | /api/v1/company/attachments/usage | `company.attachmentssensitive.upload` | 200 usage | 403 | query `probe` (bool) probes the scanner; fields usedBytes, activeBytes, removedBytes, fileCount, quotaBytes, percent, level, scanner, scanning (`:207-216`; service `:710-712`) |
 
+## Request fields
+Read from `AttachmentService.cs:48-50,208-211,261-271,350-358,531-536`.
+
+| Operation | Field | Rule | Codes |
+|---|---|---|---|
+| upload | `subjectKind` | must be a registered kind: `local_party` or `inventory_item` | 400 `subject_kind_invalid` |
+| upload | `subjectId` | required GUID; the subject must exist in the company | `required`, `subject_not_found` |
+| upload | `fileName` | cleaned by the file-name sanitiser; unusable names refused | `file_name_invalid` |
+| upload | content type | must be one of: application/pdf, image/png, image/jpeg, text/plain, text/csv, the xlsx type, the docx type | `content_type_not_allowed` |
+| upload | file | not empty; at most `MaxFileBytes` (default 25 MiB, configured value capped at 100 MiB); the leading bytes must match the declared type (PDF `%PDF-`, PNG and JPEG signatures, xlsx/docx ZIP signature; text and csv are not signature-checked) | `file_empty`, `file_too_large`, `content_type_mismatch` |
+| upload | `sensitive` | true needs `company.attachmentssensitive.upload` | 403 |
+| upload | (state) | quota and malware scan | 409 `quota_exceeded`, 422 `malware_detected` |
+| remove | `reason` | required, trimmed, at most 500 characters | `required`, `too_long` |
+| remove | `If-Match` | required revision | 428 `precondition_required` |
+| remove | (state) | attachment must exist, not already removed; a sensitive file needs the sensitive permission | 404 `attachment_not_found`, 409 `already_removed`, 403 `forbidden` |
+| download | (state) | removed is not found; quarantined or integrity-failed files are refused | 409 `attachment_quarantined`, `file_unavailable`, `integrity_failure` |
+
+Not re-verified: the file-name sanitiser's exact length limit and the multipart parsing limits.
+
 ## Notes
 - Attachment body: `id,subjectKind,subjectId,fileName,contentType,sizeBytes,sha256 (null when sensitive),isSensitive,revision,createdAtUtc` (`:52-55`).
 - Quota, rescan and release-approval service methods exist (`AttachmentService.cs:733-756`) but have no route in this group; they are not documented as routes.

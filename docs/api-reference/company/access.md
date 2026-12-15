@@ -32,6 +32,26 @@ Result mapping (`:104-114`): 403 with the service code or `forbidden`, 404 `not_
 | GET | /api/v1/access/mfa-policy | `access.mfapolicy.view` | 200 policy + ETag | 403 | `policy` is `off`, `roles` or `all`; fields policy, roleIds, revision, updatedAtUtc (`:142-158`; `Identity/MfaPolicyService.cs:51`) |
 | PUT | /api/v1/access/mfa-policy | `access.mfapolicy.update`; fresh MFA | 200 policy + ETag | 400 invalid_request or invalid_if_match, 403, 409, 412, 428 | body `{policy,roleIds[],approvalRequestId}` (`:160-168`; service `:150`) |
 
+## Request fields
+Read from `AccessService.cs:67,404-420,435-500,596-661,742-863` and `MfaPolicyService.cs:152-168`.
+
+| Body | Field | Rule | Codes |
+|---|---|---|---|
+| role create | `name` | trimmed, 1..100 characters (`MaxRoleNameLength`), no control characters | 400 `invalid_name`; 409 `role_name_taken` |
+| role create / permissions PUT | `permissions[]` | every code must exist in the permission catalog; duplicates collapse; null is refused | 400 `unknown_permission` |
+| role create / permissions PUT | (escalation) | the actor must hold every resulting permission company-wide (for an update: those the role has now plus the new set) | 403 `cannot_grant_permission` |
+| role create / permissions PUT | `approvalRequestId` | consumed only when the change is privileged (privileged permission in a new role, or widening of a role by a privileged permission); an approver who holds the role may not approve its widening | 400 `approval_payload_too_large` (payload guard), 409 `role_holders_changed_since_request` |
+| role deactivate | (state) | role must exist and be active | 404 `role_not_found`, 409 `role_already_inactive` |
+| member grant | `login` | normalised by the login-name rules; an unparsable or unknown login is answered as not found | 404 `user_not_found`, 404 `company_unavailable`, 409 `already_member` |
+| member revoke | (state) | must be a current member; refused when it would remove the last administrator | 404 `member_not_found`, 409 `last_administrator` |
+| assignment create | `scope` | one of `company`, `branch`, `warehouse`, `costcenter`; the scope id must be well formed for it | 400 `invalid_scope`, 400 `scope_not_verifiable` |
+| assignment create | `userId`, `roleId` | user must be an active member; role must exist and be active | 404 `member_not_found`, 404 `role_not_found`, 409 `already_assigned` |
+| assignment delete | (state) | refused when it would remove the last administrator | 404 `assignment_not_found`, 409 `last_administrator` |
+| mfa-policy PUT | `policy` | must be a defined policy kind (`off`, `roles`, `all`) | 400 `invalid_request` |
+| mfa-policy PUT | `roleIds[]` | with `roles`: 1..100 entries (`MaxRoles`); with `off` or `all`: must be empty; each role must exist | 400 `invalid_request`, 400 `unknown_role` |
+
+Not re-verified: the audit `limit` clamp, the exact scope-id formats per scope kind, and the approval-binding payload contents.
+
 ## Notes
 - The business rules that make a role, assignment or revocation conflict (for example last-administrator protection) live in `AccessService` and are NOT DESCRIBED here beyond the generic 409.
 - No secret, token or TOTP value appears in any example of this file.
