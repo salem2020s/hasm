@@ -85,4 +85,33 @@ public class AllocationOpenGateTests : Lw14TestBase
         Assert.True(approved.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"approve: {approved.Status} {approved.Body}");
         Assert.Equal(gross, await Sql<decimal>($"SELECT coalesce(sum({AR.Amount}), 0) FROM {AR.Table} WHERE {AR.Kind} = 2 AND {AR.TargetDocumentId} = '{doc.Id}'"));
     }
+
+    [PostgresFact]
+    public async Task A_source_voucher_at_a_branch_the_holder_cannot_see_is_answered_exactly_like_an_unknown_source_and_records_nothing()
+    {
+        // Opus intake M-1 (docs/review-records/local-v2-intake-opus-2026-12-15.md): the allocate code is checked at the SOURCE voucher's branch too; a hidden source gets the field error of an id that does not exist
+        var types = new AllocatableDocumentTypes(new Dictionary<string, DocumentTypeClassification> { [SalesDocumentTypes.SalesInvoice] = new(AllocationDirection.Receivable, "test composition") });
+        await StartLw14Async(s =>
+        {
+            s.AddSingleton<IAllocatableDocumentTypes>(types);
+            s.AddSingleton<IAllocationWriteGate>(new FixedAllocationWriteGate(true));
+            s.AddSingleton<IAllocationApprovalAuthority>(new FixedAllocationApprovalAuthority(true));
+            s.AddHasmAllocationRead(); s.AddHasmAllocationWrites();
+        }, e => e.MapAllocationEndpoints());
+        var visible = await NewBranchId("OV"); var hidden = await NewBranchId("OH"); var customer = await NewCustomerId("OC2"); var (item, unit) = await NewItemAndUnit("OI2"); var approver = await NewApprover();
+        var doc = await ApprovedSale(SalesDocumentTypes.SalesInvoice, visible, customer, approver, null, null, (item, unit, 1m));
+        var gross = doc.TotalGross!.Value;
+        var hiddenVoucher = await FabricateVoucher(hidden, customer, doc.Currency, approver, gross * 2m);
+        var cookie = await SignIn(await Holder(["company.allocations.allocate"], ScopeKind.Branch, visible));
+        object Body(Guid source, string key) => new { direction = "receivable", sourceKind = "cash_voucher", sourceId = source, targetDocumentId = doc.Id, amount = gross.ToString(CultureInfo.InvariantCulture), idempotencyKey = key };
+        var seen = await Post(Route, cookie, Body(hiddenVoucher, "qa-hidden-0001"));
+        var unknown = await Post(Route, cookie, Body(Guid.NewGuid(), "qa-unknown-0001"));
+        Assert.Equal(unknown.Status, seen.Status);
+        Assert.NotEqual(HttpStatusCode.OK, seen.Status);
+        Assert.NotEqual(HttpStatusCode.Created, seen.Status);
+        Assert.Contains("allocation_source_not_found", seen.Body);
+        Assert.Contains("allocation_source_not_found", unknown.Body);
+        Assert.Contains("sourceId", seen.Body);
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {AR.Table}"));   // nothing is requested, reserved or recorded
+    }
 }
