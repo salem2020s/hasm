@@ -6,7 +6,10 @@ namespace Hasm.Infrastructure.Tests.Reservations;
 /// <summary>In-memory store: a unit of work snapshots state and restores it when the work throws (stands in for the transaction rollback).</summary>
 internal sealed class FakeResolutionStore : IReservationResolutionStore
 {
-    public Guid Item = Guid.NewGuid(), Wh = Guid.NewGuid(), Author = Guid.NewGuid(), RevRef = Guid.NewGuid();
+    public Guid Item = Guid.NewGuid(), Wh = Guid.NewGuid(), Author = Guid.NewGuid(); public string RevRef = "REV-" + Guid.NewGuid().ToString("N");
+    public bool PostOk = true; public int PostCalls; public List<string> Events = [];
+    /// <summary>Makes the under-lock reads differ from the lock-free reads (a misbehaving store): the position of the locked resolution / reversal changes.</summary>
+    public bool LockedResolutionOtherWarehouse, LockedReversalOtherItem;
     public bool ReversalExists = true;
     public decimal OnHandAfter;
     public DateTimeOffset Now = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
@@ -24,7 +27,7 @@ internal sealed class FakeResolutionStore : IReservationResolutionStore
         Rows[r.Id] = r; return r;
     }
     public ReversalFacts? Rev() => ReversalExists ? new(RevRef, Item, Wh, Author) : null;
-    public Task<ReversalFacts?> FindReversalAsync(Guid reversalRef, CancellationToken ct) => Task.FromResult(reversalRef == RevRef ? Rev() : null);
+    public Task<ReversalFacts?> FindReversalAsync(string reversalRef, CancellationToken ct) => Task.FromResult(reversalRef == RevRef ? Rev() : null);
     public Task<ReservationResolution?> FindResolutionAsync(Guid id, CancellationToken ct) => Task.FromResult(Resolutions.GetValueOrDefault(id));
 
     public async Task<T> WithPositionLockAsync<T>(Guid itemId, Guid warehouseId, Func<IReservationResolutionUnit, Task<T>> work, CancellationToken ct)
@@ -40,29 +43,37 @@ internal sealed class FakeResolutionStore : IReservationResolutionStore
         private int _released;
         public int UnitId => id;
         public DateTimeOffset NowUtc => s.Now;
-        public Task<ReversalFacts?> GetReversalAsync(Guid r, CancellationToken ct) => Task.FromResult(r == s.RevRef ? s.Rev() : null);
-        public Task<decimal> ShortfallAsync(Guid r, CancellationToken ct) => Task.FromResult(s.Rows.Values.Where(x => x.Holds(s.Now)).Sum(x => x.Quantity) - s.OnHandAfter);
+        public Task<ReversalFacts?> GetReversalAsync(string r, CancellationToken ct) => Task.FromResult(r == s.RevRef ? (s.Rev() is { } f && s.LockedReversalOtherItem ? f with { ItemId = Guid.NewGuid() } : s.Rev()) : null);
+        public Task<decimal> ShortfallAsync(string r, CancellationToken ct) => Task.FromResult(s.Rows.Values.Where(x => x.Holds(s.Now)).Sum(x => x.Quantity) - s.OnHandAfter);
         public Task<IReadOnlyList<StockReservation>> LockReservationsAsync(IReadOnlyList<Guid> ids, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<StockReservation>>(ids.Where(s.Rows.ContainsKey).Select(i => s.Rows[i]).ToList());
-        public Task<ReservationResolution?> GetResolutionAsync(Guid rid, CancellationToken ct) => Task.FromResult(s.Resolutions.GetValueOrDefault(rid));
-        public Task<bool> InsertRequestAsync(ReservationResolution r, ReservationAuditEntry a, CancellationToken ct)
+        public Task<ReservationResolution?> GetResolutionAsync(Guid rid, CancellationToken ct) => Task.FromResult(s.Resolutions.GetValueOrDefault(rid) is { } r && s.LockedResolutionOtherWarehouse ? r with { WarehouseId = Guid.NewGuid() } : s.Resolutions.GetValueOrDefault(rid));
+        public Task<bool> PendingRequestExistsAsync(string r, CancellationToken ct) => Task.FromResult(s.Resolutions.Values.Any(x => x.ReversalRef == r && x.ApprovalId is null));
+        public Task InsertRequestAsync(ReservationResolution r, ReservationAuditEntry a, CancellationToken ct) { s.Resolutions[r.Id] = r; s.Audit.Add(a); return Task.CompletedTask; }
+        public Task<bool> InsertApprovalAsync(Guid reqId, Guid approvalId, Guid approver, ReservationAuditEntry a, CancellationToken ct)
         {
-            if (s.Resolutions.Values.Any(x => x.ReversalRef == r.ReversalRef && x.Status == ResolutionStatus.Pending)) return Task.FromResult(false);
-            s.Resolutions[r.Id] = r; s.Audit.Add(a); return Task.FromResult(true);
+            var r = s.Resolutions[reqId]; if (r.ApprovalId is not null) return Task.FromResult(false);
+            s.Resolutions[reqId] = r with { ApprovalId = approvalId, ApprovedBy = approver, ApprovedAtUtc = s.Now }; s.Audit.Add(a); s.Events.Add("approval"); return Task.FromResult(true);
         }
-        public Task<bool> ReleaseForResolutionAsync(Guid rid, long rev, Guid resId, Guid actor, string reason, ReservationAuditEntry a, CancellationToken ct)
+        public Task<bool> ReleaseForResolutionAsync(Guid rid, long rev, Guid approvalId, Guid actor, string reason, ReservationAuditEntry a, CancellationToken ct)
         {
             if (++_released > s.FailReleaseAfter) throw new InvalidOperationException("boom");
             if (!s.Rows.TryGetValue(rid, out var r) || s.LoseCas.Contains(rid) || (s.CasStrict && (r.Status != ReservationStatus.Active || r.Revision != rev))) return Task.FromResult(false);
             s.Rows[rid] = r with { Status = ReservationStatus.Released, Revision = r.Revision + 1, ReleasedBy = actor, ReleasedAtUtc = s.Now, ReleaseReason = reason };
-            s.Audit.Add(a); return Task.FromResult(true);
-        }
-        public Task<bool> RecordApprovalAsync(Guid resId, Guid approver, ReservationAuditEntry a, CancellationToken ct)
-        {
-            var r = s.Resolutions[resId]; if (r.Status != ResolutionStatus.Pending) return Task.FromResult(false);
-            s.Resolutions[resId] = r with { Status = ResolutionStatus.Approved, ApprovedBy = approver, ApprovedAtUtc = s.Now }; s.Audit.Add(a); return Task.FromResult(true);
+            s.Audit.Add(a); s.Events.Add("release"); return Task.FromResult(true);
         }
     }
+}
+
+internal sealed class FakePoster(FakeResolutionStore s) : IReservationReversalPoster
+{
+    public Task<bool> PostAsync(IReservationResolutionUnit unit, string reversalRef, Guid approvalId, Guid actor, CancellationToken ct)
+    { s.PostCalls++; s.Events.Add("post"); return Task.FromResult(s.PostOk); }
+}
+
+internal sealed class ThrowingPoster : IReservationReversalPoster
+{
+    public Task<bool> PostAsync(IReservationResolutionUnit unit, string reversalRef, Guid approvalId, Guid actor, CancellationToken ct) => throw new InvalidOperationException("post failed");
 }
 
 internal sealed class FakeResolutionAccess : IReservationResolutionAccess
@@ -79,7 +90,7 @@ public class ReservationResolutionServiceTests
     private readonly FakeResolutionStore _s = new();
     private readonly FakeResolutionAccess _a = new();
 
-    private ReservationResolutionService Svc(bool enabled = true) => new(_s, _a, new ConstantReservationResolutionPolicy(), new ReservationResolutionGate(enabled));
+    private ReservationResolutionService Svc(bool enabled = true) => new(_s, _a, new ConstantReservationResolutionPolicy(), new ReservationResolutionGate(enabled), new FakePoster(_s));
     private void Grants() { _a.Grant(_maker, ReservationResolutionPermissions.Request, _s.Wh); _a.Grant(_checker, ReservationResolutionPermissions.Approve, _s.Wh); }
     private ResolutionRequest Req(params StockReservation[] rs) => new(_s.RevRef, rs.Select(r => r.Id).ToList(), "need the stock back");
     // two reservations of 6 and 4, on hand 7 after the reversal: shortfall 3
@@ -90,10 +101,11 @@ public class ReservationResolutionServiceTests
 
     [Fact] public void Missing_dependency_throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(null!, _a, new ConstantReservationResolutionPolicy(), new(true)));
-        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(_s, null!, new ConstantReservationResolutionPolicy(), new(true)));
-        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(_s, _a, null!, new(true)));
-        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(_s, _a, new ConstantReservationResolutionPolicy(), null!));
+        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(null!, _a, new ConstantReservationResolutionPolicy(), new(true), new FakePoster(_s)));
+        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(_s, null!, new ConstantReservationResolutionPolicy(), new(true), new FakePoster(_s)));
+        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(_s, _a, null!, new(true), new FakePoster(_s)));
+        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(_s, _a, new ConstantReservationResolutionPolicy(), null!, new FakePoster(_s)));
+        Assert.Throws<ArgumentNullException>(() => new ReservationResolutionService(_s, _a, new ConstantReservationResolutionPolicy(), new(true), null!));
     }
 
     [Fact] public async Task Disabled_gate_refuses_both_and_touches_nothing()
@@ -133,7 +145,7 @@ public class ReservationResolutionServiceTests
         _a.Grant(_maker, ReservationResolutionPermissions.Request, Guid.NewGuid());   // a different warehouse only
         var hidden = await Svc().RequestAsync(_maker, _company, Req(a));
         _a.Grant(_maker, ReservationResolutionPermissions.Request, _s.Wh);
-        var unknown = await Svc().RequestAsync(_maker, _company, Req(a) with { ReversalRef = Guid.NewGuid() });
+        var unknown = await Svc().RequestAsync(_maker, _company, Req(a) with { ReversalRef = "REV-unknown" });
         Assert.Equal(unknown, hidden);
         Assert.Equal(ReservationResolutionCodes.ReversalNotFound, hidden.Code);
     }
@@ -168,6 +180,7 @@ public class ReservationResolutionServiceTests
         Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { Reason = new string('x', 501) })).Status);
         Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReservationIds = [] })).Status);
         Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReservationIds = [a.Id, a.Id] })).Status);
+        Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReversalRef = " " })).Status);
         Assert.Equal(0, _s.Units);
     }
 
@@ -184,15 +197,62 @@ public class ReservationResolutionServiceTests
         return (await Svc().RequestAsync(_maker, _company, Req(a, b))).Value!;
     }
 
-    [Fact] public async Task Approve_releases_all_selected_in_a_different_unit_and_audits()
+    [Fact] public async Task Approve_records_approval_then_releases_then_posts_the_reversal_in_one_unit()
     {
         var p = await Pending();
         var r = await Svc().ApproveAsync(_checker, _company, p.Id);
-        Assert.True(r.IsOk); Assert.Equal(ResolutionStatus.Approved, r.Value!.Status); Assert.Equal(_checker, r.Value.ApprovedBy);
-        Assert.Equal(2, _s.UnitIds.Count); Assert.NotEqual(_s.UnitIds[0], _s.UnitIds[1]);
+        Assert.True(r.IsOk); Assert.Equal(ResolutionStatus.Approved, r.Value!.Status); Assert.Equal(_checker, r.Value.ApprovedBy); Assert.NotNull(r.Value.ApprovalId);
+        Assert.Equal(2, _s.UnitIds.Count); Assert.NotEqual(_s.UnitIds[0], _s.UnitIds[1]);   // request and approval: different units
+        Assert.Equal(["approval", "release", "release", "post"], _s.Events);              // approval BEFORE release; the reversal is posted in the same unit, after the releases
+        Assert.Equal(1, _s.PostCalls);
         Assert.All(_s.Rows.Values, x => { Assert.Equal(ReservationStatus.Released, x.Status); Assert.Equal(_checker, x.ReleasedBy); });
         Assert.Equal(2, _s.Audit.Count(x => x.EventType == ReservationAuditEvents.Released));
         Assert.Single(_s.Audit, x => x.EventType == ReservationResolutionAuditEvents.Approved);
+    }
+
+    [Fact] public async Task Reversal_not_postable_releases_nothing_and_leaves_no_approval()
+    {
+        var p = await Pending();
+        _s.PostOk = false;
+        var r = await Svc().ApproveAsync(_checker, _company, p.Id);
+        Assert.Equal(ReservationResolutionCodes.ReversalNotPostable, r.Code);
+        Assert.Equal(1, _s.PostCalls);
+        Assert.All(_s.Rows.Values, x => Assert.Equal(ReservationStatus.Active, x.Status));
+        Assert.Null(_s.Resolutions[p.Id].ApprovalId);
+        Assert.DoesNotContain(_s.Audit, x => x.EventType is ReservationAuditEvents.Released or ReservationResolutionAuditEvents.Approved);
+    }
+
+    [Fact] public async Task Poster_exception_rolls_everything_back()
+    {
+        var p = await Pending();
+        var svc = new ReservationResolutionService(_s, _a, new ConstantReservationResolutionPolicy(), new(true), new ThrowingPoster());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => svc.ApproveAsync(_checker, _company, p.Id));
+        Assert.All(_s.Rows.Values, x => Assert.Equal(ReservationStatus.Active, x.Status));
+        Assert.Null(_s.Resolutions[p.Id].ApprovalId);
+    }
+
+    [Fact] public async Task Approve_refuses_when_the_locked_resolution_is_of_another_position()
+    {
+        var p = await Pending();
+        _s.LockedResolutionOtherWarehouse = true;
+        Assert.Equal(ReservationResolutionCodes.NotFound, (await Svc().ApproveAsync(_checker, _company, p.Id)).Code);
+        Assert.Equal(0, _s.PostCalls); Assert.All(_s.Rows.Values, x => Assert.Equal(ReservationStatus.Active, x.Status));
+    }
+
+    [Fact] public async Task Approve_refuses_when_the_locked_reversal_is_of_another_position()
+    {
+        var p = await Pending();
+        _s.LockedReversalOtherItem = true;
+        Assert.Equal(ReservationResolutionCodes.ReversalNotFound, (await Svc().ApproveAsync(_checker, _company, p.Id)).Code);
+        Assert.Equal(0, _s.PostCalls); Assert.All(_s.Rows.Values, x => Assert.Equal(ReservationStatus.Active, x.Status));
+    }
+
+    [Fact] public async Task Request_refuses_when_the_locked_reversal_is_of_another_position()
+    {
+        var (a, b) = Setup();
+        _s.LockedReversalOtherItem = true;
+        Assert.Equal(ReservationResolutionCodes.ReversalNotFound, (await Svc().RequestAsync(_maker, _company, Req(a, b))).Code);
+        Assert.Empty(_s.Resolutions);
     }
 
     [Fact] public async Task Approve_without_approve_permission_is_forbidden_and_request_code_is_not_enough()
