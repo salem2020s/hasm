@@ -28,6 +28,9 @@ public class AllocationWriteSeamTests : Lw14TestBase
 
     private static object Body(Guid target) => new { direction = "receivable", sourceKind = "cash_voucher", sourceId = Guid.NewGuid(), targetDocumentId = target, amount = "1.00", idempotencyKey = "seam-key-0001" };
 
+    /// <summary>A body whose SOURCE the holder can see (a document at the holder's branch). The service guard resolves the source branch BEFORE the gate (Opus M-1: an unseen or unknown source is the 400 field error <c>sourceId</c>), so the closed-gate 501 is only reachable with a visible source.</summary>
+    private static object VisibleSourceBody(Guid target, Guid sourceDocument) => new { direction = "receivable", sourceKind = "document", sourceId = sourceDocument, targetDocumentId = target, amount = "1.00", idempotencyKey = "seam-key-0001" };
+
     [PostgresFact]
     public async Task A_closed_gate_answers_401_403_404_then_501_and_never_writes()
     {
@@ -36,6 +39,7 @@ public class AllocationWriteSeamTests : Lw14TestBase
         var customer = await NewCustomerId("AC1"); var (item, unit) = await NewItemAndUnit("AI1"); var approver = await NewApprover();
         var docA = await ApprovedSale(SalesDocumentTypes.SalesInvoice, branchA, customer, approver, null, null, (item, unit, 1m));
         var docB = await ApprovedSale(SalesDocumentTypes.SalesInvoice, branchB, customer, approver, null, null, (item, unit, 1m));
+        var sourceA = await ApprovedSale(SalesDocumentTypes.SalesInvoice, branchA, customer, approver, null, null, (item, unit, 1m));
         var before = await Sql<long>($"SELECT count(*) FROM {AR.Table}");
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await Post(Route, null, Body(docA.Id))).Status);
@@ -50,7 +54,7 @@ public class AllocationWriteSeamTests : Lw14TestBase
         Assert.Equal(HttpStatusCode.NotFound, unknown.Status);
         Assert.Equal(hidden.Body, unknown.Body);   // indistinguishable: no existence leak
 
-        var closed = await Post(Route, holder, Body(docA.Id));
+        var closed = await Post(Route, holder, VisibleSourceBody(docA.Id, sourceA.Id));
         Assert.Equal(HttpStatusCode.NotImplemented, closed.Status);
         Assert.Contains("allocation_writes_not_enabled", closed.Body);
 
