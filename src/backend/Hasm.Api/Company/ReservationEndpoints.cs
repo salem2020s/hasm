@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http.Metadata;
 using Hasm.Api.Access;
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Inventory.Reservations;
 
 namespace Hasm.Api.Company;
