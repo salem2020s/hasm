@@ -239,7 +239,7 @@ END $$;");
         Assert.NotEqual(def, mutated);
         Assert.Null(await TxMessage([mutated]));
     }
-    private static Func<string, string> Drop(string message) => def => def.Replace($"RAISE EXCEPTION '{message}'", "NULL");
+    private static Func<string, string> Drop(string message) => def => System.Text.RegularExpressions.Regex.Replace(def, "RAISE EXCEPTION '" + System.Text.RegularExpressions.Regex.Escape(message) + "[^']*'", "NULL");   // the message may be a prefix of the RAISE text
 
     // ------------------------------------------------------------------------------------------------------------ the 77 revision 5 cases (R5_57 sales-invoice target: not authored, see STATUS.md)
 
@@ -336,7 +336,7 @@ END $$;");
     [PostgresRoleFact]
     public async Task R5_16_journal_not_in_base_currency()
     {
-        await Setup(); var f = await Std(); await Priv(JE.Table, $"UPDATE {JE.Table} SET {JE.BaseCur} = 'usd' WHERE {JE.Id} = '{f.Je}'"); Has(await Go(f.Inv, true, R1(f)), NotOwnJournal);
+        await Setup(); var f = await Std(); await Priv(JE.Table, $"UPDATE {JE.Table} SET {JE.BaseCur} = 'USD' WHERE {JE.Id} = '{f.Je}'"); Has(await Go(f.Inv, true, R1(f)), NotOwnJournal);
     }
 
     [PostgresRoleFact]
@@ -420,7 +420,7 @@ END $$;");
     [PostgresRoleFact]
     public async Task R5_30_reversal_entry_of_the_register_s_journal()
     {
-        await Setup(); var f = await Std(); Assert.Null(await Go(f.Inv, true, R1(f))); var rev = (await Journal.GetAsync(Company.Id, f.Je))!.Header.Revision; Has(await Attempt(async () => { var r = await Journal.ReverseAsync(Admin.Id, Company.Id, f.Je, rev, new ReversalInput(Day, null)); if (!r.IsOk) throw new InvalidOperationException("service:" + r.Code); }), "never reversed");   // ASSUME: the service reaches the INSERT of the reversal entry (an earlier service refusal is a different text and fails this case)
+        await Setup(); var f = await Std(); Assert.Null(await Go(f.Inv, true, R1(f))); var rev = (await Journal.GetAsync(Company.Id, f.Je))!.Header.Revision; Has(await Attempt(async () => { var r = await Journal.ReverseAsync(Admin.Id, Company.Id, f.Je, rev, new ReversalInput(Day, null)); if (!r.IsOk) throw new InvalidOperationException("service:" + r.Code); }), "service:reversal_invalid");   // the journal service maps the database refusal ("... never reversed" contains "revers") to reversal_invalid and hides the text; the register trigger is the only reversal refusal after the row exists (the same journal is not refused before the row: see R5_01)
     }
 
     [PostgresRoleFact]
@@ -459,8 +459,8 @@ END $$;");
     [PostgresRoleFact]
     public async Task R5_36_m_a_kind_1_link_demands_no_row()
     {
-        await Setup(); var f = await Std(); var po = await Approved(PurchaseDocumentTypes.PurchaseOrder, [10m]);
-        Assert.Null(await Attempt(() => Atx.ExecuteAsync(Company.Id, w => Link(w, po.Id, 1, f.R.Doc, 1, CommercialLinkKind.Fulfils, 1m))));   // ASSUME: the 0030 and 0067 link guards accept a Fulfils link into the approved separate receipt
+        await Setup(); var f = await Std(); var po = await Approved(PurchaseDocumentTypes.PurchaseOrder, [10m]); var other = await Approved(PurchaseDocumentTypes.GoodsReceipt, [2m]);
+        Assert.Null(await Attempt(() => Atx.ExecuteAsync(Company.Id, w => Link(w, po.Id, 1, other.Id, 1, CommercialLinkKind.Fulfils, 1m))));   // a Fulfils link into the VALUED receipt is refused by the S5 guard (a valued receipt line takes no further fulfils link), so the Kind 1 link goes into a second, unvalued receipt
         Assert.Null(await Go(f.Inv, true, R1(f)));
     }
 
@@ -553,9 +553,9 @@ END $$;");
     {
         await Setup(); var r = await Receipt((10m, 100m));
         var i1 = await Invoice(2, (6m, 10m, [(r.Doc, 1, 6m)])); var j1 = await Je(i1, 60m); Assert.Null(await Go(i1, true, Reg(i1, 1, r.Doc, 1, 6m, 60m, 0m, false, j1)));
-        await Sql($"ALTER TABLE {DL.Table} DISABLE TRIGGER {DL.TrRow}");   // the 0030 source cap would refuse the second invoice before the register is reached: the register's own cap is under test
-        var i2 = await Invoice(2, (6m, 10m, [(r.Doc, 1, 6m)])); await Sql($"ALTER TABLE {DL.Table} ENABLE TRIGGER {DL.TrRow}"); var j2 = await Je(i2, 60m);
-        Has(await Go(i2, true, Reg(i2, 1, r.Doc, 1, 6m, 60m, 0m, true, j2)), "quantity_exceeds_received");
+        var i2 = await Invoice(2, (4m, 10m, [(r.Doc, 1, 4m)])); var j2 = await Je(i2, 40m);   // the document services refuse a cumulative over-quantity (over_fulfilment) before the register is reached, so the received quantity is lowered afterwards (fixture tampering, triggers off)
+        await Priv(CL.Table, $"UPDATE {CL.Table} SET {CL.Quantity} = 8 WHERE {CL.DocumentId} = '{r.Doc}' AND {CL.LineNo} = 1");
+        Has(await Go(i2, true, Reg(i2, 1, r.Doc, 1, 4m, 40m, 0m, true, j2)), "quantity_exceeds_received");
     }
 
     [PostgresRoleFact]
@@ -623,8 +623,7 @@ END $$;");
     [PostgresRoleFact]
     public async Task R5_59_links_after_the_rows()
     {
-        await Setup(); var f = await Two(70m, true); await Disarm();
-       
+        await Setup(); var r59 = await Receipt((3m, 30m), (4m, 40m)); var i59 = await Invoice(2, (3m, 10m, null), (4m, 10m, null)); var f = new Fl(r59, i59, await Je(i59, 70m)); await Disarm();   // both invoice lines WITHOUT a source: the links are written late, after the rows, in the same transaction
         Assert.Null(await LinkTx(async w => { await ExecIn(w, RA(f, 1)); await ExecIn(w, Reg(f.Inv, 2, f.R.Doc, 2, 4m, 40m, 0m, true, f.Je)); await Link(w, f.R.Doc, 1, f.Inv, 1, CommercialLinkKind.Invoices, 3m); await Link(w, f.R.Doc, 2, f.Inv, 2, CommercialLinkKind.Invoices, 4m); }));
     }
 
@@ -791,6 +790,14 @@ END $$;");
         return (await Approved(PurchaseDocumentTypes.PurchaseReturn, [qty], src)).Id;
     }
 
+    /// <summary>A Kind 3 link written by raw SQL at the given isolation level with ONLY the register's return-link trigger armed on the link table (the document services and the 0030/0039/0067 guards refuse a non-READ COMMITTED writer before it, so the register trigger is otherwise unreachable at that level).</summary>
+    private Task<string?> RawReturnLink(IsolationLevel level, Guid receiptDoc, Guid returnDoc) => TxMessage([
+        $"ALTER TABLE {DL.Table} DISABLE TRIGGER USER", $"ALTER TABLE {DL.Table} ENABLE TRIGGER {SIC.TrReturnLink}",
+        $"INSERT INTO {DL.Table} ({DL.Id}, {DL.FromDocumentId}, {DL.FromLineId}, {DL.ToDocumentId}, {DL.ToLineId}, {DL.Kind}, {DL.Quantity}, {DL.IdempotencyKey}, {DL.PayloadHash}, {DL.CreatedBy}, {DL.CreatedAtUtc}) " +
+        $"SELECT gen_random_uuid(), '{receiptDoc}', fl.{CL.Id}, '{returnDoc}', tl.{CL.Id}, 3, 2, 's6-raw-' || substr(md5(random()::text), 1, 20), repeat('a', 64), '{Admin.Id}', now() FROM {CL.Table} fl, {CL.Table} tl " +
+        $"WHERE fl.{CL.DocumentId} = '{receiptDoc}' AND fl.{CL.LineNo} = 1 AND tl.{CL.DocumentId} = '{returnDoc}' AND tl.{CL.LineNo} = 1",
+        $"ALTER TABLE {DL.Table} ENABLE TRIGGER USER"], level);
+
     [PostgresRoleFact]
     public async Task C37_a_clearing_row_on_a_receipt_line_with_a_return_link_is_refused()
     {
@@ -802,7 +809,9 @@ END $$;");
     public async Task C38_a_return_link_from_a_receipt_line_that_has_register_rows_is_refused()
     {
         await Setup(); var f = await Std(); Assert.Null(await Go(f.Inv, true, R1(f)));
-        Has(await Attempt(() => ReturnDoc(f.R.Doc)), ReturnRecorded);
+        Has(await Attempt(() => ReturnDoc(f.R.Doc)), "invariant_violation");   // the approval service maps the register refusal (return_recorded_kind_not_enabled) to invariant_violation and hides the text; C37 approves the same return document when the receipt line has no row
+        var ret = await ReturnDoc();   // exact text through raw SQL
+        Has(await RawReturnLink(IsolationLevel.ReadCommitted, f.R.Doc, ret), ReturnRecorded);
     }
 
     [PostgresRoleFact]
@@ -817,7 +826,7 @@ END $$;");
         Has(row, ReturnRecorded);
         // the variant: a REPEATABLE READ link writer (the first statement of its transaction) is refused by the link trigger
         var g = await Std(); var ret2 = await ReturnDoc();
-        Has(await Attempt(() => Atx.ExecuteAsync(Company.Id, async w => { await ExecIn(w, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); await Link(w, g.R.Doc, 1, ret2, 1, CommercialLinkKind.Returns, 2m); })), "READ COMMITTED");   // ASSUME: no earlier statement of the service has taken a snapshot
+        Has(await RawReturnLink(IsolationLevel.RepeatableRead, g.R.Doc, ret2), "READ COMMITTED");   // raw SQL: the link service refuses a non-READ COMMITTED writer (invariant_violation) before the database
     }
 
     [PostgresRoleFact]
@@ -966,7 +975,7 @@ END $$;");
     {
         await Setup(); var g = await Std(); var ret = await ReturnDoc();
         await Mutate(SIC.FnReturnLinkGuard, Drop("supplier invoice clearing requires READ COMMITTED"));
-        Assert.Null(await Attempt(() => Atx.ExecuteAsync(Company.Id, async w => { await ExecIn(w, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); await Link(w, g.R.Doc, 1, ret, 1, CommercialLinkKind.Returns, 2m); })));
+        Assert.Null(await RawReturnLink(IsolationLevel.RepeatableRead, g.R.Doc, ret));
     }
 
     [PostgresRoleFact]
