@@ -7,9 +7,10 @@ import { dailyAr, dailyEn } from "../../../messages.lwb1.daily";
 import { flowAr, flowEn } from "../../../messages.lwb1.flow";
 import { movementAr, movementEn } from "../../../messages.lwb1.movement";
 import { numregAr, numregEn } from "../../../messages.lwb1.numreg";
+import { printlibAr, printlibEn } from "../../../messages.lwb1.printlib";
 import { opAr, opEn } from "../../../messages.lwb1.operational";
 import { reportsAr, reportsEn } from "../../../messages.lwb1.reports";
 import { trkAr, trkEn } from "../../../messages.lwb1.tracking";
 
-export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr, ...trkAr, ...opAr, ...bankAr, ...alertAr, ...allocAr, ...movementAr };
-export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn, ...trkEn, ...opEn, ...bankEn, ...alertEn, ...allocEn, ...movementEn };
+export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr, ...trkAr, ...opAr, ...bankAr, ...alertAr, ...allocAr, ...movementAr, ...printlibAr };
+export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn, ...trkEn, ...opEn, ...bankEn, ...alertEn, ...allocEn, ...movementEn, ...printlibEn };
