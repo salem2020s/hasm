@@ -52,6 +52,15 @@ public sealed class SalesTrackedLineTests
     }
 
     [Fact]
+    public void A_serial_row_with_an_empty_lot_is_a_row_shape_refusal_not_a_lot_lookup()
+    {
+        var row = new SalesTrackingRow("", "S1", 1m);
+        Assert.Equal(SalesTrackedRefusal.RowShapeInvalid, Plan([new(1, Item, true, 1m, [row])], null, [SerFact("S1")]).RefusalCode);
+        var row2 = new SalesTrackingRow("L1", "", 1m);
+        Assert.Equal(SalesTrackedRefusal.RowShapeInvalid, Plan([new(1, Item, true, 1m, [row2])], [LotFact("L1", 9m)]).RefusalCode);
+    }
+
+    [Fact]
     public void Row_quantities_must_equal_the_line_quantity_and_a_serial_is_one_unit()
     {
         Assert.Equal(SalesTrackedRefusal.QuantityMismatch, Plan([new(1, Item, true, 5m, [new("L1", null, 4m)])], [LotFact("L1", 9m)]).RefusalCode);

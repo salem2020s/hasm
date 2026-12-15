@@ -34,6 +34,7 @@ public static partial class RecurringTemplateValidator
         var e = new List<FieldError>();
         if (c is null) { e.Add(new("body", "required")); return e; }
         if (c.PayloadRef is not null && !Trimmed(c.PayloadRef, MaxPayloadRef)) e.Add(new("payloadRef", "invalid"));
+        if (c.ClearEnd && c.End is not null) e.Add(new("end", "conflicts_with_clear"));
         if (c.End is { } end && end < current.Start) e.Add(new("end", "before_start"));
         return e;
     }

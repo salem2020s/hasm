@@ -110,6 +110,17 @@ public class RecurringTemplateServiceTests
         Assert.Equal(1, t.Revision); Assert.False(t.Paused); Assert.Null(t.PausedBy); Assert.Equal(_actor, t.CreatedBy); Assert.Equal(T0, t.CreatedAtUtc); Assert.Equal(t, await _store.GetAsync(t.Id, default));
     }
 
+    [Fact] public async Task Update_can_clear_an_end_date_only_through_the_explicit_flag()
+    {
+        var t = await Create();
+        var set = (await _svc.UpdateAsync(_actor, t.Id, 1, new RecurringTemplateChange(new DateOnly(2027, 1, 1), null))).Value!;
+        var kept = (await _svc.UpdateAsync(_actor, t.Id, 2, new RecurringTemplateChange(null, "p3"))).Value!;
+        Assert.Equal(new DateOnly(2027, 1, 1), kept.End);   // null still means keep
+        var cleared = (await _svc.UpdateAsync(_actor, t.Id, 3, new RecurringTemplateChange(null, null, ClearEnd: true))).Value!;
+        Assert.Null(cleared.End); Assert.Equal(4, cleared.Revision); Assert.Equal("p3", cleared.PayloadRef);
+        Assert.Equal(ConfigStatus.Invalid, (await _svc.UpdateAsync(_actor, t.Id, 4, new RecurringTemplateChange(new DateOnly(2027, 1, 1), null, ClearEnd: true))).Status);
+    }
+
     [Fact] public async Task Create_invalid_or_anonymous_is_refused_and_stores_nothing()
     {
         Assert.Equal(ConfigStatus.Invalid, (await _svc.CreateAsync(_actor, Req() with { Every = 0 })).Status);

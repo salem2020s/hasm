@@ -51,7 +51,7 @@ public sealed class RecurringTemplateService
         return await _templates.GetAsync(id, ct) is { } t ? ConfigResult<RecurringTemplate>.Ok(t) : NotFound<RecurringTemplate>(RecurringTemplateCodes.NotFound);
     }
 
-    /// <summary>Changes the MUTABLE columns only (end date, payload reference); a null member keeps the value. Frozen columns have no input.</summary>
+    /// <summary>Changes the MUTABLE columns only (end date, payload reference); a null member keeps the value; ClearEnd removes the end date. Frozen columns have no input.</summary>
     public async Task<ConfigResult<RecurringTemplate>> UpdateAsync(Guid actor, Guid id, long expectedRevision, RecurringTemplateChange? change, CancellationToken ct = default)
     {
         if (Off<RecurringTemplate>() is { } off) return off;
@@ -59,7 +59,7 @@ public sealed class RecurringTemplateService
         if (cur is null) return NotFound<RecurringTemplate>(RecurringTemplateCodes.NotFound);
         var errors = RecurringTemplateValidator.ValidateChange(cur, change);
         if (errors.Count > 0) return ConfigResult<RecurringTemplate>.Invalid(errors);
-        return await _templates.ReplaceAsync(cur with { End = change!.End ?? cur.End, PayloadRef = change.PayloadRef ?? cur.PayloadRef, Revision = cur.Revision + 1, UpdatedBy = actor, UpdatedAtUtc = _clock.GetUtcNow() }, expectedRevision, ct);
+        return await _templates.ReplaceAsync(cur with { End = change!.ClearEnd ? null : change.End ?? cur.End, PayloadRef = change.PayloadRef ?? cur.PayloadRef, Revision = cur.Revision + 1, UpdatedBy = actor, UpdatedAtUtc = _clock.GetUtcNow() }, expectedRevision, ct);
     }
 
     public Task<ConfigResult<RecurringTemplate>> PauseAsync(Guid actor, Guid id, long expectedRevision, CancellationToken ct = default) => SetPausedAsync(actor, id, expectedRevision, true, ct);

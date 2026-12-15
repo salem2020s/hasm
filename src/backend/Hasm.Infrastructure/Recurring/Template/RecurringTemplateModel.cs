@@ -28,7 +28,7 @@ public sealed record RecurringSkip(Guid TemplateId, int CycleIndex, DateOnly Cyc
 public sealed record RecurringTemplateRequest(string? DocumentType, string? PayloadRef, RecurrenceUnit Unit, int Every, DateOnly Start, DateOnly? End, string? TimeZoneId);
 
 /// <summary>The input of a change of the MUTABLE columns only.</summary>
-public sealed record RecurringTemplateChange(DateOnly? End, string? PayloadRef);
+public sealed record RecurringTemplateChange(DateOnly? End, string? PayloadRef, bool ClearEnd = false);
 
 /// <summary>Stable refusal codes of the template service and the guarded claim.</summary>
 public static class RecurringTemplateCodes

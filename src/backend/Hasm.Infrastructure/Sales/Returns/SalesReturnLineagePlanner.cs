@@ -31,7 +31,7 @@ public static class SalesReturnLineagePlanner
         foreach (var r in rows)
         {
             var hasLot = !string.IsNullOrEmpty(r.Lot); var hasSerial = !string.IsNullOrEmpty(r.Serial);
-            if (hasLot == hasSerial || r.Quantity <= 0m) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.RowShapeInvalid);
+            if (hasLot == hasSerial || r.Lot is { Length: 0 } || r.Serial is { Length: 0 } || r.Quantity <= 0m) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.RowShapeInvalid);
             if (hasSerial && r.Quantity != 1m) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.SerialQuantityNotOne);
         }
         if (rows.Sum(r => r.Quantity) != request.Quantity) return SalesTrackedPlanResult.Refuse(SalesTrackedRefusal.QuantityMismatch);

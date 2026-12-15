@@ -5,7 +5,7 @@ namespace Hasm.Infrastructure.Inventory.Reservations;
 /// <summary>
 /// In-memory reservation store mirroring the 0078 candidate (docs/strategy/mig/final/company/0078_company_stock_reservations.sql.candidate) for tests and local composition. INERT: nothing registers it.
 /// Every write goes through the same guard the 0078 trigger applies (<see cref="ReservationRuleViolationException"/> stands for the database exception), the unit of work is all-or-nothing
-/// (state is restored when the work throws), one position is serialized by a lock, rows are never deleted, and the clock is the store's own (the transaction instant), never a caller value.
+/// (what the unit wrote is undone when the work throws, never other positions' commits), one position is serialized by a lock, rows are never deleted, and the clock is the store's own (the transaction instant), never a caller value.
 /// </summary>
 public sealed class InMemoryReservationStore : IReservationStore, IReservationHousekeeping
 {
@@ -39,13 +39,17 @@ public sealed class InMemoryReservationStore : IReservationStore, IReservationHo
         await sem.WaitAsync(ct);
         try
         {
-            Dictionary<Guid, StockReservation> rows; List<ReservationAuditEntry> audit;
-            lock (_gate) { rows = new(_rows); audit = [.. _audit]; }
             var now = _clock();   // the one transaction instant
-            try { return await work(new Position(this, itemId, warehouseId, now)); }
+            var position = new Position(this, itemId, warehouseId, now);
+            try { return await work(position); }
             catch
             {
-                lock (_gate) { _rows.Clear(); foreach (var kv in rows) _rows[kv.Key] = kv.Value; _audit.Clear(); _audit.AddRange(audit); }
+                // roll back ONLY what this unit wrote; other positions' commits and releases stay
+                lock (_gate)
+                {
+                    foreach (var id in position.InsertedIds) _rows.Remove(id);
+                    _audit.RemoveAll(a => position.InsertedAudit.Contains(a, ReferenceEqualityComparer.Instance));
+                }
                 throw;
             }
         }
@@ -123,6 +127,8 @@ public sealed class InMemoryReservationStore : IReservationStore, IReservationHo
     private sealed class Position(InMemoryReservationStore s, Guid item, Guid wh, DateTimeOffset now) : IReservationPosition
     {
         public DateTimeOffset NowUtc => now;
+        public List<Guid> InsertedIds { get; } = [];
+        public List<ReservationAuditEntry> InsertedAudit { get; } = [];
         public Task<ItemFacts> GetItemFactsAsync(CancellationToken ct) { lock (s._gate) return Task.FromResult(s._items.GetValueOrDefault(item) ?? new ItemFacts(false, false, false, false)); }
         public Task<bool> WarehouseIsActiveAsync(CancellationToken ct) { lock (s._gate) return Task.FromResult(s._warehouses.GetValueOrDefault(wh)); }
         public Task<decimal> OnHandAsync(CancellationToken ct) { lock (s._gate) return Task.FromResult(s._onHand.GetValueOrDefault((item, wh))); }
@@ -150,7 +156,7 @@ public sealed class InMemoryReservationStore : IReservationStore, IReservationHo
                 if (f is null || !f.Exists || !f.IsActiveGoods) throw new ReservationRuleViolationException(ReservationRules.OnlyActiveGoods);
                 if (f.IsTracked) throw new ReservationRuleViolationException(ReservationRules.TrackedNotReservable);
                 if (!s._warehouses.GetValueOrDefault(row.WarehouseId)) throw new ReservationRuleViolationException(ReservationRules.WarehouseNotActive);
-                s._rows[row.Id] = row; s._audit.Add(audit);
+                s._rows[row.Id] = row; s._audit.Add(audit); InsertedIds.Add(row.Id); InsertedAudit.Add(audit);
                 return Task.FromResult(true);
             }
         }
