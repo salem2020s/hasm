@@ -5,6 +5,7 @@
 // Assumptions that only a run can confirm (marked ASSUME in STATUS.md): the statements that tamper with posted journals and approved documents with user triggers switched off do not violate a CHECK constraint; the 0030 and 0067 guards accept the fixture links; the message of a refusal that comes from an EXISTING guard is not asserted.
 using System.Data;
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Companies;
 using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
@@ -60,8 +61,11 @@ public class SupplierInvoiceClearingRegisterCasesTests : PurchaseSkeletonBase
 
     // ------------------------------------------------------------------------------------------------------------ plumbing
 
+    internal static string CandidateText() => CandidateSql();
     private static string CandidateSql()
     {
+        var embedded = MigrationScript.LoadEmbeddedCompany().SingleOrDefault(m => m.Version == 76);   // after authorization the real migration, never the docs file
+        if (embedded is not null) return embedded.Sql;
         var env = Environment.GetEnvironmentVariable("HASM_S6_CANDIDATE_SQL");
         if (!string.IsNullOrWhiteSpace(env)) return File.ReadAllText(env);
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -69,8 +73,9 @@ public class SupplierInvoiceClearingRegisterCasesTests : PurchaseSkeletonBase
             var p = Path.Combine(dir.FullName, "docs", "strategy", "mig", "final", "s6", "0076_company_supplier_invoice_clearing_register.sql.candidate");
             if (File.Exists(p)) return File.ReadAllText(p);
         }
-        return MigrationScript.LoadEmbeddedCompany().Single(m => m.Version == 76).Sql;   // after authorization: the real migration, already applied by the loader
+        throw new FileNotFoundException("the candidate SQL was not found (set HASM_S6_CANDIDATE_SQL)");
     }
+
     private static string DoBlock(string sql) { var from = sql.IndexOf("DO $$", StringComparison.Ordinal); return sql[from..(sql.IndexOf("END $$;", from, StringComparison.Ordinal) + "END $$;".Length)]; }
     private async Task<bool> TableExists() => await Sql<long>($"SELECT count(*) FROM pg_class WHERE relname = '{SIC.Table}' AND relkind = 'r'") == 1;
 
@@ -762,15 +767,6 @@ END $$;");
     }
 
     [PostgresRoleFact]
-    public async Task C34_the_do_block_aborts_with_an_approved_separate_mode_invoice_and_passes_on_an_empty_company()
-    {
-        await Setup();
-        Assert.Null(await TxMessage([DoBlock(CandidateSql())]));                                  // empty company: passes
-        await Std();                                                                               // an approved separate-mode supplier invoice exists
-        Has(await TxMessage([DoBlock(CandidateSql())]), "cannot be created while an approved separate-mode supplier invoice exists");
-    }
-
-    [PostgresRoleFact]
     public async Task C35_a_wrong_content_hash_is_refused_and_the_hash_covers_kind_and_account()
     {
         await Setup(); var f = await Std();
@@ -984,5 +980,57 @@ END $$;");
         await using (var u = new NpgsqlCommand(Bump(po.Id), a, atx)) await u.ExecuteNonQueryAsync();
         Assert.Null(await TxMessage(["SET LOCAL lock_timeout = '400ms'", noLock]));
         await atx.RollbackAsync();
+    }
+}
+
+/// <summary>C34 on a company migrated only to 0075 (the loader of a later build applies 0076 to every company, after which a separate-mode supplier invoice cannot even be approved without register rows): the DO block of R6-3 passes on an empty company and refuses while an approved separate-mode supplier invoice exists.</summary>
+public class SupplierInvoiceClearingGateDrillTests : PurchaseSkeletonBase
+{
+    protected override bool RolesRequired => true;
+    private List<MigrationScript>? scripts;
+    protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 75)];
+    /// <summary>The runtime-access check of this build requires the register table, so it exists as an EMPTY placeholder until just before the candidate is applied.</summary>
+    protected override async Task OnCompanyProvisioned(CompanyRecord company)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        await using var create = new NpgsqlCommand($"CREATE TABLE {SIC.Table} (placeholder integer)", conn);
+        await create.ExecuteNonQueryAsync();
+    }
+    private async Task<string?> Run(string sql)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        try { await using var cmd = new NpgsqlCommand(sql, conn, tx); await cmd.ExecuteNonQueryAsync(); await tx.CommitAsync(); return null; }
+        catch (PostgresException ex) { return ex.MessageText; }
+    }
+    private static string Candidate() => SupplierInvoiceClearingRegisterCasesTests.CandidateText();
+
+    [PostgresRoleFact]
+    public async Task C34_the_candidate_applies_to_a_0075_company_without_an_approved_separate_mode_supplier_invoice()
+    {
+        await PrepareSkeleton();
+        Assert.Equal(75L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+        await Sql($"DROP TABLE {SIC.Table}");
+        Assert.Null(await Run(Candidate()));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_class WHERE relname = '{SIC.Table}' AND relkind = 'r'"));
+    }
+
+    [PostgresRoleFact]
+    public async Task C34_the_candidate_refuses_to_apply_while_an_approved_separate_mode_supplier_invoice_exists()
+    {
+        await PrepareSkeleton();
+        var input = new CommercialDocumentInput(PurchaseDocumentTypes.SupplierInvoice, Branch, Supplier, "jod", Day, 2, null, "si-" + Guid.NewGuid().ToString("N")[..12], [new CommercialLineInput(Item, Unit, 1m, null, null)]);
+        var doc = Ok(await PDocs.CreateAsync(Admin.Id, Company.Id, input));   // the test composition registers the supplier invoice with no physical role: separate mode is allowed
+        var header = Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 0, new PurchaseHeaderInput("INV-" + Guid.NewGuid().ToString("N")[..8], null, "sk")));
+        Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, header.Header!.Revision, Prices((1, 10m, 0m))));
+        var s = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id)));
+        Ok(await PDocs.ApproveAsync(Approver, Company.Id, s.Id, s.Revision));
+        await Sql($"DROP TABLE {SIC.Table}");
+        var refused = await Run(Candidate());
+        Assert.NotNull(refused);
+        Assert.Contains("cannot be created while an approved separate-mode supplier invoice exists", refused);
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_class WHERE relname = '{SIC.Table}'"));   // the refusal rolled the whole file back
     }
 }
