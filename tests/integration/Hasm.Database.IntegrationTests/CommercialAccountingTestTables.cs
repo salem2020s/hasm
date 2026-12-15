@@ -43,5 +43,6 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplate.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateSeal.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076)
     ];
 }
