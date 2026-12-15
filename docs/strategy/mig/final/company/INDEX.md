@@ -111,3 +111,6 @@ The loader refuses gaps: 0078 merges only after 0076 (S6 clearing register rev6)
 
 ## Q-R7 posting guard PostgreSQL facts (revised after review)
 `patches/pg-tests-qr7-guard.patch` sha256 e2a9204a523fa77ba57734179ac16c2ee46f7907e2ec45d1dc816a9120490b2f (19 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-QR7-GUARD.md` (header 3800 after S6 and 0078-0086 facts).
+
+## N-4 entity lookup PostgreSQL facts (after the Opus review M-2)
+`patches/pg-tests-n4-entity-lookup.patch` sha256 6235e057e5ddf79ef2496b385187dfe197ca7b580bc6c50fe35ea6d3a0a8b848 (10 facts in ONE new file `EntityLookupPostgresTests.cs`, built and discovered, NOT executed; needs no migration beyond the existing chain). Registry request: add `EntityLookupPostgresTests` 10 to the expected-count registry of `.github/workflows/backend.yml` (lead; counts by source discovery, to be corrected by `cloud-validate.sh` if execution differs).

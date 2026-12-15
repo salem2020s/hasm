@@ -42,13 +42,14 @@ public sealed class PostgresEntityLookupStore(CompanyDatabaseResolver resolver) 
         EntityLookupKind.Account => new($"{Ac.Table} x", $"x.{Ac.Id}", $"x.{Ac.Code}", $"x.{Ac.Code}", $"x.{Ac.NameAr}", $"x.{Ac.NameEn}", "NULL::text", [$"x.{Ac.Code}", $"x.{Ac.NameAr}", $"x.{Ac.NameEn}"], "TRUE", _ => "TRUE"),
         EntityLookupKind.CostCenter => new($"{CCe.Table} x", $"x.{CCe.Id}", $"x.{CCe.Code}", $"x.{CCe.Code}", $"x.{CCe.NameAr}", $"x.{CCe.NameEn}", "NULL::text", [$"x.{CCe.Code}", $"x.{CCe.NameAr}", $"x.{CCe.NameEn}"], "TRUE", _ => "TRUE"),
         EntityLookupKind.FiscalYear => new($"{FY.Table} x", $"x.{FY.Id}", $"to_char(x.{FY.StartDate}, 'YYYY-MM-DD')", $"x.{FY.Name}", $"x.{FY.Name}", $"x.{FY.Name}", "NULL::text", [$"x.{FY.Name}"], "TRUE", _ => "TRUE"),
-        // bank accounts (kind 2): the branches the caller holds the cash account view on, or all of them for the company-wide reconciliation viewer; the account NUMBER, bank name and cipher are never selected
+        // bank accounts (kind 2): only the branches the caller holds the cash account view on (M-1: no wider path); the account NUMBER, bank name and cipher are never selected
         EntityLookupKind.BankAccount => new($"{CA.Table} x", $"x.{CA.Id}", $"x.{CA.Code}", $"x.{CA.Code}", $"x.{CA.NameAr}", $"x.{CA.NameEn}", "NULL::text", [$"x.{CA.Code}", $"x.{CA.NameAr}", $"x.{CA.NameEn}"], $"x.{CA.Kind} = 2",
-            r => "(@recon OR " + Arr($"x.{CA.BranchId}", "@primary") + ") AND " + Br($"x.{CA.BranchId}")),
+            r => Arr($"x.{CA.BranchId}", "@primary") + " AND " + Br($"x.{CA.BranchId}")),
         EntityLookupKind.BankSession => new($"{BS.Table} x JOIN {CA.Table} a ON a.{CA.Id} = x.{BS.BankAccountId}", $"x.{BS.Id}", $"to_char(x.{BS.OpenedAtUtc} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US')", $"a.{CA.Code}", $"a.{CA.NameAr}", $"a.{CA.NameEn}", $"to_char(x.{BS.OpenedAtUtc} AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
-            [$"a.{CA.Code}", $"a.{CA.NameAr}", $"a.{CA.NameEn}"], "TRUE", _ => "TRUE"),
+            [$"a.{CA.Code}", $"a.{CA.NameAr}", $"a.{CA.NameEn}"], "TRUE",
+            r => Arr($"a.{CA.BranchId}", "@primary") + " AND " + Br($"a.{CA.BranchId}")),
         // documents: the same rule as the commercial document list (commercial view per branch, plus the purchasing or sales view per branch for those families)
-        EntityLookupKind.Document => new($"{CD.Table} x", $"x.{CD.Id}", $"to_char(x.{CD.DocumentDate}, 'YYYY-MM-DD')", $"x.{CDA.OfficialNumber}", $"x.{CD.DocType}", $"x.{CD.DocType}", $"to_char(x.{CD.DocumentDate}, 'YYYY-MM-DD')", [$"x.{CDA.OfficialNumber}", $"x.{CD.DocType}"], "TRUE",
+        EntityLookupKind.Document => new($"{CD.Table} x", $"x.{CD.Id}", $"to_char(x.{CD.DocumentDate}, 'YYYY-MM-DD')", $"x.{CDA.OfficialNumber}", "NULL::text", "NULL::text", $"to_char(x.{CD.DocumentDate}, 'YYYY-MM-DD')", [$"x.{CDA.OfficialNumber}"], "TRUE",   // L-2: no internal doc_type token in the label or the search
             r => Arr($"x.{CD.BranchId}", "@primary") + " AND " + Br($"x.{CD.BranchId}")
                + $" AND (NOT (x.{CD.DocType} = ANY(@ptypes)) OR @purchase::uuid[] IS NULL OR x.{CD.BranchId} = ANY(@purchase))"
                + $" AND (NOT (x.{CD.DocType} = ANY(@stypes)) OR @sales::uuid[] IS NULL OR x.{CD.BranchId} = ANY(@sales))"),
@@ -68,7 +69,6 @@ public sealed class PostgresEntityLookupStore(CompanyDatabaseResolver resolver) 
         cmd.Parameters.Add(new NpgsqlParameter("purchase", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = q.Restriction.Purchase is null ? DBNull.Value : q.Restriction.Purchase.ToArray() });
         cmd.Parameters.Add(new NpgsqlParameter("sales", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = q.Restriction.Sales is null ? DBNull.Value : q.Restriction.Sales.ToArray() });
         cmd.Parameters.Add(new NpgsqlParameter("sb", NpgsqlDbType.Uuid) { Value = (object?)q.Restriction.ScopeBranch ?? DBNull.Value });
-        cmd.Parameters.Add(new NpgsqlParameter("recon", NpgsqlDbType.Boolean) { Value = q.Restriction.BankViaReconciliation });
         if (q.Kind == EntityLookupKind.Document)
         {
             cmd.Parameters.Add(new NpgsqlParameter("ptypes", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = PurchaseDocumentTypes.All.ToArray() });

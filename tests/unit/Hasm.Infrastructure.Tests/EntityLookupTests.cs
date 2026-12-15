@@ -27,7 +27,8 @@ public class EntityLookupTests
     {
         public readonly List<LookupQuery> Queries = [];
         public bool ReturnUnrequested;
-        public Task<bool> BranchExistsAsync(Guid companyId, Guid branchId, CancellationToken ct) => Task.FromResult(branches.Contains(branchId));
+        public int ExistenceChecks;
+        public Task<bool> BranchExistsAsync(Guid companyId, Guid branchId, CancellationToken ct) { ExistenceChecks++; return Task.FromResult(branches.Contains(branchId)); }
 
         public Task<IReadOnlyList<LookupRow>> QueryAsync(Guid companyId, LookupQuery q, CancellationToken ct)
         {
@@ -39,7 +40,7 @@ public class EntityLookupTests
             {
                 EntityLookupKind.Branch => x.Where(w => (r.Primary is null || r.Primary.Contains(w.Id)) && (r.ScopeBranch is null || w.Id == r.ScopeBranch)),
                 EntityLookupKind.Warehouse => x.Where(w => (r.Primary is null || r.Primary.Contains(w.Id)) && (r.ScopeBranch is null || w.Branch == r.ScopeBranch)),
-                EntityLookupKind.BankAccount => x.Where(w => w.Bank && (r.BankViaReconciliation || r.Primary is null || (w.Branch is { } b && r.Primary.Contains(b))) && (r.ScopeBranch is null || w.Branch == r.ScopeBranch)),
+                EntityLookupKind.BankAccount or EntityLookupKind.BankSession => x.Where(w => w.Bank && (r.Primary is null || (w.Branch is { } b && r.Primary.Contains(b))) && (r.ScopeBranch is null || w.Branch == r.ScopeBranch)),
                 EntityLookupKind.Document => x.Where(w => (r.Primary is null || (w.Branch is { } b && r.Primary.Contains(b))) && (r.ScopeBranch is null || w.Branch == r.ScopeBranch)
                     && (w.DocType is not ("purchase_invoice") || r.Purchase is null || (w.Branch is { } pb && r.Purchase.Contains(pb)))
                     && (w.DocType is not ("sales_invoice") || r.Sales is null || (w.Branch is { } sb && r.Sales.Contains(sb)))),
@@ -72,7 +73,7 @@ public class EntityLookupTests
     public static IEnumerable<object[]> KindCodes() => new[]
     {
         ("party", PermissionCatalog.Codes.PartiesView), ("item", PermissionCatalog.Codes.ItemsView), ("itemGroup", PermissionCatalog.Codes.ItemGroupsView), ("account", PermissionCatalog.Codes.AccountsView),
-        ("costCenter", PermissionCatalog.Codes.CostCentersView), ("fiscalYear", PermissionCatalog.Codes.FiscalYearsView), ("bankSession", PermissionCatalog.Codes.ReconciliationView),
+        ("costCenter", PermissionCatalog.Codes.CostCentersView), ("fiscalYear", PermissionCatalog.Codes.FiscalYearsView),
     }.Select(t => new object[] { t.Item1, t.Item2 });
 
     private static EntityLookupKind KindOf(string name) { Assert.True(EntityLookupKinds.TryParse(name, out var k)); return k; }
@@ -115,16 +116,49 @@ public class EntityLookupTests
     }
 
     [Fact]
-    public async Task Bank_accounts_follow_the_cash_account_view_per_branch_or_the_company_wide_reconciliation_view()
+    public async Task Bank_accounts_follow_only_the_cash_account_view_per_branch_and_never_widen_through_reconciliation()
     {
         var rows = new[] { Row(EntityLookupKind.BankAccount, 1, branch: BrA), Row(EntityLookupKind.BankAccount, 2, branch: BrB), Row(EntityLookupKind.BankAccount, 3, branch: BrA, bank: false) };   // 3 is a cashbox
         var store = new FakeStore(rows);
         var perBranch = await Svc(Eff(Grant(ScopeKind.Branch, BrA, PermissionCatalog.Codes.CashAccountsView)), store).SearchAsync(User, Co, Req("bankAccount"));
         Assert.Equal([G(1)], perBranch.Value!.Items.Select(i => i.Id));
-        var recon = await Svc(Company(PermissionCatalog.Codes.ReconciliationView), store).SearchAsync(User, Co, Req("bankAccount"));
-        Assert.Equal([G(1), G(2)], recon.Value!.Items.Select(i => i.Id));
-        Assert.Equal(ConfigStatus.Forbidden, (await Svc(Eff(Grant(ScopeKind.Branch, BrA, PermissionCatalog.Codes.ReconciliationView)), store).SearchAsync(User, Co, Req("bankAccount"))).Status);
+        var all = await Svc(Company(PermissionCatalog.Codes.CashAccountsView), store).SearchAsync(User, Co, Req("bankAccount"));
+        Assert.Equal([G(1), G(2)], all.Value!.Items.Select(i => i.Id));
+        // M-1: the company-wide reconciliation view (alone or on top of a narrower cash view) adds nothing
+        Assert.Equal(ConfigStatus.Forbidden, (await Svc(Company(PermissionCatalog.Codes.ReconciliationView), store).SearchAsync(User, Co, Req("bankAccount"))).Status);
+        var both = await Svc(Eff(Grant(ScopeKind.Company, null, PermissionCatalog.Codes.ReconciliationView), Grant(ScopeKind.Branch, BrA, PermissionCatalog.Codes.CashAccountsView)), store).SearchAsync(User, Co, Req("bankAccount"));
+        Assert.Equal([G(1)], both.Value!.Items.Select(i => i.Id));
         Assert.Equal(ConfigStatus.Forbidden, (await Svc(Company(PermissionCatalog.Codes.CashAccountsCreate), store).SearchAsync(User, Co, Req("bankAccount"))).Status);
+        Assert.Empty((await Svc(Company(PermissionCatalog.Codes.CashAccountsView), store).LabelsAsync(User, Co, "bankAccount", [G(3)], null)).Value!);   // a cashbox is never labelled
+    }
+
+    [Fact]
+    public async Task Bank_sessions_need_the_reconciliation_view_and_only_list_sessions_of_accounts_the_caller_may_view()
+    {
+        var rows = new[] { Row(EntityLookupKind.BankSession, 1, branch: BrA), Row(EntityLookupKind.BankSession, 2, branch: BrB) };
+        var store = new FakeStore(rows);
+        var recon = Grant(ScopeKind.Company, null, PermissionCatalog.Codes.ReconciliationView);
+        var r = await Svc(Eff(recon, Grant(ScopeKind.Branch, BrA, PermissionCatalog.Codes.CashAccountsView)), store).SearchAsync(User, Co, Req("bankSession"));
+        Assert.Equal([G(1)], r.Value!.Items.Select(i => i.Id));
+        Assert.Equal([G(1)], (await Svc(Eff(recon, Grant(ScopeKind.Branch, BrA, PermissionCatalog.Codes.CashAccountsView)), store).LabelsAsync(User, Co, "bankSession", [G(1), G(2)], null)).Value!.Keys);   // hidden session gets no name
+        // either permission alone is refused; a branch-scoped reconciliation grant is not the company-wide one
+        Assert.Equal(ConfigStatus.Forbidden, (await Svc(Eff(recon), store).SearchAsync(User, Co, Req("bankSession"))).Status);
+        Assert.Equal(ConfigStatus.Forbidden, (await Svc(Company(PermissionCatalog.Codes.CashAccountsView), store).SearchAsync(User, Co, Req("bankSession"))).Status);
+        Assert.Equal(ConfigStatus.Forbidden, (await Svc(Eff(Grant(ScopeKind.Branch, BrA, PermissionCatalog.Codes.ReconciliationView, PermissionCatalog.Codes.CashAccountsView)), store).SearchAsync(User, Co, Req("bankSession"))).Status);
+    }
+
+    [Fact]
+    public async Task A_branch_part_of_the_scope_is_ignored_without_any_lookup_for_company_scoped_kinds()
+    {
+        var store = new FakeStore([Row(EntityLookupKind.Item, 1)]);   // no branch exists in the store
+        var svc = Svc(Company(PermissionCatalog.Codes.ItemsView), store);
+        var unknownBranch = $"c:{Co:N}/b:{Guid.NewGuid():N}";
+        var r = await svc.SearchAsync(User, Co, Req("item", scope: unknownBranch));
+        Assert.True(r.IsOk); Assert.Single(r.Value!.Items); Assert.Equal(unknownBranch, r.Value.Scope);
+        Assert.Null(store.Queries[0].Restriction.ScopeBranch);
+        Assert.Equal(0, store.ExistenceChecks);   // no existence oracle: an existing and a non-existing branch id answer identically
+        Assert.True((await svc.LabelsAsync(User, Co, "item", [G(1)], null, unknownBranch)).IsOk);
+        Assert.Equal(0, store.ExistenceChecks);
     }
 
     [Fact]

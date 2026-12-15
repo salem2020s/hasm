@@ -587,11 +587,11 @@ export interface PartyRolesResponse {
 /** The optional search and paging of the master-data lists: all absent = the unchanged, unpaged list. */
 export interface ListQuery { search?: string; limit?: number; offset?: number }
 export interface CustomerGroupQuery extends ListQuery { active?: boolean }
-/** `ids` are PARTY ids (at most 100 per request): only those parties' roles come back, up to 500 rows unless `limit` is smaller. */
 export interface EntityLookupQuery { text?: string; limit?: number; cursor?: string; scope?: string; lang?: "en" | "ar" }
 export interface EntityLookupResponse { items: { id: string; label: string }[]; nextCursor: string | null; scope: string }
 export interface EntityLabelsResponse { labels: { id: string; label: string }[] }
 
+/** `ids` are PARTY ids (at most 100 per request): only those parties' roles come back, up to 500 rows unless `limit` is smaller. */
 export interface PartyRoleQuery extends ListQuery { ids?: string[] }
 /** `ids` (units and item groups): at most 100 per request; only those rows of the caller's company come back, as a page with `total`. NEVER send an empty list: the server reads "no ids" as the unfiltered list, so use the `lookup...` helpers, which skip the call. */
 export interface IdsQuery extends ListQuery { ids?: string[] }
