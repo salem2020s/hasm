@@ -53,7 +53,7 @@ public class BankReconciliationApiTests
         Assert.NotNull(dir);
         var callers = Directory.EnumerateFiles(Path.Combine(dir!, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
-            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"\b(port|ports|reconciliation|service|s)\s*\.\s*ImportAsync\s*\("))
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"\.\s*ImportAsync\s*\("))
             .Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         // only ReconciliationSessionManager.cs (the guarded manager, plus the thin port adapter declared in the same file) may call it; an endpoint or any other class calling the port or the service directly would bypass condition 1, 2 and 3
         Assert.Equal(["ReconciliationSessionManager.cs"], callers.Distinct().ToArray());
