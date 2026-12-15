@@ -1,7 +1,7 @@
 // CANDIDATE PostgreSQL facts for company migration 0085 (migration stage persistence). Destination once authorized:
 // tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs (extends B6TestBase of B6DraftMigrationTests.cs: PrepareB6, Sql<T>, FailMessage, AsRuntime). NO Skip.
 // NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED. Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh.
-// Expected counts to register (DP-02): 16 [PostgresFact] + 1 [PostgresRoleFact] = 17, counts from source discovery.
+// Expected counts to register (DP-02): 17 [PostgresFact] + 1 [PostgresRoleFact] = 18, counts from source discovery.
 // Conventions: every transition is ONE transaction: the logged event FIRST, then the stage UPDATE (FailMessage runs its statements in one transaction and returns the refusal text, null = committed).
 // Scope of the state x action x profile x actor matrix of DESIGN 5.2 (honest reduction): states Draft, Prepared, Approved (Applied and Accepted are unreachable by design, the apply gate is tested separately), the six reachable actions
 // (Prepare, Approve, Reject, Cancel, Edit, Withdraw), BOTH profiles (one fact each, the profile in force is set through the approved-request path) and three actors (preparer, designated approver, a third user); the policy of the
@@ -104,7 +104,7 @@ public class MigrationStagePersistenceTests : B6TestBase
             };
             var db = await FailMessage(RC, stmts);
             Assert.True(machine.Allowed == (db is null), $"profile {profileValue} state {state} action {action} actor {(actor == P ? "P" : actor == A ? "A" : "X")}: machine {string.Join(",", machine.Refusals)} versus database {M(db)}");
-            if (!machine.Allowed && twinned.Contains(machine.Refusals[0]) && !(action == MigrationAction.Edit || action == MigrationAction.Prepare && state != 1))
+            if (!machine.Allowed && twinned.Contains(machine.Refusals[0]))
                 Assert.Contains(machine.Refusals[0], M(db));
             cases++;
         }
@@ -138,7 +138,7 @@ public class MigrationStagePersistenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Event(a, 4, 6, 3, 7, P), Upd(a, 4, $"{St.State}=7")));
         Assert.Contains("opening_data_immutable", M(await FailMessage(RC, Upd(a, 5, $"{St.CutoverDate}=DATE '2027-01-01'"))));
         Assert.Contains("never deleted", M(await FailMessage(RC, $"DELETE FROM {St.Table}")));
-        Assert.Contains("never deleted", M(await FailMessage(RC, $"TRUNCATE {St.Table}")));
+        await AssertTruncateRefused($"{St.Table}, {Ev.Table}");                                                                                 // named together: the event table references the stage table (a lone TRUNCATE fails on the foreign key before any trigger)
     }
 
     [PostgresFact] public async Task Withdraw_clears_the_approval_keeps_the_withdrawn_hash_in_the_log_and_cancel_is_limited_to_the_preparer_and_the_approver()
@@ -182,8 +182,8 @@ public class MigrationStagePersistenceTests : B6TestBase
         // refused only under FourPerson: P-X and A-C; allowed (committed row refused only by nothing) under TwoPerson is proven by the absence of a CkDuties message
         Assert.Contains(St.CkDuties, M(await FailMessage(RC, off, Hostile(1, 4, A, P, null))));                                     // P = X
         Assert.Contains(St.CkDuties, M(await FailMessage(RC, off, Hostile(1, 5, A, X, A))));                                         // A = C
-        Assert.DoesNotContain(St.CkDuties, M(await FailMessage(RC, off, Hostile(2, 4, A, P, null), "ROLLBACK_PROBE_INVALID_STATEMENT")));
-        Assert.DoesNotContain(St.CkDuties, M(await FailMessage(RC, off, Hostile(2, 5, A, X, A), "ROLLBACK_PROBE_INVALID_STATEMENT")));
+        { var m = M(await FailMessage(RC, off, Hostile(2, 4, A, P, null), "SELECT 1/0")); Assert.DoesNotContain(St.CkDuties, m); Assert.Contains("division by zero", m); }
+        { var m = M(await FailMessage(RC, off, Hostile(2, 5, A, X, A), "SELECT 1/0")); Assert.DoesNotContain(St.CkDuties, m); Assert.Contains("division by zero", m); }
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {St.Table}"));
     }
 
@@ -197,6 +197,7 @@ public class MigrationStagePersistenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Decide(r1)));
         Assert.Contains("never changes", M(await FailMessage(RC, $"UPDATE {Rq.Table} SET {Rq.DecisionNote}='x' WHERE {Rq.Id}='{r1}'")));
         Assert.Contains("never deleted", M(await FailMessage(RC, $"DELETE FROM {Rq.Table}")));
+        await AssertTruncateRefused($"{Rq.Table}, {Vr.Table}");
     }
 
     [PostgresFact] public async Task An_origin_one_version_needs_its_approved_request_copies_both_actors_from_it_and_is_append_only()
@@ -243,24 +244,57 @@ public class MigrationStagePersistenceTests : B6TestBase
         Assert.NotNull(await FailMessage(RC, NewStage(Guid.NewGuid(), 1)));
     }
 
-    [PostgresFact] public async Task A_stage_created_concurrently_with_a_profile_version_is_serialised_by_the_advisory_lock()
+    [PostgresFact] public async Task A_stage_created_concurrently_with_a_profile_version_is_serialised_by_the_advisory_lock_in_both_orders()
     {
         await PrepareB6(); var r = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Req(r))); Assert.Null(await FailMessage(RC, Decide(r)));
-        await using var c1 = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)); await c1.OpenAsync();
-        await using var c2 = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)); await c2.OpenAsync();
-        await using var t1 = await c1.BeginTransactionAsync(RC);
-        await using (var cmd = new NpgsqlCommand(NewStage(Guid.NewGuid(), 1), c1, t1)) await cmd.ExecuteNonQueryAsync();                         // holds the advisory lock until commit
-        var second = Task.Run(async () =>
+        // order 1: the stage insert holds the lock, the version insert waits and then SEES the open stage
+        await using (var c1 = Admin()) await using (var c2 = Admin())
         {
-            await using var t2 = await c2.BeginTransactionAsync(RC);
-            try { await using var cmd = new NpgsqlCommand(Ver(1, 2, 1, r), c2, t2); await cmd.ExecuteNonQueryAsync(); await t2.CommitAsync(); return (string?)null; }
-            catch (PostgresException ex) { return ex.MessageText; }
-        });
-        await Task.Delay(500);
-        Assert.False(second.IsCompleted, "the version insert must wait for the stage insert");
-        await t1.CommitAsync();
-        Assert.Contains("profile_change_during_migration", M(await second));                                                                    // after the wait the version guard SEES the open stage
-        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Vr.Table}"));
+            await c1.OpenAsync(); await c2.OpenAsync();
+            await using var t1 = await c1.BeginTransactionAsync(RC);
+            await using (var cmd = new NpgsqlCommand(NewStage(Guid.NewGuid(), 1), c1, t1)) await cmd.ExecuteNonQueryAsync();
+            var second = Task.Run(() => Run(c2, Ver(1, 2, 1, r)));
+            await WaitForAdvisoryWait(); Assert.False(second.IsCompleted);
+            await t1.CommitAsync();
+            Assert.Contains("profile_change_during_migration", M(await second));
+            Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Vr.Table}"));
+        }
+        // order 2 (a mutation that moves the stage-side lock after the profile read is caught here): the version insert holds the lock (the first stage is cancelled so none is open),
+        // the stage insert for the OLD profile waits and then must be refused
+        foreach (var id in await Ids($"SELECT {St.Id} FROM {St.Table}")) Assert.Null(await FailMessage(RC, Event(id, 2, 6, 1, 7, P), Upd(id, 2, $"{St.State}=7")));
+        await using (var c3 = Admin()) await using (var c4 = Admin())
+        {
+            await c3.OpenAsync(); await c4.OpenAsync();
+            await using var t3 = await c3.BeginTransactionAsync(RC);
+            await using (var cmd = new NpgsqlCommand(Ver(1, 2, 1, r), c3, t3)) await cmd.ExecuteNonQueryAsync();
+            var stage = Task.Run(() => Run(c4, NewStage(Guid.NewGuid(), 1)));
+            await WaitForAdvisoryWait(); Assert.False(stage.IsCompleted);
+            await t3.CommitAsync();
+            var refusal = await stage;
+            Assert.NotNull(refusal);                                                                                                           // the stage of profile 1 is refused: profile 2 is now in force
+            Assert.Contains("duty profile in force", refusal!);
+        }
+    }
+
+    [PostgresFact] public async Task A_repeatable_read_transaction_cannot_create_a_stage_or_a_profile_version()
+    {
+        await PrepareB6(); var r = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Req(r))); Assert.Null(await FailMessage(RC, Decide(r)));
+        Assert.Contains("profile_lock_needs_read_committed", M(await FailMessage(IsolationLevel.RepeatableRead, NewStage(Guid.NewGuid(), 1))));
+        Assert.Contains("profile_lock_needs_read_committed", M(await FailMessage(IsolationLevel.RepeatableRead, Ver(1, 2, 1, r))));
+        Assert.Null(await FailMessage(IsolationLevel.Serializable, NewStage(Guid.NewGuid(), 1)));                                              // SERIALIZABLE is allowed (DESIGN Revision 4: a lost race forms an rw-dependency cycle and aborts, fail closed)
+    }
+
+    private NpgsqlConnection Admin() => new(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+    private static async Task<string?> Run(NpgsqlConnection c, string sql)
+    {
+        await using var t = await c.BeginTransactionAsync(RC);
+        try { await using var cmd = new NpgsqlCommand(sql, c, t); await cmd.ExecuteNonQueryAsync(); await t.CommitAsync(); return null; }
+        catch (PostgresException ex) { return ex.MessageText; }
+    }
+    private async Task<List<Guid>> Ids(string sql)
+    {
+        await using var c = Admin(); await c.OpenAsync(); await using var cmd = new NpgsqlCommand(sql, c); await using var rd = await cmd.ExecuteReaderAsync();
+        var l = new List<Guid>(); while (await rd.ReadAsync()) l.Add(rd.GetGuid(0)); return l;
     }
 
     [PostgresFact] public async Task The_migration_creates_four_empty_tables_and_the_applied_stage_index_has_the_designed_shape()
@@ -289,6 +323,19 @@ public class MigrationStagePersistenceTests : B6TestBase
         foreach (var c in new[] { Rq.Status, Rq.DecidedBy, Rq.DecidedAtUtc, Rq.DecisionNote, Rq.EligibleUsersAtDecision }) Assert.True(await Col(Rq.Table, c, "UPDATE"), c);
         foreach (var c in new[] { Rq.Id, Rq.RequestedProfile, Rq.CurrentProfileAtRequest, Rq.RequestedBy, Rq.RequestedAtUtc, Rq.Reason }) Assert.False(await Col(Rq.Table, c, "UPDATE"), c);
         foreach (var t in new[] { St.Table, Ev.Table, Rq.Table, Vr.Table }) { Assert.NotNull(await TryRt(rt, $"DELETE FROM {t}")); Assert.NotNull(await TryRt(rt, $"TRUNCATE {t}")); }
+    }
+
+    private async Task AssertTruncateRefused(string tables)
+    {
+        var m = M(await FailMessage(RC, $"TRUNCATE {tables}"));
+        Assert.DoesNotContain("foreign key", m);                                                                                                  // the trigger path is really reached
+        Assert.True(m.Contains("never deleted") || m.Contains("append-only"), m);
+    }
+    /// <summary>Waits until some session waits for an advisory lock (no fixed delay).</summary>
+    private async Task WaitForAdvisoryWait()
+    {
+        for (var i = 0; i < 100; i++) { if (await Sql<long>("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted") > 0) return; await Task.Delay(100); }
+        Assert.Fail("no session is waiting for the advisory lock");
     }
 
     private static async Task<bool> Scalar(NpgsqlConnection conn, string sql) { await using var cmd = new NpgsqlCommand(sql, conn); return (bool)(await cmd.ExecuteScalarAsync())!; }

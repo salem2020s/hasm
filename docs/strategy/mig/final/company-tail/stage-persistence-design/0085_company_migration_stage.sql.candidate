@@ -9,7 +9,7 @@
 -- state of the cutover period: those stay with the application and are never inferred here. The evidence digest and the plan hash are stored as given (lower-case SHA-256 hex) and never recomputed by the database.
 -- A profile version is either approved through a request decided by another user (origin 1: the approved request is linked) or recorded as the system default (origin 2: no request, allowed only as the first version of the company);
 -- which of them provisioning uses is application behaviour, not part of this migration. Origin 2 is REFUSED by the version guard in this migration (profile_bootstrap_not_enabled): enabling a system default version is a later,
--- separately authorized replacement of that guard function. Stage creation and profile version insertion are serialised by one fixed advisory transaction lock (key = first 8 bytes of SHA-256 of the text hasm.company.migration-stage.lock.v1).
+-- separately authorized replacement of that guard function. Stage creation and profile version insertion are serialised by one fixed advisory transaction lock (key = first 8 bytes of SHA-256 of the text hasm.company.migration-stage.lock.v1) and refuse a REPEATABLE READ transaction, whose snapshot predates the wait for that lock.
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0085-migration-stage.cjs (logical dictionary: CompanySchema.MigrationStage.cs). Do not edit by hand: re-run the generator.
 
 CREATE TABLE t_9505570f (
@@ -136,6 +136,7 @@ DECLARE
 BEGIN
     IF NEW.c_e797e2c4 = 2 THEN RAISE EXCEPTION 'profile_bootstrap_not_enabled: a system default duty profile version needs the owner answer to Q-MIG-009 and a later authorized function replacement'; END IF;
     PERFORM pg_advisory_xact_lock(-9005555585014814909);
+    IF current_setting('transaction_isolation') = 'repeatable read' THEN RAISE EXCEPTION 'profile_lock_needs_read_committed: the duty profile and the migration stage are changed under READ COMMITTED (or SERIALIZABLE), not REPEATABLE READ'; END IF;
     SELECT x.c_31f613f4, x.c_bb28c6f4 INTO last_seq, inforce FROM t_0633e63b x ORDER BY x.c_31f613f4 DESC LIMIT 1;
     IF NEW.c_31f613f4 <> coalesce(last_seq, 0) + 1 THEN RAISE EXCEPTION 'duty profile versions are numbered contiguously from 1'; END IF;
     inforce := coalesce(inforce, 1);
@@ -268,6 +269,7 @@ BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.c_601ee3d8 <> 1 OR NEW.c_978b0867 <> 1 THEN RAISE EXCEPTION 'a migration stage starts as a draft at revision 1'; END IF;
         PERFORM pg_advisory_xact_lock(-9005555585014814909);
+        IF current_setting('transaction_isolation') = 'repeatable read' THEN RAISE EXCEPTION 'profile_lock_needs_read_committed: the duty profile and the migration stage are changed under READ COMMITTED (or SERIALIZABLE), not REPEATABLE READ'; END IF;
         SELECT x.c_bb28c6f4 INTO inforce FROM t_0633e63b x ORDER BY x.c_31f613f4 DESC LIMIT 1;
         inforce := coalesce(inforce, 1);
         IF NEW.c_c5563229 <> inforce THEN RAISE EXCEPTION 'the stage profile is the duty profile in force of the company'; END IF;
