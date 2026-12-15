@@ -115,7 +115,7 @@ index 000000000..a378c462d
 +}
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
 new file mode 100644
-index 000000000..d6a5037ea
+index 000000000..d071e1643
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
 @@ -0,0 +1,292 @@
@@ -204,7 +204,7 @@ index 000000000..d6a5037ea
 +        await Sql($"UPDATE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Table} SET {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.IsActive} = false, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Revision} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Revision} + 1 WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Id} = '{inactiveItem}'");
 +        await Refused(Guard, "active goods item", InsRes(Guid.NewGuid(), inactiveItem, wh, user));
 +        var inactiveWh = await NewWarehouse();
-+        await Sql($"UPDATE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Table} SET {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.IsActive} = false, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} + 1 WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Id} = '{inactiveWh}'");
++        await Sql($"UPDATE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Table} SET {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.IsActive} = false, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} + 1, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.ActivationEpoch} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.ActivationEpoch} + 1 WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Id} = '{inactiveWh}'");
 +        await Refused(Guard, "active warehouse", InsRes(Guid.NewGuid(), item, inactiveWh, user));
 +        await Refused(Guard, "active warehouse", InsRes(Guid.NewGuid(), item, Guid.NewGuid(), user));   // no such warehouse
 +        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SR.Table}"));
@@ -271,7 +271,7 @@ index 000000000..d6a5037ea
 +        await Committed(InsReq(req, item, wh, by));
 +        await Refused(Guard, "written once", $"UPDATE {RQ.Table} SET {RQ.Reason} = 'changed' WHERE {RQ.Id} = '{req}'");
 +        await Refused(Guard, "written once", $"DELETE FROM {RQ.Table} WHERE {RQ.Id} = '{req}'");
-+        await Refused(Guard, "resolution request", $"TRUNCATE {RQ.Table} CASCADE");
++        await Refused(Guard, "resolution request is written once", $"TRUNCATE {RQ.Table} CASCADE");
 +        await Refused(Guard, "transaction stamp", InsReq(Guid.NewGuid(), item, wh, by, stamp: "1"));   // a forged stamp
 +        await Refused(Guard, "transaction time", InsReq(Guid.NewGuid(), item, wh, by, at: "now() - interval '1 minute'"));
 +        await Refused(Check, null, InsReq(Guid.NewGuid(), item, wh, by, shortfall: "0"));
@@ -986,7 +986,7 @@ index 000000000..badb889f3
 +}
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs b/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs
 new file mode 100644
-index 000000000..eca034e27
+index 000000000..f40679f62
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs
 @@ -0,0 +1,94 @@
@@ -1060,7 +1060,7 @@ index 000000000..eca034e27
 +    protected async Task<Guid> NewGoodsItem(int type = 1, bool lot = false, bool serial = false, bool expiry = false)
 +    {
 +        var code = "CH" + Interlocked.Increment(ref seq) + type + (lot ? "L" : "") + (serial ? "S" : "") + (expiry ? "E" : "");
-+        var u = Ok(await Inv.CreateUnitAsync(Admin.Id, Company.Id, new UnitInput("PCS-" + code, "وحدة", "Piece", 3)));
++        var u = Ok(await Inv.CreateUnitAsync(Admin.Id, Company.Id, new UnitInput("PCS-" + code, "وحدة", "Piece", serial ? 0 : 3)));
 +        var g = Ok(await Inv.CreateGroupAsync(Admin.Id, Company.Id, new ItemGroupInput("G-" + code, "مجموعة", "Group", null, 1)));
 +        return Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput(code, "صنف", "Item", type, g.Id, u.Id, null, null, lot, serial, expiry, null, []))).Id;
 +    }

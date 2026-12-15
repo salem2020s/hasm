@@ -2,7 +2,7 @@
 
 `.github/workflows/backend.yml` is protected and is NOT edited here. Date 2026-12-15. Counts below come from source discovery (`grep -c '\[PostgresFact\|\[PostgresRoleFact'` per class on the patched throwaway tree: S6 + chain + pins); nothing was executed (PG NOT RUN).
 
-## 1. New PostgreSQL classes (patch `patches/pg-tests-0078-0086.patch`, sha256 750dea6c0df82147a243665ec66ca1c603e5abf039bee4aa7ebb658bbd3cf22e)
+## 1. New PostgreSQL classes (patch `patches/pg-tests-0078-0086.patch`, sha256 4b9f1d99cc9b4a3bff5d209e1375014cddde2336e53f0d85966aea87d2ba9b68)
 
 The patch (tests only, applies after S6, the six chain patches and the pins patch; `git apply --check` verified) adds 7 files under `tests/integration/Hasm.Database.IntegrationTests`: the shared base `ChainPgTestBase` (no facts) and six files with 11 classes. Counts are by source discovery of `[PostgresFact]` and `[PostgresRoleFact]` (no theories) and equal the `dotnet test --list-tests` output of the built integration project (34 tests listed). NOTHING WAS EXECUTED (PG NOT RUN): the counts are source counts, the lead verifies them with `scripts/test-pg/cloud-validate.sh` and corrects a line if discovery or execution differs.
 
@@ -37,7 +37,7 @@ BranchTests, ChartTests, CompanyConfigurationTests, CompanyProvisioningTests, Co
 
 ## 3a. Honest limits of these classes
 
-NOT RUN anywhere: expected SQLSTATEs and messages are derived from the generator drafts and were checked by reading, so a first PostgreSQL run may need small corrections (the lead corrects counts and the author fixes assertions). Known assumptions: the spot-link fact (F82_06) builds its posting rate through the real `ExchangeRateService` after inserting the company currencies and settings as `CommercialTestBase` does; the item type 2 of R79_01 is accepted by `CreateItemAsync`; the runtime-role facts need the role-capable cluster; R79_03 waits 3 seconds for the expiry case; the `TRUNCATE ... CASCADE` refusals assert the SQLSTATE only (which table's trigger fires first is not defined). A mutant switches a trigger or constraint off on the disposable test database (owner DDL in the test), then expects the refused statement to succeed, which proves the fact exercises that guard.
+NOT RUN anywhere: expected SQLSTATEs and messages are derived from the generator drafts and were checked by reading, so a first PostgreSQL run may need small corrections (the lead corrects counts and the author fixes assertions). Known assumptions: the spot-link fact (F82_06) builds its posting rate through the real `ExchangeRateService` after inserting the company currencies and settings as `CommercialTestBase` does; the item type 2 of R79_01 is accepted by `CreateItemAsync`; the runtime-role facts need the role-capable cluster; R79_03 waits 3 seconds for the expiry case; the `TRUNCATE ... CASCADE` refusals assert the message of the NAMED table (see section 5, L-2). A mutant switches a trigger or constraint off on the disposable test database (owner DDL in the test), then expects the refused statement to succeed, which proves the fact exercises that guard.
 
 ## 4. Pin-count arithmetic the lead needs for the owner request
 
@@ -53,3 +53,9 @@ Pins patch sha256 `f6b089430235b1535b767b2da2aa4ba906080b462a90eae6541d91bb7b056
 - Local V2 intake M-1: a separate patch `patches/pg-tests-local-v2-m1.patch` (sha256 b6a5d8b5c3b734fbcda7472b8eae6b5eb82cdeb2be44184af7c065e80965235f, applies to Lw21/AllocationOpenGateTests.cs of the integration head) adds ONE fact to AllocationOpenGateTests (count 1 to 2): a source voucher at a branch the holder cannot see is answered like an unknown source id (same status, field error sourceId / allocation_source_not_found) and nothing is recorded. It uses only the documented M-1 behaviour; exact status code is compared to the unknown-id answer, not hard-coded.
 
 New counts: the 0078-0086 request is now 34 + 0 new facts in its 11 classes (R79_01 grew inside its fact; the count stays 8) = 34; with the Local V2 fact the registry rises by 35 in total: the proposed AllocationOpenGateTests row is 2 (local-v2-pg-registry-request.md says 1, +1), and the header total after S6 (3747) + 34 + the 13 of the Local V2 request + 1 = **3795** (recompute from the actual base).
+
+## 6. Delta review (company-pgtests-delta-review-2026-12-15.md) fixes
+
+- M-1: the inactive-warehouse fixture of R79_01 also advances `Warehouse.ActivationEpoch` by one (guard f_bf193561 of 0005). M-2: `NewGoodsItem` creates a 0-decimal base unit when the item is serial (`serial_item_needs_whole_unit`). L-3: the request-table TRUNCATE asserts "resolution request is written once", independent of the cascade order. L-1: section 3a corrected.
+- L-2 (accepted, not added): a retry WHEN-clause fact with a non-paused template is covered by the happy retry in T80_03 and the retry-trigger mutant; mutants for the two deferred 0078 consistency triggers are not added because their facts already fail without them (a header or version written alone would then commit instead of raising P0001 at commit), so the existing refused-at-commit assertions are the mutation check.
+- Patch sha256 now 4b9f1d99cc9b4a3bff5d209e1375014cddde2336e53f0d85966aea87d2ba9b68 (34 facts, 11 classes, counts unchanged).
