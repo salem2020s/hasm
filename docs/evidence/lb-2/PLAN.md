@@ -4,8 +4,9 @@ Base 2224d4f0b. Reservation: `BankReconciliation/Source/**`, `StatementSource*Te
 
 | Slice | Content | State |
 |---|---|---|
-| store | `EncryptedStatementSourceStore` (IStatementSourceStore + IStatementSourceReader): envelope encryption, hash recomputed on store/retrieve, no overwrite, no deletion member, traversal/symlink refusal, key rotation | DONE (19 unit tests) |
-| pipeline | `StatementImportPipeline`: original bytes -> retained original -> lines for CSV, MT940, CAMT.053 | next |
-| pg facts | hash binding to `BankStatementImport.FileSha256`, company isolation via `local-pg-test.sh` | queued |
+| store | `EncryptedStatementSourceStore` (retain, retrieve, verify) | DONE (19 unit) |
+| pipeline | `StatementImportPipeline` CSV, MT940, CAMT.053 | DONE (11 unit) |
+| pg facts | `StatementSourceDatabaseTests` 5/5; existing reconciliation classes green | DONE |
+| review | S-store, S-pipeline: REVIEW-REQUEST.md | filed |
 
-Requests to Cloud: see REQUEST-*.md in this folder.
+Cloud: REQUEST-001 (registration, binding, MT940/CAMT activation, key scan, registry line). V-57 conditions 1, 3, 4, 5 stay Cloud.
