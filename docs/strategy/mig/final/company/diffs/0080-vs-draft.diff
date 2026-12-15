@@ -1,0 +1,4 @@
+1c1
+< -- DRAFT NOT AUTHORIZED. Proposed company migration 0080 (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): the durable recurring template, the skip record, and the claim/skip exclusivity guard (T-PRT-002; docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 1).
+---
+> -- DRAFT NOT AUTHORIZED. Proposed company migration 0080 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): the durable recurring template, the skip record, and the claim/skip exclusivity guard (T-PRT-002; docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 1).

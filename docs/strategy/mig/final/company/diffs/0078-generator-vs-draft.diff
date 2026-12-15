@@ -1,0 +1,8 @@
+3c3
+< // Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is a PLACEHOLDER of the draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645.
+---
+> // Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
+10c10
+<   template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Proposed company migration ${MIGRATION} (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md, Class A candidate).
+---
+>   template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md, Class A candidate).
