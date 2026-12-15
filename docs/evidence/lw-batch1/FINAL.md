@@ -15,8 +15,8 @@ Branch `local/LW-BATCH1`. Nothing pushed, merged or approved by Local; the owner
 - LW-M18 M-B delivered as evidence: `lw-m18/T-QA-003-INVARIANTS-MATRIX.md` (8 invariants, 10 scenarios, gaps G-1..G-8) with a conformance test; final acceptance owner-reserved.
 - LW-M20 M-C delivered as procedure and pin: `lw-m20/T-QA-006-DRILLS.md`, pin test 8/8; reference PG classes 2/2 and 3/3. No drill executed.
 
-## FINAL status on the refreshed base a7bcfa4e (2026-12-15)
-Every milestone is DONE-as-far-as-allowed or recorded BLOCKED with a blocker id in NEEDS.md; nothing is claimed beyond what was run (see VALIDATION.md). The older sections of this file that call M21..M29 blocked by N-11/N-12/N-13 are STALE.
+## Status on the refreshed base a7bcfa4e (2026-12-15): NOT COMPLETE
+The earlier completion claim (commit 53594e6b7) was PREMATURE and is withdrawn (management ruling): N-22/N-25 were deferred effort, not dependency blocks, and LW-M28/M29 are authorized for the D-214 test-only composition. Work resumed; see STATE.md and NEEDS.md (N-21, N-22, N-25, N-26 reconciled). D-637 corrected: `company.allocations.allocate` only prepares/requests; approval is fail-closed through `IAllocationApprovalAuthority` (production default denies). Added since: LW-M28 M-A cost-of-sales derivation, LW-M28 M-B first D-214 test-composition PG scenario (2/2), LW-M23 M-E settlement planner (6/6). The older sections of this file that call M21..M29 blocked by N-11/N-12/N-13 are STALE.
 
 Delivered on the new base:
 - Intake fixes M-1..M-4 and R-1..R-4 (permission/error/route references, closing-rate confirmation workflow, migration reader fixes); LW-M20 M-E/M-F Linux deploy files + 23 pin tests (shell test NOT RUN).
