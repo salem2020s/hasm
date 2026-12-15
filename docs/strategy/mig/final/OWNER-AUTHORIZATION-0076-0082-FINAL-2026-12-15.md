@@ -6,8 +6,8 @@ REQUEST ONLY, nothing applied. Scope: S6 supplier clearing register 0076 and cha
 | Run | Head | Result |
 |---|---|---|
 | r8 Run B | `ad1ea8f198dc00171863f346588b929d473dbb7a` (tree `3469915556765320036fc23886c53863e8d6a60f`) | FULL SUITE PASS, 8 shards, 3922 executed, 0 failed (evidence `/root/hasm-cloud-validate/1797370192`) |
-| r8 Run A | `44cc77a491ef5f19bec520d9c142f079429711b3` | **PLACEHOLDER (lead fills): pending** |
-| Dev base candidate | `claude/dev-base-lb-master-01` | PLACEHOLDER (lead fills): pending |
+| r8 Run A | `44cc77a491ef5f19bec520d9c142f079429711b3` | **PENDING: running (shard 5 of 8 dispatched 2026-12-15 ~23:51Z). Same migration SQL bytes as Run B; does not change the authorized bytes.** |
+| Dev base candidate | `claude/final-cand-lb-master-01` @ `693211b671c2725269973db0e71a75a67e2021c9` (= `claude/dev-base-lb-master-01` `1255ff80` + Batch 2 fixes `81217a87`; independent Batch 2 delta review APPROVED @ `0783d975`) | **PENDING: queued behind Run A (log `pg-cand.log`), starts automatically. The merged head's own unit run is also pending (7477 passed on the Batch 2 fixes head).** |
 Local (no PostgreSQL), final tree of the dev base: see the hand-back. Registry numbers: integration registry header 3772 (632 classes); after this package 3864 (649 classes, = `r8-run-b` header, sum of per-class lines, no duplicates); harness expected total 3922 = 3864 + 58 facts of `SafetyGateTests` (included by every shard filter, not in the registry).
 
 ## 2. Protected files to apply onto the integration line (exact authorized bytes = the file at `ad1ea8f1`; the hash block in section 4 pins each by `commit:path`)
@@ -73,6 +73,13 @@ Plus patch 0000 (protected `tools/schema`, Opus TAIL-1 review M2: narrow and cor
 Exact-hash authorization of this set (recommended yes once Run A and the dev base PostgreSQL run pass). Fail-closed open questions are unchanged and affect no SQL byte.
 
 NOT VERIFIED: Run A; the dev-base PostgreSQL run; hosted CI; ci-guard.
+
+## 3a. Two separate decisions (lead's request, owner directive 2026-12-15)
+- **Decision 1 (this request): authorize the exact bytes in section 2 and the hash block in section 4** (migrations 0076..0082, generators, `CompanySchema*.cs`, `CompanyRuntimePrivileges.cs`, the `backend.yml` registry bytes, the pinned tests, patch 0000). Evidence for the bytes: r8 Run B FULL SUITE PASS (3922 executed, 3922 passed, 0 failed, 0 skipped). Run A is a second run on the same migration SQL bytes and is pending.
+- **Decision 2 (NOT part of this request): launching Local.** Local is launched only by the owner through the runtime; the lead launches nothing. The final launch SHA is reported separately once every condition below holds.
+- **No second approval for identical bytes.** After Decision 1 the lead applies exactly those bytes. Any byte that differs from the hash block is a new request. If Run A or the candidate run fails, the lead stops and reports; nothing is applied on a failed run.
+- **Launch conditions (none waived):** candidate PostgreSQL run on the exact head FULL SUITE PASS; authorized protected bytes applied and hash-verified; `manifest_error` None for the admission; zero new-file collisions; the 16 `edit_existing` files exist; assignment sha256 matches; final launch commit pushed and verified with `git ls-remote`.
+- **Prepared in parallel now:** the apply script and the launch-commit build, so only the final verification remains after the PostgreSQL run.
 
 ## 4. Machine-checked hashes
 Patch-level (r8 package, restated without the 0083+ stubs) then 0000, then final tree bytes per `commit:path`.
