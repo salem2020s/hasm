@@ -8,7 +8,7 @@ public interface IRecurringLease : IAsyncDisposable
     DateTimeOffset ExpiresAtUtc { get; }
 }
 
-/// <summary>The lease port of LW-M25 M-A (T-PRT-002; Q-CDF-012). Production has NO implementation in this package: the DB lease is Cloud's (template table 0078 is unauthorized). The in-memory implementation serves tests and a single-process host only.</summary>
+/// <summary>The lease port of LW-M25 M-A (T-PRT-002; Q-CDF-012). Production has NO implementation in this package: the DB lease is Cloud's (template table 0080 is unauthorized (number per D-659, was 0078)). The in-memory implementation serves tests and a single-process host only.</summary>
 public interface IRecurringLeaseStore
 {
     /// <summary>Null when another owner holds an unexpired lease on the key. An expired lease is taken over (a crashed worker never blocks a template forever).</summary>
