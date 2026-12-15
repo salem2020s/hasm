@@ -1,6 +1,6 @@
 # Allocation read surface (Phase 3.17, LW-M14 M-F)
 
-Status: IMPLEMENTED as functions; NOT WIRED (Cloud calls `AddHasmAllocationRead()` after `AddHasmReceivablesRead()` and `MapAllocationReadEndpoints()`); NOT OPERATIONAL.
+Status: IMPLEMENTED as functions; WIRED since C1b/D-638 (Program.cs:204; the earlier text read: NOT WIRED, Cloud calls `AddHasmAllocationRead()` after `AddHasmReceivablesRead()` and `MapAllocationReadEndpoints()`); NOT OPERATIONAL.
 
 READ ONLY. No request, approve or un-allocate route exists here: those need allocation permission codes that are not in the catalog (reserve R-1). Nothing is written, posted or audited by these routes.
 
