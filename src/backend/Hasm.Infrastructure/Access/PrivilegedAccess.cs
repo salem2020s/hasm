@@ -43,12 +43,19 @@ public static class PrivilegedAccess
         "company.ledgersettings", "company.costcenterpolicies",
         // D-639 (catalogue-only prerequisites): the read-only migration analysis and the back-date override.
         "company.migration", "company.backdatedposting",
+        // D-642 (CU-1): the duty-profile change of a data migration (maker-checker on the migration safeguards) and the FX account classification (decides which balances are remeasured, Phase 3.18 F7/F18).
+        "company.migration.profile", "company.fxclassification",
+        // D-642 review H-1 (Q-RPT-005 via D-637, PRESET-MATRIX A8): the report designer resource is privileged, in no preset.
+        "company.reportdesigner",
     };
 
     /// <summary>Individual permissions that are privileged although their resource is ordinary (review M3): <c>company.imports.configure</c> authorizes the import maintenance, including the encryption-key rewrap of imported files.</summary>
     public static IReadOnlySet<string> PrivilegedPermissions { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "company.imports.configure", "company.cashaccounts.update", "company.cashaccounts.activate",
+        "company.imports.configure", "company.cashaccounts.update",
+        "company.cashaccounts.activate",
+        // D-642 delta review: a cheque transition (settle, return) has a money effect and no approve code exists; privileged until Q-CASH-007 is decided (D-096). company.cheques.register stays ordinary.
+        "company.cheques.transition",
         // Phase 3.14 S2a: docs/PHASE-3.14.md section 6 lists view, create, submit and cancel of vouchers as ordinary and does NOT classify the voucher's update; its pin sentence (section 8) names "update" among the privileged
         // actions. An unclassified permission is privileged (D-096, when in doubt), so editing a draft voucher counts as privileged until the lead or the owner says otherwise.
         "company.cashvouchers.update",
@@ -92,6 +99,8 @@ public static class PrivilegedAccess
         "company.documentreports", "company.allocations", "company.allocations.unallocate",
         // D-639: warehouse-scoped stock reservations (ordinary, no override code) and the closing-rate confirmation sub-resource (Approve is privileged by action).
         "company.reservations", "company.exchangerates.closing",
+        // D-642 (CU-1): the FX run request (the maker; the approval is privileged by action).
+        "company.fxrevaluation",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>
