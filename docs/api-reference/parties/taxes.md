@@ -25,6 +25,32 @@ Status: WIRED (`MapTaxEndpoints`, `src/backend/Hasm.Api/Company/TaxEndpoints.cs:
 
 ## Notes
 - Resolving reads configuration under the view permission and stores nothing (`TaxConfigService.cs:593`).
+- This reference records fields and validation only; it states no tax rule. Enum values are given by their persisted numbers; whether the JSON wire form is the number or the name was NOT verified.
+
+## Request fields (records `src/backend/Hasm.Infrastructure/Taxes/TaxConfigModel.cs:22-34`; checks in `TaxConfigService.cs`)
+Field errors are `{field,code}` pairs. A missing body gives field `input` `required`. Codes and names: `code` is trimmed, upper-cased and must match `^[A-Z0-9][A-Z0-9._-]{0,29}$` (`code_invalid`); a duplicate gives `code_taken` (`:51`, `:67`); `nameAr` is required, 1 to 200 characters, and `nameEn` optional up to 200 (`name_invalid`, `:69-71`).
+
+| Route | Field | Type | Rule and code |
+|---|---|---|---|
+| POST, PUT taxes (`TaxInput`) | `code`, `nameAr`, `nameEn` | string | as above |
+| | `isActive` | boolean, optional | null means true on create and UNCHANGED on update (an omitted flag never silently reactivates) |
+| POST taxes/{id}/rates (`TaxRateInput`) | `effectiveFrom` | date, required | `required` when omitted |
+| | `treatment` | `Standard`=1, `ZeroRated`=2, `Exempt`=3, `NotApplicable`=4 | `treatment_invalid` when undefined |
+| | `ratePercent` | decimal | 0 to 1000 with at most 6 decimals (`rate_invalid`); a treatment other than Standard requires 0 (`treatment_rate_mismatch`). Versions are append-only and each must be later than the last; how far ahead of today a version may be dated is limited by `MaxRateLeadDays` (default one year, 0 disables: `TaxConfigOptions`) |
+| POST, PUT taxes/classes (`TaxClassInput`) | `kind` | `Item`=1, `Party`=2 | `kind_invalid`; items and parties are classified separately and a class never serves both |
+| | `code`, `nameAr`, `nameEn`, `isActive` | | as for a tax |
+| POST, PUT taxes/rules (`TaxRuleInput`) | `documentType`, `operation` | string | `^[a-z][a-z0-9_.-]{0,39}$` (`document_type_invalid`, `operation_invalid`) |
+| | `itemClassId`, `partyClassId`, `taxId` | GUID | `taxId` required by the record; the class ids are optional |
+| | `priority` | integer | 1 to 1000 (`priority_invalid`) |
+| | `includesTaxIds` | array of GUID, optional | no duplicates and never the rule's own tax (`base_invalid`) |
+| | `validFrom` | date | required (`required`); `validTo`, when given, must not be earlier (`range_invalid`) |
+| | `treatmentOverride` | optional | any defined treatment EXCEPT Standard (`treatment_invalid`) |
+| | `isActive` | boolean, optional | null means true on create, unchanged on update |
+| POST taxes/policy (`TaxPolicyInput`) | `moneyDecimals` | integer | required (`required`); 0 to 6 (`decimals_invalid`) |
+| | `mode` | `HalfAwayFromZero`=1, `HalfEven`=2 | `mode_invalid` |
+| | `level` | `PerLine`=1, `PerDocument`=2 | `level_invalid` |
+| PUT item-classes/{itemId}, party-classes/{partyId} | `classId` | GUID or null | null clears the assignment (the body record was NOT re-read) |
+
 - Success statuses (200 or 201), response field lists, the exact query parameter names of `resolve` and the revision use per route were NOT re-read route by route; rows follow the endpoint comment and the service signatures.
 
 ## Sources
