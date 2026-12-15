@@ -24,7 +24,7 @@ public static class UpdateOpenMarkerGuard
         ["encryption-key-retirement-report"] = "no database or audit write, no key material written; an optional --json writes one owner-only report file", ["backup-retention-preview"] = "no database, nothing written or deleted",
         ["backup-hold-list"] = "reads the hold table; no write, no audit", ["backup-status"] = "read-only status", ["tracking-precheck"] = "read-only queries on the company database; no write, no audit", ["postgres-preflight"] = "read-only preflight",
         ["key-rotation-check"] = "read-only dry run", ["layout-check"] = "read-only installer layout validation", ["support-bundle"] = "writes one NEW diagnostics file; no database, no installation state",
-        ["update-status"] = "prints the journal state", ["update-verify"] = "read-only package verifier",
+        ["update-status"] = "prints the journal state", ["update-verify"] = "read-only package verifier", ["update-health"] = "read-only health probe: validates configuration and opens the system database; no write",
     };
 
     /// <summary>The update commands themselves: they enforce the marker with their OWN update id (a foreign marker refuses), so the generic guard does not apply.</summary>

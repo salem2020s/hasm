@@ -31,6 +31,12 @@ public sealed class UpdateToolMigrator(Func<UpdateRunContext, string>? toolPath 
     /// <summary>Runs the NEW tool with the stated arguments under the minimal environment (<c>Hasm__*</c>, PATH, SystemRoot), output discarded; exit 0 is success, anything else is <c>migration_failed</c>. Shared with <see cref="UpdateTrialToolMigrator"/>.</summary>
     internal static async Task RunToolAsync(string exe, IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken ct)
     {
+        if (await RunToolForExitCodeAsync(exe, arguments, limit, ct) != 0) throw new UpdateApplyException(UpdateDbCodes.MigrationFailed);
+    }
+
+    /// <summary>The same minimal-environment run, returning the exit code (a missing executable, a timeout or a start failure is <c>migration_failed</c>); output is discarded, never echoed.</summary>
+    internal static async Task<int> RunToolForExitCodeAsync(string exe, IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken ct)
+    {
         if (!File.Exists(exe)) throw new UpdateApplyException(UpdateDbCodes.MigrationFailed);
         var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = OperatingSystem.IsWindows() ? Environment.SystemDirectory : "/" };
         foreach (var a in arguments) psi.ArgumentList.Add(a);
@@ -46,7 +52,7 @@ public sealed class UpdateToolMigrator(Func<UpdateRunContext, string>? toolPath 
             cts.CancelAfter(limit);
             try { await p.WaitForExitAsync(cts.Token); await drain; }
             catch (OperationCanceledException) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } throw new UpdateApplyException(UpdateDbCodes.MigrationFailed); }
-            if (p.ExitCode != 0) throw new UpdateApplyException(UpdateDbCodes.MigrationFailed);
+            return p.ExitCode;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException) { throw new UpdateApplyException(UpdateDbCodes.MigrationFailed); }
     }

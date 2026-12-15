@@ -185,6 +185,7 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
     "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
+    "update-health" => args.Length == 1,                                                    // CLOUD-OPS-1 C10: the new binary's read-only health mode
     "update-resume" => Hasm.Admin.Commands.UpdateResumeCommand.IsValid(args),               // CLOUD-OPS-1 C11 (REQUEST-006)
     "update-commit" => Hasm.Admin.Commands.UpdateCommitCommand.IsValid(args),               // CLOUD-OPS-1 C12 (REQUEST-007)
     "update-release" => Hasm.Admin.Commands.UpdateReleaseCommand.IsValid(args),
@@ -1110,6 +1111,21 @@ try
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is NpgsqlException) { Console.Error.WriteLine("Refused: database_unreachable. Nothing was changed."); return Failed; }
         }
+        case "update-health":
+        {
+            // CLOUD-OPS-1 C10 (REQUEST-005): READ-ONLY health mode of THIS binary (the NEW tool during the health step): the configuration validated above, the audit options valid, the system database reachable. Prints a stable word only.
+            try
+            {
+                auditOptions.EnsureValid(requireActiveKey: false, requireCheckpoints: false);
+                await using var healthConn = new NpgsqlConnection(options.BuildSystemConnectionString(admin: true));
+                await healthConn.OpenAsync();
+                await using var one = new NpgsqlCommand("SELECT 1", healthConn);
+                if (await one.ExecuteScalarAsync() is not 1) { Console.Error.WriteLine("Refused: health_database_unreachable."); return Failed; }
+                Console.WriteLine("healthy");
+                return Ok;
+            }
+            catch (Exception) { Console.Error.WriteLine("Refused: health_check_failed. Nothing was changed."); return Failed; }
+        }
         case "migrate-database":
         {
             // CLOUD-OPS-1 C07 (REQUEST-004): migrates ONE owned trial copy through the approved migration path; every refusal happens before the target is connected
@@ -1435,7 +1451,7 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops)), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : args[0] == "update-resume" ? UpdateForwardResume.Parse(args)?.StateDir : null, UpdateApplyCommands.DbSpaceAckOf(args));
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops)), new UpdateHealthProofsAdapter(new UpdateToolRunner(), new StoredAuditKeyIdsReader(options, new CompanyRegistry(systemConnection)), keyId => new FileAuditKeyRing(auditOptions).Find(keyId) is not null), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : args[0] == "update-resume" ? UpdateForwardResume.Parse(args)?.StateDir : null, UpdateApplyCommands.DbSpaceAckOf(args));
         return args[0] == "update-resume" ? Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports) : UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
