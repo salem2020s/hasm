@@ -12,30 +12,30 @@ index b54b9a6e6..adbfb01c7 100644
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-index 46bac7137..ed7388b52 100644
+index 46dfaf0db..75941b365 100644
 --- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-@@ -248,6 +248,11 @@ public static class CompanyRuntimePrivileges
-         (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
-         (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
-         (CompanySchema.SupplierInvoiceClearing.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S6 (company 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register; PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert until the wiring slice writes rows
-+        // Company 0079 (stock reservations and the Q-R7 resolution record; D-662): SELECT is required BEFORE any code that reads the reservation table is deployed (the costing posting guard reads it in every outflow: without it every outflow raises 42501). The request, approval and selected-set tables are insert-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); the reservation table changes only the release columns below. Never DELETE or TRUNCATE.
+@@ -251,6 +251,11 @@ public static class CompanyRuntimePrivileges
+         // Company 0078 (report designer persistence (T-RPT-006); versions insert-only; never DELETE or TRUNCATE).
+         (CompanySchema.ReportDesign.Table, ["SELECT", "INSERT"]),
+         (CompanySchema.ReportDesignVersion.Table, ["SELECT", "INSERT"]),
++        // Company 0079 (stock reservations and the Q-R7 resolution record (D-662): SELECT is required BEFORE any code that reads the reservation table is deployed (the costing posting guard reads it in every outflow: without it every outflow raises 42501); request, approval and selected-set tables are insert-only; never DELETE or TRUNCATE).
 +        (CompanySchema.StockReservation.Table, ["SELECT", "INSERT"]),
 +        (CompanySchema.ReservationResolutionRequest.Table, ["SELECT", "INSERT"]),
 +        (CompanySchema.ReservationResolution.Table, ["SELECT", "INSERT"]),
 +        (CompanySchema.ReservationResolutionItem.Table, ["SELECT", "INSERT"]),
-         // Company 0078 (report designer persistence, T-RPT-006): the design header changes only its names, visibility, disabled flag, current version, revision and update time (PostgreSQL guards the rules); versions are insert-only. Never DELETE or TRUNCATE.
-         (CompanySchema.ReportDesign.Table, ["SELECT", "INSERT"]),
-         (CompanySchema.ReportDesignVersion.Table, ["SELECT", "INSERT"]),
-@@ -272,6 +277,8 @@ public static class CompanyRuntimePrivileges
-         (CompanySchema.BankMatch.Table, [CompanySchema.BankMatch.VoidedBy, CompanySchema.BankMatch.VoidedAtUtc]),
-         (CompanySchema.BankMatchFlag.Table, [CompanySchema.BankMatchFlag.Status, CompanySchema.BankMatchFlag.ReviewedBy, CompanySchema.BankMatchFlag.ReviewedAtUtc, CompanySchema.BankMatchFlag.ReviewNote]),
+     ];
+ 
+     /// <summary>
+@@ -274,6 +279,8 @@ public static class CompanyRuntimePrivileges
          (CompanySchema.PrintTemplate.Table, [CompanySchema.PrintTemplate.NameAr, CompanySchema.PrintTemplate.NameEn, CompanySchema.PrintTemplate.IsActive, CompanySchema.PrintTemplate.Revision, CompanySchema.PrintTemplate.UpdatedAtUtc]),
-+        // Company 0079: the release columns of a reservation (not its identity, quantity, expiry or idempotency columns; PostgreSQL guards the transitions)
-+        (CompanySchema.StockReservation.Table, [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision]),
          // Company 0078: the mutable columns of a report design header (not its owner, base definition or creation time)
          (CompanySchema.ReportDesign.Table, [CompanySchema.ReportDesign.NameAr, CompanySchema.ReportDesign.NameEn, CompanySchema.ReportDesign.Visibility, CompanySchema.ReportDesign.IsDisabled, CompanySchema.ReportDesign.CurrentVersion, CompanySchema.ReportDesign.Revision, CompanySchema.ReportDesign.UpdatedAtUtc]),
++        // Company 0079: the release columns of a reservation (not its identity, quantity, expiry or idempotency columns; PostgreSQL guards the transitions)
++        (CompanySchema.StockReservation.Table, [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision]),
      ];
+ 
+     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.StockReservation.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.StockReservation.cs
 new file mode 100644
 index 000000000..35ae8f1b6
@@ -417,20 +417,19 @@ index 000000000..1dacb4d1f
 +CREATE TRIGGER r_fda3beec BEFORE INSERT OR UPDATE OR DELETE ON t_bb064b99 FOR EACH ROW EXECUTE FUNCTION f_937529a5();
 +CREATE TRIGGER r_96bf62dd BEFORE TRUNCATE ON t_bb064b99 FOR EACH STATEMENT EXECUTE FUNCTION f_937529a5();
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
-index e65070be5..733135dda 100644
+index e65070be5..86ea7429e 100644
 --- a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
 +++ b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
-@@ -44,6 +44,10 @@ internal static class CommercialAccountingTestTables
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion.Table,
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateSeal.Table,
+@@ -46,5 +46,9 @@ internal static class CommercialAccountingTestTables
          Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076)
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign.Table,   // company 0078
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion.Table,   // company 0078
 +        Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation.Table,   // company 0079
 +        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionRequest.Table,   // company 0079
 +        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolution.Table,   // company 0079
 +        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionItem.Table,   // company 0079
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign.Table,   // company 0078
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion.Table,   // company 0078
      ];
+ }
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/TrackingGateTestSupport.cs b/tests/integration/Hasm.Database.IntegrationTests/TrackingGateTestSupport.cs
 index 292d0626c..ecf93cd29 100644
 --- a/tests/integration/Hasm.Database.IntegrationTests/TrackingGateTestSupport.cs

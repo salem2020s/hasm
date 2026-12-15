@@ -12,14 +12,14 @@ index ed17680a0..b54b9a6e6 100644
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-index 6ff7abc0a..46bac7137 100644
+index 6ff7abc0a..46dfaf0db 100644
 --- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 @@ -248,6 +248,9 @@ public static class CompanyRuntimePrivileges
          (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
          (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
          (CompanySchema.SupplierInvoiceClearing.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S6 (company 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register; PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert until the wiring slice writes rows
-+        // Company 0078 (report designer persistence, T-RPT-006): the design header changes only its names, visibility, disabled flag, current version, revision and update time (PostgreSQL guards the rules); versions are insert-only. Never DELETE or TRUNCATE.
++        // Company 0078 (report designer persistence (T-RPT-006); versions insert-only; never DELETE or TRUNCATE).
 +        (CompanySchema.ReportDesign.Table, ["SELECT", "INSERT"]),
 +        (CompanySchema.ReportDesignVersion.Table, ["SELECT", "INSERT"]),
      ];
