@@ -16,6 +16,24 @@ Status: WIRED (`MapWarehouseEndpoints`, `src/backend/Hasm.Api/Company/WarehouseE
 | PUT | /api/v1/company/min-stock/thresholds/{itemId}/{warehouseId} | `company.items.update` and `company.stockbalance.view` on the warehouse | 200 threshold body + ETag | 400 invalid_if_match, 400 validation_failed, 403, 412, 428 | body `{minQuantity}`, 4 KiB; a missing `If-Match` creates, 428 when one already exists (`:20`, `:29`, `:79-85`) |
 | DELETE | /api/v1/company/min-stock/thresholds/{itemId}/{warehouseId} | `company.items.update` and `company.stockbalance.view` on the warehouse | 200 threshold body + ETag | 400 invalid_if_match, 403, 404, 412, 428 | action-route limit 16 KiB (`:37`, `:87-93`) |
 
+## Request fields
+### Warehouse create POST and update PUT (record `WarehouseInput`, `WarehouseModel.cs:9`; validator `ConfigurationValidation.TryNormalizeWarehouse`, `:30`)
+It applies the branch validator to the shared fields (same limits as the [branches table](../company/branches.md): `code` upper-cased `^[A-Z0-9][A-Z0-9_-]{0,19}$`, at least one of `nameAr` or `nameEn` up to 200 characters, address, city, region, postal code, phone, email and website limits). A missing body gives `body` `required`; field errors are `{field, code}` pairs.
+
+| Field | Create | Update | Limits and codes |
+|---|---|---|---|
+| `branchId` | required GUID (`required`; the empty GUID also `required`, `:39`) | optional; a value different from the stored branch gives `immutable` (`:42`) | the branch association never changes after creation |
+| `code` | required | optional; a different value gives `immutable` | as the branch code rule |
+| `nameAr`, `nameEn`, `addressLine1`, `addressLine2`, `city`, `region`, `postalCode`, `phone`, `email`, `website` | as branches | as branches | as branches; the merge on update with the stored row was NOT re-verified |
+
+### Minimum stock threshold PUT (`/min-stock/thresholds/{itemId}/{warehouseId}`, body `{minQuantity}`; `MinStock.cs` `SetAsync`, `:86-113`)
+| Field | Rule and codes |
+|---|---|
+| `minQuantity` | required decimal (`required`); greater than 0 (`must_be_positive`); below 1 000 000 000 (`out_of_range`); no more decimals than the item's base unit allows (`too_many_decimals`). Every error is `400 validation_failed` with `fields[{field,code}]` |
+| item in the path | must exist (`404 item_not_found`), be a stockable item type (`itemId` `item_not_stockable`) and be active (`itemId` `item_inactive`) |
+| warehouse in the path | must exist (`404 warehouse_not_found`) and be active (`warehouseId` `warehouse_inactive`) |
+| same value | an unchanged quantity changes nothing: no revision bump and no audit event (`:128`) |
+
 ## Notes
 - Warehouse body fields: `id,branchId,code,nameAr,nameEn,isActive,activationEpoch,addressLine1,addressLine2,city,region,postalCode,phone,email,website,revision,createdAtUtc,updatedAtUtc` (`WarehouseEndpoints.cs:44-51`).
 - Threshold body: `itemId,itemCode,warehouseId,warehouseCode,baseUnitCode,minQuantity,revision,createdAtUtc,updatedAtUtc` (`MinStockEndpoints.cs:43`). A mistyped GUID filter is refused with `400 validation_failed` field `invalid_guid`, never dropped (`:49`). An unset threshold disables the alert; nothing creates a stock movement, a reservation or a purchase document (`:25`).
