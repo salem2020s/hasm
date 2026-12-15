@@ -88,5 +88,34 @@ public class EmergencySessionPolicyTests
         var sink = new CancelSink();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new EmergencyLoginMonitor(sink, new Clock()).OnLoginAttemptAsync(Guid.NewGuid(), true, EmergencyLoginOutcome.Succeeded, cts.Token));
     }
-    private sealed class CancelSink : IEmergencyAlertSink { public Task DeliverAsync(EmergencyLoginAlert a, CancellationToken ct) { ct.ThrowIfCancellationRequested(); return Task.CompletedTask; } }
+    [Fact]
+    public void A_far_future_end_is_denied_and_end_for_near_max_returns_null()
+    {
+        Assert.False(EmergencyWindow.IsOpen(Now.AddMinutes(121), Now));
+        Assert.True(EmergencyWindow.IsOpen(Now.AddMinutes(120), Now));
+        Assert.False(EmergencyWindow.IsOpen(DateTimeOffset.MaxValue, Now));
+        Assert.Equal(EmergencyGateDecision.DeniedWindowClosed, EmergencySessionGate.Evaluate(true, "backup.run", Now.AddDays(3650), Now));
+        Assert.Null(EmergencyWindow.EndFor(DateTimeOffset.MaxValue, 5));
+        Assert.Null(EmergencyWindow.EndFor(DateTimeOffset.MaxValue.AddMinutes(-3), 5));
+    }
+
+    [Fact]
+    public void A_never_allowed_permission_with_a_closed_window_is_a_window_denial_and_never_permitted()
+    {
+        var d = EmergencySessionGate.Evaluate(true, "role.grant", null, Now);
+        Assert.Equal(EmergencyGateDecision.DeniedWindowClosed, d);
+        Assert.False(EmergencySessionGate.Permits(d));
+    }
+
+    [Fact]
+    public async Task A_cancellation_exception_without_a_cancelled_token_is_a_failed_delivery_not_a_crash_and_misuse_is_not_masked()
+    {
+        Assert.False(await new EmergencyLoginMonitor(new CancelSink(throwAlways: true), new Clock()).OnLoginAttemptAsync(Guid.NewGuid(), true, EmergencyLoginOutcome.Succeeded));
+        Assert.Throws<ArgumentNullException>(() => new EmergencyLoginMonitor(null!, new Clock()));
+        Assert.Throws<ArgumentNullException>(() => new EmergencyLoginMonitor(new Sink(), null!));
+        await Assert.ThrowsAsync<NullReferenceException>(() => new EmergencyLoginMonitor(new NullRefSink(), new Clock()).OnLoginAttemptAsync(Guid.NewGuid(), true, EmergencyLoginOutcome.Succeeded));
+    }
+    private sealed class NullRefSink : IEmergencyAlertSink { public Task DeliverAsync(EmergencyLoginAlert a, CancellationToken ct) => throw new NullReferenceException(); }
+
+    private sealed class CancelSink(bool throwAlways = false) : IEmergencyAlertSink { public Task DeliverAsync(EmergencyLoginAlert a, CancellationToken ct) { if (throwAlways) throw new OperationCanceledException(); ct.ThrowIfCancellationRequested(); return Task.CompletedTask; } }
 }

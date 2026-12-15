@@ -27,11 +27,12 @@ public static class EmergencySessionGate
 /// <summary>Pure window rule of the emergency account: open strictly before its recorded end, closed at the end instant and for a missing end (fail closed).</summary>
 public static class EmergencyWindow
 {
-    public static bool IsOpen(DateTimeOffset? end, DateTimeOffset now) => end is { } e && now < e;
+    public static bool IsOpen(DateTimeOffset? end, DateTimeOffset now) =>
+        end is { } e && now < e && e - now <= TimeSpan.FromMinutes(EmergencyAccountService.MaxMinutes);
 
     /// <summary>The end of a window opened at <paramref name="start"/> for <paramref name="minutes"/>; null when the minutes are outside the 1..120 cap (no extension, no zero window).</summary>
     public static DateTimeOffset? EndFor(DateTimeOffset start, int minutes) =>
-        minutes is >= EmergencyAccountService.MinMinutes and <= EmergencyAccountService.MaxMinutes ? start.AddMinutes(minutes) : null;
+        minutes is >= EmergencyAccountService.MinMinutes and <= EmergencyAccountService.MaxMinutes && start <= DateTimeOffset.MaxValue.AddMinutes(-EmergencyAccountService.MaxMinutes) ? start.AddMinutes(minutes) : null;
 }
 
 public enum EmergencyLoginOutcome { Succeeded, WrongPassword, WrongSecondFactor, RefusedDisabled, RefusedWindowClosed }
@@ -51,12 +52,15 @@ public interface IEmergencyAlertSink
 /// </summary>
 public sealed class EmergencyLoginMonitor(IEmergencyAlertSink sink, TimeProvider clock)
 {
+    private readonly IEmergencyAlertSink sink = sink ?? throw new ArgumentNullException(nameof(sink));
+    private readonly TimeProvider clock = clock ?? throw new ArgumentNullException(nameof(clock));
+
     /// <summary>Returns true when no alert was needed or the alert was delivered; false when delivery failed.</summary>
     public async Task<bool> OnLoginAttemptAsync(Guid userId, bool accountIsEmergency, EmergencyLoginOutcome outcome, CancellationToken ct = default)
     {
         if (!accountIsEmergency) return true;
         try { await sink.DeliverAsync(new EmergencyLoginAlert(userId, outcome, clock.GetUtcNow()), ct); return true; }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { return false; }
+        catch (Exception e) when (e is OperationCanceledException or InvalidOperationException or IOException or TimeoutException or HttpRequestException or Npgsql.NpgsqlException or System.Data.Common.DbException) { return false; }
     }
 }
