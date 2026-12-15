@@ -44,7 +44,9 @@ public sealed class V3BankReopenWorkflowResidualTests
         public bool TouchesFinalClosedPeriod(Guid id) => false;
     }
 
-    private static ReconciliationEvidence Evidence(bool voided = false, decimal diff = 0m) => new(S, Guid.NewGuid(), 3, A, B, C, [H1],
+    private static readonly Guid Bank = Guid.Parse("00000000-0000-0000-0000-000000000001");   // fixed: a random bank account id would make every seal differ and hide which variable moved it
+
+    private static ReconciliationEvidence Evidence(bool voided = false, decimal diff = 0m) => new(S, Bank, 3, A, B, C, [H1],
         [new(Guid.Parse("00000000-0000-0000-0000-000000000002"), Guid.Parse("00000000-0000-0000-0000-000000000003"), 10.5m, voided)], [new CurrencyDifference("SYP", diff, 0m, 0, 0)], []);
 
     private static ReconciliationReopenWorkflow Wf(Port p) => new(p, p, () => p.Now, true);
@@ -134,8 +136,13 @@ public sealed class V3BankReopenWorkflowResidualTests
     public void The_seal_is_sensitive_to_a_voided_match_and_to_a_currency_difference_and_stable_for_equal_evidence()
     {
         var baseline = ReconciliationEvidenceSeal.Compute(Evidence());
-        Assert.NotEqual(baseline, ReconciliationEvidenceSeal.Compute(Evidence(voided: true)));
-        Assert.NotEqual(baseline, ReconciliationEvidenceSeal.Compute(Evidence(diff: 0.01m)));
+        Assert.Equal(baseline, ReconciliationEvidenceSeal.Compute(Evidence()));   // control: identical inputs give the identical seal, so any change below is caused by the one variable changed
+        var voidedOnly = ReconciliationEvidenceSeal.Compute(Evidence(voided: true));
+        var diffOnly = ReconciliationEvidenceSeal.Compute(Evidence(diff: 0.01m));
+        Assert.NotEqual(baseline, voidedOnly);   // Voided alone (difference unchanged)
+        Assert.NotEqual(baseline, diffOnly);     // currency difference alone (Voided unchanged)
+        Assert.NotEqual(voidedOnly, diffOnly);   // the two variables are distinguishable from each other
+        Assert.NotEqual(diffOnly, ReconciliationEvidenceSeal.Compute(Evidence(diff: 0.02m)));   // the difference value, not merely its presence, is sealed
         var e = Evidence();
         Assert.Equal(ReconciliationEvidenceSeal.Compute(e), ReconciliationEvidenceSeal.Compute(e with { SourceFileHashes = [H1.ToUpperInvariant()] }));   // hash text case is normalised
         Assert.Matches("^[0-9a-f]{64}$", baseline);
