@@ -1,341 +1,398 @@
 {
- "version": 1,
- "task": "lb-next",
- "status": "APPROVED_FOR_LAUNCH",
- "assignment_sha256": "9b6e3feea24714d603816f998670445af6dee772bde1b460cab5dd056fd90000",
- "scope": [
-  "src/backend/Hasm.Infrastructure/Recurring/Cycle/RecurringCycleSnapshot.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringCycleSnapshotTests.cs",
-  "src/backend/Hasm.Infrastructure/Recurring/History/RecurringRunHistoryProjection.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringRunHistoryProjectionTests.cs",
-  "src/backend/Hasm.Infrastructure/Recurring/Alerts/RecurringAlertBuilder.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertBuilderTests.cs",
-  "src/backend/Hasm.Infrastructure/Recurring/Policy/RecurringDocumentEligibility.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringDocumentEligibilityTests.cs",
-  "src/backend/Hasm.Infrastructure/Recurring/Preview/RecurringForecast.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringForecastTests.cs",
-  "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateChangePlanner.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateChangePlannerTests.cs",
-  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignDiff.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignDiffTests.cs",
-  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignPackage.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignPackageTests.cs",
-  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportExportModel.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportExportModelTests.cs",
-  "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignRunGuard.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignRunGuardTests.cs",
-  "src/backend/Hasm.Infrastructure/Reporting/Designer/FormulaAnalyzer.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reporting/FormulaAnalyzerTests.cs",
-  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationAvailability.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationAvailabilityTests.cs",
-  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationExpiryPlanner.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationExpiryPlannerTests.cs",
-  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationWarehouseDeactivationCheck.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationWarehouseDeactivationCheckTests.cs",
-  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationQuerySpec.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationQuerySpecTests.cs",
-  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationAuditDetails.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationAuditDetailsTests.cs",
-  "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationSummaryProjection.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationSummaryProjectionTests.cs",
-  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRoundingResidualClassifier.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRoundingResidualClassifierTests.cs",
-  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRemeasurementRunKey.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRemeasurementRunKeyTests.cs",
-  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxMonetaryClassificationDeriver.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxMonetaryClassificationDeriverTests.cs",
-  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxClosingRateResolver.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxClosingRateResolverTests.cs",
-  "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxUnsupportedScopeGuard.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxUnsupportedScopeGuardTests.cs",
-  "src/backend/Hasm.Infrastructure/Purchasing/LandedCostContractVersion.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostContractVersionTests.cs",
-  "src/backend/Hasm.Infrastructure/Purchasing/LandedCostChargeRegister.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostChargeRegisterTests.cs",
-  "src/backend/Hasm.Infrastructure/Purchasing/LandedCostClearingReconciliation.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostClearingReconciliationTests.cs",
-  "src/backend/Hasm.Infrastructure/Purchasing/GrniCloseProbe.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/GrniCloseProbeTests.cs",
-  "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearingState.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/SupplierInvoiceClearingStateTests.cs",
-  "src/backend/Hasm.Infrastructure/Purchasing/GrniOpenItemQuery.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/GrniOpenItemQueryTests.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Purchasing/PurchasingNoPostingScanTests.cs",
-  "src/backend/Hasm.Infrastructure/Sales/QuotationConversionPlanner.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Sales/QuotationConversionPlannerTests.cs",
-  "src/backend/Hasm.Infrastructure/Sales/SalesFulfilmentProgress.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesFulfilmentProgressTests.cs",
-  "src/backend/Hasm.Infrastructure/Sales/SalesInvoiceQuantityBound.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesInvoiceQuantityBoundTests.cs",
-  "src/backend/Hasm.Infrastructure/Sales/SalesOverrideRecord.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesOverrideRecordTests.cs",
-  "src/backend/Hasm.Infrastructure/Sales/SalesRepresentativeSeal.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesRepresentativeSealTests.cs",
-  "src/backend/Hasm.Infrastructure/Sales/Returns/SalesReturnProportionalPlan.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesReturnProportionalPlanTests.cs",
-  "src/backend/Hasm.Infrastructure/Sales/SalesUnsupportedFeatureGuard.cs",
-  "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesUnsupportedFeatureGuardTests.cs",
-  "tests/integration/Hasm.Database.IntegrationTests/Invariants/RecurringClaimRaceInvariantTests.cs",
-  "tests/integration/Hasm.Database.IntegrationTests/Invariants/StockLedgerReconcileInvariantTests.cs",
-  "docs/evidence/lb-next/**"
- ],
- "edit_existing": [],
- "phases": [
-  {
-   "id": "P-REC",
-   "title": "Recurring Documents, Scheduler and Retry (batch 2)",
-   "acceptance": [
-    "B2-REC-1: same input gives the same hash; any field change changes the hash; snapshot of cycle n unaffected by an edit applied for cycle n+1; null/empty identity refused with stable codes",
-    "B2-REC-2: ordering and paging deterministic; counts equal list length; empty history is a valid result; limit above the cap is refused not clamped silently",
-    "B2-REC-3: one alert per (template, cycle, kind) however often built; severity mapping table pinned by a test; no free text from exception messages (type name only, as RecurringScheduler does)",
-    "B2-REC-4: draft default; submit-into-approval allowed; auto-approve/auto-post refused with a code; bank-transfer type refused; unknown type refused; no posting call anywhere in the file (grep-assert test)",
-    "B2-REC-5: month-end (31 Jan monthly) and leap-day (29 Feb yearly) cases; DST-boundary local date; End date respected; N above cap refused; invalid zone returns the existing invalid_time_zone status",
-    "B2-REC-6: edit applies from highest-claimed+1; frozen-field edit refused with a code per field; edit with no claimed cycles applies from cycle 0; mutation proof on the boundary"
-   ],
-   "paths": [
-    "src/backend/Hasm.Infrastructure/Recurring/Cycle/RecurringCycleSnapshot.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringCycleSnapshotTests.cs",
-    "src/backend/Hasm.Infrastructure/Recurring/History/RecurringRunHistoryProjection.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringRunHistoryProjectionTests.cs",
-    "src/backend/Hasm.Infrastructure/Recurring/Alerts/RecurringAlertBuilder.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertBuilderTests.cs",
-    "src/backend/Hasm.Infrastructure/Recurring/Policy/RecurringDocumentEligibility.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringDocumentEligibilityTests.cs",
-    "src/backend/Hasm.Infrastructure/Recurring/Preview/RecurringForecast.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringForecastTests.cs",
-    "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateChangePlanner.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringTemplateChangePlannerTests.cs"
-   ],
-   "requirements": [
-    "B2-REC-1 Per-cycle template snapshot: Immutable snapshot record of the template content a claimed cycle was generated from, with canonical text and SHA-256 (same canonical-JSON style as ReportDesignCodec); a later template edit yields a different snapshot and never mutates a stored one. Pure, no store. [source: SRS 12 (a template change never alters earlier documents); ROADMAP 3.21 acceptance; 0079 candidate frozen columns] [tests: at least 8]",
-    "B2-REC-2 Run history projection: Pure projection over IEnumerable<RecurringRunView>: per-template ordered history (cycle index ascending), counts per status, last produced and last failed run, attempts used, deterministic paging window (offset/limit bounds, ordering by cycle index then id). Reads nothing, writes nothing. [source: SRS 12 (execution history); ROADMAP 3.21 deliverable \"history\"; existing RecurringRunView] [tests: at least 7]",
-    "B2-REC-3 Failure and approval alert model: Pure builder turning run outcomes (Failed, RetryExhausted, StaleClaimExpired, awaiting-approval) into alert records: stable alert code, template id, cycle index, severity, a deterministic dedup key per (template, cycle, kind), message KEYS only (no text, bilingual catalogue is UI). No delivery channel, no notification service call. [source: SRS 12 (failure/approval alerts); existing RecurringCycleEvent and RecurringRunPolicy] [tests: at least 8]",
-    "B2-REC-4 Document-type eligibility and gate policy: Pure policy deciding what a cycle may produce: DraftOnly (default) or SubmitIntoApproval (D4). Auto-approval and auto-posting options are accepted as input but ALWAYS refused fail-closed with a stable code while their conditions are undefined (owner question OQ-B2-1). Refuses bank-transfer or payment-execution document types (deny-list by registered type id supplied by the caller; unknown type = refused). [source: SRS 12 (draft by default; no bank transfers); D-634 D4 (submit-into-approval default); D-214 (posting closed); D-663] [tests: at least 9]",
-    "B2-REC-5 Forecast of upcoming cycles: Pure forecast of the next N (bounded, max 366) cycle dates on or after the company-local today for a rule, with injected clock and IANA time zone; reports cycles already run as excluded. Month-end clamp does not drift (cycle from Start, never chained). [source: ROADMAP 3.21; existing RecurrenceSchedule.CycleDate and RecurringRunEngine.CompanyLocalDate] [tests: at least 9]",
-    "B2-REC-6 Template change effective-from planner: Pure planner: given the highest claimed cycle index and a proposed template edit, states from which cycle the edit applies (the next unclaimed cycle only), lists frozen fields whose edit is refused (as the 0079 candidate defines; copy no invented rule), and never rewrites claimed cycles. Own input record, so it does not depend on the batch 1 model types. [source: SRS 12 (earlier documents unchanged); 0079 candidate (frozen versus mutable columns, read it)] [tests: at least 8]",
-    "Batch 2 builds beside Batch 1 and never edits a batch 1 file; grep the type name before creating a type (no duplicate type in a namespace); if a rule already exists in code add tests only and record it in PROGRESS.md; REQUEST documents for Cloud go under docs/evidence/lb-next/N1b/REQUEST-*.md"
-   ],
-   "admission_evidence": [
-    "docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 1 (batch 2, tasks B2-REC-1, B2-REC-2, B2-REC-3, B2-REC-4, B2-REC-5, B2-REC-6)",
-    "docs/ROADMAP.md phase definitions 3.8C, 3.15, 3.16, 3.18, 3.21, 3.25; docs/DECISIONS.md D-258, D-530, D-634, D-646, D-662, D-663, D-665..D-667"
-   ]
-  },
-  {
-   "id": "P-RPT",
-   "title": "Report Designer Storage and Management (batch 2)",
-   "acceptance": [
-    "B2-RPT-1: each change kind has a test; diff(a,b) and diff(b,a) are inverse in added/removed; no mutation of inputs",
-    "B2-RPT-2: round trip equal; one-byte tamper refused; schema version 2 refused; oversize refused; package never carries company or user ids",
-    "B2-RPT-3: decimals exact (no double); injection prefix on each trigger character and none on safe text; Arabic text preserved byte for byte; cap refusal",
-    "B2-RPT-4: every refusal has a code and a test; cross-company design refused; disabled refused; no existence oracle (unknown and hidden give one identical code)",
-    "B2-RPT-5: self reference and two-step cycle refused; order stable under permutation of declarations; budget boundary tests; no I/O, file or network type used (grep-assert)"
-   ],
-   "paths": [
-    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignDiff.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignDiffTests.cs",
-    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignPackage.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignPackageTests.cs",
-    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportExportModel.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportExportModelTests.cs",
-    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignRunGuard.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reporting/ReportDesignRunGuardTests.cs",
-    "src/backend/Hasm.Infrastructure/Reporting/Designer/FormulaAnalyzer.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reporting/FormulaAnalyzerTests.cs"
-   ],
-   "requirements": [
-    "B2-RPT-1 Design version diff: Pure read-only structural diff of two ReportDesignBody values: columns (added, removed, moved, retitled, subtotal flag), filters, formulas, group-by, sort, chart; deterministic order; identical bodies give an empty diff; hash equality implies empty diff. [source: ROADMAP 3.25 (versions); SRS 13.3; existing ReportDesignBody] [tests: at least 8]",
-    "B2-RPT-2 Portable design package: Export a design to a canonical package (schema version, canonical JSON, SHA-256) and verify one on import via ReportDesignCodec: hash mismatch, unknown schema version, oversize, unknown or duplicate property all refused with stable codes. Import returns a validated BODY only; it never enables, stores or authorizes anything (the base definition authorization is checked at run time as today). [source: ROADMAP 3.25; D-638/D-663 (base-report authorization retained); ReportDesignCodec (64 KiB cap, strict parse)] [tests: at least 8]",
-    "B2-RPT-3 Neutral tabular export model: Pure conversion of a DesignResult into a neutral typed grid (AR/EN header titles, typed cells, subtotal row flags, money cells as exact decimals with the existing money domain, no locale formatting) that the PDF/XLSX renderers (Cloud/Codex) consume. Spreadsheet-injection neutralization: a text cell beginning with = + - @ tab or CR is prefixed with a single quote in the export grid only. Row cap = ReportDesignEngine.DefaultMaxRows; above the cap the export is refused, never truncated silently. [source: SRS 13.3 (PDF/XLSX export); ROADMAP 3.25; existing DesignResult/ReportColumn] [tests: at least 9]",
-    "B2-RPT-4 Authorization-safe run guard: Pure pre-run decision: design company equals request company, design not disabled, visibility rule (Private = creator only, Company = any permitted user), the caller holds the base definition permission, filters complete for the base definition. First audit ReportDesignService: where an equivalent guard already exists add tests only and record it; add code only for a real gap. [source: ROADMAP 3.25 acceptance (cannot bypass database permissions or company isolation); D-663; existing ReportDesignService (read it first)] [tests: at least 9]",
-    "B2-RPT-5 Formula dependency analyzer: Pure analysis over the existing formula AST: referenced names, dependency order (topological), cycle detection, node-count and depth budget with stable refusal codes, so evaluation order and refusal do not depend on declaration order. [source: ROADMAP 3.25 (formulas); existing Formula.cs AST (read it)] [tests: at least 8]",
-    "Batch 2 builds beside Batch 1 and never edits a batch 1 file; grep the type name before creating a type (no duplicate type in a namespace); if a rule already exists in code add tests only and record it in PROGRESS.md; REQUEST documents for Cloud go under docs/evidence/lb-next/N2b/REQUEST-*.md"
-   ],
-   "admission_evidence": [
-    "docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 1 (batch 2, tasks B2-RPT-1, B2-RPT-2, B2-RPT-3, B2-RPT-4, B2-RPT-5)",
-    "docs/ROADMAP.md phase definitions 3.8C, 3.15, 3.16, 3.18, 3.21, 3.25; docs/DECISIONS.md D-258, D-530, D-634, D-646, D-662, D-663, D-665..D-667"
-   ]
-  },
-  {
-   "id": "P-RES",
-   "title": "Inventory Reservations and Concurrency (batch 2)",
-   "acceptance": [
-    "B2-RES-1: boundary equality; expired and released rows excluded; R1 violation flagged; decimal(28,10) precision preserved; randomized property test against a naive loop",
-    "B2-RES-2: ascending id order; batch cap with remainder reported; idempotent; boundary equality is expired",
-    "B2-RES-3: refused with active reservation; allowed after release; allowed when only expired rows remain; the REQUEST file names file and method",
-    "B2-RES-4: scope applied before paging; out-of-scope warehouse looks identical to an empty one; limit bounds; ordering stable under equal timestamps",
-    "B2-RES-5: identical input gives identical text; event numbers pinned; reason is length-bounded and control characters are stripped",
-    "B2-RES-6: alert flag identical with and without reservations (mutation proof: switching it to available must fail a test); rows with null minimum have no flag"
-   ],
-   "paths": [
-    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationAvailability.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationAvailabilityTests.cs",
-    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationExpiryPlanner.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationExpiryPlannerTests.cs",
-    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationWarehouseDeactivationCheck.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationWarehouseDeactivationCheckTests.cs",
-    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationQuerySpec.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationQuerySpecTests.cs",
-    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationAuditDetails.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationAuditDetailsTests.cs",
-    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationSummaryProjection.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Reservations/ReservationSummaryProjectionTests.cs"
-   ],
-   "requirements": [
-    "B2-RES-1 Single available-stock expression: Pure available = onHand - sum(quantity of reservations that hold at the instant) with exact decimal arithmetic; boundary equality (ExpiresAt == now) is expired; reports an R1-violation flag when sum(holding) > onHand instead of a negative available (the read model never shows below zero). The instant is a parameter (the store transaction instant), never a clock. [source: docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md sections 4.3, 5 (invariant R1); Q-R6; existing StockReservation.Holds] [tests: at least 9]",
-    "B2-RES-2 Expiry housekeeping planner: Pure planner listing the Active reservations whose ExpiresAt <= instant, ascending by id (lock order), bounded batch size, idempotent (a second plan over the result is empty), never touching released rows. If the 0078 candidate shows the expired write is not permitted for the runtime role, produce classification only and record the finding. [source: Contract 4.3 and section 6 items 2 and 4; 0078 candidate (status 2 expired is set only by optional housekeeping at or after expiry; read the trigger text)] [tests: at least 7]",
-    "B2-RES-3 Warehouse deactivation guard: Pure check returning the refusal code (TEAM name warehouse_has_active_reservations) and the count of holding reservations; success after release or expiry. The existing WarehouseManagementService is outside the allowed paths: write docs/evidence/lb-next/n3b/REQUEST-warehouse-deactivation-wiring.md for Cloud with the exact call site. [source: Contract 4.6 (a warehouse cannot be deactivated while it has active holding reservations; default); Q-R5] [tests: at least 6]",
-    "B2-RES-4 Reservation query specification: Pure validated query spec: offset >= 0, limit 1..max, filters, deterministic ordering (created descending then id), and the intersection of the requested warehouse with the caller permitted set so scope is applied BEFORE paging and totals. A requested warehouse outside the permitted set yields an empty page, never an error that reveals existence. [source: Contract section 7 (warehouse scope applied before paging); existing ReservationService.ListAsync, IReservationAccess] [tests: at least 8]",
-    "B2-RES-5 Reservation audit detail builder: Pure deterministic builder of the audit Detail text for create, release, resolution requested and approved: fixed key=value order, invariant culture, no user free text beyond the already length-bounded reason, no secrets. Pins the four event numbers by test (no new event number is allocated; any need goes to a REQUEST). [source: ReservationAuditEvents 1134/1135, ReservationResolutionAuditEvents 1136/1137 (inventory range 1120-1139)] [tests: at least 6]",
-    "B2-RES-6 Available-stock summary projection: Pure projection of AvailableStockView rows into the widget shape: onHand, reserved, available, and the low-stock flag computed on onHand only against the supplied minimum. Never uses available for the alert. [source: Q-R6 / D-300 (b),(d): the low-stock alert stays on PHYSICAL on-hand, available is displayed beside it; AvailableStockView] [tests: at least 6]",
-    "Batch 2 builds beside Batch 1 and never edits a batch 1 file; grep the type name before creating a type (no duplicate type in a namespace); if a rule already exists in code add tests only and record it in PROGRESS.md; REQUEST documents for Cloud go under docs/evidence/lb-next/N3b/REQUEST-*.md"
-   ],
-   "admission_evidence": [
-    "docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 1 (batch 2, tasks B2-RES-1, B2-RES-2, B2-RES-3, B2-RES-4, B2-RES-5, B2-RES-6)",
-    "docs/ROADMAP.md phase definitions 3.8C, 3.15, 3.16, 3.18, 3.21, 3.25; docs/DECISIONS.md D-258, D-530, D-634, D-646, D-662, D-663, D-665..D-667"
-   ]
-  },
-  {
-   "id": "P-FXS",
-   "title": "FX Sources and Classification (batch 2)",
-   "acceptance": [
-    "B2-FXS-1: example 2 of the plan reproduces 0.001 residual, not a gain; residual never reaches an exchange-account line; refusal code pinned",
-    "B2-FXS-2: examples 3 and 4 of the plan reproduce (3.000 gain, 2.500 payable gain); zero-delta re-run; key is stable and distinct per component",
-    "B2-FXS-3: a name that looks monetary is ignored (test); unclassified refused; advance for goods non-monetary; precedence order pinned",
-    "B2-FXS-4: missing date refused (no fallback to the previous day); estimated without note refused; duplicate confirmed refused; superseded and rejected ignored",
-    "B2-FXS-5: each section 7 item has a code and a test; no code is shared by two scopes"
-   ],
-   "paths": [
-    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRoundingResidualClassifier.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRoundingResidualClassifierTests.cs",
-    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRemeasurementRunKey.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxRemeasurementRunKeyTests.cs",
-    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxMonetaryClassificationDeriver.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxMonetaryClassificationDeriverTests.cs",
-    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxClosingRateResolver.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxClosingRateResolverTests.cs",
-    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxUnsupportedScopeGuard.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/FxRates/FxUnsupportedScopeGuardTests.cs"
-   ],
-   "requirements": [
-    "B2-FXS-1 Rounding-residual classifier: Pure classifier: a base remainder with a zero foreign balance on an account+currency, or at an UNCHANGED rate, is a ROUNDING RESIDUAL and never an exchange difference; a remainder at a changed rate is a difference. It reports the class only; the clearing treatment is undecided (OQ-B2-2) so any request to post a residual returns the stable code fx_residual_treatment_not_decided. Uses the existing FxDifferenceArithmetic and example 2 of the plan (USD 100.00 at 0.70937, three receipts) as a fixed test. [source: docs/PHASE-3.18.md F5 (OR-20); D-527/D-528 ODP-20; Q-FX-1 owner-reserved] [tests: at least 8]",
-    "B2-FXS-2 Remeasurement run key and delta comparator: Pure stable run key and delta comparator: target = round(foreign x closing rate, base minor units, half away from zero) minus current carrying; a re-run at the same rate yields zero; a changed closing rate before close yields only the new delta. Plans arithmetic only, posts nothing; reuse FxDifferenceArithmetic.RemeasurementDifference rather than re-implementing. [source: PHASE-3.18 F8, F9 (delta method, idempotent re-run keyed company/period-end/currency/account/item-or-party); examples 3 and 4] [tests: at least 8]",
-    "B2-FXS-3 Monetary classification deriver: Pure deriver over caller-supplied facts (account kind facts and registered-type facts): receivable/payable and foreign cash/bank are Monetary, advance-for-goods is NonMonetary, an explicit audited attribute overrides only where the plan allows, and anything else returns the refusal fx_account_unclassified. Uses the existing FxAccountClass; never reads an account name. [source: PHASE-3.18 F7 (derived from contractual rights per registered document type, never from names or signs; unclassified = refused); IFRIC 22 advance rule] [tests: at least 8]",
-    "B2-FXS-4 Closing-rate resolver: Pure resolver over SourcedRate values: returns the Confirmed Closing rate effective exactly at the period-end date; never falls back to an earlier date; an Estimated rate additionally requires the method note and a confirmer different from the enterer; two Confirmed rates for one currency and date are a refusal (fx_multiple_rates_not_supported). No rate is seeded or fetched. [source: PHASE-3.18 F10, F11 (no stale fallback; estimated needs method note and independent confirmation); Q-FX-2 (one rate per currency and date); D-666] [tests: at least 9]",
-    "B2-FXS-5 Unsupported-scope guard: One pure function mapping scope facts to stable refusal codes: functional currency different from base, hyperinflationary currency, several rate types per currency, OCI/hedge/foreign-operation flags, cross-currency settlement (fx_settlement_not_supported). No facts means Supported only for the base-equals-functional single-rate case. A table test pins every code of section 7. [source: PHASE-3.18 section 7 (stays fail-closed); Q-FX-3, IAS 29 direction D-646 FX] [tests: at least 8]",
-    "Batch 2 builds beside Batch 1 and never edits a batch 1 file; grep the type name before creating a type (no duplicate type in a namespace); if a rule already exists in code add tests only and record it in PROGRESS.md; REQUEST documents for Cloud go under docs/evidence/lb-next/N4b/REQUEST-*.md"
-   ],
-   "admission_evidence": [
-    "docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 1 (batch 2, tasks B2-FXS-1, B2-FXS-2, B2-FXS-3, B2-FXS-4, B2-FXS-5)",
-    "docs/ROADMAP.md phase definitions 3.8C, 3.15, 3.16, 3.18, 3.21, 3.25; docs/DECISIONS.md D-258, D-530, D-634, D-646, D-662, D-663, D-665..D-667"
-   ]
-  },
-  {
-   "id": "P-PUR",
-   "title": "Purchasing and Invoice Matching (batch 2, non-posting)",
-   "acceptance": [
-    "B2-PUR-1: self-approval refused; hash covers the whole type list; an approved version is immutable; missing version refused; non-capitalisable type refused (existing charge_type_not_capitalisable code reused)",
-    "B2-PUR-2: K14 duplicate and over-total refusals incl. across several documents; concurrency test with 16 tasks; open-item state transitions only forward",
-    "B2-PUR-3: cost and reduction signs; equal gives Holds; difference reported per type; unknown type in the ledger side is reported not ignored",
-    "B2-PUR-4: identity holds and none pending gives clear; each failure has its own code; both failures reported together",
-    "B2-PUR-5: D-204 final residual case; over-cleared line reported as inconsistency; states are mutually exclusive",
-    "B2-PUR-6: totals independent of paging; deterministic order; filters compose; limit bounds",
-    "B2-PUR-7: scan runs from the repository root without I/O outside src; mutation proof: adding a forbidden token to a copy of a planner makes the scan fail"
-   ],
-   "paths": [
-    "src/backend/Hasm.Infrastructure/Purchasing/LandedCostContractVersion.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostContractVersionTests.cs",
-    "src/backend/Hasm.Infrastructure/Purchasing/LandedCostChargeRegister.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostChargeRegisterTests.cs",
-    "src/backend/Hasm.Infrastructure/Purchasing/LandedCostClearingReconciliation.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/LandedCostClearingReconciliationTests.cs",
-    "src/backend/Hasm.Infrastructure/Purchasing/GrniCloseProbe.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/GrniCloseProbeTests.cs",
-    "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearingState.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/SupplierInvoiceClearingStateTests.cs",
-    "src/backend/Hasm.Infrastructure/Purchasing/GrniOpenItemQuery.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/GrniOpenItemQueryTests.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/PurchasingNoPostingScanTests.cs"
-   ],
-   "requirements": [
-    "B2-PUR-1 Landed-cost contract version model: Versioned append-only contract version record: charge types (code, names, sign cost/reduction, permitted bases among Value/Quantity/Explicit), content hash, approval by a user different from the author; no type is seeded (a company without an approved version gets landed_cost_contract_missing). Pure model plus an in-memory append-only list; no persistence, no accounts (accounts are section 9, Cloud). [source: docs/PHASE-3.15-LANDED-COST-CONTRACT.md section 5; D-218, D-258 (LQ-1..LQ-19 approved directions)] [tests: at least 9]",
-    "B2-PUR-2 Charge register (in memory): Append-only in-memory register keyed by (charge type, source document): the same source document twice for one type is refused (charge_source_duplicate), the sum drawn from one source over all landed-cost documents never exceeds its stated total (charge_exceeds_source_document), each row has an open-item state. Thread-safe; 16 concurrent registrations of the same source give exactly one winner. [source: Contract section 5 charge register and K14; existing LandedCostRefusal codes] [tests: at least 9]",
-    "B2-PUR-3 Clearing reconciliation (K13): Pure function comparing a supplied clearing-account balance per charge type with the signed sum of the register open items of that type, returning Holds and the difference per type. Reads no ledger (the balance is a parameter). [source: Contract section 9 reconciliation paragraph and K13 (amount held on the clearing account equals the signed sum of open register items per type)] [tests: at least 7]",
-    "B2-PUR-4 GRNI close probe: Pure probe combining GrniRegister.Reconcile with a count of pending purchase accounting entries into a close verdict with stable codes (grni_identity_broken, purchase_accounting_pending). Uses existing GrniRegister, does not duplicate it. [source: docs/PHASE-3.15.md S9 row (GRNI balance equals the sum of open receipt value; a pending purchase accounting entry blocks period close); existing GrniRegister.Reconcile] [tests: at least 6]",
-    "B2-PUR-5 Supplier clearing state model: Pure derivation of a receipt line clearing state (Uncleared, PartiallyCleared, Cleared, FinalResidualCleared) from received quantity, cleared quantity and retained valuation; includes the inconsistency codes already in GrniInconsistencyCodes rather than new ones. The PostgreSQL register (0076) stays PENDING-CLOUD. [source: docs/PHASE-3.15.md S6 (D-204: full, partial and final-residual invoicing); existing GrniReceiptLine, SupplierInvoiceClearing] [tests: at least 7]",
-    "B2-PUR-6 GRNI open-item query: Pure filter, ordering and paging over GrniOpenItem lists: by supplier and currency, deterministic order (receipt document id, line number), bounded page size; per-supplier totals equal the sum of the page-independent items. No aging buckets (not approved). [source: docs/PHASE-3.15.md S9 (open-item report); existing GrniOpenItem, GrniSupplierTotal] [tests: at least 6]",
-    "B2-PUR-7 No-posting source scan: Unit test (no production file) that scans the Purchasing/ source folder and fails if any file other than an allow-listed reviewed set references a journal, stock-posting or ledger write API; the allow-list is the current reviewed set recorded in the test with a reason per entry. A new file must not extend the allow-list without a PROGRESS.md reason. [source: docs/PHASE-3.15.md S12 hardening; D-214; CLAUDE.md posting gates] [tests: at least 3]",
-    "Batch 2 builds beside Batch 1 and never edits a batch 1 file; grep the type name before creating a type (no duplicate type in a namespace); if a rule already exists in code add tests only and record it in PROGRESS.md; REQUEST documents for Cloud go under docs/evidence/lb-next/N5b/REQUEST-*.md"
-   ],
-   "admission_evidence": [
-    "docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 1 (batch 2, tasks B2-PUR-1, B2-PUR-2, B2-PUR-3, B2-PUR-4, B2-PUR-5, B2-PUR-6, B2-PUR-7)",
-    "docs/ROADMAP.md phase definitions 3.8C, 3.15, 3.16, 3.18, 3.21, 3.25; docs/DECISIONS.md D-258, D-530, D-634, D-646, D-662, D-663, D-665..D-667"
-   ]
-  },
-  {
-   "id": "P-SAL",
-   "title": "Sales, Delivery and Returns (batch 2, non-posting)",
-   "acceptance": [
-    "B2-SAL-1: reference text carried; no price copied; non-approved quotation refused; no link object in the plan",
-    "B2-SAL-2: partials sum exactly (decimal); over-delivery refused; invoiced cannot exceed delivered in separate mode; property test over random partial splits",
-    "B2-SAL-3: exact boundary accepted, one unit above refused; direct mode not bounded; shape 2 closed code pinned",
-    "B2-SAL-4: default refused; reason required and bounded; self-approval refused; unchanged value refused",
-    "B2-SAL-5: draft change allowed; approved change refused; no commission member exists (reflection test)",
-    "B2-SAL-6: sum of returns equals original exactly for 1000 random splits; non-final rounding half away from zero; cost-not-provable refused; over-return refused",
-    "B2-SAL-7: each refusal code pinned; credit passes; tracked line not refused (mutation proof)"
-   ],
-   "paths": [
-    "src/backend/Hasm.Infrastructure/Sales/QuotationConversionPlanner.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Sales/QuotationConversionPlannerTests.cs",
-    "src/backend/Hasm.Infrastructure/Sales/SalesFulfilmentProgress.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesFulfilmentProgressTests.cs",
-    "src/backend/Hasm.Infrastructure/Sales/SalesInvoiceQuantityBound.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesInvoiceQuantityBoundTests.cs",
-    "src/backend/Hasm.Infrastructure/Sales/SalesOverrideRecord.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesOverrideRecordTests.cs",
-    "src/backend/Hasm.Infrastructure/Sales/SalesRepresentativeSeal.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesRepresentativeSealTests.cs",
-    "src/backend/Hasm.Infrastructure/Sales/Returns/SalesReturnProportionalPlan.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesReturnProportionalPlanTests.cs",
-    "src/backend/Hasm.Infrastructure/Sales/SalesUnsupportedFeatureGuard.cs",
-    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesUnsupportedFeatureGuardTests.cs"
-   ],
-   "requirements": [
-    "B2-SAL-1 Quotation to order conversion plan: Pure plan: from an approved quotation produce the new order header plan (reference text = quotation number, same customer, branch, currency) and the line list (item, quantity) with PriceFromQuotePath = true (the server prices at order creation, never copied); refuses a draft or cancelled quotation. Creates no link (no converts kind exists). [source: docs/PHASE-3.16.md Q-S1 (answered A by D-530/ODP-16): no expiry, no re-pricing, conversion creates a NEW order carrying the quotation number as reference text only] [tests: at least 7]",
-    "B2-SAL-2 Order fulfilment progress: Pure calculator: per order line the ordered, delivered, invoiced, remaining-to-deliver and remaining-to-invoice quantities from Fulfils and Invoices link quantities, tolerance 0 (over-delivery refused as a code, never clamped), final-delivery flag when remaining is zero. [source: docs/PHASE-3.16.md B3 tests (partial deliveries sum to the order, residual on the final one); D-201 tolerance 0] [tests: at least 9]",
-    "B2-SAL-3 Delivered-and-uninvoiced bound: Pure bound check for a separate-mode invoice line against delivered minus already invoiced; direct-mode invoices bypass the bound by design; shape 2 (invoice carries revenue in separate mode) returns a closed code while P1-1R is open. [source: docs/PHASE-3.16.md B3 (the invoice cannot exceed the delivered and uninvoiced quantity); Q-S2 shape 1 only] [tests: at least 7]",
-    "B2-SAL-4 Price and discount override record: Model and pure validator of an append-only override record (actor, reason, permission code string supplied by caller, original and overridden value, approver). Gate default OFF returns sales_override_not_enabled; enabled path requires non-empty bounded reason, a different approver and a changed value. No permission code is created (REQUEST to Cloud). [source: docs/PHASE-3.16.md Q-S4 (answered A): overrides refused by default; when enabled a dedicated permission, a mandatory reason, an audit event and independent approval; SRS 8] [tests: at least 8]",
-    "B2-SAL-5 Representative seal rule: Pure validator: the representative reference may change while Draft, never after approval (TEAM code sales_representative_sealed); no commission or target field exists in the model; a null representative stays allowed. [source: docs/PHASE-3.16.md Q-S6 (answered A): reference only, sealed at approval, no change after, no commission calculation] [tests: at least 5]",
-    "B2-SAL-6 Return proportional plan: Pure non-posting plan splitting the ORIGINAL net, tax and discount snapshot amounts proportionally to the returned quantity, rounded half away from zero to the base minor unit, with the exact remainder given to the final return so returns sum to the original. Returns the refusal sales_return_cost_not_provable when provenance is not provable (flag supplied by caller) and reuses SalesReturnEligibilityCheck for quantity. [source: docs/PHASE-3.16.md B4 tests; D-203 (cost provenance), D-204/D-350 Q9 residual-to-final pattern; existing SalesReturnEligibilityCheck] [tests: at least 9]",
-    "B2-SAL-7 Unsupported sales features guard: Pure guard mapping requested features to stable codes: cash or mixed payment mode, invoice-level discount or rounding adjustment, retrospective discount or price correction after posting. Tracked-item sales are NOT refused here (D-634 D3, D-640 supersede Q-S9). Credit payment mode passes. [source: docs/PHASE-3.16.md Q-S3 (cash and mixed refused, D-214), Q-S7 (invoice_level_adjustment_not_supported), Q-S10 (retrospective discounts refused)] [tests: at least 6]",
-    "Batch 2 builds beside Batch 1 and never edits a batch 1 file; grep the type name before creating a type (no duplicate type in a namespace); if a rule already exists in code add tests only and record it in PROGRESS.md; REQUEST documents for Cloud go under docs/evidence/lb-next/N6b/REQUEST-*.md"
-   ],
-   "admission_evidence": [
-    "docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 1 (batch 2, tasks B2-SAL-1, B2-SAL-2, B2-SAL-3, B2-SAL-4, B2-SAL-5, B2-SAL-6, B2-SAL-7)",
-    "docs/ROADMAP.md phase definitions 3.8C, 3.15, 3.16, 3.18, 3.21, 3.25; docs/DECISIONS.md D-258, D-530, D-634, D-646, D-662, D-663, D-665..D-667"
-   ]
-  },
-  {
-   "id": "P-QA",
-   "title": "Accounting and Integration Tests (batch 2)",
-   "acceptance": [
-    "B2-QA-1: executed equals expected, skipped zero, class-exact; mutation proof (remove the unique claim) fails the test",
-    "B2-QA-2: executed equals expected, skipped zero; seed fixed and printed; mutation proof on the sum"
-   ],
-   "paths": [
-    "tests/integration/Hasm.Database.IntegrationTests/Invariants/RecurringClaimRaceInvariantTests.cs",
-    "tests/integration/Hasm.Database.IntegrationTests/Invariants/StockLedgerReconcileInvariantTests.cs"
-   ],
-   "requirements": [
-    "B2-QA-1 Recurring claim race invariant: PostgreSQL invariant: 16 concurrent claimants on the same (template, cycle) yield exactly one winner; Complete/Fail/Retry respect the revision fence; a stale claim (30 min) is taken over exactly once. Read RecurringRunEngineIntegrationTests first and reuse its entry points. Run only through scripts/test-pg/local-pg-test.sh class-exact with the strict TRX gate; count the facts from source and record the expected count. [source: ROADMAP 3.21 acceptance (a run never creates the same cycle document twice); run ledger 0073 (merged, installed in the test base)] [tests: at least 3]",
-    "B2-QA-2 Stock ledger reconcile invariant: PostgreSQL invariant: after a seeded pseudo-random sequence of receipts, issues and transfers through the existing engine entry points, ReconcileAsync is empty and on-hand per item and warehouse equals the signed sum of entries. Uses existing test support only. If a required entry point or table is not in the test base record an N-n row and stop this task. [source: docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md section 5 (on-hand is the signed sum of cost ledger entries); existing costing ReconcileAsync] [tests: at least 2]",
-    "Batch 2 builds beside Batch 1 and never edits a batch 1 file; grep the type name before creating a type (no duplicate type in a namespace); if a rule already exists in code add tests only and record it in PROGRESS.md; REQUEST documents for Cloud go under docs/evidence/lb-next/N7b/REQUEST-*.md"
-   ],
-   "admission_evidence": [
-    "docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 1 (batch 2, tasks B2-QA-1, B2-QA-2)",
-    "docs/ROADMAP.md phase definitions 3.8C, 3.15, 3.16, 3.18, 3.21, 3.25; docs/DECISIONS.md D-258, D-530, D-634, D-646, D-662, D-663, D-665..D-667"
-   ]
-  }
- ],
- "capabilities": [],
- "lead_reservation_record": "Lead reservation (Claude Cloud lead, 2026-12-15): docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 6 reserves P-REC,P-RPT,P-RES,P-FXS,P-PUR,P-SAL,P-QA (batch 2) to Claude Local for exactly the paths listed in this manifest scope; purchasing and sales are limited to non-posting tasks; every other path stays with Cloud/Codex."
+  "version": 1,
+  "task": "lb-next",
+  "status": "APPROVED_FOR_LAUNCH",
+  "assignment_sha256": "0d4a22c44b4f3bdbd2cb593538499ecc6e7e5bc16e7011259609c5714a650268",
+  "scope": [
+    "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringStoreContractTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateService.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringDraftWorkflowTests.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/MasterRecurringReadService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringReadServiceTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringEditClaimTests.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringLifecycleTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportStoreContractTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reporting/MasterReportDesignerSqlTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportAuthorizationFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportPortableServiceTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignValidator.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignEngine.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportFormulaFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportExportService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportExportFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationStore.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationStoreContractTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationSqlStoreTests.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationLifecycleTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationQueryFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/MasterReservationReadModel.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationReadModelTests.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationResolutionStore.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterResolutionWorkflowTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationResolutionSqlTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationAuditFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/SqlFxRateSourceStore.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxStoreContractTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/FxRates/MasterFxRateSourceSqlTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateDecisionService.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSupersede.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxDecisionFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClosingRateReadService.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClosingRateReadTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClassificationService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClassificationFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxSettlementPreparation.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxSettlementPreparationTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxRemeasurementPreparation.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxRemeasurementPreparationTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/SqlSupplierInvoiceClearingReader.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingFactsTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Purchasing/MasterSupplierClearingSqlTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/SqlSupplierInvoiceClearingWriter.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearingService.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingApplicationTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterGrniReadServiceTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterPurchaseReturnApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterPurchaseReturnApplicationTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterLandedCostApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterLandedCostApplicationTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/PurchaseDocumentManagementService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterPurchaseModeFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/MasterSalesDraftWorkflow.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesDraftWorkflowTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesFulfilmentServiceTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesInvoiceBoundFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/SalesDocumentService.cs",
+    "src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesManagementFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesApprovalPreparationTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterReportPersistenceInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterReservationPersistenceInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterFxPersistenceInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterSupplierClearingInvariantTests.cs",
+    "docs/evidence/lb-next/**"
+  ],
+  "edit_existing": [
+    "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateService.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignValidator.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignEngine.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationResolutionStore.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateDecisionService.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSupersede.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearingService.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/PurchaseDocumentManagementService.cs",
+    "src/backend/Hasm.Infrastructure/Sales/SalesDocumentService.cs",
+    "src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs",
+    "src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs"
+  ],
+  "phases": [
+    {
+      "id": "P-REC",
+      "title": "Recurring documents: persistent templates and application workflows",
+      "acceptance": [
+        "M-REC-01: Store is scoped to the resolved company; exact schema dictionary; insert, read, revision conflict, frozen columns and isolation proven.",
+        "M-REC-02: Concurrent skip/claim cannot bypass the lock; duplicate skip stable; failed callback rolls back; no new grant or DDL.",
+        "M-REC-03: Default draft or approved submit-into-approval only; auto-approval/posting and unsupported payment/transfer types refused; no production registration.",
+        "M-REC-04: Read actual history, company/template binding checked before paging, forecast excludes recorded cycles, bounded output and same local-date calculation.",
+        "M-REC-05: Claimed cycles are immutable; concurrent edit/claim cannot silently select a later snapshot; if the existing contract cannot guarantee this, refuse and request the missing persistence rather than simulate it.",
+        "M-REC-06: No replay can silently recreate a cycle with changed content; any missing durable snapshot/idempotent draft linkage is a Cloud request and fail-closed. Alerts deduplicate by existing cycle identity and contain no exception secrets.",
+        "M-REC-07: Test real application calls, not isolated helpers; closed/unknown policy refuses, one cycle/one draft identity; PG only for installed authorized schema."
+      ],
+      "requirements": [
+        "M-REC-01: Implement SqlRecurringTemplateStore against installed, authorized 0079 and the existing IRecurringTemplateStore contract; full create/get/list and revision-fenced replacement. Dependency/source: 0079 installed and authorized; N1-T3.",
+        "M-REC-02: Complete the same store's transaction-bound template lock, skip ledger and never-delete semantics, using the existing database transaction and runtime-role contract. Dependency/source: 0079 installed and authorized; N1-T3.",
+        "M-REC-03: Connect B2-REC-4 eligibility to the template service and the draft-factory composition through its existing ports. Preserve the existing gate and unknown-type refusal. Dependency/source: B2-REC-4 reviewed; SRS 12, D-634, D-663.",
+        "M-REC-04: Compose the B2 forecast and run-history projections with IRecurringRunStore and the template service's company-authorized read operations; no duplicate run engine. Dependency/source: B2-REC-2/5; SRS 12.",
+        "M-REC-05: Use the B2 template-change planner in the existing update path, checking the claimed-cycle boundary under the same template lock. Do not persist a cycle-effective field unless an authorized schema provides it. Dependency/source: B2-REC-6; SRS 12; 0079 contract.",
+        "M-REC-06: Compose cycle snapshot and outcome alert models from B2 with the existing scheduler/observer and real draft-request contract, keeping message delivery outside this module. Dependency/source: B2-REC-1/3; SRS 12.",
+        "M-REC-07: Prove recurring lifecycle with the complete existing template service, run ledger and approved factory test composition (pause/resume/skip/retry/catch-up). Dependency/source: SRS 21.7; 0073 installed; B1/B2."
+      ],
+      "admission_evidence": [
+        "GitHub issue #823 (owner reservation, Cloud lead acknowledged); #824 Cloud-OPS-1 excluded.",
+        "B1 delivered at 64384f986e2cc33f653100b4a49f19b66c8d1e27; B2 assignment at a92a0b5c3782eb1bee59f2f4f1e455c271ad3129; actual reviewed B2 deliverables required at final pin.",
+        "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1; docs/strategy/REMAINING-WORK-INVENTORY.md; approved phase plans and decision register. This is a candidate reservation, not the final lead stamp."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringStoreContractTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateService.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringDraftWorkflowTests.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/MasterRecurringReadService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringReadServiceTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringEditClaimTests.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringLifecycleTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs"
+      ]
+    },
+    {
+      "id": "P-RPT",
+      "title": "Report designer: real store and authorized designer workflows",
+      "acceptance": [
+        "M-RPT-01: Header/version creation atomic; company-scoped reads; body/hash/version exactly match installed schema; no delete.",
+        "M-RPT-02: No gaps or mutation of old versions; stale concurrent update refused; rollback and actual runtime-role constraints tested.",
+        "M-RPT-03: Private/disabled/cross-company/base-permission checks before producer invocation, no existence oracle, no unauthorized report rows.",
+        "M-RPT-04: Tampered or unsupported packages refused before writes; imported body never auto-shared or enabled; author/company bound by existing service.",
+        "M-RPT-05: Missing or hidden versions indistinguishable as required; immutable source and deterministic diff.",
+        "M-RPT-06: Prove cycles/budget refusal through actual save/run calls; do not make unsupported formula references legal; retain money-domain and evaluation limits.",
+        "M-RPT-07: Base permission preserved, no rerun with widened filters, exact decimal/money and AR/EN titles, row limit refuses, text-cell injection neutralization on spreadsheet output only; no new renderer."
+      ],
+      "requirements": [
+        "M-RPT-01: Implement SqlReportDesignStore over authorized installed 0077: header, first immutable version, get/list and version history via IReportDesignStore. Dependency/source: 0077 installed and authorized; N2-T3.",
+        "M-RPT-02: Implement add-version, visibility and disabled transitions in the SQL store with revision fencing and required locks. Dependency/source: 0077 installed and authorized; N2-T3.",
+        "M-RPT-03: Integrate or prove B2 run authorization semantics at the existing ReportDesignService read/run boundary, without creating a second authorization decision. Dependency/source: B2-RPT-4; D-638/D-663.",
+        "M-RPT-04: Implement portable design import/export at the service boundary using B2 package validation and existing SaveAsync/NewVersionAsync authorization; no direct store bypass. Dependency/source: B2-RPT-2; SRS 13.3.",
+        "M-RPT-05: Expose version comparison through the authorized GetAsync path using B2 structural diff; both versions must belong to the same accessible design. Dependency/source: B2-RPT-1; SRS 13.3.",
+        "M-RPT-06: Connect B2 formula dependency analysis to the existing validator/engine where the approved formula grammar supports it; no grammar expansion or duplicate evaluator. Dependency/source: B2-RPT-5; Formula.cs; 3.25.",
+        "M-RPT-07: Connect B2 neutral export model to authorized DesignRunOutput and the existing report-document export contract. Dependency/source: B2-RPT-3; SRS 13.3."
+      ],
+      "admission_evidence": [
+        "GitHub issue #823 (owner reservation, Cloud lead acknowledged); #824 Cloud-OPS-1 excluded.",
+        "B1 delivered at 64384f986e2cc33f653100b4a49f19b66c8d1e27; B2 assignment at a92a0b5c3782eb1bee59f2f4f1e455c271ad3129; actual reviewed B2 deliverables required at final pin.",
+        "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1; docs/strategy/REMAINING-WORK-INVENTORY.md; approved phase plans and decision register. This is a candidate reservation, not the final lead stamp."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportStoreContractTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reporting/MasterReportDesignerSqlTests.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportAuthorizationFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportPortableServiceTests.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignValidator.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignEngine.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportFormulaFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportExportService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportExportFlowTests.cs"
+      ]
+    },
+    {
+      "id": "P-RES",
+      "title": "Reservations: durable store, scoped reads and transactional workflows",
+      "acceptance": [
+        "M-RES-01: Reads and position transaction use one resolved company; existing lock order; no separate connection inside the transaction; no candidate-only constants.",
+        "M-RES-02: Concurrent requests never exceed on-hand; conflicting fingerprint refused; replay does not add another row or audit event.",
+        "M-RES-03: Boundary equality expired; final states cannot change; failed mutation/audit rolls back; no extra grants, unauthorized expiry writes or delete.",
+        "M-RES-04: Out-of-scope warehouse indistinguishable from empty result, deterministic order, total reflects scope; same behavior on fake and SQL.",
+        "M-RES-05: Single transaction instant, exact decimals, inconsistent totals reported not concealed; no posting; no unauthorized warehouse exposure.",
+        "M-RES-06: Frozen selected set, maker-checker, replay/stale refusal, all locks taken in approved order, failure leaves both reservation and test effect unchanged; real accounting poster and activation excluded.",
+        "M-RES-07: Audit and state atomic; no free secrets; deterministic event payload; test actual service call and request any outside-scope warehouse deactivation wiring from Cloud."
+      ],
+      "requirements": [
+        "M-RES-01: Implement SqlReservationStore for existing IReservationStore and IReservationPosition over authorized installed 0078; use established company resolver and audited work pattern. Dependency/source: 0078 installed and authorized; N3-T4; D-662.",
+        "M-RES-02: Implement create and idempotent retry via position lock; bind creator/key/fingerprint and audit to the same transaction. Dependency/source: 0078 installed; contract 4.3/5.",
+        "M-RES-03: Implement revision-safe release and optional due-expiry handling only if installed runtime grants allow it; use B2 expiry planner without enabling a new background worker. Dependency/source: 0078 installed; B2-RES-2; Q-R5/Q-R6.",
+        "M-RES-04: Apply B2 query specification to actual reservation listing and SQL predicates; filter permitted warehouses before totals and paging. Dependency/source: B2-RES-4; 3.8C contract section 7.",
+        "M-RES-05: Consume B2 availability/summary projections in the service read path, preserving physical-on-hand low-stock semantics. Dependency/source: B2-RES-1/6; D-300; Q-R6.",
+        "M-RES-06: Complete SqlReservationResolutionStore application contract against installed 0078 and prove D-667 atomic approval/rollback using the existing poster port with a controlled test implementation. Dependency/source: 0078 installed; D-665/D-667; R-CAT-1 permissions remain Cloud.",
+        "M-RES-07: Integrate B2 audit-detail formatting into the real service/transaction contract only where the existing audit fields permit it; preserve established event numbers and semantics. Dependency/source: B2-RES-5; existing events 1134-1137."
+      ],
+      "admission_evidence": [
+        "GitHub issue #823 (owner reservation, Cloud lead acknowledged); #824 Cloud-OPS-1 excluded.",
+        "B1 delivered at 64384f986e2cc33f653100b4a49f19b66c8d1e27; B2 assignment at a92a0b5c3782eb1bee59f2f4f1e455c271ad3129; actual reviewed B2 deliverables required at final pin.",
+        "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1; docs/strategy/REMAINING-WORK-INVENTORY.md; approved phase plans and decision register. This is a candidate reservation, not the final lead stamp."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationStore.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationStoreContractTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationSqlStoreTests.cs",
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationLifecycleTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationQueryFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/MasterReservationReadModel.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationReadModelTests.cs",
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationResolutionStore.cs",
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterResolutionWorkflowTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationResolutionSqlTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationAuditFlowTests.cs"
+      ]
+    },
+    {
+      "id": "P-FXS",
+      "title": "FX sources: durable rate records and approved read/decision paths",
+      "acceptance": [
+        "M-FX-01: Exact installed dictionary, source revision checks, no seed rates, company isolation and evidence references; no DDL.",
+        "M-FX-02: Maker-checker, immutable decisions, one confirmed rate for authorized scope, conflicting concurrent attempts refuse; no unregistered permission code.",
+        "M-FX-03: Exact effective date, no stale fallback, estimated note and independent confirmation requirements enforced; refused while required code/evidence missing.",
+        "M-FX-04: Unclassified input refused, advances follow approved contract, approval remains closed without codes; no new accounting policy or source.",
+        "M-FX-05: Exact amounts and residual classification; no residual allocation until its treatment is approved; no financial journal calls; unanswered rule blocks this task.",
+        "M-FX-06: Idempotent delta, no posting or year-end carry-forward, unsupported currency cases refuse; never manufacture source rates."
+      ],
+      "requirements": [
+        "M-FX-01: Implement SqlFxRateSourceStore for existing rate-record interfaces and source reads on authorized installed 0081; company-scoped resolver. Dependency/source: 0081 installed and authorized; N4-T3.",
+        "M-FX-02: Implement atomic propose/confirm/reject/supersede persistence in the existing store/decision contract, with correct confirmation and link rules. Dependency/source: 0081 installed; D-666; Q-FX-2; FXQ-6 remains fail-closed.",
+        "M-FX-03: Connect B2 closing-rate resolver to the actual company-scoped stored rate read path and existing ClosingRateConfirmation. Dependency/source: B2-FXS-4; Phase 3.18 F10/F11.",
+        "M-FX-04: Complete approved classification read/decision service using B2 derivation and installed classification rows where authorized; no implicit classification by account name. Dependency/source: B2-FXS-3; F7; OA-21.",
+        "M-FX-05: Compose settlement preparation from existing FX arithmetic and B2 residual/unsupported-scope checks, as non-posting application output only. Dependency/source: B2-FXS-1/5; F5; only if OQ-B2 authorizes the calculator.",
+        "M-FX-06: Compose period-end read-only remeasurement preparation through the actual closing-rate resolver and B2 delta/key logic only after the plan is confirmed for implementation. Dependency/source: B2-FXS-2; F8/F9; approval of inert calculator required."
+      ],
+      "admission_evidence": [
+        "GitHub issue #823 (owner reservation, Cloud lead acknowledged); #824 Cloud-OPS-1 excluded.",
+        "B1 delivered at 64384f986e2cc33f653100b4a49f19b66c8d1e27; B2 assignment at a92a0b5c3782eb1bee59f2f4f1e455c271ad3129; actual reviewed B2 deliverables required at final pin.",
+        "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1; docs/strategy/REMAINING-WORK-INVENTORY.md; approved phase plans and decision register. This is a candidate reservation, not the final lead stamp."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/SqlFxRateSourceStore.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxStoreContractTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/FxRates/MasterFxRateSourceSqlTests.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateDecisionService.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSupersede.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxDecisionFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClosingRateReadService.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClosingRateReadTests.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClassificationService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClassificationFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxSettlementPreparation.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxSettlementPreparationTests.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxRemeasurementPreparation.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxRemeasurementPreparationTests.cs"
+      ]
+    },
+    {
+      "id": "P-PUR",
+      "title": "Purchasing: supplier clearing persistence and complete non-posting application flows",
+      "acceptance": [
+        "M-PUR-01: Receipt facts and recognition come from authoritative existing rows, not request totals; isolation and exact retained valuation tested.",
+        "M-PUR-02: Expected snapshot checked under approved lock order; cap and concurrent append refused; no independent commit or invented journal; test-only composition creates valid fixtures.",
+        "M-PUR-03: One accounting-only plan per eligible match, exact final residual; missing tax/partial evidence refused; no duplicate stock effect or live posting.",
+        "M-PUR-04: Register open sum reconciles to actual supplied balance; scope before paging; pending/broken identity reported; no period-close activation.",
+        "M-PUR-05: Original quantity/value provenance, repeated partials, exact carrying-cost refusal, no stock/journal effect, missing mapping fail closed.",
+        "M-PUR-06: Approved charge contract required, source duplicate/cap checked, deterministic exact allocation, reconciliation, late-charge refusal where no approved path; no fake persistence claims.",
+        "M-PUR-07: Unapproved type, adjustment, incompatible receipt or missing tax evidence refuses; direct/separate plan does not produce two stock effects; no production type registration."
+      ],
+      "requirements": [
+        "M-PUR-01: Implement the 0076 supplier-clearing register read adapter using installed, authorized schema and existing IClearingFactsReader/GrniRegister contracts. Dependency/source: 0076 installed and authorized; N5-T1; S6.",
+        "M-PUR-02: Implement the authorized transaction-bound clearing-register append adapter for the existing IClearingRegisterWriter contract, only inside supplied CompanyAuditedWork and with required approved journal proof. Dependency/source: 0076 installed; S6 delta-8; actual posting remains Cloud.",
+        "M-PUR-03: Compose SupplierInvoiceClearingService with the actual facts contract and existing expected-tax seam; integrate B2 state model without changing partial-invoice policy. Dependency/source: S6, B2-PUR-5; D-204; Q-TAX pending.",
+        "M-PUR-04: Connect B2 GRNI query and close-probe models to the existing register's application read service; use authorized read scope and actual ledger/facts adapters where present. Dependency/source: B2-PUR-4/6; S9.",
+        "M-PUR-05: Compose purchase-return application planning from original immutable receipt/direct-invoice facts and existing PurchaseReturnPlanner/Lineage rather than caller-supplied costs. Dependency/source: S8; D-203/D-256; B1 return tests.",
+        "M-PUR-06: Compose B2 landed-cost contract version, charge register and clearing reconciliation with existing allocator for an actual application-level plan. Dependency/source: B2-PUR-1/2/3; D-258/D-313; S10.",
+        "M-PUR-07: Exercise the direct/separate supplier-invoice draft and plan boundaries together with existing DirectSupplierInvoice and sealed price/tax facts; reuse existing document service rather than create a new lifecycle. Dependency/source: S7/S12; existing purchase services."
+      ],
+      "admission_evidence": [
+        "GitHub issue #823 (owner reservation, Cloud lead acknowledged); #824 Cloud-OPS-1 excluded.",
+        "B1 delivered at 64384f986e2cc33f653100b4a49f19b66c8d1e27; B2 assignment at a92a0b5c3782eb1bee59f2f4f1e455c271ad3129; actual reviewed B2 deliverables required at final pin.",
+        "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1; docs/strategy/REMAINING-WORK-INVENTORY.md; approved phase plans and decision register. This is a candidate reservation, not the final lead stamp."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Purchasing/SqlSupplierInvoiceClearingReader.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingFactsTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Purchasing/MasterSupplierClearingSqlTests.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/SqlSupplierInvoiceClearingWriter.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearingService.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingApplicationTests.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterGrniReadServiceTests.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/MasterPurchaseReturnApplication.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterPurchaseReturnApplicationTests.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/MasterLandedCostApplication.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterLandedCostApplicationTests.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/PurchaseDocumentManagementService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterPurchaseModeFlowTests.cs"
+      ]
+    },
+    {
+      "id": "P-SAL",
+      "title": "Sales: connect delivered planners to draft, fulfilment and return workflows",
+      "acceptance": [
+        "M-SAL-01: Only approved source; new draft carries reference text, correct party/branch/currency, no copied price or unsupported conversion link; no approval/posting.",
+        "M-SAL-02: Fulfils/Invoices facts scoped by company, branch and actual document; exact remaining quantities and inconsistency refusal; no new link kinds.",
+        "M-SAL-03: Over-invoice refused, direct mode does not double count, shape-2 stays closed while its gate is closed; do not activate any effect.",
+        "M-SAL-04: Actual original approved snapshots and cumulative returned facts; exact residual; cross-document lineage and missing cost provenance refused; expiry rule unresolved stays fail closed where needed.",
+        "M-SAL-05: Lot/serial identity, branch/warehouse and quantity verified; no posting or serial mutation; no contradictory blanket ban on tracked sales.",
+        "M-SAL-06: Draft-only representative changes, sealed state immutable, override refused by default, no direct service bypass. Protected code/audit registration remains Cloud.",
+        "M-SAL-07: Cash/mixed/unsupported adjustment fail closed at the approved boundary; credit-limit rule not invented; no effect activation. If the required approval call is outside scope send one exact Cloud request."
+      ],
+      "requirements": [
+        "M-SAL-01: Compose the B2 quotation conversion planner with the existing commercial draft creation and server quote contract through an inert application adapter. Dependency/source: B2-SAL-1; Q-S1/D-530.",
+        "M-SAL-02: Use existing commercial link readers to supply B2 order fulfilment progress to a scoped sales read service, not caller-supplied aggregate quantities. Dependency/source: B2-SAL-2; D-201; B3.",
+        "M-SAL-03: Compose B2 separate-mode invoice bound with actual delivered/uninvoiced facts on the draft validation path. Dependency/source: B2-SAL-3; Q-S2; B3.",
+        "M-SAL-04: Compose original snapshot return calculation, existing B1 tracked-return lineage and B2 proportional plan in the non-posting return application path. Dependency/source: B2-SAL-6; D-203/D-204/D-350; B4.",
+        "M-SAL-05: Use the B1 tracking delivery planner in the draft preparation/validation path using existing 3.8C read contracts; not a new tracking engine. Dependency/source: D-634/D-640; B1 P-SAL; T-SAL-004.",
+        "M-SAL-06: Integrate or prove B2 representative seal and default-denied override behavior in the existing sales management boundary; do not introduce permission or commission rules. Dependency/source: B2-SAL-4/5; Q-S4/Q-S6.",
+        "M-SAL-07: Prove the B2 unsupported-feature guard and existing credit-limit seam at the actual draft/approval-preparation composition without changing any credit policy. Dependency/source: B2-SAL-7; B1 N-2; D-595 citation mismatch."
+      ],
+      "admission_evidence": [
+        "GitHub issue #823 (owner reservation, Cloud lead acknowledged); #824 Cloud-OPS-1 excluded.",
+        "B1 delivered at 64384f986e2cc33f653100b4a49f19b66c8d1e27; B2 assignment at a92a0b5c3782eb1bee59f2f4f1e455c271ad3129; actual reviewed B2 deliverables required at final pin.",
+        "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1; docs/strategy/REMAINING-WORK-INVENTORY.md; approved phase plans and decision register. This is a candidate reservation, not the final lead stamp."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Sales/MasterSalesDraftWorkflow.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesDraftWorkflowTests.cs",
+        "src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesFulfilmentServiceTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesInvoiceBoundFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Sales/SalesDocumentService.cs",
+        "src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesManagementFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesApprovalPreparationTests.cs"
+      ]
+    },
+    {
+      "id": "P-QA",
+      "title": "Real application and database invariants (new invariant classes only)",
+      "acceptance": [
+        "M-QA-01: Strict class-exact TRX; one cycle identity, mutation proof where safe; no test skip.",
+        "M-QA-02: No cross-company visibility; version gap and partial header/version writes refused.",
+        "M-QA-03: No oversubscription, duplicate or partial release/effect; exact class counts.",
+        "M-QA-04: No duplicate confirmed rate, no stale-rate fallback, no unauthorized decision.",
+        "M-QA-05: No duplicate append, cap violation, partial commit or stock effect; test fixture only, no production posting."
+      ],
+      "requirements": [
+        "M-QA-01: Real PostgreSQL recurring template/run-ledger race and rollback invariant for the new store, not a second fake-only proof. Dependency/source: 0079 installed; M-REC-01/02; SRS 19/21.7.",
+        "M-QA-02: Real PostgreSQL report version/history isolation and stale-revision atomicity across two companies. Dependency/source: 0077 installed; M-RPT-01/02; SRS 19.",
+        "M-QA-03: Real PostgreSQL reservation position concurrency, audit rollback and frozen resolution invariant with controlled test poster. Dependency/source: 0078 installed; M-RES-01/02/06; D-667.",
+        "M-QA-04: Real PostgreSQL rate decision single-confirmation, company isolation and immutable decision invariant. Dependency/source: 0081 installed; M-FX-01/02; F7/F10.",
+        "M-QA-05: Real PostgreSQL supplier clearing register cap/replay/rollback invariant with approved fixture journal proof. Dependency/source: 0076 installed; M-PUR-01/02; S6."
+      ],
+      "admission_evidence": [
+        "GitHub issue #823 (owner reservation, Cloud lead acknowledged); #824 Cloud-OPS-1 excluded.",
+        "B1 delivered at 64384f986e2cc33f653100b4a49f19b66c8d1e27; B2 assignment at a92a0b5c3782eb1bee59f2f4f1e455c271ad3129; actual reviewed B2 deliverables required at final pin.",
+        "docs/strategy/mig/final/LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md section 1; docs/strategy/REMAINING-WORK-INVENTORY.md; approved phase plans and decision register. This is a candidate reservation, not the final lead stamp."
+      ],
+      "paths": [
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterReportPersistenceInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterReservationPersistenceInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterFxPersistenceInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterSupplierClearingInvariantTests.cs"
+      ]
+    }
+  ],
+  "capabilities": [],
+  "lead_reservation_record": "Lead reservation CONFIRMED (Claude Cloud lead, 2026-12-15): docs/local-worker/next/LB-NEXT-ASSIGNMENT.md section 6 reserves the 7 phases of the owner-reserved LB-MASTER-01 group (issue #823; CLOUD-OPS-1 #824 and CLOUD-NIGHT-1 #825 excluded) to Claude Local for exactly the paths listed in this manifest scope; every other path stays with Cloud/Codex. No active Cloud branch overlaps the scope; SQL-dependent tasks stay blocked until the authorized schema is installed."
 }

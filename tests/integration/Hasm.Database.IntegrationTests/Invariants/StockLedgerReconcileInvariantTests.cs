@@ -74,7 +74,7 @@ public class StockLedgerReconcileInvariantTests : CostingTestBase
     }
 
     [PostgresFact]
-    public async Task Mutation_proof_a_position_that_differs_from_the_signed_entry_sum_is_reported_by_reconcile_and_the_sum_check_detects_it()
+    public async Task The_company_database_refuses_a_position_quantity_that_differs_from_the_signed_entry_sum_and_nothing_changes()
     {
         await PrepareCosting();
         var model = await RunSequence(20);
@@ -83,14 +83,35 @@ public class StockLedgerReconcileInvariantTests : CostingTestBase
         var item = target.Item1 == Fifo.Id ? Fifo : Avg;
         var wh = target.Item2 == W1.Id ? W1 : W2;
         var before = await EntrySum(item, wh);
-        // mutation: corrupt the stored position quantity (the "sum"); the invariant must notice
         // the company database refuses it (trigger: a position advances by exactly one entry at a time), so the stored sum cannot be corrupted behind the engine
         var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => Sql($"UPDATE {PO.Table} SET {PO.Quantity} = {PO.Quantity} + 1 WHERE {PO.ItemId} = '{item.Id}' AND {PO.WarehouseId} = '{wh.Id}'"));
         Assert.Equal("P0001", refused.SqlState);
-        // nothing changed: the position still equals the signed entry sum and the ledger is still reconciled
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
         Assert.Equal(before, (await Cost.GetPositionAsync(Company.Id, item.Id, wh.Id))!.Quantity);
-        // and the sum check itself is sensitive: comparing against a mutated expectation fails
-        Assert.NotEqual(before + 1, await EntrySum(item, wh));
+    }
+
+    [PostgresFact]
+    public async Task Reconcile_reports_a_constructed_position_difference_when_the_trigger_is_bypassed_by_the_owner_harness()
+    {
+        await PrepareCosting();
+        var model = await RunSequence(20);
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        var target = model.First(k => k.Value > 0).Key;
+        var item = target.Item1 == Fifo.Id ? Fifo : Avg;
+        var wh = target.Item2 == W1.Id ? W1 : W2;
+        // test harness only: the owner role disables the user triggers of the position table, corrupts the quantity, and re-enables them
+        await Sql($"ALTER TABLE {PO.Table} DISABLE TRIGGER USER");
+        try
+        {
+            await Sql($"UPDATE {PO.Table} SET {PO.Quantity} = {PO.Quantity} + 1 WHERE {PO.ItemId} = '{item.Id}' AND {PO.WarehouseId} = '{wh.Id}'");
+            var findings = await Cost.ReconcileAsync(Company.Id);
+            Assert.NotEmpty(findings);
+            Assert.Equal(await EntrySum(item, wh) + 1, (await Cost.GetPositionAsync(Company.Id, item.Id, wh.Id))!.Quantity);
+        }
+        finally
+        {
+            await Sql($"UPDATE {PO.Table} SET {PO.Quantity} = {PO.Quantity} - 1 WHERE {PO.ItemId} = '{item.Id}' AND {PO.WarehouseId} = '{wh.Id}'");
+            await Sql($"ALTER TABLE {PO.Table} ENABLE TRIGGER USER");
+        }
     }
 }

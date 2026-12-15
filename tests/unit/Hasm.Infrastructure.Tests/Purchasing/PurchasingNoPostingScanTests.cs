@@ -2,7 +2,7 @@ namespace Hasm.Infrastructure.Tests.Purchasing;
 
 /// <summary>
 /// B2-PUR-7 (PHASE-3.15 S12, D-214): no file under Purchasing/ outside the reviewed allow-list may reference a journal, stock-posting or ledger write API.
-/// A NEW file must not extend the allow-list without a PROGRESS.md reason (docs/evidence/lb-next/n5b/PROGRESS.md).
+/// A NEW file must not extend the allow-list without a PROGRESS.md reason (docs/evidence/lb-next-b2/n5b/PROGRESS.md).
 /// </summary>
 public class PurchasingNoPostingScanTests
 {
