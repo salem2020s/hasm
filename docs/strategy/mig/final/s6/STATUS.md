@@ -10,9 +10,9 @@ Status: PREPARED FOR OWNER REVIEW. NOT AUTHORIZED. Design approved by the owner 
 | `0076_company_supplier_invoice_clearing_register.sql.candidate` | (2) FINAL-CANDIDATE SQL, 329 lines, 35146 bytes; byte-identical to what the patched `tools/schema` generator writes (checked in a throwaway copy) | `8effeff3a89ae2b51bcee10983f1d1aac4d856619d1becadbd84e96d521dd9aa` |
 | `CompanySchema.SupplierInvoiceClearing.cs.candidate` | (3) schema dictionary (45 entries + `SupplierInvoiceClearingMap`) | `e640fd99d5b2225073526075c086a4632deba83a6bb58cde28e2523ccd267713` |
 | `verify-candidate-equivalence.cjs` | read-only proof that the candidate is a plain renaming of the approved draft | `1f98f2cd27eac0067335f4de08830452d52a333b0f985a5665922c4fccd08be3` |
-| `owner-patch/s6-protected-changes.patch` | (4) NOT APPLIED. Everything that needs the owner: generator under `tools/schema`, the migration, the dictionary, `CompanySchema.cs`, `CompanyRuntimePrivileges.cs`, `backend.yml` (check step, registry line, registry total 3634 -> 3747), pinned-count test updates, the two test classes. `git apply --check` passes on this branch | `973601ea41ae2363d243b38ebe440e9f81bcb08a8a6743c9c84a8379f047f30c` |
+| `owner-patch/s6-protected-changes.patch` | (4) NOT APPLIED. Everything that needs the owner: generator under `tools/schema`, the migration, the dictionary, `CompanySchema.cs`, `CompanyRuntimePrivileges.cs`, `backend.yml` (check step, registry line, registry total 3634 -> 3747), pinned-count test updates, the two test classes. `git apply --check` passes on this branch | `dd8193e32d5f63bfef2507b7550e3f5633d94484b9d2f7f8348e8dd744f740f8` |
 | `SupplierInvoiceClearingRegisterTests.cs.draft` | PostgreSQL class 1 (10 facts), compile-checked, NOT RUN | `d9fe5a736cb211ee9beb8e4bb21b9309d44c310aef02a70167f9885d1e5b1811` |
-| `SupplierInvoiceClearingRegisterCasesTests.cs.draft` | PostgreSQL classes 2 and 3: `SupplierInvoiceClearingRegisterCasesTests` (101 facts: 76 of the 77 rev5 cases, C31-C33, C35-C40, mutants m1-m16) and `SupplierInvoiceClearingGateDrillTests` (2 facts, C34 on a company migrated only to 0075), compile-checked, NOT RUN | `7e10d099f68c89d80d68e21477446c51acf009c254eba1c98dc3fb7606fb1faf` |
+| `SupplierInvoiceClearingRegisterCasesTests.cs.draft` | PostgreSQL classes 2 and 3: `SupplierInvoiceClearingRegisterCasesTests` (101 facts: 76 of the 77 rev5 cases, C31-C33, C35-C40, mutants m1-m16) and `SupplierInvoiceClearingGateDrillTests` (2 facts, C34 on a company migrated only to 0075), compile-checked, NOT RUN | `7723b2e087ee7178245f6068ab7789d2807daccc11715bf31e28cc63bd5fadff` |
 | `SupplierInvoiceClearingSchemaDerivationTests.cs.draft` | unit-level tests (5; candidate loaded from the embedded migration once installed), RUN and passing | `e40a7ccb72f12572e35c46ad0c0d077dfb68ccb1dd753b8d4dc985d953688c0a` |
 
 Regenerate: `node docs/strategy/mig/final/s6/company-0076-supplier-invoice-clearing-register.cjs.draft --write-draft` then `--check-draft`; verify: `node docs/strategy/mig/final/s6/verify-candidate-equivalence.cjs`.
@@ -249,6 +249,24 @@ Rule: a company built from the embedded set holds 76 journal rows (0001-0076); a
 | Drill SupplierInvoiceClearingGateDrillTests C34 | 75L | 75L | company migrated only to 0075 (N-1) |
 
 Systematic pass done by listing every `MigrationJournalTable`, `Applied`, `AppliedMigrations`, `_extra`, `LoadEmbeddedCompany` and `7x`/`or 75` occurrence in the patched integration tests; only CompanyRuntimeTests:372 was wrong. Re-checked in the patched copy: `git apply --check` OK, integration build 0 errors, full unit project 6133/6133 (nice). PostgreSQL NOT RUN.
+
+### 6.8 First wrapper validation (LOCAL EVIDENCE, shard 1 of validation/s6-0076-delta4 @a145808b): 9 failures, all TEST/FIXTURE defects, none in the candidate SQL
+
+529 of 538 passed. Classification and fix (SQL sha unchanged, 8effeff3...; re-run through the wrapper required):
+
+| Case | Observed | Cause | Fix |
+|---|---|---|---|
+| R5_16 | FK violation on the journal entry table | tampered base currency `usd`; the currency catalog stores upper-case codes | tamper with `USD` |
+| R5_30 | text "never reversed" not found; got `service:reversal_invalid` | the journal service maps any database refusal containing "revers" to `reversal_invalid` and hides the text | assert `service:reversal_invalid` (attribution: the register trigger is the only refusal once the row exists) |
+| R5_36 | Kind 1 link into the valued receipt refused (S5 guard: a valued receipt line takes no further fulfils link) | the ASSUME about the link guards was wrong | the Kind 1 link goes into a second, unvalued receipt (as R5_55) |
+| R5_48 | `Conflict over_fulfilment` while building the second invoice | the document services refuse cumulative over-quantity before the register is reached (disabling the link row trigger does not help) | second invoice for the remaining 4, then the receipt line quantity is lowered to 8 by tampering; the register's own cap refuses (`quantity_exceeds_received`) |
+| R5_59 | `link_exists` | `Two(...,lateSecond)` already creates the first link at approval | both invoice lines built without sources; both links written late after the rows |
+| C38 | `Conflict invariant_violation` instead of the register text | the approval service maps the database refusal and hides the text | assert `invariant_violation` for the service path (control: C37 approves the same return document without rows) and the exact text `return_recorded_kind_not_enabled` through raw SQL |
+| C39 variant | `invariant_violation` instead of the READ COMMITTED text | the link service (and the 0039 guard) refuse a non-READ COMMITTED writer before the register trigger | raw SQL Kind 3 insert at REPEATABLE READ with only the register's return-link trigger armed (`RawReturnLink`) |
+| m15 | `invariant_violation` with the check removed | same cause as the C39 variant | same raw helper; with the isolation check removed it must commit |
+| m7 | mutant text identical to the original | `Drop(NeedLink)` matched the RAISE text exactly, but the real text is longer ("... (receipt line to invoice line, same quantity)") | `Drop` now matches the message as a prefix (regex) |
+
+Rebuilt in a patched throwaway copy: integration project 0 errors; equivalence verifier IDENTICAL. PostgreSQL NOT RUN by this agent.
 
 ## 7. Open risks and items needing a decision
 
