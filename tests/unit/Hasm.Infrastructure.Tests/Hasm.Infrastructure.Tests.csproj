@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\backend\Hasm.Infrastructure\Hasm.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\support\Hasm.D214TestComposition\Hasm.D214TestComposition.csproj" />
     <!-- Built (not referenced) so the update-verify/update-preflight command-line tests can run the real binary; none of them needs a database. -->
     <ProjectReference Include="..\..\..\src\backend\Hasm.Admin\Hasm.Admin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

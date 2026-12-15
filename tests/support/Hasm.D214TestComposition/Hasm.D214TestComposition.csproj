@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- CU-6 / D-644: TEST-ONLY helper that opens a named D-214 gate inside a disposable test cluster. It lives under tests/, is never referenced by src/ or Program.cs (pinned by D214TestCompositionIsolationTests), and is never packaged or published. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\backend\Hasm.Infrastructure\Hasm.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
