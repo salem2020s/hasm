@@ -3,7 +3,7 @@
 | phase ID | status | evidence or N-number references |
 |---|---|---|
 | P-REC | IN-PROGRESS | n1/PROGRESS.md; N1-T1, T2, T4 unit-green and committed; N1-T3 SQL store and N1-T5 API PENDING-CLOUD |
-| P-RPT | NOT-STARTED | n2/PLAN.md |
+| P-RPT | IN-PROGRESS | n2/PROGRESS.md; N2-T1, T2, T4 unit-green and committed; N2-T3 SQL store PENDING-CLOUD |
 | P-RES | IN-PROGRESS | n3/PROGRESS.md; N3-T1, T2, T3 committed and unit-green; N3-T4 SQL store PENDING-CLOUD (0078 not installed) |
 | P-FXS | NOT-STARTED | n4/PLAN.md |
 | P-PUR | NOT-STARTED | n5/PLAN.md |
