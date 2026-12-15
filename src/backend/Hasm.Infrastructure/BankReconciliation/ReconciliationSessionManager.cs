@@ -69,7 +69,7 @@ public sealed class BankReconciliationServicePort(BankReconciliationService s) :
 public sealed record ReconciliationReview(ReconciliationSessionView Session, int NewFlags, int OpenFlags);
 
 /// <summary>
-/// Phase 3.20: the session lifecycle with the five V-36 B.8 activation conditions as code. INERT and UNWIRED: nothing registers it, no endpoint, no host; it posts NOTHING (the port has no posting operation) and never writes off a difference.
+/// Phase 3.20: the session lifecycle with the five V-36 B.8 activation conditions as code. Wired behind the reconciliation endpoints (import stays 501 until a production source store is registered; the permission codes are held by no preset role, so nothing is usable until a role is granted); it posts NOTHING (the port has no posting operation) and never writes off a difference.
 /// (1) every operation binds to an authenticated principal and an explicit permission (the actor and company come from the principal, never from an argument; no principal = refused);
 /// (2) an import hashes the ORIGINAL source bytes itself, retains them (retention before import; a failed retention refuses the import) and imports only what the parser derived from those bytes;
 /// (3) the statement number is taken only from the parsed source and must be evidenced in every raw record (no argument can supply it);
