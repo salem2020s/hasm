@@ -55,6 +55,54 @@ public class NegativeStockObligationAlertSourceTests
         Assert.True(r.Truncated);
     }
 
+    private sealed class RecordingReader : INegativeObligationReader
+    {
+        public (Guid User, Guid Company)? Seen;
+        public Task<ConfigResult<IReadOnlyList<NegativeObligationView>>> OpenObligationsAsync(Guid userId, Guid companyId, CancellationToken ct)
+        {
+            Seen = (userId, companyId);
+            return Task.FromResult(Ok());
+        }
+    }
+
+    [Fact]
+    public async Task Exactly_the_bound_is_not_truncated_and_truncation_keeps_the_oldest_obligations()
+    {
+        var exact = Enumerable.Range(1, InboxLimits.ScanPerSource).Select(i => Ob(i, 1m, i)).ToArray();
+        var full = await new NegativeStockObligationAlertSource(new FakeReader(Ok(exact))).AlertsAsync(Guid.NewGuid(), Guid.NewGuid(), Perms(), CancellationToken.None);
+        Assert.False(full.Truncated);
+        Assert.Equal(InboxLimits.ScanPerSource, full.Items.Count);
+
+        var many = Enumerable.Range(1, InboxLimits.ScanPerSource + 3).Select(i => Ob(i, 1m, i)).ToArray();
+        var cut = await new NegativeStockObligationAlertSource(new FakeReader(Ok(many))).AlertsAsync(Guid.NewGuid(), Guid.NewGuid(), Perms(), CancellationToken.None);
+        Assert.True(cut.Truncated);
+        // The three youngest (age 1..3) are the ones dropped; the oldest are kept.
+        var dropped = many.Take(3).Select(o => o.Id.ToString("N")).ToHashSet();
+        Assert.DoesNotContain(cut.Items, a => dropped.Contains(a.Key));
+    }
+
+    [Fact]
+    public async Task Negative_open_quantities_are_not_alerts_and_the_caller_identity_reaches_the_reader_unchanged()
+    {
+        var bad = Ob(1, -3m, 50); var good = Ob(2, 1m, 1);
+        var r = await new NegativeStockObligationAlertSource(new FakeReader(Ok(bad, good))).AlertsAsync(Guid.NewGuid(), Guid.NewGuid(), Perms(), CancellationToken.None);
+        Assert.Equal([good.Id.ToString("N")], r.Items.Select(x => x.Key));
+
+        var reader = new RecordingReader();
+        var user = Guid.NewGuid(); var company = Guid.NewGuid();
+        await new NegativeStockObligationAlertSource(reader).AlertsAsync(user, company, Perms(), CancellationToken.None);
+        Assert.Equal((user, company), reader.Seen);
+    }
+
+    [Fact]
+    public async Task Alert_fields_expose_only_the_list_fields_and_never_ledger_or_cost_data()
+    {
+        var o = Ob(1, 2m, 3);
+        var f = (await new NegativeStockObligationAlertSource(new FakeReader(Ok(o))).AlertsAsync(Guid.NewGuid(), Guid.NewGuid(), Perms(), CancellationToken.None)).Items.Single().Fields;
+        Assert.Equal(["obligationId", "itemId", "itemCode", "itemNameAr", "itemNameEn", "warehouseId", "documentId", "documentNumber", "effectiveDate", "openQuantity", "openProvisional", "ageDays"], f.Keys.ToArray());
+        Assert.Equal(o.Id.ToString(), f["obligationId"]);
+    }
+
     [Fact]
     public async Task Output_is_deterministic_for_equal_ages()
     {
