@@ -133,6 +133,21 @@ public sealed partial class InventoryCostingService
         return written;
     }
 
+    /// <summary>
+    /// Q-R7 end-of-plan check (review M-2): after the executor's verification and before the plan is marked executed, every touched position (the locks are held; they are taken again idempotently) must still cover its active
+    /// reservations, else <c>stock_reserved</c> (naming the reservations) and the whole plan rolls back. Skipped per entry inside the epoch because storno dips are not the final state. No-op while the reservations table is absent.
+    /// </summary>
+    internal async Task EnsureReservationsCoveredAsync(CompanyAuditedWork work, EpochWriteScope scope, Guid itemId, IEnumerable<Guid> warehouseIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope); ArgumentNullException.ThrowIfNull(warehouseIds);
+        scope.RequireTransaction(work);
+        var cx = await BeginAsync(work, ct);
+        var wanted = warehouseIds.Distinct().Select(w => (itemId, w)).ToList();
+        await LockPositionsAsync(cx, wanted, false, ct);
+        foreach (var (item, wh) in wanted.OrderBy(x => x.w).ThenBy(x => x.itemId))
+            await ReservationPostingRule.EnsureCoveredAsync(reserved, work, item, wh, Q(cx.Positions[(item, wh)].Quantity), ct);
+    }
+
     /// <summary>Slice E2b: the entry-level lineage rows of an epoch (original entry, its storno entry, its rebook entry, the execution), written after the storno and rebook operations. <paramref name="written"/> maps (operation index, entry index) of the plan to the entry id the writer returned.</summary>
     internal async Task WriteEpochLineageAsync(CompanyAuditedWork work, EpochWriteScope scope, IReadOnlyList<EpochLineagePlan> lineage, IReadOnlyDictionary<(int Operation, int Entry), long> written, CancellationToken ct = default)
     {
