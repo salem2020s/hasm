@@ -1,13 +1,13 @@
-# LW-M21 M-D permission notes
+# LW-M21 M-D permission notes (corrected after technical management review, D-637)
 
-No permission code was added and no preset was changed. The seam uses the final catalogue codes only (PermissionCatalog.cs lines 212-215, D-637/D-638; Q-AR-002 resolution):
+No permission code was added and no preset was changed. Final catalogue codes only (PermissionCatalog.cs lines 212-215; D-637/D-638):
 
-| operation | code | classification |
+| operation | authority | classification |
 |---|---|---|
-| request allocation | `company.allocations.allocate` | ordinary, BRANCH |
-| approve allocation | `company.allocations.allocate` (ASSUMPTION) | ordinary; independence enforced by the service |
+| request (prepare) an allocation | `company.allocations.allocate` | ordinary, BRANCH; prepares and requests only |
+| APPROVE an allocation request | independent financial approval via `IAllocationApprovalAuthority` | NOT the allocate code. Production composes `UnavailableAllocationApprovalAuthority` (denies everyone, 403 `allocation_approval_not_authorized`): fail closed until Cloud supplies the approved mechanism. The service additionally refuses the requester as approver |
 | request un-allocation | `company.allocations.unallocate.request` | ordinary |
-| approve un-allocation | `company.allocations.unallocate.approve` | privileged by action (Approve) |
-| read | `company.allocations.view` | the existing read service still checks `company.receivables.view` (`AllocationReadManagementService`, not in Local's paths): Cloud to align |
+| approve un-allocation | `company.allocations.unallocate.approve` | privileged by action |
+| read | `company.allocations.view` | the existing read service still checks `company.receivables.view` (Cloud to align) |
 
-Open question for the owner: should the approval of an allocation request require a code of its own? The catalogue has none; the service's independence rule is the only guard against self-approval. The codes are in no preset role: nobody holds them until Cloud grants.
+The earlier assumption "approval uses `.allocate`" was WRONG (D-637: allocate never bypasses the independent approval, no self-approval) and has been removed from code, contract and tests. Missing artifact for enabling approval: Cloud's approved authorization mechanism for the independent allocation approval (no catalogue code exists for it); source: D-637/D-638 in docs/DECISIONS.md.

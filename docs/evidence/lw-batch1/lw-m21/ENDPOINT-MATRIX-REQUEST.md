@@ -3,7 +3,7 @@
 | method | route | permission | status when unmapped |
 |---|---|---|---|
 | POST | `/api/v1/company/receivables/allocations` | `company.allocations.allocate` | not mapped |
-| POST | `/api/v1/company/receivables/allocations/{id}/approve` | `company.allocations.allocate` | not mapped |
+| POST | `/api/v1/company/receivables/allocations/{id}/approve` | independent approval authority (NOT `.allocate`, D-637); production denies: 403 `allocation_approval_not_authorized` | not mapped |
 | POST | `/api/v1/company/receivables/allocations/{id}/unallocation-requests` | `company.allocations.unallocate.request` | not mapped |
 | POST | `/api/v1/company/receivables/allocation-unallocations/{id}/approve` | `company.allocations.unallocate.approve` | not mapped |
 

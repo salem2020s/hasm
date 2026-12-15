@@ -15,7 +15,8 @@ public static class AllocationWriteSetup
     public static IServiceCollection AddHasmAllocationWrites(this IServiceCollection services)
     {
         services.TryAddSingleton<IAllocationWriteGate>(ClosedAllocationWriteGate.Instance);
-        services.TryAddSingleton(sp => new AuthorizedAllocationService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<AllocationService>(), sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<IAllocationWriteGate>()));
+        services.TryAddSingleton<IAllocationApprovalAuthority>(UnavailableAllocationApprovalAuthority.Instance);
+        services.TryAddSingleton(sp => new AuthorizedAllocationService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<AllocationService>(), sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<IAllocationWriteGate>(), sp.GetRequiredService<IAllocationApprovalAuthority>()));
         return services;
     }
 }

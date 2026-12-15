@@ -19,13 +19,32 @@ public sealed class ClosedAllocationWriteGate : IAllocationWriteGate
 public sealed class FixedAllocationWriteGate(bool open) : IAllocationWriteGate { public bool IsOpen => open; }
 
 /// <summary>
+/// The INDEPENDENT FINANCIAL APPROVAL of an allocation request (D-637: <c>company.allocations.allocate</c> prepares and requests; it never approves and never bypasses the independent approval). No approved authorization mechanism for this approval exists in the catalogue
+/// (the only approve code is <c>unallocate.approve</c>), so production composes <see cref="UnavailableAllocationApprovalAuthority"/>, which denies everyone: approval is FAIL CLOSED until Cloud supplies the approved mechanism.
+/// </summary>
+public interface IAllocationApprovalAuthority { Task<bool> MayApproveAsync(Guid userId, Guid companyId, Guid requestId, CancellationToken ct); }
+
+public sealed class UnavailableAllocationApprovalAuthority : IAllocationApprovalAuthority
+{
+    public static readonly UnavailableAllocationApprovalAuthority Instance = new();
+    public Task<bool> MayApproveAsync(Guid userId, Guid companyId, Guid requestId, CancellationToken ct) => Task.FromResult(false);
+}
+
+/// <summary>Test-only authority (never composed in production).</summary>
+public sealed class FixedAllocationApprovalAuthority(bool allow) : IAllocationApprovalAuthority
+{
+    public Task<bool> MayApproveAsync(Guid userId, Guid companyId, Guid requestId, CancellationToken ct) => Task.FromResult(allow);
+}
+
+/// <summary>
 /// LW-M21 M-D: the permission wrapper that <see cref="AllocationService"/> deliberately lacks (inert: no endpoint is mapped by Local; Cloud wires it). Fail closed in this order: (1) the caller must hold the code for the operation at the branch of the TARGET document
 /// (a document the caller cannot see answers not found, never forbidden, so existence does not leak), (2) the gate must be open (<c>allocation_writes_not_enabled</c>, PreconditionFailed: the endpoint answers 501), (3) the audited service runs unchanged.
-/// Codes (final catalogue, D-637/D-638; no new code, no preset grant): request and approve of an allocation use <c>company.allocations.allocate</c> (independence of approver from requester is enforced by the service);
-/// an un-allocation uses <c>company.allocations.unallocate.request</c> and <c>.approve</c> (privileged by action). ASSUMPTION recorded in lw-m21/PERMISSION-NOTES.md: the owner has not separated an allocation approver code.
+/// Codes (final catalogue, D-637/D-638; no new code, no preset grant): REQUESTING an allocation uses <c>company.allocations.allocate</c> (prepares and requests only, never approves). APPROVING an allocation is the independent financial approval and is decided by
+/// <see cref="IAllocationApprovalAuthority"/> (production: denies, fail closed); an un-allocation uses <c>company.allocations.unallocate.request</c> and <c>.approve</c> (privileged by action).
 /// </summary>
-public sealed class AuthorizedAllocationService(AccessService access, AllocationService allocations, CompanyDatabaseResolver resolver, IAllocationWriteGate gate)
+public sealed class AuthorizedAllocationService(AccessService access, AllocationService allocations, CompanyDatabaseResolver resolver, IAllocationWriteGate gate, IAllocationApprovalAuthority authority)
 {
+    public const string ApprovalNotAuthorizedCode = "allocation_approval_not_authorized";
     public const string Allocate = "company.allocations.allocate";
     public const string UnallocateRequest = "company.allocations.unallocate.request";
     public const string UnallocateApprove = "company.allocations.unallocate.approve";
@@ -64,11 +83,16 @@ public sealed class AuthorizedAllocationService(AccessService access, Allocation
         return await allocations.RequestAsync(userId, companyId, input, ct);
     }
 
+    /// <summary>
+    /// Independent financial approval (D-637). The ordinary <c>allocate</c> code NEVER authorizes it: only the injected <see cref="IAllocationApprovalAuthority"/> can, and production composes the denying one. Order: authority (403 <c>allocation_approval_not_authorized</c>,
+    /// also for an unknown id, so nothing is probed), request exists (404), gate (501), then the audited service, whose own rule refuses the requester as approver (<c>allocation_approver_not_independent</c>).
+    /// </summary>
     public async Task<ConfigResult<AllocationRecordView>> ApproveAsync(Guid userId, Guid companyId, Guid requestId, CancellationToken ct = default)
     {
+        if (!await authority.MayApproveAsync(userId, companyId, requestId, ct)) return Fail(ConfigStatus.Forbidden, ApprovalNotAuthorizedCode);
         var request = await allocations.GetAsync(companyId, requestId, ct);
-        if (request is null) return await UnknownAsync(userId, companyId, Allocate, "allocation_request_not_found", ct);
-        if (await GuardAsync(userId, companyId, Allocate, request.TargetDocumentId, ct) is { } refused) return refused;
+        if (request is null) return Fail(ConfigStatus.NotFound, "allocation_request_not_found");
+        if (!gate.IsOpen) return Fail(ConfigStatus.PreconditionFailed, GateClosedCode);
         return await allocations.ApproveAsync(userId, companyId, requestId, ct);
     }
 

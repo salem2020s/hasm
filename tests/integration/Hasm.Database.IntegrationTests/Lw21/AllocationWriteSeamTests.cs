@@ -54,6 +54,11 @@ public class AllocationWriteSeamTests : Lw14TestBase
         Assert.Equal(HttpStatusCode.NotImplemented, closed.Status);
         Assert.Contains("allocation_writes_not_enabled", closed.Body);
 
+        // D-637: the ordinary allocate code never approves; production's approval authority denies, also for an unknown id
+        var approve = await Post($"{Route}/{Guid.NewGuid()}/approve", holder, new { });
+        Assert.Equal(HttpStatusCode.Forbidden, approve.Status);
+        Assert.Contains("forbidden", approve.Body);   // the shared mapper's generic 403 body (the specific code is in the service result)
+
         Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {AR.Table}"));   // nothing was written
     }
 }

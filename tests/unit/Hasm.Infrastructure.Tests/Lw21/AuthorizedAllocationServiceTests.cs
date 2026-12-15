@@ -44,6 +44,27 @@ public sealed class AuthorizedAllocationServiceTests
     }
 
     [Fact]
+    public async Task The_production_approval_authority_denies_everyone_and_is_a_mandatory_constructor_argument()
+    {
+        Assert.False(await UnavailableAllocationApprovalAuthority.Instance.MayApproveAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));
+        Assert.True(await new FixedAllocationApprovalAuthority(true).MayApproveAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), default));   // test composition only
+        var ctor = Assert.Single(typeof(AuthorizedAllocationService).GetConstructors());
+        Assert.Contains(ctor.GetParameters(), p => p.ParameterType == typeof(IAllocationApprovalAuthority));
+        Assert.Equal("allocation_approval_not_authorized", AuthorizedAllocationService.ApprovalNotAuthorizedCode);
+    }
+
+    [Fact]
+    public void The_allocate_code_is_never_consulted_for_the_approval_of_a_request()
+    {
+        var text = File.ReadAllText(FindSource("Receivables", "Allocation", "AuthorizedAllocationService.cs"));
+        var start = text.IndexOf("public async Task<ConfigResult<AllocationRecordView>> ApproveAsync", StringComparison.Ordinal);
+        var end = text.IndexOf("public async Task<ConfigResult<AllocationRecordView>> RequestUnallocationAsync", StringComparison.Ordinal);
+        var body = text[start..end];
+        Assert.DoesNotContain("Allocate", body.Replace("allocations.", ""));
+        Assert.Contains("authority.MayApproveAsync", body);
+    }
+
+    [Fact]
     public void The_seam_exposes_exactly_the_four_write_operations_and_nothing_else_public()
     {
         var methods = typeof(AuthorizedAllocationService).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Select(m => m.Name).OrderBy(n => n).ToArray();
