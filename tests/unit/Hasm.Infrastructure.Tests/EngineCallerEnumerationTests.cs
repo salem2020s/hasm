@@ -12,7 +12,9 @@ public class EngineCallerEnumerationTests
     // Real callers of the engine's entry points (receipt, issue, transfer, reversal requests and the position lock helper), re-grepped in S2.0 (review L2 list of the plan; the reversal file is part of StockPosting).
     private static readonly string[] ExpectedEntryCallers =
     [
-        "Inventory/NegativeStock.cs", "Inventory/StockAdjustment.cs", "Inventory/StockPosting.cs", "Inventory/StockPosting.Negative.cs", "Inventory/StockPosting.Reversal.cs",
+        "Inventory/NegativeStock.cs",
+        "Inventory/Reservations/SqlReservationResolutionStore.cs",   // INERT Q-R7 resolution store: only takes the position lock (default refusal of tracked items kept; trackedItemsAccepted never set), posts nothing itself
+        "Inventory/StockAdjustment.cs", "Inventory/StockPosting.cs", "Inventory/StockPosting.Negative.cs", "Inventory/StockPosting.Reversal.cs",
     ];
 
     // The plan's list also names these; they only MIRROR the engine (derive or read its figures) and never call an entry point. They refuse tracked items by their own checks. If one starts calling the engine it must move to the list above.
