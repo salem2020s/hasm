@@ -24,3 +24,15 @@ Source: `docs/review-records/lb1-local-delivery-review-2026-12-15.md`. STATUS: b
 New public surface: `IUpdateTrialMigrator`, `IUpdateTrialProofs`, `UpdateTrialSchemaGate`, `UpdateTrialMigration.SweepOwnedTrialCopiesAsync`, `UpdateApplyPorts.WindowLocks` (optional last parameter). `UpdateTrialMigration.RunAsync` and `UpdateTrialSteps.Trial` signatures changed (no caller outside the tests). Out of scope and untouched: Program.cs, ApprovalRouting, Backup/*, CompanyDatabase/*, protected files, OfflineDrafts/Source.
 
 Mutation method: one source mutation at a time (H-1 live comparison disabled; H-2 a command removed from GuardRequired; M-1 unconditional drop; M-2 sweep drop removed; M-3 EnsureHeld returns early; M-4 not-a-directory check removed; M-5 audit finding discarded; L-2 catch-release removed; L-3 ambiguous branch changed; L-5 archive check removed), rebuild, run the named class(es), restore; the tree was clean afterwards.
+
+## Round 2: delta-review findings D-1..D-6 (branch `claude/lb1-corrections-2`, from 9499f17e)
+Executed: build 0 errors; `FullyQualifiedName~Update` 288 passed, 0 failed, 0 skipped; full `Hasm.Infrastructure.Tests` 6661 passed, 0 failed, 0 skipped. NOT RUN: all PostgreSQL facts; integration project not rebuilt in this round (its source unchanged). Program.cs unchanged.
+
+| Finding | Change | Test | Mutation (executed) |
+|---|---|---|---|
+| D-1 HIGH | classification from `AdminCommands` (82): `GuardRequired`, `ReadOnly` with reasons, `UpdateOwn`; `provision-company` guarded; case-label cross-check kept; REQUEST-001/PHASE-4.4 corrected | `D1_every_ApprovalRouting_AdminCommands_key_...` | remove provision-company: KILLED (1); remove audit-keygen (not a case label): KILLED (1) |
+| D-2 MEDIUM | `EnsureForResumeAsync` fail closed without holder (`window_locks_unavailable`); `Plan()` builds lock steps from `WindowLocks` | `D2_the_forward_resume_command_...`, `D2_the_rollback_command_...`, `D2_rollback_and_resume_refuse_...` (through the real commands) | rollback call removed: KILLED (2); resume call removed: KILLED (2); no-holder throw removed: KILLED (1); Plan ignores holder: KILLED (3) |
+| D-3 MEDIUM | `IsOpen` proves absence by listing the nearest existing ancestor; seam `IStateFileSystem` | `D3_an_inaccessible_state_directory_or_ancestor_...` (fake file system, no root dependence) | ancestor check removed: KILLED (1) |
+| D-4 LOW | `update-preflight` guarded | pin test | removed from guarded: KILLED (1) |
+| D-5 LOW | interface comment corrected; residual documented | `D5_a_half_copy_whose_own_cleanup_failed_...` | not-owned finding removed: KILLED (2) |
+| D-6 LOW | null live journal refused `trial_live_unreadable`; scope documented | `D6_an_unreadable_live_journal_...` | null check disabled: KILLED (1) |
