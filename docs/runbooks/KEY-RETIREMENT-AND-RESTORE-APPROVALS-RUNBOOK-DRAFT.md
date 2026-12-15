@@ -1,4 +1,4 @@
-# Key retirement and restore.execute approvals: operations runbook (DRAFT, T-IDN-004, D-655)
+# Key retirement and restore.execute approvals: operations runbook (DRAFT, T-IDN-004, D-656; STATUS PARTIAL: gates built and tested, not wired into any command)
 
 Status: DRAFT. Nothing here is activated. Both operations are fail closed today: `ApprovalOperationPolicy.Wired` is false for `encryption.key.retire` and `restore.execute`, and `RestoreSafeguards.CutoverAvailable` is false. No key can be retired and no restore cutover can run. This runbook describes the intended procedure once the activation steps below are separately authorised.
 
@@ -22,6 +22,8 @@ Per PHASE-4.3 slice 7 (D-144): request (typed acknowledgement), independent appr
 - Cooling-off and lifetime for both operations are unconfirmed defaults.
 - No refusal audit event code is allocated for gate refusals before a claim (key not retirable, report mismatch); only the framework's own events exist. Needs a code allocation.
 - `restore.execute` store (`restore_cutover` row with one cutover per approval) and S5-S7 stores are not built; claim and cutover state are not yet one transaction (slice 7b).
-- Q-BKP-002 (destination retire/attest/confirm_independence operations) needs schema or authorization rows and an allocated number: see the migration-request note in D-655; no migration here.
+- Q-BKP-002 (destination retire/attest/confirm_independence operations) needs schema or authorization rows and an allocated number: see the migration-request note in D-656; no migration here.
 - New permission codes: none added. Gap: no dedicated permission codes for requesting or approving these operations exist; the named-administrator login (D-099) is the only gate today.
+- The claim and the cutover state are not one transaction yet (D-144 target, slice 7b): today the gate only consumes the approval.
+- The report must be at most 15 minutes old when the gate is called (`KeyRetirementApprovalGate.MaxReportAge`, engineering default).
 - PostgreSQL-backed tests of the claim path with these payloads were not run in this task.

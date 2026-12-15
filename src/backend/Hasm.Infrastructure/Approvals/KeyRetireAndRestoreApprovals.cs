@@ -9,18 +9,19 @@ using Npgsql;
 namespace Hasm.Infrastructure.Approvals;
 
 /// <summary>
-/// T-IDN-004 (Phase 4.1 S8, D-655): the approval payload of <c>encryption.key.retire</c>. Bound to the exact key id and to the exact set of backup roots the retirement report was evaluated over, so an approval for one key (or for
+/// T-IDN-004 (Phase 4.1 S8, D-656): the approval payload of <c>encryption.key.retire</c>. Bound to the exact key id and to the exact set of backup roots the retirement report was evaluated over, so an approval for one key (or for
 /// a report over other roots) cannot retire another. Canonical JSON, fixed property order, ids and digests only: never key material.
 /// </summary>
 public static class KeyRetireApprovalPayload
 {
     public const string Kind = "encryption-key-retire";
 
-    /// <summary>SHA-256 (lowercase hex) of the sorted, distinct, ordinal root list, newline separated.</summary>
+    /// <summary>SHA-256 (lowercase hex) of the sorted, distinct, ordinal root list, each root length-prefixed (<c>&lt;utf8 byte count&gt;:&lt;root&gt;;</c>).</summary>
     public static string RootsDigest(IReadOnlyCollection<string> backupRoots)
     {
         if (backupRoots.Count == 0 || backupRoots.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("At least one backup root is required.", nameof(backupRoots));
-        var text = string.Join('\n', backupRoots.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        // length-prefixed (not delimiter-joined) so that no root containing a separator character can collide with another list
+        var text = string.Concat(backupRoots.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(r => Encoding.UTF8.GetByteCount(r).ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + r + ";"));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
@@ -63,14 +64,15 @@ public interface IApprovalClaimPort
     Task<string?> ClaimAsync(ApprovalOperation operation, ApprovalPayload payload, CancellationToken ct);
 }
 
-/// <summary>The production port: one system-database transaction that claims the request and commits the claim with its audit event (the framework's Executed event carries ids and the executor only). The executing user, when named, may be neither the approver nor the target.</summary>
-public sealed class ApprovalServiceClaimPort(ApprovalService approvals, AuditTrail trail, string systemConnectionString, Guid requestId, string executedBy, Guid? executorUserId) : IApprovalClaimPort
+/// <summary>The production port: one system-database transaction that claims the request and commits the claim with its audit event (the framework's Executed event carries ids and the executor only). The executing user is REQUIRED and may be neither the approver nor the target (audit 5.2 SA-01).</summary>
+public sealed class ApprovalServiceClaimPort(ApprovalService approvals, AuditTrail trail, string systemConnectionString, Guid requestId, string executedBy, Guid executorUserId) : IApprovalClaimPort
 {
     public async Task<string?> ClaimAsync(ApprovalOperation operation, ApprovalPayload payload, CancellationToken ct)
     {
         await using var conn = new NpgsqlConnection(systemConnectionString);
         await conn.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
+        if (executorUserId == Guid.Empty) return "executor_required";
         var claim = new ApprovalClaim(approvals, requestId, executedBy) { ExecutorUserId = executorUserId };
         var result = await approvals.ClaimAsync(conn, tx, claim, operation, payload, ct);
         if (!result.IsOk) return result.Code ?? "approval_refused";
@@ -98,10 +100,13 @@ public sealed record GatedApprovalOutcome(string? Code)
 /// (1) the operation must be wired (<see cref="ApprovalOperationPolicy.Wired"/>; false today, so production refuses <c>operation_not_wired</c>);
 /// (2) a freshly evaluated report (the re-check the report's scope limits require) must be complete, name the key and call it retirable;
 /// (3) the approval is claimed against a payload rebuilt from this key and these roots (independent approver, expiry, replay and payload binding are enforced by <see cref="ApprovalService.ClaimAsync"/>).
-/// This gate retires nothing: it authorises, and the caller performs the retirement. No retirement command exists yet.
+/// This gate retires nothing: it authorises, and the caller performs the retirement. STATUS PARTIAL: the gate is built and tested but not wired into any command (no retirement command exists yet).
 /// </summary>
-public sealed class KeyRetirementApprovalGate(IApprovalClaimPort port, Func<bool>? operationWired = null)
+public sealed class KeyRetirementApprovalGate(IApprovalClaimPort port, TimeProvider clock, Func<bool>? operationWired = null)
 {
+    /// <summary>The oldest a retirement report may be when the gate is called (a report is a statement about one moment only; retiring must follow a fresh re-check). Not an accounting rule: a configurable engineering default, 15 minutes.</summary>
+    public static readonly TimeSpan MaxReportAge = TimeSpan.FromMinutes(15);
+
     private readonly Func<bool> wired = operationWired ?? (() => ApprovalOperationPolicy.For(ApprovalOperation.EncryptionKeyRetire).Wired);
 
     public async Task<GatedApprovalOutcome> AuthorizeAsync(KeyRetirementReport freshReport, string keyId, IReadOnlyCollection<string> backupRoots, CancellationToken ct = default)
@@ -109,8 +114,11 @@ public sealed class KeyRetirementApprovalGate(IApprovalClaimPort port, Func<bool
         if (!wired()) return GatedApprovalOutcome.Refuse("operation_not_wired");
         if (!KekRing.IsValidKeyId(keyId)) return GatedApprovalOutcome.Refuse("key_id_invalid");
         if (backupRoots.Count == 0) return GatedApprovalOutcome.Refuse("no_backup_root");
+        if (backupRoots.Any(string.IsNullOrWhiteSpace)) return GatedApprovalOutcome.Refuse("backup_root_invalid");
         var roots = backupRoots.ToHashSet(StringComparer.Ordinal);
         if (!roots.SetEquals(freshReport.BackupRootsScanned)) return GatedApprovalOutcome.Refuse("report_roots_mismatch");
+        var age = clock.GetUtcNow() - freshReport.GeneratedUtc;
+        if (age > MaxReportAge || age < TimeSpan.FromMinutes(-1)) return GatedApprovalOutcome.Refuse("report_stale");   // also a report dated in the future (beyond one minute of clock skew)
         if (!freshReport.Complete || !freshReport.BackupScopeAttested) return GatedApprovalOutcome.Refuse("report_incomplete");
         var entry = freshReport.Keys.FirstOrDefault(k => string.Equals(k.KeyId, keyId, StringComparison.Ordinal));
         if (entry is not { Present: true, Retirable: true }) return GatedApprovalOutcome.Refuse("key_not_retirable");
@@ -122,7 +130,7 @@ public sealed class KeyRetirementApprovalGate(IApprovalClaimPort port, Func<bool
 /// <summary>
 /// The gate of the live restore cutover (<c>restore.execute</c>, PHASE-4.3 slice 7, D-144). Closed twice: the cutover code gate (<c>restore_cutover_unavailable</c>, <see cref="RestoreSafeguards.CutoverAvailable"/>, today false) and the
 /// operation wiring (<c>operation_not_wired</c>). The claim happens at the START of execution and a reversed cutover leaves the approval consumed (D-144 deviation from the retry rule of PHASE-4.1 section 7): <see cref="ApprovalIsSingleUseEvenOnReversal"/>.
-/// This gate switches nothing.
+/// This gate switches nothing. STATUS PARTIAL: built and tested, not wired into any command (the restore-cutover commands are closed); the claim and the cutover state are not one transaction yet (D-144 target, slice 7b).
 /// </summary>
 public sealed class RestoreExecuteApprovalGate(IApprovalClaimPort port, Func<bool>? cutoverAvailable = null, Func<bool>? operationWired = null)
 {
