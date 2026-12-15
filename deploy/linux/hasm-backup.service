@@ -1,6 +1,7 @@
 # LW-M20 M-F (T-LNX-004): nightly backup run by Hasm.Admin (docs/DEVELOPMENT.md "Scheduling"). NOT VERIFIED on a real Linux server.
 [Unit]
 Description=HASM backup run
+Wants=network-online.target
 After=network-online.target
 
 [Service]

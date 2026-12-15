@@ -44,7 +44,12 @@ rc=0; bash "$root/scripts/linux/build-package.sh" --out "$tmp/full" >/dev/null 2
 if [ "$rc" -eq 1 ]; then ok "$desc"; else bad "$desc (rc $rc)"; fi
 
 desc="install-layout --dry-run changes nothing and names every step"
-mkdir -p "$tmp/pkg/api" "$tmp/pkg/admin" && cp -R "$root/deploy" "$tmp/pkg/deploy"
+mkpkg() {   # scratch package with a correct manifest, built the same way as build-package.sh
+  rm -rf "$1"; mkdir -p "$1/api" "$1/admin" "$1/scripts" && cp -R "$root/deploy" "$1/deploy"
+  : > "$1/api/Hasm.Api.dll"; printf 'x' > "$1/admin/Hasm.Admin.dll"; printf 'two words' > "$1/api/file with spaces.txt"
+  ( cd "$1" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 --no-run-if-empty sha256sum -- > SHA256SUMS )
+}
+mkpkg "$tmp/pkg"
 out="$(bash "$root/scripts/linux/install-layout.sh" --package "$tmp/pkg" --dry-run 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && echo "$out" | grep -q "DRY-RUN: install -m 0644 .*hasm-api.service" && echo "$out" | grep -q "DRY-RUN: systemd-tmpfiles"; then ok "$desc"; else bad "$desc"; fi
 desc="install-layout never enables or starts a service"
@@ -52,6 +57,26 @@ if echo "$out" | grep -q "DRY-RUN: systemctl \(enable\|start\)"; then bad "$desc
 desc="install-layout refuses a directory that is not a package"
 rc=0; bash "$root/scripts/linux/install-layout.sh" --package "$tmp" --dry-run >/dev/null 2>&1 || rc=$?
 if [ "$rc" -eq 2 ]; then ok "$desc"; else bad "$desc (rc $rc)"; fi
+
+desc="dry-run of a package with whitespace file names passes integrity"
+if echo "$out" | grep -q "DRY-RUN: cp -R"; then ok "$desc"; else bad "$desc"; fi
+
+# integrity refusals: exit 4, and not a single DRY-RUN action line may be printed before the refusal
+refuse() {   # $1 = description; package prepared in $tmp/bad
+  desc="integrity refuses: $1"; rc=0
+  o="$(bash "$root/scripts/linux/install-layout.sh" --package "$tmp/bad" --dry-run 2>&1)" || rc=$?
+  if [ "$rc" -eq 4 ] && ! echo "$o" | grep -q "DRY-RUN"; then ok "$desc"; else bad "$desc (rc $rc)"; fi
+}
+mkpkg "$tmp/bad"; rm "$tmp/bad/SHA256SUMS"; refuse "missing manifest"
+mkpkg "$tmp/bad"; : > "$tmp/bad/SHA256SUMS"; refuse "empty manifest"
+mkpkg "$tmp/bad"; echo "not a manifest line" > "$tmp/bad/SHA256SUMS"; refuse "invalid manifest line"
+mkpkg "$tmp/bad"; printf 'y' > "$tmp/bad/admin/Hasm.Admin.dll"; refuse "tampered file"
+mkpkg "$tmp/bad"; printf 'z' > "$tmp/bad/api/file with spaces.txt"; refuse "tampered file with whitespace in the name"
+mkpkg "$tmp/bad"; rm "$tmp/bad/api/Hasm.Api.dll"; refuse "missing file"
+mkpkg "$tmp/bad"; : > "$tmp/bad/api/extra.dll"; refuse "extra file"
+mkpkg "$tmp/bad"; ln -s /etc/passwd "$tmp/bad/api/link.dll"; refuse "symlink"
+mkpkg "$tmp/bad"; h="$(printf 'x' | sha256sum | cut -d' ' -f1)"; printf '%s  ./../escape\n' "$h" >> "$tmp/bad/SHA256SUMS"; refuse "dot-dot path in manifest"
+mkpkg "$tmp/bad"; head -n 1 "$tmp/bad/SHA256SUMS" >> "$tmp/bad/SHA256SUMS"; refuse "duplicate manifest entry"
 
 desc="check-postgres refuses a non-validating TLS mode before any connection"
 printf 'Hasm__Database__SslMode=Require\nHasm__Database__Password=canary-not-a-secret\n' > "$tmp/bad.env"

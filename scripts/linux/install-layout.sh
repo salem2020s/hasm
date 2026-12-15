@@ -17,6 +17,34 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$pkg" ] && [ -d "$pkg/api" ] && [ -d "$pkg/admin" ] && [ -d "$pkg/deploy/linux" ] || { echo "not a package directory: $pkg" >&2; exit 2; }
 
+# Pre-install integrity validation: runs BEFORE any privileged or changing action, also in --dry-run. Exit 4 on any failure.
+# SHA256SUMS lives inside the package, so this detects damage and accidental tampering only. It is NOT authenticity:
+# verify the archive .sha256 you obtained through a separate trusted channel before extracting.
+fail_integrity() { echo "package integrity check failed: $1" >&2; exit 4; }
+verify_package() {
+  local m="$pkg/SHA256SUMS" tmp line rel
+  [ -f "$m" ] && [ ! -L "$m" ] || fail_integrity "SHA256SUMS missing or not a regular file"
+  [ -z "$(find "$pkg" ! -type f ! -type d -print -quit)" ] || fail_integrity "symlink or special file in the package"
+  [ -z "$(find "$pkg" -name '*
+*' -print -quit)" ] || fail_integrity "a file name contains a newline"
+  [ -s "$m" ] || fail_integrity "SHA256SUMS is empty"
+  tmp="$(mktemp -d)"
+  # every manifest line must be exactly: 64 lowercase hex, two spaces, ./relative path without dot-dot components
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" =~ ^[0-9a-f]{64}\ \ \./[^[:cntrl:]\\]+$ ]] || { rm -rf "$tmp"; fail_integrity "invalid manifest line"; }
+    rel="${line:66}"
+    case "/$rel/" in */../*|*/./*|*//*) rm -rf "$tmp"; fail_integrity "unsafe path in manifest: $rel" ;; esac
+    printf '%s\n' "$rel"
+  done < "$m" | LC_ALL=C sort > "$tmp/listed" || { rm -rf "$tmp"; fail_integrity "invalid manifest"; }
+  [ -s "$tmp/listed" ] || { rm -rf "$tmp"; fail_integrity "invalid manifest"; }
+  [ "$(uniq -d "$tmp/listed" | wc -l)" -eq 0 ] || { rm -rf "$tmp"; fail_integrity "duplicate manifest entry"; }
+  ( cd "$pkg" && find . -type f ! -path ./SHA256SUMS | LC_ALL=C sort ) > "$tmp/actual"
+  if ! cmp -s "$tmp/listed" "$tmp/actual"; then rm -rf "$tmp"; fail_integrity "files missing from or extra to the manifest"; fi
+  if ! ( cd "$pkg" && sha256sum --check --strict --quiet SHA256SUMS ) >/dev/null 2>&1; then rm -rf "$tmp"; fail_integrity "checksum mismatch (tampered or damaged file)"; fi
+  rm -rf "$tmp"
+}
+verify_package
+
 run() { if [ "$dry" -eq 1 ]; then echo "DRY-RUN: $*"; else "$@"; fi; }
 
 if [ "$dry" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then echo "run as root (or use --dry-run)" >&2; exit 1; fi
