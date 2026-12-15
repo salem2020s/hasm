@@ -100,14 +100,33 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
         Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.IsOpen(Path.GetFullPath(Path.Combine(dir, "p", "state")), fs)).Code);
     }
 
+    /// <summary>F-1: a REQUIRED, NON-NULLABLE <see cref="UpdateWindowLockHolder"/> parameter (no default, annotation not nullable).</summary>
+    internal static bool IsRequiredNonNullableHolder(System.Reflection.ParameterInfo p) =>
+        p.ParameterType == typeof(UpdateWindowLockHolder) && !p.HasDefaultValue && new System.Reflection.NullabilityInfoContext().Create(p).WriteState == System.Reflection.NullabilityState.NotNull;
+
+    private static void Good(UpdateWindowLockHolder holder) { }
+    private static void Nullable(UpdateWindowLockHolder? holder) { }
+    private static void Defaulted(UpdateWindowLockHolder? holder = null) { }
+    private static void Other(string holder) { }
+
+    [Fact]
+    public void F1_the_holder_requirement_predicate_accepts_only_a_required_non_nullable_parameter()
+    {
+        System.Reflection.ParameterInfo P(string method) => typeof(UpdateOpenMarkerGuardTests).GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetParameters()[0];
+        Assert.True(IsRequiredNonNullableHolder(P(nameof(Good))));
+        Assert.False(IsRequiredNonNullableHolder(P(nameof(Nullable))));
+        Assert.False(IsRequiredNonNullableHolder(P(nameof(Defaulted))));
+        Assert.False(IsRequiredNonNullableHolder(P(nameof(Other))));
+    }
+
     [Fact]
     public void E3_the_apply_stays_fail_closed_without_a_window_lock_holder_until_CreateAsync_requires_one()
     {
-        // The readiness item may be removed ONLY together with a CreateAsync that REQUIRES the holder (like approval and audit). Plan() without a holder has no lock steps.
+        // The readiness item may be removed ONLY together with a CreateAsync that REQUIRES a non-nullable holder (like approval and audit). Plan() without a holder has no lock steps.
         var removed = !UpdateApplyReadiness.UnbuiltPrerequisites.Contains("run_retention_restore_provisioning_locks");
         var create = typeof(UpdateDatabasePorts).GetMethod(nameof(UpdateDatabasePorts.CreateAsync))!;
-        var requires = create.GetParameters().Any(p => p.ParameterType == typeof(UpdateWindowLockHolder) && !p.HasDefaultValue);
-        Assert.True(!removed || requires, "run_retention_restore_provisioning_locks was removed from the readiness list but CreateAsync does not require the window lock holder");
+        var requires = create.GetParameters().Any(IsRequiredNonNullableHolder);
+        Assert.True(!removed || requires, "run_retention_restore_provisioning_locks was removed from the readiness list but CreateAsync does not require a non-nullable window lock holder");
     }
 
     [Fact]
@@ -121,9 +140,9 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
         Assert.All(readOnly.Concat(own), kv => Assert.False(string.IsNullOrWhiteSpace(kv.Value)));                     // a stated reason for every exemption
         var classified = guarded.Concat(readOnly.Keys).Concat(own.Keys).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(admin.OrderBy(c => c, StringComparer.Ordinal), classified.OrderBy(c => c, StringComparer.Ordinal));    // a new command fails until classified; a stale name fails too
-        Assert.Contains("provision-company", guarded);
+        Assert.Contains("provision-company", guarded);                                                                      // creates and migrates a company database
         Assert.Contains("backup-retention-plan", guarded);                                                                  // E-1: writes system audit event 2014 and the checkpoint
-        Assert.DoesNotContain("backup-retention-plan", readOnly.Keys);                                                                      // creates and migrates a company database
+        Assert.DoesNotContain("backup-retention-plan", readOnly.Keys);
         foreach (var k in new[] { "audit-keygen", "encryption-keygen", "backup-recovery-keygen", "identity-tag", "update-preflight" }) Assert.Contains(k, guarded);
         // cross-check: every `case "<command>"` label of Program.cs is a classified command (the dispatch cannot add a command outside the register)
         var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
