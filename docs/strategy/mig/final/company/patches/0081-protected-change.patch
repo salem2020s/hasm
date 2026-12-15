@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
-index 93b11e37e..3825c4f2e 100644
+index 399fb862c..e60aa7749 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -151,6 +151,8 @@ jobs:
+@@ -153,6 +153,8 @@ jobs:
          run: node tools/schema/company-0079-stock-reservations.cjs --check
        - name: Verify the company 0080 (recurring template, T-PRT-002) generated schema is current
          run: node tools/schema/company-0080-recurring-template.cjs --check

@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
-index 1422d7ebb..15581f84c 100644
+index 083beecad..669e8ff2b 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -155,6 +155,8 @@ jobs:
+@@ -157,6 +157,8 @@ jobs:
          run: node tools/schema/company-0081-reversal-dimension-guard.cjs --check
        - name: Verify the company 0082 (FX rate sources and monetary classification, T-FX-001) generated schema is current
          run: node tools/schema/company-0082-fx-rate-sources.cjs --check

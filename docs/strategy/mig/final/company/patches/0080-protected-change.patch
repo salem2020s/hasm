@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
-index 4c881cd1a..93b11e37e 100644
+index adbfb01c7..399fb862c 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -149,6 +149,8 @@ jobs:
+@@ -151,6 +151,8 @@ jobs:
          run: node tools/schema/company-0078-report-designer.cjs --check
        - name: Verify the company 0079 (stock reservations, T-INV-003) generated schema is current
          run: node tools/schema/company-0079-stock-reservations.cjs --check
@@ -131,7 +131,7 @@ index 000000000..17cbf0514
 +}
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0080_company_recurring_template.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0080_company_recurring_template.sql
 new file mode 100644
-index 000000000..864a0e12b
+index 000000000..c76ca734a
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0080_company_recurring_template.sql
 @@ -0,0 +1,113 @@
@@ -250,7 +250,7 @@ index 000000000..864a0e12b
 +CREATE TRIGGER r_b9a5a221 BEFORE UPDATE OF c_534a3649 ON t_b0b1603a FOR EACH ROW WHEN (NEW.c_534a3649 = 1 AND OLD.c_534a3649 IS DISTINCT FROM 1) EXECUTE FUNCTION f_cec5ebd1();
 diff --git a/tools/schema/company-0080-recurring-template.cjs b/tools/schema/company-0080-recurring-template.cjs
 new file mode 100644
-index 000000000..e6837b195
+index 000000000..200617987
 --- /dev/null
 +++ b/tools/schema/company-0080-recurring-template.cjs
 @@ -0,0 +1,127 @@
