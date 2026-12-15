@@ -42,7 +42,7 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-RPT-005, 006 | IN-PROGRESS | examined: design engine refuses design_mixed_currency (existing tests); persistence 0078 not authorized |
 | T-RPT-001, 007 | NOT-STARTED | 001 needs AR-004/SAL-001 statement source; 007 needs specialist/D-634 gate |
 | T-PRT-001 | IN-PROGRESS | child: print label resolver fail-closed tests (V3PrintLabelResolverFailClosedTests 9/9); permitted-name paths are PG facts (CommercialPrintSourceTests); P20 review/Cloud wiring pending |
-| T-PRT-003 | NOT-STARTED | |
+| T-PRT-003 | IN-PROGRESS | child slice delivered: V3PrintDictionaryCoverageTests (12/12; builders fill exactly the dictionary allow-lists, lifecycle status/finality, unknown type null); designer/preview UI children still unexamined |
 | T-PRT-002 | IN-PROGRESS | I02 slice delivered earlier |
 | T-QA-005, T-QA-006 | BLOCKED | no reserved e2e path and no Cloud real-backend runner; NEEDS N-10 (restore itself external per ledger) |
 | T-QA-001..003, 008 | NOT-STARTED | |
