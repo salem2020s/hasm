@@ -1,5 +1,7 @@
 """V09 offline tests: no SDK requests, no network, no actual project modification."""
 import json
+import hashlib
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
@@ -113,6 +115,70 @@ class CapabilityTests(unittest.TestCase):
         with self.assertRaises(SystemExit): c.parse_args(args)
         self.assertTrue(c.parse_args(args+['--autocontinue','unlimited']).start)
         self.assertTrue(c.parse_args(['--supervised','--workdir','/home/salem/hasm-local/LW-V4','--phase-check']).phase_check)
+
+class E2ECapabilityTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root=Path(self.tmp.name)
+        worker=root/'LW-V4'; worker.mkdir()
+        kit=root/'kit'; kit.mkdir()
+        self.runner=kit/c.E2E_KIT
+        self.runner.write_bytes(b'owner-reviewed runner')
+        self.receipt=self.runner.with_suffix('.sha256')
+        self.receipt.write_text(hashlib.sha256(self.runner.read_bytes()).hexdigest())
+        m=manifest(); m['capabilities']=['real-backend-e2e']
+        self.s={'cwd':str(worker),'linux':str(worker),'task':'LW-V4','allowed':[],'phase_manifest':m}
+
+    def test_exact_aliases_only(self):
+        for suite in ('smoke','v4','all'):
+            self.assertTrue(c.bash_decision(self.s,'hasm-e2e '+suite)[0])
+        for cmd in ('hasm-e2e --help','hasm-e2e smoke extra','hasm-e2e all | cat','hasm-e2e smoke > /dev/null','hasm-e2e smoke; git push','hasm-e2e  smoke','bash ../kit/run-local-v4-e2e.sh LW-V4 all'):
+            self.assertFalse(c.bash_decision(self.s,cmd)[0],cmd)
+
+    def test_requires_pinned_capability_and_v4(self):
+        self.s['phase_manifest']['capabilities']=[]
+        self.assertFalse(c.bash_decision(self.s,'hasm-e2e smoke')[0])
+        self.s['phase_manifest']['capabilities']=['real-backend-e2e']
+        self.s['task']='LW-V3'
+        self.assertFalse(c.bash_decision(self.s,'hasm-e2e smoke')[0])
+
+    def test_missing_or_changed_runner_refused(self):
+        self.runner.write_bytes(b'changed')
+        self.assertFalse(c.bash_decision(self.s,'hasm-e2e smoke')[0])
+        self.runner.unlink()
+        self.assertFalse(c.bash_decision(self.s,'hasm-e2e smoke')[0])
+
+    def test_missing_receipt_and_symlink_refused(self):
+        self.receipt.unlink()
+        self.assertFalse(c.bash_decision(self.s,'hasm-e2e smoke')[0])
+        self.receipt.write_text(hashlib.sha256(self.runner.read_bytes()).hexdigest())
+        other=self.runner.with_name('other.sh'); self.runner.rename(other)
+        self.runner.symlink_to(other)
+        self.assertFalse(c.bash_decision(self.s,'hasm-e2e smoke')[0])
+
+    def test_hook_rewrites_only_fixed_command(self):
+        from unittest.mock import AsyncMock
+        data={'tool_name':'Bash','tool_input':{'command':'hasm-e2e v4'}}
+        with patch.object(c,'worker_guard_async',new=AsyncMock(return_value={})):
+            result=asyncio.run(c.supervised_guard_async(self.s,data))
+        out=result['hookSpecificOutput']
+        self.assertEqual(out['permissionDecision'],'allow')
+        self.assertEqual(out['updatedInput']['timeout'],c.PG_TIMEOUT_MS)
+        import shlex
+        argv=shlex.split(out['updatedInput']['command'])
+        self.assertEqual(argv[:2],['/usr/bin/env','-i'])
+        self.assertEqual(argv[-3:],[str(self.runner),'LW-V4','v4'])
+
+    def test_hook_refuses_changed_runner(self):
+        from unittest.mock import AsyncMock
+        self.runner.write_bytes(b'changed')
+        with patch.object(c,'worker_guard_async',new=AsyncMock(return_value={})):
+            result=asyncio.run(c.supervised_guard_async(self.s,{'tool_name':'Bash','tool_input':{'command':'hasm-e2e all'}}))
+        self.assertEqual(result['hookSpecificOutput']['permissionDecision'],'deny')
+
+    def test_capability_is_valid_manifest(self):
+        self.assertEqual(c.parse_phase_manifest(json.dumps(self.s['phase_manifest']),'LW-V4'),self.s['phase_manifest'])
 
 
 if __name__=='__main__': unittest.main()
