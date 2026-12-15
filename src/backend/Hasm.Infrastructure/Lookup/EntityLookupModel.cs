@@ -42,8 +42,8 @@ public sealed record EntityLookupOption(Guid Id, string Label);
 /// <summary><paramref name="Scope"/> is the canonical lookup scope the answer was computed for (the client compares it to its own <c>lookupScope</c>); <paramref name="NextCursor"/> is opaque and null on the last page.</summary>
 public sealed record EntityLookupPage(IReadOnlyList<EntityLookupOption> Items, string? NextCursor, string Scope);
 
-/// <summary>The caller's visibility, resolved from the effective permissions on every call. null lists mean "no restriction" (company-wide); an empty list never reaches a store (the service denies first).</summary>
-public sealed record LookupRestriction(IReadOnlyList<Guid>? Primary, IReadOnlyList<Guid>? Purchase, IReadOnlyList<Guid>? Sales, bool BankViaReconciliation, Guid? ScopeBranch);
+/// <summary>The caller's visibility (for bank accounts and bank sessions <c>Primary</c> is the branches of the cash account view), resolved from the effective permissions on every call. null lists mean "no restriction" (company-wide); an empty list never reaches a store (the service denies first).</summary>
+public sealed record LookupRestriction(IReadOnlyList<Guid>? Primary, IReadOnlyList<Guid>? Purchase, IReadOnlyList<Guid>? Sales, Guid? ScopeBranch);
 
 public sealed record LookupPosition(string SortKey, Guid Id);
 

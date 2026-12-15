@@ -114,3 +114,6 @@ The loader refuses gaps: 0078 merges only after 0076 (S6 clearing register rev6)
 
 ## Reservation-resolution SQL store PostgreSQL facts (2026-12-15)
 `patches/pg-tests-resv-resolution-store.patch` sha256 6eded886e4eb89e07d87f7efa0b0640edd6646ba9a52169108626162932baf70 (9 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-RESV-RESOLUTION-STORE.md` (line NOT applied); report `docs/review-records/resv-resolution-sqlstore-report-2026-12-15.md`.
+
+## N-4 entity lookup PostgreSQL facts (after the Opus review M-2)
+`patches/pg-tests-n4-entity-lookup.patch` sha256 6235e057e5ddf79ef2496b385187dfe197ca7b580bc6c50fe35ea6d3a0a8b848 (10 facts in ONE new file `EntityLookupPostgresTests.cs`, built and discovered, NOT executed; needs no migration beyond the existing chain). Registry request: add `EntityLookupPostgresTests` 10 to the expected-count registry of `.github/workflows/backend.yml` (lead; counts by source discovery, to be corrected by `cloud-validate.sh` if execution differs).

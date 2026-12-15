@@ -59,26 +59,32 @@ public sealed class EntityLookupService(IEntityLookupPermissions permissions, IE
     private static bool TryN(string s, out Guid id) { id = default; return s.Length == 32 && Guid.TryParseExact(s, "N", out id) && id != Guid.Empty; }
 
     /// <summary>Null when the scope is not the caller's: another company, a malformed text, a branch the caller holds no grant on (or that does not exist). The caller answers <see cref="Unavailable"/> for null.</summary>
-    private async Task<(Guid? Branch, string Canonical)?> ValidateScopeAsync(Guid companyId, EffectivePermissions eff, string? scope, CancellationToken ct)
+    private async Task<(Guid? Branch, string Canonical)?> ValidateScopeAsync(Guid companyId, EffectivePermissions eff, string? scope, bool branchAware, CancellationToken ct)
     {
         if (!TryParseScope(scope, out var scopeCompany, out var branch)) return null;
+        var echo = branch;
         if (!string.IsNullOrEmpty(scope) && scopeCompany != companyId) return null;
+        // L-1: a company-scoped kind has no branch dimension: the branch part is ignored (shape-checked only), with no grant or existence lookup, so it cannot be used to probe branch ids
+        if (!branchAware) branch = null;
         if (branch is { } b)
         {
             var holds = eff.Grants.Any(g => g.Scope == ScopeKind.Company) || eff.Grants.Any(g => g.Scope == ScopeKind.Branch && g.ScopeId == b);
             if (!holds || !await store.BranchExistsAsync(companyId, b, ct)) return null;
         }
-        return (branch, FormatScope(companyId, branch));
+        return (branch, FormatScope(companyId, branch ?? echo));
     }
 
     // ------------------------------------------------------------------------------------------------------------- permission and scope rules per kind
+
+    /// <summary>The kinds a branch scope narrows (and for which the branch must be held and exist).</summary>
+    internal static bool BranchAware(EntityLookupKind kind) => kind is EntityLookupKind.Branch or EntityLookupKind.Warehouse or EntityLookupKind.BankAccount or EntityLookupKind.BankSession or EntityLookupKind.Document;
 
     private static IReadOnlyList<Guid>? HeldAt(EffectivePermissions eff, string code, ScopeKind kind) =>
         eff.Has(code, ScopeTarget.Company) ? null : [.. eff.Grants.Where(g => g.Scope == kind && g.ScopeId is not null && g.Permissions.Contains(code)).Select(g => g.ScopeId!.Value).Distinct()];
 
     /// <summary>A company-scoped resource: only a company-wide grant of the existing view code counts (a narrower grant never widens it).</summary>
     private static LookupRestriction? CompanyWide(EffectivePermissions eff, string code, Guid? scopeBranch) =>
-        eff.Has(code, ScopeTarget.Company) ? new LookupRestriction(null, null, null, false, scopeBranch) : null;
+        eff.Has(code, ScopeTarget.Company) ? new LookupRestriction(null, null, null, scopeBranch) : null;
 
     /// <summary>The visibility of a kind for this caller, or null (denied). Reuses the existing read permission and scope granularity of the resource.</summary>
     internal static LookupRestriction? Resolve(EntityLookupKind kind, EffectivePermissions eff, Guid? scopeBranch)
@@ -86,29 +92,32 @@ public sealed class EntityLookupService(IEntityLookupPermissions permissions, IE
         switch (kind)
         {
             case EntityLookupKind.Branch:
-                { var p = HeldAt(eff, PermissionCatalog.Codes.BranchesView, ScopeKind.Branch); return p is { Count: 0 } ? null : new LookupRestriction(p, null, null, false, scopeBranch); }
+                { var p = HeldAt(eff, PermissionCatalog.Codes.BranchesView, ScopeKind.Branch); return p is { Count: 0 } ? null : new LookupRestriction(p, null, null, scopeBranch); }
             case EntityLookupKind.Warehouse:
-                { var p = HeldAt(eff, PermissionCatalog.Codes.WarehousesView, ScopeKind.Warehouse); return p is { Count: 0 } ? null : new LookupRestriction(p, null, null, false, scopeBranch); }
+                { var p = HeldAt(eff, PermissionCatalog.Codes.WarehousesView, ScopeKind.Warehouse); return p is { Count: 0 } ? null : new LookupRestriction(p, null, null, scopeBranch); }
             case EntityLookupKind.Party: return CompanyWide(eff, PermissionCatalog.Codes.PartiesView, null);
             case EntityLookupKind.Item: return CompanyWide(eff, PermissionCatalog.Codes.ItemsView, null);
             case EntityLookupKind.ItemGroup: return CompanyWide(eff, PermissionCatalog.Codes.ItemGroupsView, null);
             case EntityLookupKind.Account: return CompanyWide(eff, PermissionCatalog.Codes.AccountsView, null);
             case EntityLookupKind.CostCenter: return CompanyWide(eff, PermissionCatalog.Codes.CostCentersView, null);
             case EntityLookupKind.FiscalYear: return CompanyWide(eff, PermissionCatalog.Codes.FiscalYearsView, null);
-            case EntityLookupKind.BankSession: return CompanyWide(eff, PermissionCatalog.Codes.ReconciliationView, null);
+            case EntityLookupKind.BankSession:
             case EntityLookupKind.BankAccount:
                 {
-                    // the bank accounts of the branches the caller may view cash accounts on, or every bank account for the company-wide (privileged) reconciliation viewer, whose reports already name them
-                    var viaReconciliation = eff.Has(PermissionCatalog.Codes.ReconciliationView, ScopeTarget.Company);
+                    // M-1 (Opus review, lead decision, fail closed): the names of a bank account are readable today only through the per-branch cash account view; no report or session body carries them, so the lookup
+                    // reuses exactly that rule and NEVER widens it (no company-wide reconciliation shortcut). A bank session additionally needs the company-wide reconciliation view (its own read rule) and is listed
+                    // only when its bank account's branch is one the caller may view cash accounts on; a session whose account is not visible is not returned and gets no label (hidden equals unknown).
                     var branches = HeldAt(eff, PermissionCatalog.Codes.CashAccountsView, ScopeKind.Branch);
-                    return !viaReconciliation && branches is { Count: 0 } ? null : new LookupRestriction(branches, null, null, viaReconciliation, scopeBranch);
+                    if (branches is { Count: 0 }) return null;
+                    if (kind == EntityLookupKind.BankSession && !eff.Has(PermissionCatalog.Codes.ReconciliationView, ScopeTarget.Company)) return null;
+                    return new LookupRestriction(branches, null, null, scopeBranch);
                 }
             case EntityLookupKind.Document:
                 {
                     // the same rule as the document list: commercial view per branch AND, per family, the purchasing or sales view per branch (a family the caller may not view contributes nothing)
                     var commercial = HeldAt(eff, PermissionCatalog.Codes.CommercialView, ScopeKind.Branch);
                     if (commercial is { Count: 0 }) return null;
-                    return new LookupRestriction(commercial, HeldAt(eff, PermissionCatalog.Codes.PurchasingView, ScopeKind.Branch), HeldAt(eff, PermissionCatalog.Codes.SalesView, ScopeKind.Branch), false, scopeBranch);
+                    return new LookupRestriction(commercial, HeldAt(eff, PermissionCatalog.Codes.PurchasingView, ScopeKind.Branch), HeldAt(eff, PermissionCatalog.Codes.SalesView, ScopeKind.Branch), scopeBranch);
                 }
             default: return null;   // RecurringTemplate: no table, no permission to reuse (gap), never answers
         }
@@ -120,7 +129,7 @@ public sealed class EntityLookupService(IEntityLookupPermissions permissions, IE
     {
         if (!EntityLookupKinds.TryParse(request.Kind, out var kind) || !EntityLookupKinds.IsSupported(kind)) return Hidden<EntityLookupPage>();
         var eff = await permissions.GetAsync(userId, companyId, ct);
-        if (await ValidateScopeAsync(companyId, eff, request.Scope, ct) is not { } scope) return Hidden<EntityLookupPage>();
+        if (await ValidateScopeAsync(companyId, eff, request.Scope, BranchAware(kind), ct) is not { } scope) return Hidden<EntityLookupPage>();
         if (Resolve(kind, eff, scope.Branch) is not { } restriction) return Hidden<EntityLookupPage>();
 
         // input is judged only AFTER the caller is known to be allowed to ask
@@ -149,7 +158,7 @@ public sealed class EntityLookupService(IEntityLookupPermissions permissions, IE
     {
         if (!EntityLookupKinds.TryParse(kindName, out var kind) || !EntityLookupKinds.IsSupported(kind)) return Hidden<IReadOnlyDictionary<Guid, string>>();
         var eff = await permissions.GetAsync(userId, companyId, ct);
-        if (await ValidateScopeAsync(companyId, eff, scope, ct) is not { } sc) return Hidden<IReadOnlyDictionary<Guid, string>>();
+        if (await ValidateScopeAsync(companyId, eff, scope, BranchAware(kind), ct) is not { } sc) return Hidden<IReadOnlyDictionary<Guid, string>>();
         if (Resolve(kind, eff, sc.Branch) is not { } restriction) return Hidden<IReadOnlyDictionary<Guid, string>>();
         if (!TryLang(lang, out var l)) return ConfigResult<IReadOnlyDictionary<Guid, string>>.Invalid([new("lang", "invalid")]);
         var distinct = (ids ?? []).Where(i => i != Guid.Empty).Distinct().ToList();
