@@ -7,6 +7,8 @@ public static class ExpectedTaxRefusal
     public const string SourceNotConfigured = "expected_tax_source_not_configured";
     /// <summary>A configured authoritative source disagrees with the invoice tax (E-2: the sealed order tax is not the authority, so this is NOT <c>tax_differs_from_order</c>).</summary>
     public const string DiffersFromExpectedSource = "tax_differs_from_expected_source";
+    /// <summary>A source answered without a usable result (threw, returned nothing, a negative tax, or no evidence reference for the immutable snapshot). A seam never accepts an answer it cannot evidence: fail closed.</summary>
+    public const string SourceAnswerUnusable = "expected_tax_source_answer_unusable";
 }
 
 /// <summary>What the source is asked about: one cleared receipt line of one supplier invoice line.</summary>
@@ -47,8 +49,12 @@ public static class ExpectedTaxGate
             var r = receipts.FirstOrDefault(x => x.ReceiptDocumentId == l.ReceiptDocumentId && x.LineNo == l.ReceiptLineNo);
             var taxed = l.BaseTax > 0m || (r is not null && (r.ExpectedTax > 0m || r.TaxId is not null));
             if (!taxed) continue;
-            var a = source.Resolve(new(l.ReceiptDocumentId, l.ReceiptLineNo, r?.TaxId, l.BaseNet, l.BaseTax, taxPoint));
+            ExpectedTaxResult? a;
+            try { a = source.Resolve(new(l.ReceiptDocumentId, l.ReceiptLineNo, r?.TaxId, l.BaseNet, l.BaseTax, taxPoint)); }
+            catch (Exception) { return ExpectedTaxRefusal.SourceAnswerUnusable; }
+            if (a is null) return ExpectedTaxRefusal.SourceAnswerUnusable;
             if (!a.Resolved) return a.RefusalCode ?? ExpectedTaxRefusal.SourceNotConfigured;
+            if (a.ExpectedTax < 0m || string.IsNullOrWhiteSpace(a.EvidenceRef)) return ExpectedTaxRefusal.SourceAnswerUnusable;
             if (a.ExpectedTax != l.BaseTax) return ExpectedTaxRefusal.DiffersFromExpectedSource;
         }
         return null;
