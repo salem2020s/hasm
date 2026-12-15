@@ -23,6 +23,15 @@ public sealed class KeyRetireAndRestoreApprovalTests
         RestoreExecuteApprovalPayload.For(Guid.Parse("11111111-1111-1111-1111-111111111111"), "20261215T090000Z-0a1b2c3d", D('a'), "co_copy1", level, 10, D('b'), "verified", 12, D('c'), ack ?? D('d'));
 
     [Fact]
+    public async Task Service_claim_port_refuses_an_empty_executor_before_opening_any_connection()
+    {
+        // IDN-004 L-6: an unusable connection string and null collaborators would throw if the check ran after OpenAsync or used the framework.
+        var port = new ApprovalServiceClaimPort(null!, null!, "Host=invalid.invalid;Timeout=1", Guid.NewGuid(), "exec", Guid.Empty);
+        var code = await port.ClaimAsync(ApprovalOperation.RestoreExecute, Restore(), CancellationToken.None);
+        Assert.Equal("executor_required", code);
+    }
+
+    [Fact]
     public void Both_operations_are_not_wired_in_production_so_the_default_gates_refuse_before_any_claim()
     {
         Assert.False(ApprovalOperationPolicy.For(ApprovalOperation.EncryptionKeyRetire).Wired);
