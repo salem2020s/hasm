@@ -796,10 +796,10 @@ index 941cf542b..14ae9ae78 100644
          Assert.Equal((0L, 0L), (await Rows(PH.Table), await Rows(PL.Table)));
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs b/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
 new file mode 100644
-index 000000000..7324406b3
+index 000000000..19a7ad16d
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
-@@ -0,0 +1,1040 @@
+@@ -0,0 +1,1042 @@
 +using System.Data;
 +using Hasm.Infrastructure.Access;
 +using Hasm.Infrastructure.Companies;
@@ -1217,7 +1217,9 @@ index 000000000..7324406b3
 +    [PostgresRoleFact]
 +    public async Task R5_30_reversal_entry_of_the_register_s_journal()
 +    {
-+        await Setup(); var f = await Std(); Assert.Null(await Go(f.Inv, true, R1(f))); var rev = (await Journal.GetAsync(Company.Id, f.Je))!.Header.Revision; Has(await Attempt(async () => { var r = await Journal.ReverseAsync(Admin.Id, Company.Id, f.Je, rev, new ReversalInput(Day, null)); if (!r.IsOk) throw new InvalidOperationException("service:" + r.Code); }), "service:reversal_invalid");   // the journal service maps the database refusal ("... never reversed" contains "revers") to reversal_invalid and hides the text; the register trigger is the only reversal refusal after the row exists (the same journal is not refused before the row: see R5_01)
++        await Setup(); var f = await Std();
++        var ctl = await Std(); var ctlRev = (await Journal.GetAsync(Company.Id, ctl.Je))!.Header.Revision; Assert.True((await Journal.ReverseAsync(Admin.Id, Company.Id, ctl.Je, ctlRev, new ReversalInput(Day, null))).IsOk);   // control (review M-1): the SAME service reverses an UNREGISTERED automatic journal, so a refusal below is not a general refusal of the service
++        Assert.Null(await Go(f.Inv, true, R1(f))); var rev = (await Journal.GetAsync(Company.Id, f.Je))!.Header.Revision; Has(await Attempt(async () => { var r = await Journal.ReverseAsync(Admin.Id, Company.Id, f.Je, rev, new ReversalInput(Day, null)); if (!r.IsOk) throw new InvalidOperationException("service:" + r.Code); }), "service:reversal_invalid");   // the journal service maps the database refusal ("... never reversed" contains "revers") to reversal_invalid and hides the text; the register trigger is the only reversal refusal after the row exists (the same journal is not refused before the row: see R5_01)
 +    }
 +
 +    [PostgresRoleFact]
