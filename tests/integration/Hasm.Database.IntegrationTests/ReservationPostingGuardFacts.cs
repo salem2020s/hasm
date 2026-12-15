@@ -502,10 +502,10 @@ public class ReservationPostingGuardCompensationFacts : CompensationPlanTestBase
     {
         var a = await Arrange();
         await ReserveAt(a.Item, W2, 6m);                                               // more than the 5 W2 ends the plan with: the end-of-plan check refuses
-        var before = (await Footprint(), await Digest(PO.Table), await Digest(EN.Table), await PlanStatus(a.Plan.Id));
+        var before = (string.Join(",", await Footprint()), await Digest(PO.Table), await Digest(EN.Table), await PlanStatus(a.Plan.Id));   // Footprint() is a long[]: a tuple holding the array compares it by reference, so the array is joined to a string first
         var r = await Executor_().ExecuteAsync(a.Executor.Id, Company.Id, a.Plan.Id, a.Grant);
         Refused(r, ConfigStatus.Conflict, "stock_reserved");
-        Assert.Equal(before, (await Footprint(), await Digest(PO.Table), await Digest(EN.Table), await PlanStatus(a.Plan.Id)));   // no storno, event, rebook, execution or status change
+        Assert.Equal(before, (string.Join(",", await Footprint()), await Digest(PO.Table), await Digest(EN.Table), await PlanStatus(a.Plan.Id)));   // no storno, event, rebook, execution or status change
         Assert.Equal(CompensationPlanStore.Approved, await PlanStatus(a.Plan.Id));
     }
 }
