@@ -37,6 +37,14 @@ git -C ~/hasm-local/LW-BATCH1 remote set-url --push origin https://github.com/sa
 git -C ~/hasm-local/LW-BATCH1 -c credential.helper= push origin HEAD:refs/heads/local/LW-BATCH1
 ```
 
+After EVERY push, restore the no-push marker, otherwise the console refuses to start ("the clone has a push path (not prepared by setup.sh)"). Third line, run in the same WSL terminal right after the push:
+
+```
+git -C ~/hasm-local/LW-BATCH1 remote set-url --push origin no-push://disabled-for-local-worker
+```
+
+Without this line the console will not start again (SCRATCH-RUN confirmed, see `LW-BATCH1-REFRESH.md` section 5). Added 2026-12-15 by the lead; the marker value is the one `scripts/ops/local-worker/setup.sh` line 37 sets.
+
 The one-time GitHub setup of `docs/LOCAL-WORKER-DIRECT-PUSH.md` (dedicated user, fine-grained token, `local/**` ruleset) must exist first; it is NOT recorded as done. Without it the fallback is the manual bundle of `docs/LOCAL-WORKER-SUPERVISED.md` step 4. Cloud verifies with `git ls-remote origin refs/heads/local/LW-BATCH1` and tells Local (paste a message) the verified SHA so that Local can write `REMOTE-VERIFIED`. Until then every Local commit is local-only.
 
 ## 5. Resume after a crash or restart
