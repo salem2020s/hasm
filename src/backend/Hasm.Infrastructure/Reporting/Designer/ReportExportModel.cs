@@ -46,7 +46,7 @@ public static class ReportExportModel
                     case long l: cells.Add(new(ExportCellKind.Integer, Number: l)); break;
                     case DateOnly dt: cells.Add(new(ExportCellKind.Date, Date: dt)); break;
                     case bool b: cells.Add(new(ExportCellKind.Boolean, Flag: b)); break;
-                    default: return new(null, CellTypeUnsupported);   // double, float and anything else: never silently converted
+                    default: return new(null, CellTypeUnsupported);   // binary floating point and anything else: never silently converted
                 }
             }
             rows.Add(new ExportRow(r.Kind, r.Level, r.Kind is ReportRowKind.Subtotal or ReportRowKind.Total, cells));
