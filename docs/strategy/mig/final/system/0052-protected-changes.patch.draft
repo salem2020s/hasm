@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+--- a/.github/workflows/backend.yml	2026-12-15 07:46:33.045318045 +0000
++++ b/.github/workflows/backend.yml	2026-12-15 07:46:33.077115298 +0000
+@@ -127,6 +127,8 @@
+         run: node tools/schema/system-0047-security-notice.cjs --check
+       - name: Verify the system 0048 (emergency flag, Phase 4.1 S6) generated schema is current
+         run: node tools/schema/system-0048-emergency-flag.cjs --check
++      - name: Verify the system 0052 (DR persistent stores, Phase 4.1 S7) generated schema is current
++        run: node tools/schema/system-0052-dr-persistent-stores.cjs --check
+       - name: Verify the company 0067 (receipt valuation, Phase 3.15 S5) generated schema is current
+         run: node tools/schema/company-0067-receipt-valuation.cjs --check
+       - name: Verify the company 0068 (sales foundation, Phase 3.16 S1) generated schema is current
