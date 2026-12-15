@@ -187,6 +187,7 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ...Object.fromEntries(["bank_account", "item_group"].map((c) => [c, "parameter-kind token of an LW-M14 report definition (ReportParameter): the parameter's Arabic and English labels are carried by the definition itself, not an error code"])),
   ...Object.fromEntries(["book_quantity", "counted_quantity"].map((c) => [c, "field key of the stocktake print source and of the standard print templates (LW-M14): a data field name whose Arabic and English headings are carried by the template column, not an error code"])),
   ...Object.fromEntries(["purchase_order", "purchase_return", "sales_invoice", "sales_return", "supplier_invoice"].map((c) => [c, "commercial document type identifier (data value): printed through the bilingual labels of CommercialDocumentPrintSource and the document-type catalogues, never an error code"])),
+  ...Object.fromEntries(["c_0eaee2af", "c_2da65358", "c_639a3d1d", "c_9ca283f4", "c_d186c153"].map((c) => [c, "obfuscated SQL column identifier of the inert Inventory/Reservations/SqlReservationResolutionStore (generated-name constants, no client code, never an error code); file-bound by the test 'the SQL column identifiers exist only in SqlReservationResolutionStore'"])),
   alert_dispatch_worker_stopped: "InvalidOperationException message of Alerts/AlertDispatchWorker.StartAsync after StopAsync (review L-3 of LW-M12): host composition only, never an API response",
   alert_dispatch_options_invalid: "construction-time argument check of Alerts/AlertDispatchWorker (LW-M11): an ArgumentException message for the host composition, never an API response; the worker is not wired to any Hasm.Api endpoint",
   company_list_failed: "component-health note text of Diagnostics/SupportBundleDataSource (LW-M11): recorded inside the support bundle by the operator tool Hasm.Admin, never an API response",
@@ -487,6 +488,13 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     expect(sup.size).toBeGreaterThan(700);
     const open = [...sup.keys()].filter((c) => !NOT_CLIENT_FUNCTION_HASH.test(c) && !covered(c) && !(label(c, "ar") && label(c, "en")) && !(c in INTERNAL_SERVICE_CODES) && !(c in NOT_A_CLIENT_CODE));
     expect(open.sort()).toEqual([]);
+  }, 30000);
+
+  it("the SQL column identifiers exist only in SqlReservationResolutionStore (file-bound NOT_A_CLIENT_CODE entries)", () => {
+    const sup = supersetLiterals();
+    for (const c of ["c_0eaee2af", "c_2da65358", "c_639a3d1d", "c_9ca283f4", "c_d186c153"]) {
+      expect([...new Set(sup.get(c))], c).toEqual(["Inventory/Reservations/SqlReservationResolutionStore.cs"]);
+    }
   }, 30000);
 
   it("superset: the reviewed reasons are not stale (the literal still exists and still has no error/field text)", () => {

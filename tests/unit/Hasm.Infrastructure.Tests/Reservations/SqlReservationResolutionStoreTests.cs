@@ -222,11 +222,18 @@ public class SqlReservationResolutionStoreTests
     public void No_IReservationReversalPoster_implementation_exists_in_the_production_assemblies_so_the_approval_stays_fail_closed()
     {
         // lead decision (M-1/G-6): the port is extended LATER (poster on the unit's own CompanyAuditedWork); until then NO implementation may exist. This test fails when one appears.
-        foreach (var f in Directory.EnumerateFiles(Path.Combine(Root(), "src"), "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains("/obj/") && !p.Contains("/bin/")))
+        // reflection (review N-1): every production assembly reachable from the infrastructure assembly or present next to it; an implementation through a derived interface counts too
+        var port = typeof(IReservationReversalPoster);
+        var seen = new Dictionary<string, System.Reflection.Assembly>();
+        void Add(System.Reflection.Assembly a) { if (a.GetName().Name is { } n && n.StartsWith("Hasm.", StringComparison.Ordinal) && !n.Contains("Tests", StringComparison.Ordinal) && seen.TryAdd(n, a)) foreach (var r in a.GetReferencedAssemblies()) { try { Add(System.Reflection.Assembly.Load(r)); } catch (IOException) { } } }
+        Add(typeof(ReservationResolutionService).Assembly);
+        foreach (var dll in new[] { "Hasm.Api", "Hasm.Admin" }.Select(n => Path.Combine(AppContext.BaseDirectory, n + ".dll")).Where(File.Exists)) Add(System.Reflection.Assembly.LoadFrom(dll));
+        Assert.Contains("Hasm.Infrastructure", seen.Keys);
+        foreach (var a in seen.Values)
         {
-            var t = File.ReadAllText(f);
-            Assert.False(Regex.IsMatch(t, @"(class|record|struct)\s+\w+[^{;=]*:[^{;=]*\bIReservationReversalPoster\b"), $"{f} implements IReservationReversalPoster: extend the port (decision of M-1) and review before adding one");
-            Assert.DoesNotMatch(@"new\s+IReservationReversalPoster\b", t);
+            Type[] types; try { types = a.GetTypes(); } catch (System.Reflection.ReflectionTypeLoadException e) { types = [.. e.Types.Where(t => t is not null)!]; }
+            var impl = types.Where(t => t != port && !t.IsInterface && port.IsAssignableFrom(t)).Select(t => t.FullName).ToArray();
+            Assert.True(impl.Length == 0, $"{a.GetName().Name} implements IReservationReversalPoster ({string.Join(", ", impl)}): extend the port (decision of M-1) and review before adding one");
         }
     }
 
