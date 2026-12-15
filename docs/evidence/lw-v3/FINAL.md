@@ -5,7 +5,7 @@
 ## Per item
 | ID | Status | Commit | Validation actually seen |
 |---|---|---|---|
-| V3-I01 | BLOCKED-PARTIAL | d0538fae0 | LinuxDeploymentFilesTests 26/26 passed; shell suite refused by guard (N-2) |
+| V3-I01 | DELIVERED-VALIDATED (slice) | d0538fae0, 762fc59ab | LinuxDeploymentFilesTests 26/26; owner-run shell suite 38/38 after a fix (first run 36/2) |
 | V3-I02 | DELIVERED-VALIDATED (slice) | 03513ca4e | RecurringSchedulerTests 15/15 passed |
 | V3-I03 | DELIVERED-VALIDATED (slice) | 03513ca4e | CostOfSalesDerivationTests 9/9 passed |
 | V3-I04 | DELIVERED-VALIDATED (slice) | b71e91af5 + test fix | typecheck clean, build ok, web 3018 pass / 3 fail (unrelated: messages.test lwb1 catalog not merged, errorCodes x2), entityPicker 10/10 |

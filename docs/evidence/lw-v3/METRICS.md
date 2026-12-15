@@ -7,7 +7,7 @@
 | LinuxDeploymentFilesTests | Passed 26, Failed 0, Skipped 0 |
 | RecurringSchedulerTests | Passed 15, Failed 0, Skipped 0 |
 | CostOfSalesDerivationTests | Passed 9, Failed 0, Skipped 0 |
-| Shell suite test-linux-package.sh | owner run 1: passed=36 failed=2 (valid-package dry-run; bug found and fixed in install-layout.sh); rerun after fix pending (N-2) |
+| Shell suite test-linux-package.sh | owner run 1: passed=36 failed=2 (valid-package dry-run; bug found and fixed in install-layout.sh); owner run 2 after fix: passed=38 failed=0, exit 0 |
 | Commits | I01 d0538fae0, I02+I03 03513ca4e, I04 b71e91af5, I05 + final: see git log |
 | Frontend typecheck (after owner npm ci) | clean, exit 0 (web, api-client, ui, e2e) |
 | Frontend build | succeeded (vite, 298 modules) |
