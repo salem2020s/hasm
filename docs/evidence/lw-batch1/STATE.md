@@ -20,7 +20,7 @@ FRONTEND-VALIDATION-REQUEST: none
 | LW-M20 | PARTIAL (M-A, M-B delivered as evidence; M-C..G blocked, N-9) | lw-m20/TRACEABILITY-REFRESH.md, T-QA-005-SCENARIO-SPEC.md, CLOUD-REQUESTS.md | docs only; no build impact |
 | LW-M21 | PARTIAL: M-D inert allocation write seam delivered (commit 923fc61d9; 9 unit + 3 Api pin tests passed; PG behavioural test open, N-17); M-A/M-B/M-C not started | contract docs/api-contracts/lw-allocation-writes.md, lw-m21/*-REQUEST.md | no gate opened |
 | LW-M22 | NOT STARTED (N-15: register schema absent) | schema-free ports only | |
-| LW-M23 | NOT STARTED (M-C/D/E need M21 M-D validated: now delivered with static pins) | in-memory ports only | |
+| LW-M23 | PARTIAL: M-C inert cheque write seam (closed gate, 4 unit pin tests passed); routes, M-A, M-B, M-D..G not started (N-22) | in-memory ports only; lw-m23/WIRING-REQUEST.md | |
 | LW-M24 | NOT STARTED | schema-free analysis only | |
 | LW-M25 | PARTIAL: M-A scheduler sweep + lease port + in-memory lease (commit 664bfe0a4; Lw25 9/9 passed); M-B..M-D not started | N-16 | |
 | LW-M26, LW-M27 | TO RE-EVALUATE (N-12 is STALE) | read-only screens and gated states | not started |
