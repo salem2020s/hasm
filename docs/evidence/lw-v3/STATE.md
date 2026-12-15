@@ -30,7 +30,9 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-FX-001 | NOT-STARTED | |
 | T-FX-002 | IN-PROGRESS | child: planner rounding/balance/exact-residual/refusal tests (17/17, aaf1e1a66) |
 | T-CASH-002 | BLOCKED | PA1/4/8 exact-SQL approvals absent and no PA test class exists; NEEDS N-11b |
-| T-CASH-003..006 | NOT-STARTED | |
+| T-CASH-006 | IN-PROGRESS | child: D-648 reopen workflow residuals (V3BankReopenWorkflowResidualTests 7/7: empty principal, note/permission per step, expiry at instant, lost CAS, evidence untouched, seal sensitivity). Close storage/persistence needs exact schema (not authorized) |
+| T-CASH-004, 005 | IN-PROGRESS | examined: ChequeStateMachineTests (11 refs) + ChequePolicyGate.ActivationAuthorized=false (R-01 evidence pending); no gap found |
+| T-CASH-003 | NOT-STARTED | needs AR-003 + dedicated link schema; schema-free link validation not yet examined |
 | T-MIG-003, T-MIG-004 | IN-PROGRESS | child: opening validators/reconciliation residual refusals (V3MigrationReconciliationResidualTests 6/6) |
 | T-MIG-001, 002, 006, 007, 008 | IN-PROGRESS | examined: existing stage (110+20 refs), analysis runner (7), encryption (60+), trial counter (53) tests cover the schema-free surface; persistence/real apply blocked on 0084/0051 |
 | T-MIG-005 | BLOCKED | no reference-history contract or SQL (NEEDS N-12) |
