@@ -1,0 +1,16 @@
+// CANDIDATE companion change for src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs (NOT applied, NOT compiled: NOT VERIFIED). The SQL rule function of 0084 is the twin of CanTransition(..., representationEnabled: true).
+// The existing 3-argument CanTransition keeps today's behaviour (re-presentation refused), so no caller changes meaning until a service passes the per-company setting (default OFF).
+// Existing tests that name Returned a terminal state (ChequeStateMachineTests.Terminal_states_have_no_exit, InlineData Returned) must be updated in the same change: Returned is terminal only with the setting off and for the outgoing direction.
+//
+//   private static readonly Dictionary<(ChequeDirection, ChequeState), ChequeState[]> Table = new()
+//   {
+//       [(ChequeDirection.Incoming, ChequeState.Portfolio)] = [ChequeState.Deposited, ChequeState.Cancelled],
+//       [(ChequeDirection.Incoming, ChequeState.Deposited)] = [ChequeState.UnderCollection, ChequeState.Collected, ChequeState.Returned],
+//       [(ChequeDirection.Incoming, ChequeState.UnderCollection)] = [ChequeState.Collected, ChequeState.Returned],
+//       [(ChequeDirection.Outgoing, ChequeState.Portfolio)] = [ChequeState.Collected, ChequeState.Returned, ChequeState.Cancelled],   // 0084: outgoing Returned (bank refused)
+//   };
+//   /// <summary>The one backward edge, Returned to Portfolio of an INCOMING cheque (Q-CASH-005), allowed only when the company setting is on.</summary>
+//   public static bool IsRepresentation(ChequeDirection d, ChequeState from, ChequeState to) => d == ChequeDirection.Incoming && from == ChequeState.Returned && to == ChequeState.Portfolio;
+//   public static bool CanTransition(ChequeDirection direction, ChequeState from, ChequeState to, bool representationEnabled = false) =>
+//       to != ChequeState.Endorsed && (Allowed(direction, from).Contains(to) || (representationEnabled && IsRepresentation(direction, from, to)));
+//   // Stopped is NOT a state: it is an outgoing Portfolio to Cancelled transition plus the stop mark (SQL table ChequeStopMark); the service writes both in one transaction with a mandatory reason.
