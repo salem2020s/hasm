@@ -2,6 +2,7 @@
 // (no outgoing Returned, no re-presentation), so ChequeRegisterService (line 138, 3-argument call) and every test that calls it behave exactly as before; the new capability lives ONLY in a NEW 4-argument overload with no default value.
 // The 4-argument overload is the C# twin of the SQL rule function of 0084 (CanTransition(..., representationEnabled: true) equals the SQL function over every triple). A later service slice adopts the 4-argument overload together with the setting.
 //
+//   // NOTE (review N-L2): `Extended` must be declared textually AFTER `Table` in the class; static field initialisers run in textual order, so `new(Table)` before `Table` would pass null and the type initializer would throw.
 //   private static readonly Dictionary<(ChequeDirection, ChequeState), ChequeState[]> Extended = new(Table)
 //   {
 //       [(ChequeDirection.Outgoing, ChequeState.Portfolio)] = [ChequeState.Collected, ChequeState.Returned, ChequeState.Cancelled],   // 0084: outgoing Returned (bank refused)

@@ -129,7 +129,8 @@ END;
 $$;
 CREATE TRIGGER r_917a3109 BEFORE INSERT ON t_97a73d15 FOR EACH ROW EXECUTE FUNCTION f_43824b64();
 
--- CHEQUE row guard (replaces 0071, the same body word for word except the last check): a state change needs a transition record of THIS transaction in the 0071 log OR in the cycle log.
+-- CHEQUE row guard (replaces 0071, the same body word for word except the last check): a state change needs a transition record of THIS transaction in the 0071 log OR the NEWEST row of the cycle log (it must be the newest, review N-H1: in a transaction that spans several cycles any earlier row with the same
+-- from and to would otherwise license a register change that has no row of its own; each transition is therefore the row first and the register change immediately after it).
 CREATE OR REPLACE FUNCTION f_35a92cd5() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -147,7 +148,8 @@ BEGIN
     IF NEW.c_2a4b1592 <> OLD.c_2a4b1592 + 1 THEN RAISE EXCEPTION 'a cheque state change advances the revision by exactly one'; END IF;
     IF NOT f_de1c4b3e(OLD.c_32d7db02, OLD.c_54a66c5d, NEW.c_54a66c5d) THEN RAISE EXCEPTION 'illegal cheque state transition'; END IF;
     IF NOT (EXISTS (SELECT 1 FROM t_97a73d15 t WHERE t.c_b899aa0c = OLD.c_292e2f1b AND t.c_63e99253 = OLD.c_54a66c5d AND t.c_83ec307d = NEW.c_54a66c5d AND t.c_e5b0ee14 = txid_current())
-         OR EXISTS (SELECT 1 FROM t_3306153c t WHERE t.c_da4e4d7d = OLD.c_292e2f1b AND t.c_6f380635 = OLD.c_54a66c5d AND t.c_ba1dc865 = NEW.c_54a66c5d AND t.c_269dce2c = txid_current())) THEN
+         OR EXISTS (SELECT 1 FROM t_3306153c t WHERE t.c_da4e4d7d = OLD.c_292e2f1b AND t.c_6f380635 = OLD.c_54a66c5d AND t.c_ba1dc865 = NEW.c_54a66c5d AND t.c_269dce2c = txid_current()
+               AND t.c_64c66169 = (SELECT max(u.c_64c66169) FROM t_3306153c u WHERE u.c_da4e4d7d = OLD.c_292e2f1b))) THEN
         RAISE EXCEPTION 'a cheque state changes only together with its transition record';
     END IF;
     RETURN NEW;
@@ -155,7 +157,7 @@ END;
 $$;
 
 -- COMMIT-TIME CONSISTENCY (replaces 0071; the first-cycle branch is the old body unchanged): the revision equals the number of rows of BOTH logs plus one; without cycle rows the state is the target of the newest 0071 row (or Portfolio without any row);
--- with cycle rows the first cycle ended in Returned, the cycle sequence has no gap and the state is the target of the newest cycle row.
+-- with cycle rows the first cycle ended in Returned, the cycle sequence has no gap, it is a CONTINUOUS CHAIN (the first row leaves Returned, every row leaves the state the previous row entered; review N-H1) and the state is the target of the newest cycle row.
 CREATE OR REPLACE FUNCTION f_a2f1151a(cid uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
     cur smallint; rev bigint; n bigint; k bigint; newest smallint; lastold smallint; maxseq bigint;
@@ -176,6 +178,8 @@ BEGIN
         SELECT t.c_83ec307d INTO lastold FROM t_97a73d15 t WHERE t.c_b899aa0c = cid ORDER BY t.c_63e99253 DESC LIMIT 1;
         IF lastold IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'a re-presented cheque did not leave its first cycle in the returned state'; END IF;
         IF maxseq <> k THEN RAISE EXCEPTION 'the cheque cycle transition log has a gap'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM t_3306153c t WHERE t.c_da4e4d7d = cid AND t.c_64c66169 = 1 AND t.c_6f380635 = 4) THEN RAISE EXCEPTION 'the cheque cycle transition log does not start at the returned state'; END IF;
+        IF EXISTS (SELECT 1 FROM t_3306153c t JOIN t_3306153c p ON p.c_da4e4d7d = t.c_da4e4d7d AND p.c_64c66169 = t.c_64c66169 - 1 WHERE t.c_da4e4d7d = cid AND t.c_6f380635 <> p.c_ba1dc865) THEN RAISE EXCEPTION 'the cheque cycle transition log is not a continuous chain'; END IF;
         SELECT t.c_ba1dc865 INTO newest FROM t_3306153c t WHERE t.c_da4e4d7d = cid ORDER BY t.c_64c66169 DESC LIMIT 1;
         IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
     END IF;
