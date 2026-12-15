@@ -1,0 +1,81 @@
+// CANDIDATE unit tests (no PostgreSQL) for company migration 0086, migration evidence retention. Destination once authorized:
+// tests/unit/Hasm.Infrastructure.Tests/MigrationEvidenceSchemaTests.cs. They read the GENERATED migration text (Migrations/0086_company_migration_evidence.sql) and parse what the SQL says; no C# copy of the rules is the oracle.
+// Not compiled, not run: NOT VERIFIED. Expected count to register: 5 facts.
+//
+// MUTATION LIST (each mutation of the SQL must make at least one fact below fail):
+//  M1 a DELETE/UPDATE path opens (refuse trigger dropped, or the item guard stops refusing TG_OP <> 'INSERT')   -> No_purge_path_exists_and_no_retention_period_or_seed_is_encoded
+//  M2 a retention period appears (interval, months, years, a RetainUntil/ExpiresAt column) or a row is seeded  -> No_purge_path_exists_and_no_retention_period_or_seed_is_encoded
+//  M3 SECURITY DEFINER added to any function                                                                    -> Guards_are_not_security_definer_and_every_table_refuses_delete_and_truncate
+//  M4 the item guard drops the sensitive (encrypted) check, the kind/subject check or the active-state check   -> The_item_guard_requires_a_prepared_stage_and_an_active_encrypted_attachment_of_the_stage_and_copies_the_facts
+//  M5 the copy of hash/size/plan/digest removed (the caller's values would be kept)                              -> same fact
+//  M6 the release-by-another-user check or the alternation check removed                                       -> The_hold_guard_alternates_and_a_release_needs_another_user
+//  M7 the attachment removal trigger dropped, or its WHEN clause narrowed                                       -> The_attachment_removal_trigger_protects_every_referenced_attachment
+//  M8 UPDATE/DELETE/TRUNCATE or a ColumnUpdates entry granted for the new tables                                -> PostgreSQL role fact The_runtime_role_holds_exactly_the_candidate_grants (MigrationEvidenceTests.cs.draft)
+using System.Text.RegularExpressions;
+using Hasm.Infrastructure.CompanyDatabase;
+using Ei = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceItem;
+using Eh = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold;
+
+namespace Hasm.Infrastructure.Tests;
+
+public sealed class MigrationEvidenceSchemaTests
+{
+    private static string Raw => File.ReadAllText(Path.Combine(FindRoot(), "src", "backend", "Hasm.Infrastructure", "CompanyDatabase", "Migrations", "0086_company_migration_evidence.sql"));
+    private static string Code => string.Join('\n', Raw.Split('\n').Where(l => !l.TrimStart().StartsWith("--")));
+    private static string FindRoot() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !File.Exists(Path.Combine(d.FullName, "CLAUDE.md"))) d = d.Parent; return d!.FullName; }
+    private static string Function(string name) { var m = Regex.Match(Code, $@"CREATE FUNCTION {name}\(\).*?\n\$\$;", RegexOptions.Singleline); Assert.True(m.Success, name); return m.Value; }
+    private static string FunctionOfTrigger(string trigger) { var m = Regex.Match(Code, $@"CREATE TRIGGER {trigger} .*? EXECUTE FUNCTION (f_[0-9a-f]{{8}})\(\)"); Assert.True(m.Success, trigger); return m.Groups[1].Value; }
+
+    [Fact] public void No_purge_path_exists_and_no_retention_period_or_seed_is_encoded()
+    {
+        var code = Code;
+        Assert.DoesNotMatch(new Regex(@"\b(interval|months?|years?|retain_?until|expires?|expiry|purge_?after)\b", RegexOptions.IgnoreCase), code);   // no retention period, no expiry column
+        Assert.DoesNotContain("INSERT INTO", code); Assert.DoesNotContain("DELETE FROM", code); Assert.DoesNotContain("COPY ", code);               // nothing seeded, nothing deleted
+        Assert.Equal(2, Regex.Matches(code, "CREATE TABLE ").Count);
+        // the item guard and the hold guard refuse every operation but INSERT
+        foreach (var guard in new[] { Function(FunctionOfTrigger(Ei.TrRow)), Function(FunctionOfTrigger(Eh.TrRow)) }) Assert.Matches(@"IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION", guard);
+    }
+
+    [Fact] public void Guards_are_not_security_definer_and_every_table_refuses_delete_and_truncate()
+    {
+        Assert.DoesNotContain("SECURITY DEFINER", Code, StringComparison.OrdinalIgnoreCase);
+        foreach (var (delete, truncate, table) in new[] { (Ei.TrDelete, Ei.TrTruncate, Ei.Table), (Eh.TrDelete, Eh.TrTruncate, Eh.Table) })
+        {
+            Assert.Matches($@"CREATE TRIGGER {delete} BEFORE DELETE ON {table} FOR EACH ROW EXECUTE FUNCTION f_[0-9a-f]{{8}}\(\);", Code);
+            Assert.Matches($@"CREATE TRIGGER {truncate} BEFORE TRUNCATE ON {table} FOR EACH STATEMENT EXECUTE FUNCTION f_[0-9a-f]{{8}}\(\);", Code);
+            Assert.Contains("RAISE EXCEPTION", Function(FunctionOfTrigger(delete)));
+        }
+    }
+
+    [Fact] public void The_item_guard_requires_a_prepared_stage_and_an_active_encrypted_attachment_of_the_stage_and_copies_the_facts()
+    {
+        var g = Function(FunctionOfTrigger(Ei.TrRow));
+        Assert.Contains("FOR NO KEY UPDATE", g); Assert.Contains("FOR SHARE", g);                                         // both rows locked
+        Assert.Contains("'migration_evidence'", g);
+        Assert.Contains($"NEW.{Ei.StageId}", g);                                                                          // subject = this stage
+        Assert.Matches(@"<> 1 THEN RAISE EXCEPTION 'evidence_attachment_removed", g);                                    // active
+        Assert.Matches(@"<> 2 THEN RAISE EXCEPTION 'evidence_attachment_not_encrypted", g);                              // sensitive (encrypted)
+        foreach (var c in new[] { Ei.ContentSha256, Ei.SizeBytes, Ei.PlanHash, Ei.EvidenceDigest, Ei.RecordedAtUtc }) Assert.Contains($"NEW.{c} :=", g);   // copied, never trusted
+        var table = Regex.Match(Code, $@"CREATE TABLE {Ei.Table} \(.*?\n\);", RegexOptions.Singleline).Value;
+        Assert.Contains($"UNIQUE ({Ei.AttachmentId})", table); Assert.Contains("IN (1, 2)", table);                     // one item per attachment; two roles
+        Assert.Contains($"WHERE {Ei.Role} = 1;", Code); Assert.Contains($"WHERE {Ei.Role} = 2;", Code);                 // the two partial unique indexes
+    }
+
+    [Fact] public void The_hold_guard_alternates_and_a_release_needs_another_user()
+    {
+        var g = Function(FunctionOfTrigger(Eh.TrRow));
+        Assert.Contains("legal_hold_already_placed", g); Assert.Contains("legal_hold_not_placed", g); Assert.Contains("legal_hold_release_needs_another_user", g);
+        Assert.Matches($@"NEW\.{Eh.Action} = 2 AND NEW\.{Eh.Actor} = last_actor", g);
+        Assert.Contains($"NEW.{Eh.Seq} := coalesce(last_seq, 0) + 1", g); Assert.Contains("FOR NO KEY UPDATE", g);
+        Assert.Contains($"UNIQUE ({Eh.StageId}, {Eh.Seq})", Code);
+    }
+
+    [Fact] public void The_attachment_removal_trigger_protects_every_referenced_attachment()
+    {
+        var m = Regex.Match(Code, $@"CREATE TRIGGER {Ei.TrAttachmentRemoval} BEFORE UPDATE ON {CompanySchema.Attachment.Table} FOR EACH ROW WHEN \(OLD\.{CompanySchema.Attachment.State} IS DISTINCT FROM NEW\.{CompanySchema.Attachment.State}\) EXECUTE FUNCTION ({Ei.FnAttachmentGuard})\(\);");
+        Assert.True(m.Success);
+        var g = Function(Ei.FnAttachmentGuard);
+        Assert.Contains($"z.{Ei.AttachmentId} = OLD.{CompanySchema.Attachment.Id}", g); Assert.Contains("evidence_attachment_not_removable", g);
+        Assert.DoesNotContain(CompanySchema.Attachment.KeyId, Code);       // re-wrapping the key id (key rotation) is not touched by this migration
+    }
+}
