@@ -4,6 +4,28 @@ namespace Hasm.Infrastructure.CompanyDatabase;
 // Physical names are opaque (D-029), derived deterministically from the logical token, and fixed: changing one requires a new migration.
 public static partial class CompanySchema
 {
+    public static class ReservationResolution
+    {
+        public const string Table = "t_1006366a";
+        public const string Id = "c_96da1fa5";
+        public const string ItemId = "c_7f408c9e";
+        public const string WarehouseId = "c_33045425";
+        public const string ReversalReference = "c_77641d0d";
+        public const string Shortfall = "c_592a1b3c";
+        public const string Reason = "c_da317b1f";
+        public const string RequestedBy = "c_efdc881d";
+        public const string RequestedAtUtc = "c_1b64df1e";
+        public const string ApprovedBy = "c_622c20c8";
+        public const string ApprovedAtUtc = "c_b64147e7";
+        public const string Pk = "k_6b97642e";
+        public const string FkItem = "k_04c7d6f0";
+        public const string FkWarehouse = "k_9e15bb05";
+        public const string CkValues = "k_dae4f70e";
+        public const string FnGuard = "f_7c99e394";
+        public const string TrRow = "r_1c16f773";
+        public const string TrTruncate = "r_82562b5c";
+    }
+
     public static class StockReservation
     {
         public const string Table = "t_b28f67a5";
@@ -15,6 +37,7 @@ public static partial class CompanySchema
         public const string PurposeReference = "c_721c2835";
         public const string Reason = "c_0e382915";
         public const string IdempotencyKey = "c_b0c57dd1";
+        public const string RequestFingerprint = "c_573dacb3";
         public const string CreatedBy = "c_75626d8c";
         public const string CreatedAtUtc = "c_47a14ac6";
         public const string ExpiresAtUtc = "c_283c196a";
@@ -26,6 +49,7 @@ public static partial class CompanySchema
         public const string Revision = "c_9ca283f4";
         public const string Pk = "k_3c69e5a8";
         public const string UqIdempotency = "k_bdb1680d";
+        public const string FkResolution = "k_6c9aea69";
         public const string FkItem = "k_a13e859d";
         public const string FkWarehouse = "k_255a759e";
         public const string CkValues = "k_1248ae41";
@@ -38,8 +62,42 @@ public static partial class CompanySchema
         public const string TrTruncate = "r_4c0b18cf";
     }
 
+    public static class ReservationResolutionItem
+    {
+        public const string Table = "t_bb064b99";
+        public const string ResolutionId = "c_14c82da7";
+        public const string ReservationId = "c_5718ef08";
+        public const string RevisionAtSelection = "c_e9156dd4";
+        public const string Pk = "k_ac19181d";
+        public const string FkResolution = "k_99b0a22d";
+        public const string FkReservation = "k_f04395d7";
+        public const string CkValues = "k_8bfaa4fc";
+        public const string IxReservation = "k_5259f54b";
+        public const string FnGuard = "f_937529a5";
+        public const string TrRow = "r_fda3beec";
+        public const string TrTruncate = "r_96bf62dd";
+    }
+
     private static IReadOnlyDictionary<string, string> StockReservationMap { get; } = new Dictionary<string, string>
     {
+        ["ReservationResolution"] = ReservationResolution.Table,
+        ["ReservationResolution.Id"] = ReservationResolution.Id,
+        ["ReservationResolution.ItemId"] = ReservationResolution.ItemId,
+        ["ReservationResolution.WarehouseId"] = ReservationResolution.WarehouseId,
+        ["ReservationResolution.ReversalReference"] = ReservationResolution.ReversalReference,
+        ["ReservationResolution.Shortfall"] = ReservationResolution.Shortfall,
+        ["ReservationResolution.Reason"] = ReservationResolution.Reason,
+        ["ReservationResolution.RequestedBy"] = ReservationResolution.RequestedBy,
+        ["ReservationResolution.RequestedAtUtc"] = ReservationResolution.RequestedAtUtc,
+        ["ReservationResolution.ApprovedBy"] = ReservationResolution.ApprovedBy,
+        ["ReservationResolution.ApprovedAtUtc"] = ReservationResolution.ApprovedAtUtc,
+        ["ReservationResolution.Pk"] = ReservationResolution.Pk,
+        ["ReservationResolution.FkItem"] = ReservationResolution.FkItem,
+        ["ReservationResolution.FkWarehouse"] = ReservationResolution.FkWarehouse,
+        ["ReservationResolution.CkValues"] = ReservationResolution.CkValues,
+        ["ReservationResolution.FnGuard"] = ReservationResolution.FnGuard,
+        ["ReservationResolution.TrRow"] = ReservationResolution.TrRow,
+        ["ReservationResolution.TrTruncate"] = ReservationResolution.TrTruncate,
         ["StockReservation"] = StockReservation.Table,
         ["StockReservation.Id"] = StockReservation.Id,
         ["StockReservation.ItemId"] = StockReservation.ItemId,
@@ -49,6 +107,7 @@ public static partial class CompanySchema
         ["StockReservation.PurposeReference"] = StockReservation.PurposeReference,
         ["StockReservation.Reason"] = StockReservation.Reason,
         ["StockReservation.IdempotencyKey"] = StockReservation.IdempotencyKey,
+        ["StockReservation.RequestFingerprint"] = StockReservation.RequestFingerprint,
         ["StockReservation.CreatedBy"] = StockReservation.CreatedBy,
         ["StockReservation.CreatedAtUtc"] = StockReservation.CreatedAtUtc,
         ["StockReservation.ExpiresAtUtc"] = StockReservation.ExpiresAtUtc,
@@ -60,15 +119,28 @@ public static partial class CompanySchema
         ["StockReservation.Revision"] = StockReservation.Revision,
         ["StockReservation.Pk"] = StockReservation.Pk,
         ["StockReservation.UqIdempotency"] = StockReservation.UqIdempotency,
+        ["StockReservation.FkResolution"] = StockReservation.FkResolution,
         ["StockReservation.FkItem"] = StockReservation.FkItem,
         ["StockReservation.FkWarehouse"] = StockReservation.FkWarehouse,
         ["StockReservation.CkValues"] = StockReservation.CkValues,
         ["StockReservation.CkState"] = StockReservation.CkState,
         ["StockReservation.IxActive"] = StockReservation.IxActive,
         ["StockReservation.FnGuard"] = StockReservation.FnGuard,
+        ["ReservationResolutionItem"] = ReservationResolutionItem.Table,
+        ["ReservationResolutionItem.ResolutionId"] = ReservationResolutionItem.ResolutionId,
+        ["ReservationResolutionItem.ReservationId"] = ReservationResolutionItem.ReservationId,
+        ["ReservationResolutionItem.RevisionAtSelection"] = ReservationResolutionItem.RevisionAtSelection,
         ["StockReservation.FnRefuse"] = StockReservation.FnRefuse,
         ["StockReservation.TrRow"] = StockReservation.TrRow,
         ["StockReservation.TrDelete"] = StockReservation.TrDelete,
         ["StockReservation.TrTruncate"] = StockReservation.TrTruncate,
+        ["ReservationResolutionItem.Pk"] = ReservationResolutionItem.Pk,
+        ["ReservationResolutionItem.FkResolution"] = ReservationResolutionItem.FkResolution,
+        ["ReservationResolutionItem.FkReservation"] = ReservationResolutionItem.FkReservation,
+        ["ReservationResolutionItem.CkValues"] = ReservationResolutionItem.CkValues,
+        ["ReservationResolutionItem.IxReservation"] = ReservationResolutionItem.IxReservation,
+        ["ReservationResolutionItem.FnGuard"] = ReservationResolutionItem.FnGuard,
+        ["ReservationResolutionItem.TrRow"] = ReservationResolutionItem.TrRow,
+        ["ReservationResolutionItem.TrTruncate"] = ReservationResolutionItem.TrTruncate,
     };
 }
