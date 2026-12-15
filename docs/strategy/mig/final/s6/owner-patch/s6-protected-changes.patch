@@ -795,7 +795,7 @@ index 941cf542b..14ae9ae78 100644
          Assert.Equal((0L, 0L), (await Rows(PH.Table), await Rows(PL.Table)));
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs b/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
 new file mode 100644
-index 000000000..1620d600e
+index 000000000..b75ac5eb0
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/SupplierInvoiceClearingRegisterCasesTests.cs
 @@ -0,0 +1,1031 @@
@@ -1807,7 +1807,7 @@ index 000000000..1620d600e
 +    public async Task C34_the_candidate_applies_to_a_0075_company_without_an_approved_separate_mode_supplier_invoice()
 +    {
 +        await PrepareSkeleton();
-+        Assert.Equal(76L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(75L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
 +        await Sql($"DROP TABLE {SIC.Table}");
 +        Assert.Null(await Run(Candidate()));
 +        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_class WHERE relname = '{SIC.Table}' AND relkind = 'r'"));

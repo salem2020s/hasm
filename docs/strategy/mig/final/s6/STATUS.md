@@ -10,7 +10,7 @@ Status: PREPARED FOR OWNER REVIEW. NOT AUTHORIZED. Design approved by the owner 
 | `0076_company_supplier_invoice_clearing_register.sql.candidate` | (2) FINAL-CANDIDATE SQL, 329 lines, 35146 bytes; byte-identical to what the patched `tools/schema` generator writes (checked in a throwaway copy) | `8effeff3a89ae2b51bcee10983f1d1aac4d856619d1becadbd84e96d521dd9aa` |
 | `CompanySchema.SupplierInvoiceClearing.cs.candidate` | (3) schema dictionary (45 entries + `SupplierInvoiceClearingMap`) | `e640fd99d5b2225073526075c086a4632deba83a6bb58cde28e2523ccd267713` |
 | `verify-candidate-equivalence.cjs` | read-only proof that the candidate is a plain renaming of the approved draft | `1f98f2cd27eac0067335f4de08830452d52a333b0f985a5665922c4fccd08be3` |
-| `owner-patch/s6-protected-changes.patch` | (4) NOT APPLIED. Everything that needs the owner: generator under `tools/schema`, the migration, the dictionary, `CompanySchema.cs`, `CompanyRuntimePrivileges.cs`, `backend.yml` (check step, registry line, registry total 3634 -> 3747), pinned-count test updates, the two test classes. `git apply --check` passes on this branch | `af711ca99a4804f5ecd64a28b41e7bed46a207358dff0252ddae648937a126aa` |
+| `owner-patch/s6-protected-changes.patch` | (4) NOT APPLIED. Everything that needs the owner: generator under `tools/schema`, the migration, the dictionary, `CompanySchema.cs`, `CompanyRuntimePrivileges.cs`, `backend.yml` (check step, registry line, registry total 3634 -> 3747), pinned-count test updates, the two test classes. `git apply --check` passes on this branch | `15ec3faf409bf0140b11b608e3789aa697528fd29fdb7d098fd8da91b528eebf` |
 | `SupplierInvoiceClearingRegisterTests.cs.draft` | PostgreSQL class 1 (10 facts), compile-checked, NOT RUN | `d9fe5a736cb211ee9beb8e4bb21b9309d44c310aef02a70167f9885d1e5b1811` |
 | `SupplierInvoiceClearingRegisterCasesTests.cs.draft` | PostgreSQL classes 2 and 3: `SupplierInvoiceClearingRegisterCasesTests` (101 facts: 76 of the 77 rev5 cases, C31-C33, C35-C40, mutants m1-m16) and `SupplierInvoiceClearingGateDrillTests` (2 facts, C34 on a company migrated only to 0075), compile-checked, NOT RUN | `7e10d099f68c89d80d68e21477446c51acf009c254eba1c98dc3fb7606fb1faf` |
 | `SupplierInvoiceClearingSchemaDerivationTests.cs.draft` | unit-level tests (5; candidate loaded from the embedded migration once installed), RUN and passing | `e40a7ccb72f12572e35c46ad0c0d077dfb68ccb1dd753b8d4dc985d953688c0a` |
@@ -215,11 +215,19 @@ Revision 6 mutants required by the design record (authored as `m10_*` to `m16_*`
 | C39 | concurrency: a Kind 3 link and a clearing row for one receipt line from two sessions never both commit; REPEATABLE READ link writer refused | `C39_*` | AUTHORED, NOT RUN |
 | C40 | DO block waits for or excludes a concurrent approval | `C40_*` | AUTHORED, NOT RUN |
 
+### 6.6 Patch-versus-draft equivalence (review N-1) and mutant count (N-3)
+
+* N-1 fixed: the drill test C34 pass half asserts `75L` (company migrated only to 0075); the earlier global 75L -> 76L replacement had wrongly turned it into 76L.
+* `verify-patch-test-equivalence.cjs` (read-only) proves that the two PostgreSQL classes in the patch are IDENTICAL to their `.cs.draft` sources minus the leading `//` banner (output: both IDENTICAL minus banner); the derivation unit test differs on purpose (embedded-loader `CandidateSql()`).
+* Rebuilt in a patched throwaway copy after the fix: integration project 0 errors; full unit project 6133/6133. PostgreSQL NOT RUN.
+* N-3: m9 is a labelled documentation test and is NOT counted as a kill; 15 of the 16 mutants must flip (m1-m8, m10-m16); m9 must NOT flip.
+* N-2: R5_57 stays the one missing case. The purchase skeleton composition registers only purchase document types and no sales type, so a sales invoice target cannot be approved there without a new composition (not invented here). The class of mutant that survives without it: a link trigger that also demands register rows for a NON-purchase (sales) target document; no rev6 mutant targets that scoping, and the other cases that exercise it (R5_58, a combined-mode purchase invoice, and R5_55/56) do not cover a sales target.
+
 ## 7. Open risks and items needing a decision
 
 1. Candidate SQL never executed. All 113 PostgreSQL facts (10 + 101 + 2) are authored and compile (integration project builds with 0 errors in the patched throwaway copy) but are NOT RUN; they require `cloud-validate.sh` after the owner authorizes the exact SHA-256. The registry total 3747 assumes the branch registry sums to 3634 and counts source facts only.
-2. R5_57 (late Kind 2 link into a sales invoice) is NOT authored: the skeleton composition has no sales document type. DECISION NEEDED: extend the fixture or accept 76 of 77.
-3. m9 does not flip under rev6 (the GRNI equality masks it); authored as a documentation test. DECISION NEEDED: keep or drop.
+2. R5_57 (late Kind 2 link into a sales invoice) is NOT authored (section 6.6, N-2): the skeleton composition has no sales document type. DECISION NEEDED: extend the fixture or accept 76 of 77.
+3. m9 does not flip under rev6 (the GRNI equality masks it); kept as a labelled documentation test, not counted as a kill (15 of 16 must flip).
 4. Assumptions unverified until run: cases 17/18 distinguishing debit-side and credit-side shortfall by tampering posted journal lines (no CHECK refuses it); the 0030/0067/0045 guards accept the fixture's links; C39/m15 REPEATABLE READ variant assumes no snapshot is taken before `SET TRANSACTION`; case 29 assumes no other cancel guard refuses first; case 30 service-versus-database message; the valuation row is written directly with user triggers disabled.
 5. Review L-1 (header sentence "approved" claim inside the hashed SQL) belongs to the lead; the SQL bytes are unchanged here (sha 8effeff3...). The header sentence "not authorized until..." is part of the hashed file (section 2).
 6. Review L-2 done: `CandidateSql()` reads the embedded migration first once installed (then `HASM_S6_CANDIDATE_SQL`, then the docs file); patch comments say "exact SQL to be authorized by the owner", never "owner-authorized".
