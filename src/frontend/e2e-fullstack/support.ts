@@ -134,14 +134,20 @@ export async function approvedAccessChange(args: string[]): Promise<string> {
   }
 }
 
-/** TEST-ONLY (E2E-017): the harness adds company.cheques.view and company.receivables.view to a non-preset role of company A the spec already created and assigned through the API
- * (no API path can grant these two permissions: they are in no preset and the creator-holds guard refuses them; see harness/orchestrate.mjs). */
-export async function seedChequesReceivablesViewPermissions(roleId: string): Promise<void> {
+/** TEST-ONLY: the harness adds catalogue-only permissions to a non-preset role of company A the spec already created and assigned through the API (no API path can grant them: they are in no preset and the
+ * creator-holds guard refuses them; see harness/orchestrate.mjs). `permissions` must be a subset of the fixed allowlist in harness/fixture-permissions.mjs; omitted = company.cheques.view + company.receivables.view. */
+export async function seedFixtureRolePermissions(roleId: string, permissions?: readonly string[]): Promise<void> {
   const api = await pwRequest.newContext();
   try {
-    const r = await api.post(`${state.approvalBroker.url}/seed-fixture-role-permissions`, { headers: { "x-broker-token": state.approvalBroker.token }, data: { roleId }, timeout: 60_000 });
+    const data = permissions === undefined ? { roleId } : { roleId, permissions };
+    const r = await api.post(`${state.approvalBroker.url}/seed-fixture-role-permissions`, { headers: { "x-broker-token": state.approvalBroker.token }, data, timeout: 60_000 });
     expect(r.status(), `fixture seeding: ${await r.text()}`).toBe(200);
   } finally {
     await api.dispose();
   }
+}
+
+/** E2E-017: company.cheques.view and company.receivables.view (thin wrapper, unchanged behaviour). */
+export async function seedChequesReceivablesViewPermissions(roleId: string): Promise<void> {
+  await seedFixtureRolePermissions(roleId);
 }
