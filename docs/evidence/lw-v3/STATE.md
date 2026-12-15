@@ -9,7 +9,7 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-CDF-004 | IN-PROGRESS | child: NegativeStockObligationAlertSource bound/scope/field tests (7/7); S8 open behavior blocked (Cloud routes) |
 | T-CDF-001..003, 005, 006 | NOT-STARTED | 5 rows, to examine |
 | T-ACC-010 | NOT-STARTED | |
-| T-INV-001 | NOT-STARTED | |
+| T-INV-001 | BLOCKED-PARTIAL | examined: no expiry-disposal source exists in src/backend (only ExpiryCorrection, a different feature); disposal needs DP-08/Q-INV-001 debit mapping, so nothing runnable without inventing mapping (see NEEDS N-6) |
 | T-INV-002 | IN-PROGRESS | child: TrackedReturnRule precedence/trim/boundary/expiry/null tests (Lw22 23/23, commit dd32e26be) |
 | T-INV-003 | NOT-STARTED | |
 | T-INV-010 | IN-PROGRESS | I03 slice delivered earlier |
@@ -18,7 +18,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-SAL-001 | NOT-STARTED | |
 | T-SAL-002 | IN-PROGRESS | child: SalesReturnEligibility precedence/sequential/replay tests (Lw22 23/23, dd32e26be) |
 | T-SAL-003, T-SAL-004 | NOT-STARTED | |
-| T-AR-001..003 | NOT-STARTED | |
+| T-AR-002 | IN-PROGRESS | child: coordinator company isolation/malformed plan/mapping-not-asked/concurrent replay (V3AllocationPostingCoordinatorResidualTests; coordinator filter 11/11) |
+| T-AR-001, 003 | NOT-STARTED | |
 | T-AR-004 | IN-PROGRESS | child: open-items export totals/order/scope/cancel tests (10/10, c7b467cc3) |
 | T-AR-005..007 | NOT-STARTED | |
 | T-FX-001 | NOT-STARTED | |
