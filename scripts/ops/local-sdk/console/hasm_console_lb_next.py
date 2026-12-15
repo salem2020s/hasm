@@ -908,9 +908,15 @@ def manifest_error(m):
         if len(paths)!=len(p['paths']) or not paths.issubset(set(scope)-{NEXT_EVIDENCE+'**'}) or paths.intersection(seen): return 'phase path overlap or outside scope'
         if p['id']=='P-QA' and any(not x.startswith('tests/integration/Hasm.Database.IntegrationTests/Invariants/') for x in paths): return 'QA phase is new invariant tests only'
         if p['id']=='P-QA' and paths.intersection(m['edit_existing']): return 'QA phase is new-only'
+        prefixes={'P-REC':NEXT_SOURCE_PREFIXES[0],'P-RPT':NEXT_SOURCE_PREFIXES[1],'P-RES':NEXT_SOURCE_PREFIXES[2],
+                  'P-FXS':NEXT_SOURCE_PREFIXES[3],'P-PUR':NEXT_SOURCE_PREFIXES[4],'P-SAL':NEXT_SOURCE_PREFIXES[5]}
+        if p['id']!='P-QA':
+            src=[x for x in paths if x.startswith('src/')]
+            if not src or any(not x.startswith(prefixes[p['id']]) for x in src): return 'phase must include production paths in its own module'
+            if not any(x.startswith('tests/') for x in paths): return 'phase must include test paths'
         seen.update(paths)
     if seen!=set(scope)-{NEXT_EVIDENCE+'**'}: return 'unallocated scope'
-    if not any(i!='P-QA' for i in ids): return 'owner requested production package, not QA-only launch'
+    if sum(i!='P-QA' for i in ids)<2: return 'owner requested a multi-phase production package, not a QA-only or single-phase launch'
     return None
 
 def load_phase_manifest(s):
@@ -1545,7 +1551,7 @@ async def pilot(args):
                 print('[New dependency event accepted: ' + detail + ']')
         watch_task = asyncio.create_task(dependency_watch()) if sctx is not None and (auto_on or waiting) else None
         if args.start:
-            pending.append('Start or resume the pinned full-phase assignment now. Read actual source, create or reconcile the internal PLAN.md and STATE.md, then implement the next ready production feature with its tests and documentation. Continue across milestones autonomously. Use the approved test capabilities directly. Do not stop after planning or a checkpoint. Preserve every approval gate; record genuine external blockers only.')
+            pending.append('Start or resume the pinned multi-phase assignment now. Before production work initialize docs/evidence/lb-next/STATE.md with exactly one row for every admitted phase and NEEDS.md with the named dependency table; record genuine blockers only. Read actual source, create or reconcile PLAN.md, then implement the next ready production feature with its tests and documentation. Continue across milestones autonomously. Use the approved test capabilities directly. Do not stop after planning or a checkpoint. Preserve every approval gate; record genuine external blockers only.')
             wake.set()
         async def checkpoints():
             nonlocal last_ckpt
