@@ -231,6 +231,29 @@ public sealed class RecurringSchedulerTests
     }
 
     [Fact]
+    public async Task A_null_element_is_reported_Failed_without_throwing_and_the_other_templates_still_run()
+    {
+        var (scheduler, store, factory, _, _) = Build();
+        var reports = await scheduler.SweepAsync(Actor, Company, [Daily(Tpl(1), new DateOnly(2026, 6, 10)), null!, Daily(Tpl(2), new DateOnly(2026, 6, 10))]);
+        Assert.Equal(3, reports.Count);
+        Assert.Equal(RecurringTemplateOutcome.Ran, reports[0].Outcome);
+        Assert.Equal(RecurringTemplateOutcome.Failed, reports[1].Outcome);
+        Assert.Equal(Guid.Empty, reports[1].TemplateId);
+        Assert.Equal(RecurringScheduler.NullTemplateDetail, reports[1].Detail);
+        Assert.Equal(RecurringTemplateOutcome.Ran, reports[2].Outcome);
+        Assert.Equal(2, factory.Created);
+    }
+
+    [Fact]
+    public async Task A_null_element_beyond_the_cap_is_also_reported_without_throwing()
+    {
+        var clock = new Clock(Noon); var store = new Store(clock); var factory = new Factory(); var leases = new InMemoryRecurringLeaseStore(clock);
+        var reports = await Capped(1, store, factory, leases, clock).SweepAsync(Actor, Company, [Daily(Tpl(1), new DateOnly(2026, 6, 10)), null!]);
+        Assert.Equal(RecurringTemplateOutcome.Failed, reports[1].Outcome);
+        Assert.Equal(1, factory.Created);
+    }
+
+    [Fact]
     public async Task Invalid_input_runs_nothing()
     {
         var (scheduler, store, factory, _, _) = Build();

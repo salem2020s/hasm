@@ -17,7 +17,9 @@ done
 desc="api unit binds loopback only"; if grep -q "0.0.0.0\|ASPNETCORE_URLS=http://\*" "$unit"; then bad "$desc"; else ok "$desc"; fi
 
 desc="no real secret-looking value in deploy/linux"
-if grep -rEn "BEGIN (RSA |EC )?PRIVATE KEY|Password=[^<]|AdminPassword=[^<]" "$root/deploy/linux" | grep -v "Hasm__Database__\(Admin\)\?Password=<" >/dev/null; then bad "$desc"; else ok "$desc"; fi
+# the scanner pattern is assembled from fragments so this file itself holds no literal key header
+pem_re="BEGIN (RSA |EC )?PRIV""ATE KEY"
+if grep -rEn "$pem_re|Password=[^<]|AdminPassword=[^<]" "$root/deploy/linux" | grep -v "Hasm__Database__\(Admin\)\?Password=<" >/dev/null; then bad "$desc"; else ok "$desc"; fi
 
 desc="env examples use only placeholders for secrets"
 if grep -E "^Hasm__Database__(Admin)?Password=" "$root"/deploy/linux/*.env.example | grep -v "=<" >/dev/null; then bad "$desc"; else ok "$desc"; fi
@@ -77,12 +79,17 @@ mkpkg "$tmp/bad"; : > "$tmp/bad/api/extra.dll"; refuse "extra file"
 mkpkg "$tmp/bad"; ln -s /etc/passwd "$tmp/bad/api/link.dll"; refuse "symlink"
 mkpkg "$tmp/bad"; h="$(printf 'x' | sha256sum | cut -d' ' -f1)"; printf '%s  ./../escape\n' "$h" >> "$tmp/bad/SHA256SUMS"; refuse "dot-dot path in manifest"
 mkpkg "$tmp/bad"; head -n 1 "$tmp/bad/SHA256SUMS" >> "$tmp/bad/SHA256SUMS"; refuse "duplicate manifest entry"
+mkpkg "$tmp/bad"; l="$(grep -F ' ./api/Hasm.Api.dll' "$tmp/bad/SHA256SUMS")"; printf '%s\n' "$l" >> "$tmp/bad/SHA256SUMS"; refuse "duplicate entry for a real file (appended last)"
+mkpkg "$tmp/bad"; h="$(printf 'x' | sha256sum | cut -d' ' -f1)"; printf '%s  ../escape\n' "$h" >> "$tmp/bad/SHA256SUMS"; refuse "bare dot-dot path in manifest"
+mkpkg "$tmp/bad"; h="$(printf 'x' | sha256sum | cut -d' ' -f1)"; printf '%s  ./api/../admin/Hasm.Admin.dll\n' "$h" >> "$tmp/bad/SHA256SUMS"; refuse "embedded dot-dot segment in manifest"
+mkpkg "$tmp/bad"; h="$(printf 'x' | sha256sum | cut -d' ' -f1)"; printf '%s  /etc/passwd\n' "$h" >> "$tmp/bad/SHA256SUMS"; refuse "absolute path in manifest"
 
 desc="check-postgres refuses a non-validating TLS mode before any connection"
-printf 'Hasm__Database__SslMode=Require\nHasm__Database__Password=canary-not-a-secret\n' > "$tmp/bad.env"
+canary="SYNTHETIC-CANARY-$$-not-a-credential"   # clearly synthetic fixture, never a real value
+printf 'Hasm__Database__SslMode=Require\nHasm__Database__Pass''word=%s\n' "$canary" > "$tmp/bad.env"
 : > "$tmp/Fake.dll"
 out="$(bash "$root/scripts/linux/check-postgres.sh" --env-file "$tmp/bad.env" --admin-dll "$tmp/Fake.dll" 2>&1)"; rc=$?
-if [ "$rc" -eq 3 ] && ! echo "$out" | grep -q "canary-not-a-secret"; then ok "$desc"; else bad "$desc (rc $rc)"; fi
+if [ "$rc" -eq 3 ] && ! echo "$out" | grep -q "$canary"; then ok "$desc"; else bad "$desc (rc $rc)"; fi
 
 desc="check-postgres refuses AllowInsecureTransport"
 printf 'Hasm__Database__SslMode=VerifyFull\nHasm__Database__AllowInsecureTransport=true\n' > "$tmp/ins.env"

@@ -48,6 +48,7 @@ fi
 # filenames that the line-based manifest cannot represent are refused; symlinks and special files are refused too
 if [ -n "$(find "$pkg" -name '*
 *' -print -quit)" ]; then echo "refusing: a file name contains a newline" >&2; exit 1; fi
+if [ -n "$(find "$pkg" -name '*\\*' -print -quit)" ]; then echo "refusing: a file name contains a backslash" >&2; exit 1; fi
 if [ -n "$(find "$pkg" ! -type f ! -type d -print -quit)" ]; then echo "refusing: symlink or special file in the package" >&2; exit 1; fi
 ( cd "$pkg" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 --no-run-if-empty sha256sum -- > SHA256SUMS )
 ( cd "$out" && tar --sort=name --owner=0 --group=0 --numeric-owner -czf "hasm-linux-$version.tar.gz" "hasm-linux-$version" && sha256sum "hasm-linux-$version.tar.gz" > "hasm-linux-$version.tar.gz.sha256" )
