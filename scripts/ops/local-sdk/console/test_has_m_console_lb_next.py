@@ -9,12 +9,15 @@ import hasm_console_lb_next as m
 
 SRC="src/backend/Hasm.Infrastructure/Recurring/RecurringTemplateStore.cs"
 TEST="tests/unit/Hasm.Infrastructure.Tests/RecurringTemplateTests.cs"
+RPT="src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs"
+RPT_TEST="tests/unit/Hasm.Infrastructure.Tests/ReportDesignerPersistenceTests.cs"
 EV="docs/evidence/lb-next/**"
 QA="tests/integration/Hasm.Database.IntegrationTests/Invariants/FinancialEffectInvariantTests.cs"
 def valid():
     return dict(version=1,task="lb-next",status="APPROVED_FOR_LAUNCH",assignment_sha256="a"*64,
-        scope=[SRC,TEST,QA,EV],edit_existing=[],capabilities=[],lead_reservation_record="test fixture only",
+        scope=[SRC,TEST,RPT,RPT_TEST,QA,EV],edit_existing=[],capabilities=[],lead_reservation_record="test fixture only",
         phases=[dict(id="P-REC",title="recurring",paths=[SRC,TEST],requirements=["fixture"],acceptance=["test"],admission_evidence=["fixture"]),
+                dict(id="P-RPT",title="designer",paths=[RPT,RPT_TEST],requirements=["fixture"],acceptance=["test"],admission_evidence=["fixture"]),
                 dict(id="P-QA",title="invariants",paths=[QA],requirements=["fixture"],acceptance=["test"],admission_evidence=["fixture"])])
 
 class Admission(unittest.TestCase):
@@ -24,7 +27,11 @@ class Admission(unittest.TestCase):
     def test_frontend_capability_refused(self):
         v=valid(); v["capabilities"]=["real-backend-e2e"]; self.assertIsNotNone(m.manifest_error(v))
     def test_qa_only_refused(self):
-        v=valid(); v["phases"]=v["phases"][1:]; v["scope"]=[QA,EV]; self.assertIsNotNone(m.manifest_error(v))
+        v=valid(); v["phases"]=v["phases"][2:]; v["scope"]=[QA,EV]; self.assertIsNotNone(m.manifest_error(v))
+    def test_single_phase_refused(self):
+        v=valid(); v["phases"]=v["phases"][:1]; v["scope"]=[SRC,TEST,EV]; self.assertIsNotNone(m.manifest_error(v))
+    def test_phase_module_mismatch_refused(self):
+        v=valid(); v["phases"][0]["paths"][0]=RPT; v["phases"][1]["paths"][0]=SRC; self.assertIsNotNone(m.manifest_error(v))
     def test_protected_and_glob_paths_refused(self):
         for p in (".github/workflows/backend.yml","src/backend/Hasm.Infrastructure/Recurring/**","src/backend/Hasm.Infrastructure/Recurring/Program.cs","src/backend/Hasm.Infrastructure/Recurring/AnySetup.cs","src/backend/Hasm.Infrastructure/Recurring/../Bad.cs","src/backend/Hasm.Infrastructure/Recurring/Migrations/A.cs"):
             with self.subTest(path=p):
