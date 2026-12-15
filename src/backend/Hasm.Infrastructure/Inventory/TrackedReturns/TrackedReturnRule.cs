@@ -12,18 +12,20 @@ public static class TrackedReturnRefusal
     public const string QuantityExceedsDispatched = "quantity_exceeds_dispatched";
     public const string SerialQuantityMustBeOne = "serial_quantity_must_be_one";
     public const string NonPositiveQuantity = "quantity_not_positive";
+    /// <summary>Existing receipt refusal code (D-481, CQ-13): expired goods are not received back.</summary>
+    public const string ReceiptExpired = "receipt_expired";
 }
 
 /// <summary>What the original issue recorded for the lot or serial: the customer it was dispatched to, the quantity, what was already returned and the expiry date (null: it does not expire).</summary>
 public sealed record TrackedDispatchFact(Guid CustomerId, TrackingKind Kind, string Identifier, decimal DispatchedQuantity, decimal ReturnedQuantity, DateOnly? Expiry);
 
-public sealed record TrackedReturnRequest(Guid CustomerId, TrackingKind Kind, string? Identifier, decimal Quantity, DateOnly ReturnDate);
+public sealed record TrackedReturnRequest(Guid CustomerId, TrackingKind Kind, string? Identifier, decimal Quantity, DateOnly ReturnDate, DateOnly? PostingDate = null);
 
 public sealed record TrackedReturnDecision(bool Accepted, string? RefusalCode, ReturnDisposition? Disposition);
 
 /// <summary>
 /// LW-M22 M-F / T-INV-002: PURE, INERT rule for the return of TRACKED goods (D-203 / CQ-13 lineage, Q-INV-003). The return must name the lot or serial that was dispatched to THAT customer (the server never picks one), cannot exceed what was
-/// dispatched and not yet returned, a serial returns exactly one unit, and goods past their expiry date are accepted back only as <see cref="ReturnDisposition.NotSaleable"/> (expiry date itself is still in date). It moves no stock and
+/// dispatched and not yet returned, a serial returns exactly one unit, and goods that are expired are refused at receipt (<c>receipt_expired</c>; D-256 CQ-3/CQ-13, D-481): stock is expired ON its expiry date, judged against the operative date (the later of the return's effective date and the posting date). It moves no stock and
 /// posts nothing; the stock path and any quarantine location are the posting package's.
 /// </summary>
 public static class TrackedReturnRule
@@ -38,7 +40,8 @@ public static class TrackedReturnRule
         if (fact.CustomerId != request.CustomerId) return Refuse(TrackedReturnRefusal.NotDispatchedToCustomer);
         if (request.Kind == TrackingKind.Serial && request.Quantity != 1m) return Refuse(TrackedReturnRefusal.SerialQuantityMustBeOne);
         if (fact.ReturnedQuantity < 0m || request.Quantity > fact.DispatchedQuantity - fact.ReturnedQuantity) return Refuse(TrackedReturnRefusal.QuantityExceedsDispatched);
-        var expired = fact.Expiry is { } e && request.ReturnDate > e;
-        return new(true, null, expired ? ReturnDisposition.NotSaleable : ReturnDisposition.Saleable);
+        var operative = request.PostingDate is { } p && p > request.ReturnDate ? p : request.ReturnDate;
+        if (fact.Expiry is { } e && operative >= e) return Refuse(TrackedReturnRefusal.ReceiptExpired);
+        return new(true, null, ReturnDisposition.Saleable);
     }
 }
