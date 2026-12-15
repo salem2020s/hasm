@@ -26,8 +26,8 @@ node --version
 df -h "$root"
 free -h
 # Only local, detached owner worktrees. Never touch the active worker checkout.
-sha_a=b530e3c8866694cc09c9462f27bb76e4ef7bdb5a
-sha_b=6441ce214c4a4d5b672ccd01768e932dcffa13c8
+sha_a=7c17c20d9091870a8c1007efdbdcf0fba094fe86
+sha_b=18b3bbb681c284c7561d34826648bff82ace868c
 for item in a b; do
   if [[ "$item" == a ]]; then sha="$sha_a"; else sha="$sha_b"; fi
   git -C "$bootstrap" fetch --no-tags origin "refs/heads/validation/r6-run-$item"
