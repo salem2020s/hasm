@@ -16,6 +16,11 @@ Scope: `src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.c
 | 10 | Maker-checker | decider differs from enterer (DB CHECK) | already equal (`independent_confirmation_required`) |
 | 11 | Company scope | per-company database, no company id column | model keeps the company id as an in-memory scoping key only; the production adapter maps to the company database |
 | 12 | Rate scale | numeric(20,10) | `ExchangeRateValidator` normalizes to `CurrencyMath.RateScale`; no change |
+| 13 | `RateKind` numbered 0/1/2 (review M-1; flagged in local-v2-integration-report) | kind table: 1 spot, 2 closing, 3 estimated | enum numbered 1/2/3 (pinned by test); a `(short)Kind` adapter is now correct |
+| 14 | `Revision` (optimistic concurrency, starts 1, advances by one), `DecisionNote` (1..500, required for rejection), `SupersededBy`, posting-rate link not modelled (review L-4) | columns present | not modelled; implied by gaps 1 and 4; `Revision` is for the future adapter. `default(RateRecordStatus)` is 0 (undefined) and is treated as not confirmed (fails closed) |
+
+## Duplicate inert model (review L-3)
+`Ledger/Fx/FxContract.cs` is a parallel inert model of the same 0082 tables (kinds 1..3, supersession/rejection rules). Whether `ClosingRateConfirmation` is dropped or adapted into it is an OPEN decision of the lead, not decided here; until decided, both must be kept in step with 0082 (kind codes already agree).
 
 ## Documented fail-closed gaps (0082 is silent or the model cannot enforce)
 1. Superseding (3) and rejecting (4) a rate: 0082 defines the states and the commit-time supersession trigger but names no permission code and no workflow; nothing implemented, a Proposed rate can only be confirmed.
