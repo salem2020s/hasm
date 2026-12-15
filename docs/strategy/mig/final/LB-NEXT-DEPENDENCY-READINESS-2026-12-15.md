@@ -26,3 +26,5 @@ Scope: dependencies and conflicts only. The Local assignment, its seven phases a
 
 ## 4. Readiness verdict
 NOT READY for a single complete pinned launch today. Hard prerequisites: corrections merged (Cloud, in progress), r6 PostgreSQL evidence on the exact bytes (Cloud rerun plus Local WSL), and the owner's decisions on the exact-hash authorization and the consolidated request. Everything else in the table is development-startable but not activatable.
+
+Preparation of the Local batch (task inventory, dependency map, stop-risk audit, owner-authorization list): `LB-NEXT-LOCAL-BATCH-PREPARATION-2026-12-15.md` (documentation only; launches and authorizes nothing).
