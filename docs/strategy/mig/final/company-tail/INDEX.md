@@ -1,0 +1,16 @@
+# Company migrations 0077, 0083-0085, 0087 (final numbering D-660, supersedes D-659 for 0085-0087): index
+
+Prepared 2026-12-15 on branch `claude/mig-system-final` (base `origin/feature/batch-1-2-cloud` `c4b3ac94b`). Numbering: D-659, `docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md`. NOTHING here is authorized, applied, activated or merged; no file is under `tools/schema/**`, a `Migrations` directory, `.github/**` or `CLAUDE.md`. **Validation for every item: PostgreSQL NOT RUN; SQL not parsed by any tool (no parser available); generators were run only with `--print`.** A byte change or a renumbering voids the sha256. The `sha256` column is of the file in THIS directory; the hash of the generated migration file (what the owner authorizes) equals the `.candidate` hash because the generator `--print` output is byte-identical to `--write` output.
+
+Label legend: CANDIDATE = complete SQL bytes generated deterministically, awaiting independent database review; DRAFT = incomplete or logical-name text; DRAFT-NOT-READY = design stub, specification insufficient, no SQL.
+
+| Path | sha256 | Reviewed commit and verdict (docs/review-records) | Validation | Protected changes needed | Unlocks | Label |
+|---|---|---|---|---|---|---|
+| `0077-cheque-identity-key.DRAFT-NOT-READY.md` | `9143f4f3d6daf0aa6b27b342b7e12da3c9209f64a19e57a5ac6ddf2c2de61d57` | none | n/a | allow path for the old unique-key replacement | T-CASH-008; blocks 0078..0088 by gap rule (0076 is the S6 register, outside this task) | DRAFT-NOT-READY |
+| `0083-cheque-represent-outgoing-states.DRAFT-NOT-READY.md` | `bc007b9c8e862b680729dbb441024626d829078cb0f325ca066930c84a8caf6f` | none | n/a | `ApprovedFunctionReplacements` for `f_de1c4b3e` | T-CASH-005/008 | DRAFT-NOT-READY |
+| `0084-stage-persistence-m4b.DRAFT-NOT-READY.md` | `f8109cd0e15f5a1f0e7d14b9d6b142b23029ed9548eff191d0a79ef463214e82` | none | n/a | `--check` line, runtime grants | T-MIG-002 | DRAFT-NOT-READY |
+| `runtime-insert-grant.CATALOG-CHANGE-NOT-A-MIGRATION.md` | `e8989576f699a2dc169a37edd806a0fae57fe38b78ad90acb486adb9d3ed2b66` | none | n/a | none for the grant (catalog code); none (no number allocated) | T-INV-007 | NOTE (catalog change, NOT a migration, D-660) |
+| `0085-migration-evidence-retention-m8.DRAFT-NOT-READY.md` | `401d8bb557a0975c2b4f43d6ba08044a54399f62a02e2b4b5b61f636f12ea714` | none | n/a | see file | T-MIG-006 | DRAFT-NOT-READY |
+| `0087_company_trial_counter.sql.draft` | `eed5babf396e4f461540bf3ab35cd8b419efc09010ba314fcff315f01192041d` | none for the SQL (`lic-001...approve` is a code review) | PG NOT RUN; logical names (generator needed) | generator + `--check`; D-569 blocker and DP-13 | licensing activation only | DRAFT (D-569 gated, LAST) |
+
+Not in this directory (other agents): company 0076, 0078-0082, 0086 indexed audit evidence. D-660: 0085 = evidence retention (was 0086), 0086 = indexed audit evidence, 0087 = Trial counter (was 0088; hash changed because of header lines only, previous `1fe63fb4...fec4`). Body of 0087 is byte-identical to `docs/drafts/0076_company_trial_counter.sql.draft` apart from the two header lines.

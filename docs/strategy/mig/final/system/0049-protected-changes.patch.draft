@@ -1,0 +1,25 @@
+diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+--- a/.github/workflows/backend.yml	2026-12-15 07:47:13.761018265 +0000
++++ b/.github/workflows/backend.yml	2026-12-15 07:47:09.490268772 +0000
+@@ -127,6 +127,8 @@
+         run: node tools/schema/system-0047-security-notice.cjs --check
+       - name: Verify the system 0048 (emergency flag, Phase 4.1 S6) generated schema is current
+         run: node tools/schema/system-0048-emergency-flag.cjs --check
++      - name: Verify the system 0049 (Migration Analyst preset, Phase 3.27 M2b) generated schema is current
++        run: node tools/schema/system-0049-migration-analyst-preset.cjs --check
+       - name: Verify the company 0067 (receipt valuation, Phase 3.15 S5) generated schema is current
+         run: node tools/schema/company-0067-receipt-valuation.cjs --check
+       - name: Verify the company 0068 (sales foundation, Phase 3.16 S1) generated schema is current
+diff --git a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs
+--- a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs	2026-12-15 07:47:13.764947562 +0000
++++ b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs	2026-12-15 07:47:09.490567986 +0000
+@@ -84,5 +84,9 @@
+         // bound to that exact checksum and applies only with the owner's authorization of this protected change. Checksum = sha256 of the generated file (tools/schema/system-0046-cash-approver-preset.cjs).
+         new(MigrationSet.System, 46, "0046_cash_approver_preset.sql", "a92baf0b0f7c271afe555cf9c35d2f9d8eca425152fa88fe4f74e0f93c2d8a6b",
+             ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
++        // M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659): the Migration Analyst preset (dedicated privileged role, one permission company.migration.analyze, no grant to anybody). Checksum = sha256 of the generated file
++        // (tools/schema/system-0049-migration-analyst-preset.cjs). Applies only with the owner's authorization of this exact protected change.
++        new(MigrationSet.System, 49, "0049_system_migration_analyst_preset.sql", "0b288b1ebbe1ea33a98082f72be0e6d348c2231714c88c947cbb73a491316a43",
++            ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
+     ];
+ }
