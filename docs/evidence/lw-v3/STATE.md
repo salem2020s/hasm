@@ -32,7 +32,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-PRT-001 | IN-PROGRESS | child: print label resolver fail-closed tests (V3PrintLabelResolverFailClosedTests 9/9); permitted-name paths are PG facts (CommercialPrintSourceTests); P20 review/Cloud wiring pending |
 | T-PRT-003 | NOT-STARTED | |
 | T-PRT-002 | IN-PROGRESS | I02 slice delivered earlier |
-| T-QA-001..003, 005, 006, 008 | NOT-STARTED | |
+| T-QA-005, T-QA-006 | BLOCKED | no reserved e2e path and no Cloud real-backend runner; NEEDS N-10 (restore itself external per ledger) |
+| T-QA-001..003, 008 | NOT-STARTED | |
 | T-QA-007 | IN-PROGRESS | I05 drafts exist |
 | T-IDN-004 | IN-PROGRESS | examined: KeyRetireAndRestoreApprovalTests cover claim-once/payload binding/stale; no gap found yet; runbook gap unexamined |
 | T-SEC-005 | IN-PROGRESS | examined: encryption tests mutation-grade; no gap found |
