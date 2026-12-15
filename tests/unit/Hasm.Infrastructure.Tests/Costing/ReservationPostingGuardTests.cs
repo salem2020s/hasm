@@ -121,9 +121,9 @@ public class ReservationPostingGuardTests
         Assert.Equal($"{SqlReservedStockReader.Status} = 0 AND {SqlReservedStockReader.Expires} > transaction_timestamp()", SqlReservedStockReader.ActivePredicate);
         var dir = Path.Combine(Root(), "docs", "strategy", "mig", "final", "company");
         var gen = Path.Combine(dir, "CompanySchema.StockReservation.cs.candidate");
-        var sql = Path.Combine(dir, "0079_company_stock_reservations.sql.candidate");
-        Assert.True(File.Exists(gen), "the 0079 schema candidate is missing: this pin must not pass silently");
-        Assert.True(File.Exists(sql), "the 0079 SQL candidate is missing: this pin must not pass silently");
+        var sql = Path.Combine(dir, "0078_company_stock_reservations.sql.candidate");
+        Assert.True(File.Exists(gen), "the 0078 schema candidate is missing: this pin must not pass silently");
+        Assert.True(File.Exists(sql), "the 0078 SQL candidate is missing: this pin must not pass silently");
         var cand = File.ReadAllText(gen);
         foreach (var (logical, physical) in new[] { ("Table", SqlReservedStockReader.Table), ("ItemId", SqlReservedStockReader.Item), ("WarehouseId", SqlReservedStockReader.Warehouse), ("Quantity", SqlReservedStockReader.Quantity), ("Status", SqlReservedStockReader.Status), ("ExpiresAtUtc", SqlReservedStockReader.Expires), ("Id", SqlReservedStockReader.Id) })
             Assert.Contains($"public const string {logical} = \"{physical}\";", cand);
