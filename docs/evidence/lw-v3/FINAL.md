@@ -8,10 +8,10 @@
 | V3-I01 | BLOCKED-PARTIAL | d0538fae0 | LinuxDeploymentFilesTests 26/26 passed; shell suite refused by guard (N-2) |
 | V3-I02 | DELIVERED-VALIDATED (slice) | 03513ca4e | RecurringSchedulerTests 15/15 passed |
 | V3-I03 | DELIVERED-VALIDATED (slice) | 03513ca4e | CostOfSalesDerivationTests 9/9 passed |
-| V3-I04 | BLOCKED-PARTIAL | b71e91af5 | none: `npm --prefix src/frontend run typecheck` exit 127, `tsc: not found` (N-3) |
+| V3-I04 | DELIVERED-VALIDATED (slice) | b71e91af5 + test fix | typecheck clean, build ok, web 3018 pass / 3 fail (unrelated: messages.test lwb1 catalog not merged, errorCodes x2), entityPicker 10/10 |
 | V3-I05 | BLOCKED-PARTIAL | see git log | docs only; link targets checked by listing; Arabic review external (N-5) |
 
-Backend code is now compiled and tested (after the owner's restore). Frontend (I04) was written without compiling or running; expect errors once N-3 is cleared.
+Backend and frontend are compiled and tested after the owner's restore and npm ci. The 3 remaining web test failures are recorded in METRICS.md, not waived.
 
 ## Remaining ledger
 All 72 ledger rows re-read. 63 rows are BLOCKED (no named unlock, reservation or dependency in this V3: listed in STATE.md); the 9 rows partly offered (T-LNX-001, T-LNX-004, T-PRT-002, T-INV-010, T-UI-002, T-UI-003, T-UI-004, T-UI-006, T-QA-007) are complete only for their initial slice. None of the 72 has accepted evidence.

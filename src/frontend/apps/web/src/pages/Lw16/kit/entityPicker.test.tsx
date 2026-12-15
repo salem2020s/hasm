@@ -87,6 +87,7 @@ describe("LW-V3 entity pickers in the report kit", () => {
     const lookup: EntityLookup = { search: () => new Promise((r) => { release = r; }) };
     renderLw16(<DailyTransactionsPage transport={fakeTransportWithLookup(() => emptyDaily, lookup)} />);
     expect(screen.queryByRole("option", { name: "Late customer" })).toBeNull();
+    await waitFor(() => expect(release).toBeTypeOf("function"));   // the picker asks on a zero-delay timer
     await act(async () => { release({ items: [{ id: GUID_P, label: "Late customer" }] }); });
     expect(await screen.findAllByRole("option", { name: "Late customer" })).not.toHaveLength(0);
     expect(screen.queryByText(/Showing \d+ of \d+/)).toBeNull();   // no counts are disclosed
