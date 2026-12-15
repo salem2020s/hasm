@@ -1,7 +1,7 @@
 3c3
 < // Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is a PLACEHOLDER of the draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645.
 ---
-> // Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
+> // Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is the number allocated by D-668 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
 6a7,8
 > const RQ = "{{ReservationResolutionRequest}}", R = "{{ReservationResolution}}", RI = "{{ReservationResolutionItem}}";
 > const q = (n) => `{{ReservationResolutionRequest.${n}}}`, r = (n) => `{{ReservationResolution.${n}}}`, ri = (n) => `{{ReservationResolutionItem.${n}}}`;
@@ -9,7 +9,7 @@
 <   template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); exact bytes NOT authorized. Proposed company migration ${MIGRATION} (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): stock reservations.
 < -- Forward-only and ADDITIVE: ONE new table, its guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see CompanyRuntimePrivileges). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 ---
->   template: (MIGRATION) => `-- Migration ${MIGRATION}: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined) and D-662; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
+>   template: (MIGRATION) => `-- Migration ${MIGRATION}: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined); resolution record per D-662; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md.
 > -- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see CompanyRuntimePrivileges). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 13,15c15,17
 < -- DESIGN CHOICES: (A1) status values 1 active, 2 released, 3 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 4 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 4);
