@@ -107,7 +107,7 @@ ca60a437c62784283322a52f8d969fab4b127906a332869a66a52fefe3a10e12  2461  docs/pro
 861463f4953688e5358b5e5db265bd9f2cee72627ddfeeaaab88780e58472abf  45598  docs/drafts/company-supplier-invoice-clearing-register-rev6.sql.draft
 fb900110a3b8d13368cc4007a365467e92c0a0e636bbb50bdaee88d50d1ee86e  18775  2521a5fe993d312582eb799fc2437beb24e0773a:docs/owner-requests/PLAN-EXECUTION-INSTALLER-EXEMPTION-PROTECTED-CHANGES.patch
 b2b1c7093135e6d2ee6ea8ad4cadd7132ef2c148186b2d773a1ac932c6629bfa  234747  docs/strategy/mig/final/s6/owner-patch/s6-protected-changes.patch
-45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501  18838  docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch
+882e8704a17a6a34332d06459e4feed21c55107bd8282f66cb477f7408ef8c90  19549  docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch
 d16e1857e5cf5c53fb4d236ed8548f63704f39963acf0e56246e0ac7855980c1  17836  docs/strategy/mig/final/company/patches/pg-tests-resv-resolution-store.patch
 4b9f1d99cc9b4a3bff5d209e1375014cddde2336e53f0d85966aea87d2ba9b68  80158  docs/strategy/mig/final/company/patches/pg-tests-0078-0086.patch
 f6b089430235b1535b767b2da2aa4ba906080b462a90eae6541d91bb7b0567b6  33015  docs/strategy/mig/final/company/patches/integration-pins-0077-0086.patch
@@ -116,6 +116,7 @@ f6b089430235b1535b767b2da2aa4ba906080b462a90eae6541d91bb7b0567b6  33015  docs/st
 VOID entries (same format; the first line is the S6 patch of r2, superseded by delta-7):
 
 ```void-hashes
+45f03d241687932a9d47e822011add1778fb1abedad23bd9970bcbe7c075c501  18838  9089dcd493195db57c2a4c53954c3daf5b240026:docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch
 1fe63fb446e650dd5be3250e316add2ea365b27b29033a0eba087b1d9d95fec4  13781  230acf527864fb792ab9c2bea0cd642f27b9bc0f:docs/strategy/mig/final/company-tail/0088_company_trial_counter.sql.draft
 ab3a80d248a865e47a962dc274bc284f93d70edbee80e530654073ec64ad0b4e  1256  17f7a1a614353ee1bd5f1d89ef987114ea2a738a:docs/strategy/mig/final/company/0087_company_audit_upload_evidence.sql.candidate
 6d13377a0a674f4ecab4666ab3fc91050309920ac12452c97a527f96bff4318f  6317  17f7a1a614353ee1bd5f1d89ef987114ea2a738a:docs/strategy/mig/final/company/patches/0087-protected-change.patch
