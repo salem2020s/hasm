@@ -43,7 +43,8 @@ public class CashPostingD214QaTests : CashVoucherPostingTestBase
         Assert.Equal(0m, await Balance(CashGl) + await Balance(Sales));
 
         // a repeated approval has no second effect
-        await Approve(approver, id, rev);   // the same approver's replay is idempotent or refused: either way no second effect
+        var replay = await Approve(approver, id, rev);   // L-8: the same approver's replay is idempotent (CashVoucherPostingService.ApproveAsync: same approver and revision = Replay), asserted exactly
+        Assert.Equal((HttpStatusCode.OK, true), (replay.Status, replay.Json.GetProperty("replayed").GetBoolean()));
         Assert.Equal((HttpStatusCode.Conflict, "cash_voucher_already_approved"), Refusal(await Approve(await Approver(), id, rev)));
         Assert.Equal((1L, 1L, 25m), (await Entries(), await Approvals(), await Balance(CashGl)));
     }
@@ -56,7 +57,7 @@ public class CashPostingD214QaTests : CashVoucherPostingTestBase
         var (id, rev) = await Submitted("receipt", "qa-d214-0002", [25m], date: "2025-06-10");   // the only fiscal year is 2026
         var approver = await Approver();
         var r = await Approve(approver, id, rev);
-        Assert.NotEqual(HttpStatusCode.OK, r.Status);
+        Assert.Equal((HttpStatusCode.Conflict, "no_fiscal_period"), Refusal(r));   // L-8: the exact refusal (FiscalPeriodGate.NoPeriod), not merely "not OK"
         Assert.Equal((0L, 0L), (await Entries(), await Approvals()));
         Assert.Equal(0m, await Balance(CashGl));
     }

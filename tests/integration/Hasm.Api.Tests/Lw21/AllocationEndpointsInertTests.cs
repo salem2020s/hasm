@@ -41,4 +41,14 @@ public sealed class AllocationEndpointsInertTests
         Assert.DoesNotContain("FixedAllocationWriteGate", text);
         Assert.NotNull(typeof(AllocationWriteSetup));
     }
+
+    [Fact]
+    public void The_group_carries_the_canonical_id_filter_and_every_route_the_action_body_limit()
+    {
+        var text = File.ReadAllText(Path.Combine(Repo(), "src", "backend", "Hasm.Api", "LocalWork", "AllocationEndpoints.cs"));
+        Assert.Contains("g.AddEndpointFilter(StrictJson.CanonicalIdFilter)", text);   // Opus L-1, as the sibling write groups
+        var routes = text.Split('\n').Where(l => l.Contains("g.MapPost(")).ToList();
+        Assert.Equal(4, routes.Count);
+        Assert.All(routes, l => Assert.Contains(".WithMetadata(Hasm.Api.Hosting.RequestLimits.Action)", l));
+    }
 }

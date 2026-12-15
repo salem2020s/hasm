@@ -130,7 +130,10 @@ public sealed class AllocationSourceScopeTests
         var hidden = Guid.NewGuid(); var visible = Guid.NewGuid();
         ops.Stored[hidden] = Stored(hidden, kind, kind == AllocationSourceKind.CashVoucher ? VoucherB : DocB);
         ops.Stored[visible] = Stored(visible, kind, kind == AllocationSourceKind.CashVoucher ? VoucherA : DocA);
-        AssertSourceNotFound(await svc.RequestUnallocationAsync(User, Company, hidden, null, "r", null), code);
+        var h = await svc.RequestUnallocationAsync(User, Company, hidden, null, "r", null);
+        var u = await svc.RequestUnallocationAsync(User, Company, Guid.NewGuid(), null, "r", null);
+        Assert.Equal((ConfigStatus.NotFound, "allocation_not_found"), (h.Status, h.Code)); Assert.Null(h.Fields);   // L-c: no sourceId field on a route without a sourceId
+        Assert.Equal((u.Status, u.Code), (h.Status, h.Code)); Assert.Null(u.Fields);   // same-error rule: hidden equals unknown
         Assert.Equal(0, ops.Calls);
         Assert.Equal("reached_audited_service", (await svc.RequestUnallocationAsync(User, Company, visible, null, "r", null)).Code);
         Assert.Equal(1, ops.Calls);
@@ -145,7 +148,10 @@ public sealed class AllocationSourceScopeTests
         var hidden = Guid.NewGuid(); var visible = Guid.NewGuid();
         ops.Stored[hidden] = Stored(hidden, kind, kind == AllocationSourceKind.CashVoucher ? VoucherB : DocB);
         ops.Stored[visible] = Stored(visible, kind, kind == AllocationSourceKind.CashVoucher ? VoucherA : DocA);
-        AssertSourceNotFound(await svc.ApproveUnallocationAsync(User, Company, hidden), code);
+        var h = await svc.ApproveUnallocationAsync(User, Company, hidden);
+        var u = await svc.ApproveUnallocationAsync(User, Company, Guid.NewGuid());
+        Assert.Equal((ConfigStatus.NotFound, "allocation_unallocation_request_not_found"), (h.Status, h.Code)); Assert.Null(h.Fields);
+        Assert.Equal((u.Status, u.Code), (h.Status, h.Code)); Assert.Null(u.Fields);
         Assert.Equal(0, ops.Calls);
         Assert.Equal("reached_audited_service", (await svc.ApproveUnallocationAsync(User, Company, visible)).Code);
         Assert.Equal(1, ops.Calls);
@@ -158,5 +164,23 @@ public sealed class AllocationSourceScopeTests
         var r = await svc.RequestAsync(User, Company, Input(AllocationSourceKind.CashVoucher, VoucherB));
         Assert.Equal(ConfigStatus.Forbidden, r.Status);
         Assert.Equal(0, ops.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]   // unknown target branch
+    [InlineData(true)]    // unknown source branch
+    public async Task Approve_fails_closed_when_the_branch_of_the_target_or_source_cannot_be_resolved_even_if_the_authority_allows(bool unknownSource)
+    {
+        var facts = new Facts(BranchHolder(BranchA, AuthorizedAllocationService.Allocate)); var ops = new Ops();
+        var svc = new AuthorizedAllocationService(facts, ops, new FixedAllocationWriteGate(true), new FixedAllocationApprovalAuthority(true));
+        var id = Guid.NewGuid();
+        var good = Stored(id, AllocationSourceKind.CashVoucher, VoucherA);
+        ops.Stored[id] = unknownSource ? good with { VoucherId = Unknown } : good with { TargetDocumentId = Unknown };
+        var r = await svc.ApproveAsync(User, Company, id);
+        Assert.Equal((ConfigStatus.NotFound, "allocation_request_not_found"), (r.Status, r.Code));
+        Assert.Equal(0, ops.Calls);
+        ops.Stored[id] = good;   // resolvable: reaches the audited service
+        Assert.Equal("reached_audited_service", (await svc.ApproveAsync(User, Company, id)).Code);
+        Assert.Equal(1, ops.Calls);
     }
 }
