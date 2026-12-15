@@ -1,0 +1,38 @@
+// LW-M26 allocation panel texts. No human Arabic sign-off is claimed (Q-UI-001/Q-UI-002 stay OPEN).
+export const allocAr: Record<string, string> = {
+  "lwb1.alloc.title": "تخصيصات المستند",
+  "lwb1.alloc.description": "قراءة فقط: التخصيصات المعتمدة على مستند واحد. لا يوجد طلب أو اعتماد أو إلغاء تخصيص من هذه الشاشة.",
+  "lwb1.alloc.documentId": "معرّف المستند",
+  "lwb1.alloc.createdAtUtc": "وقت التسجيل (UTC)",
+  "lwb1.alloc.direction": "الاتجاه",
+  "lwb1.alloc.direction.receivable": "مدينون",
+  "lwb1.alloc.direction.payable": "دائنون",
+  "lwb1.alloc.sourceKind": "نوع المصدر",
+  "lwb1.alloc.sourceKind.cash_voucher": "سند نقدي",
+  "lwb1.alloc.sourceKind.document": "مستند",
+  "lwb1.alloc.source": "المصدر",
+  "lwb1.alloc.target": "المستند المستهدف",
+  "lwb1.alloc.amount": "المبلغ",
+  "lwb1.alloc.remaining": "المتبقي مخصَّصًا",
+  "lwb1.alloc.reason": "السبب",
+  "lwb1.alloc.partial": "النطاق جزئي: تظهر فقط التخصيصات الخاصة بالفروع التي تملك صلاحية عرضها.",
+};
+
+export const allocEn: Record<string, string> = {
+  "lwb1.alloc.title": "Document allocations",
+  "lwb1.alloc.description": "Read only: the approved allocations of one document. There is no request, approve or un-allocate action on this screen.",
+  "lwb1.alloc.documentId": "Document id",
+  "lwb1.alloc.createdAtUtc": "Recorded at (UTC)",
+  "lwb1.alloc.direction": "Direction",
+  "lwb1.alloc.direction.receivable": "Receivable",
+  "lwb1.alloc.direction.payable": "Payable",
+  "lwb1.alloc.sourceKind": "Source kind",
+  "lwb1.alloc.sourceKind.cash_voucher": "Cash voucher",
+  "lwb1.alloc.sourceKind.document": "Document",
+  "lwb1.alloc.source": "Source",
+  "lwb1.alloc.target": "Target document",
+  "lwb1.alloc.amount": "Amount",
+  "lwb1.alloc.remaining": "Still allocated",
+  "lwb1.alloc.reason": "Reason",
+  "lwb1.alloc.partial": "Partial scope: only allocations of branches you may view are shown.",
+};

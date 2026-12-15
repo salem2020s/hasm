@@ -20,6 +20,7 @@
 | N-17 | LW-M21 M-D behavioural PG test | the allocation seam is pinned statically (9 unit + 3 Api tests); a PostgreSQL behavioural class (forbidden/not-found/501 order, replay) needs user/role/branch fixtures not yet written | lw-m21 | open, executable later |
 | N-18 | LW-M16 document-movement screen | `document-movement-report.md` does not specify the `groups[]` fields of the response; building it would invent a shape | docs/api-contracts/document-movement-report.md | BLOCKED, other 11 slices built |
 | N-19 | LW-M27 notification center shell | indicator, inbox panel, summary polling, preferences (seen/mute) need App.tsx, shared ui and api-client, outside Local's write paths | lw-m27/CLOUD-REQUESTS.md | BLOCKED; cheque-due alert view delivered |
+| N-20 | LW-M26 remainder | workbench, recurring runs, print designer/library/preview, report designer gated screen: contracts and shell integration unverified here; close/reopen is Cloud's D-646 design | lw-m26/CLOUD-REQUESTS.md | BLOCKED; allocation panel delivered |
 | N-14 | LW-M18 M-A remainder | contracts/catalog notes/sealed-document batches for the NOT-complete 3.13 rows 8 and 10 are gated by OQ-A, D-471, D-529 and the 5k prerequisites (see CDF-ENUMERATION.md) | lw-m18/CDF-ENUMERATION.md line 29 | nothing built |
 
 Frontend packages (`npm ci --offline`) are not verified yet; needed only for LW-M16/26/27 (FRONTEND-VALIDATION-REQUEST rules apply).
