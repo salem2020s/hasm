@@ -1014,3 +1014,34 @@ describe("flow mode policy (G7, D-321)", () => {
     for (const c of calls) expect(c[1].credentials).toBe(credentials);
   });
 });
+
+describe("generic report transport (getJson / download)", () => {
+  it("getJson sends cookie credentials on web, maps errors to ApiError and returns typed JSON", async () => {
+    const web = vi.fn().mockImplementation(() => Promise.resolve(json({ rows: [1] })));
+    const client = createApiClient("https://x", web as unknown as typeof fetch);
+    expect(await client.getJson<{ rows: number[] }>("/api/v1/company/reports/x?a=1")).toEqual({ rows: [1] });
+    expect(call(web).url).toBe("https://x/api/v1/company/reports/x?a=1");
+    expect(call(web).init.credentials).toBe("include");
+    const failing = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "forbidden" }, { status: 403 })));
+    await expect(createApiClient("https://x", failing as unknown as typeof fetch).getJson("/api/v1/me/x")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("download returns the blob with the same rules and ApiError on failure", async () => {
+    const ok = vi.fn().mockImplementation(() => Promise.resolve(new Response("a,b", { headers: { "Content-Type": "text/csv" } })));
+    const client = createApiClient("https://x", ok as unknown as typeof fetch);
+    expect(await (await client.download("/api/v1/company/receivables/ageing?format=csv")).text()).toBe("a,b");
+    expect((call(ok).init.headers as Record<string, string>).Accept).toBe("text/csv");
+    const bad = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "statement_source_not_registered" }, { status: 409 })));
+    await expect(createApiClient("https://x", bad as unknown as typeof fetch).download("/api/v1/company/x")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("refuses paths outside company and me routes, dot segments and absolute URLs before any request", async () => {
+    const f = vi.fn();
+    const client = createApiClient("https://x", f as unknown as typeof fetch);
+    for (const p of ["/api/v1/auth/login", "https://evil/api/v1/company/x", "//evil/api/v1/company/x", "/api/v1/company/../auth/x", "/api/v1/company/%2e%2e/x", "api/v1/company/x", "/api/v1/company/a\\b"]) {
+      await expect(client.getJson(p)).rejects.toMatchObject({ status: 400 });
+      await expect(client.download(p)).rejects.toMatchObject({ status: 400 });
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+});

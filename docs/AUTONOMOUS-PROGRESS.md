@@ -289,3 +289,4 @@ Applied at 11:40Z: agents resolution-service, local-v2-lows2 (verified active by
 - Local V3 continuous scope (217) reserved; one overlap (AllocationEndpointsInertTests.cs) released by the lows2 merge.
 - S6 delta-7 full-suite run still in progress (shard 5/8 dispatched at ~12:00Z); NOT a pass until `FULL SUITE PASS`.
 - Owner-gated and unchanged: exact-hash authorizations (two-code catalogue patch 8f181d68, chain/0081/0082, D-661, FXQ-6 codes, O-1/O-2), company-chain validation branch, D-569.
+- CW-5 sales tracked-line contract and CW-6 update contract DRAFT written (docs/strategy/v3, docs only, awaiting independent review).
