@@ -12,9 +12,14 @@ namespace Hasm.Api.Company;
 /// </summary>
 public static class PrintStandardTemplateEndpoints
 {
+    private sealed class CommercialPrintSourceMarker;
+
     /// <summary>Registers the permission-aware label resolver and the commercial print source. Call after <c>AddHasmPrintSources()</c>; the label resolver REPLACES the default id-only one.</summary>
     public static IServiceCollection AddHasmCommercialPrintSource(this IServiceCollection services)
     {
+        // Idempotent (like AddHasmPrintSources): Program.cs registers it and a host that composes it again must not register a second commercial source, which the composite refuses.
+        if (services.Any(d => d.ServiceType == typeof(CommercialPrintSourceMarker))) return services;
+        services.AddSingleton<CommercialPrintSourceMarker>();
         services.Replace(ServiceDescriptor.Singleton<IPrintLabelResolver>(sp => new PermissionAwarePrintLabelResolver(
             sp.GetRequiredService<Hasm.Infrastructure.Access.AccessService>(), sp.GetRequiredService<Hasm.Infrastructure.CompanyConfiguration.ChartOfAccountsManagementService>(),
             sp.GetRequiredService<Hasm.Infrastructure.Parties.PartyManagementService>(), sp.GetRequiredService<Hasm.Infrastructure.Inventory.InventoryManagementService>(),
