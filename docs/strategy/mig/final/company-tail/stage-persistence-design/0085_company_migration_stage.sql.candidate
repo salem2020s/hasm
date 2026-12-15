@@ -1,6 +1,6 @@
 -- Migration 0085: migration stage persistence (Phase 3.27 slice M4b). Forward-only and ADDITIVE: FOUR new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded;
 -- runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT and INSERT on all four, plus column-level UPDATE on the stage and on the decision columns of a profile request; never DELETE or TRUNCATE).
--- INERT: nothing writes these tables in production, and NOTHING POSTS: the guard refuses every transition into Applied and Accepted (applying a stage needs a later, separately authorized migration that replaces the event guard function).
+-- INERT: nothing writes these tables in production, and NOTHING POSTS: the guard refuses every transition into Applied and Accepted (applying a stage needs a later, separately authorized migration that replaces BOTH the event guard function and the stage guard function).
 -- WHAT IT IS: (1) the STAGE of an opening migration (state Draft, Prepared, Approved, Applied, Accepted, Rejected, Cancelled; a revision fence; the duty profile frozen at creation; the cutover date and company timezone; the plan hash and
 -- the evidence digest frozen at Prepare and immutable until Withdraw clears them; the actor of each duty), (2) its append-only TRANSITION LOG, written in the same transaction as every change of the stage, (3) per-company duty profile REQUESTS
 -- (decided once, by a user other than the requester) and (4) the append-only duty profile VERSIONS (the profile in force is the newest version; without a version the application uses the stricter four-person profile).
@@ -8,7 +8,8 @@
 -- Prepare and the refusal of a profile change while a stage is in Draft, Prepared, Approved or Applied. It does NOT know the permissions of a user (system database), whether a fresh reconciliation passed, backups, recovery rehearsal or the
 -- state of the cutover period: those stay with the application and are never inferred here. The evidence digest and the plan hash are stored as given (lower-case SHA-256 hex) and never recomputed by the database.
 -- A profile version is either approved through a request decided by another user (origin 1: the approved request is linked) or recorded as the system default (origin 2: no request, allowed only as the first version of the company);
--- which of them provisioning uses is application behaviour, not part of this migration.
+-- which of them provisioning uses is application behaviour, not part of this migration. Origin 2 is REFUSED by the version guard in this migration (profile_bootstrap_not_enabled): enabling a system default version is a later,
+-- separately authorized replacement of that guard function. Stage creation and profile version insertion are serialised by one fixed advisory transaction lock (key = first 8 bytes of SHA-256 of the text hasm.company.migration-stage.lock.v1).
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0085-migration-stage.cjs (logical dictionary: CompanySchema.MigrationStage.cs). Do not edit by hand: re-run the generator.
 
 CREATE TABLE t_9505570f (
@@ -133,6 +134,8 @@ DECLARE
     inforce smallint;
     req t_ef246d7f%ROWTYPE;
 BEGIN
+    IF NEW.c_e797e2c4 = 2 THEN RAISE EXCEPTION 'profile_bootstrap_not_enabled: a system default duty profile version needs the owner answer to Q-MIG-009 and a later authorized function replacement'; END IF;
+    PERFORM pg_advisory_xact_lock(-9005555585014814909);
     SELECT x.c_31f613f4, x.c_bb28c6f4 INTO last_seq, inforce FROM t_0633e63b x ORDER BY x.c_31f613f4 DESC LIMIT 1;
     IF NEW.c_31f613f4 <> coalesce(last_seq, 0) + 1 THEN RAISE EXCEPTION 'duty profile versions are numbered contiguously from 1'; END IF;
     inforce := coalesce(inforce, 1);
@@ -212,7 +215,8 @@ BEGIN
         RAISE EXCEPTION 'invalid_transition'; END IF;
     -- actors: prepare, edit and withdraw belong to the preparer; cancel of a draft to the preparer, of a prepared or approved stage to the preparer or the approver; approve and reject never to the preparer
     IF NEW.c_c11aaad4 IN (1, 7, 8) AND NEW.c_d3a712d5 <> st.c_75548c79 THEN RAISE EXCEPTION 'not_stage_preparer'; END IF;
-    IF NEW.c_c11aaad4 = 6 AND NEW.c_d3a712d5 <> st.c_75548c79 AND (st.c_978b0867 = 1 OR NEW.c_d3a712d5 IS DISTINCT FROM st.c_58129092) THEN RAISE EXCEPTION 'duty_separation_violation'; END IF;
+    IF NEW.c_c11aaad4 = 6 AND st.c_978b0867 = 1 AND NEW.c_d3a712d5 <> st.c_75548c79 THEN RAISE EXCEPTION 'not_stage_preparer'; END IF;
+    IF NEW.c_c11aaad4 = 6 AND st.c_978b0867 <> 1 AND NEW.c_d3a712d5 <> st.c_75548c79 AND NEW.c_d3a712d5 IS DISTINCT FROM st.c_58129092 THEN RAISE EXCEPTION 'duty_separation_violation'; END IF;
     IF NEW.c_c11aaad4 IN (2, 3) AND NEW.c_d3a712d5 = st.c_75548c79 THEN RAISE EXCEPTION 'self_approval_forbidden'; END IF;
     -- plan hash and evidence digest: presented at prepare (frozen by the stage guard), compared at approve, taken from the stage otherwise
     IF NEW.c_c11aaad4 = 1 THEN
@@ -236,10 +240,11 @@ BEGIN
     RAISE EXCEPTION 'migration stage events are append-only';
 END;
 $$;
--- A logged event must be followed, in the same transaction, by the stage change it describes (checked at commit).
+-- A logged event must be followed, in the same transaction, by the stage change it describes (checked at commit: the stage has reached the revision of the event, which only the stage guard can do and only with this very event;
+-- later changes of the same stage in the same transaction are allowed).
 CREATE FUNCTION f_6031d7ef() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM t_9505570f x WHERE x.c_9698fc1e = NEW.c_fc16f70a AND x.c_601ee3d8 = NEW.c_cd127156 AND x.c_978b0867 = NEW.c_e1d7f17b) THEN
+    IF NOT EXISTS (SELECT 1 FROM t_9505570f x WHERE x.c_9698fc1e = NEW.c_fc16f70a AND x.c_601ee3d8 >= NEW.c_cd127156) THEN
         RAISE EXCEPTION 'a migration stage event needs its stage change in the same transaction'; END IF;
     RETURN NULL;
 END;
@@ -262,6 +267,9 @@ BEGIN
     inforce := coalesce(inforce, 1);
     IF TG_OP = 'INSERT' THEN
         IF NEW.c_601ee3d8 <> 1 OR NEW.c_978b0867 <> 1 THEN RAISE EXCEPTION 'a migration stage starts as a draft at revision 1'; END IF;
+        PERFORM pg_advisory_xact_lock(-9005555585014814909);
+        SELECT x.c_bb28c6f4 INTO inforce FROM t_0633e63b x ORDER BY x.c_31f613f4 DESC LIMIT 1;
+        inforce := coalesce(inforce, 1);
         IF NEW.c_c5563229 <> inforce THEN RAISE EXCEPTION 'the stage profile is the duty profile in force of the company'; END IF;
         NEW.c_4a0f45a5 := now(); NEW.c_76b7cb24 := now();
         RETURN NEW;

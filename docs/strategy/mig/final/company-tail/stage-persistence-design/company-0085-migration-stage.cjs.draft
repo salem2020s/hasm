@@ -8,6 +8,7 @@
 const { run } = require("./lib-b6-generator.cjs");
 const S = "{{MigrationStage}}", E = "{{MigrationStageEvent}}", R = "{{MigrationDutyProfileRequest}}", V = "{{MigrationDutyProfileVersion}}";
 const s = (n) => `{{MigrationStage.${n}}}`, e = (n) => `{{MigrationStageEvent.${n}}}`, r = (n) => `{{MigrationDutyProfileRequest.${n}}}`, v = (n) => `{{MigrationDutyProfileVersion.${n}}}`;
+const LOCK = "-9005555585014814909";   // pg_advisory_xact_lock key = first 8 bytes (big endian, signed) of SHA-256("hasm.company.migration-stage.lock.v1"); serialises stage creation and profile version insertion
 const Z = "'00000000-0000-0000-0000-000000000000'::uuid";
 const ne = (a, b) => `(${a} IS NULL OR ${b} IS NULL OR ${a} <> ${b})`;
 const hex = (c) => `(${c} IS NULL OR ${c} ~ '^[0-9a-f]{64}$')`;
@@ -16,7 +17,7 @@ run({
   title: "migration stage persistence (Phase 3.27 slice M4b)",
   template: (MIGRATION) => `-- Migration ${MIGRATION}: migration stage persistence (Phase 3.27 slice M4b). Forward-only and ADDITIVE: FOUR new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded;
 -- runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT and INSERT on all four, plus column-level UPDATE on the stage and on the decision columns of a profile request; never DELETE or TRUNCATE).
--- INERT: nothing writes these tables in production, and NOTHING POSTS: the guard refuses every transition into Applied and Accepted (applying a stage needs a later, separately authorized migration that replaces the event guard function).
+-- INERT: nothing writes these tables in production, and NOTHING POSTS: the guard refuses every transition into Applied and Accepted (applying a stage needs a later, separately authorized migration that replaces BOTH the event guard function and the stage guard function).
 -- WHAT IT IS: (1) the STAGE of an opening migration (state Draft, Prepared, Approved, Applied, Accepted, Rejected, Cancelled; a revision fence; the duty profile frozen at creation; the cutover date and company timezone; the plan hash and
 -- the evidence digest frozen at Prepare and immutable until Withdraw clears them; the actor of each duty), (2) its append-only TRANSITION LOG, written in the same transaction as every change of the stage, (3) per-company duty profile REQUESTS
 -- (decided once, by a user other than the requester) and (4) the append-only duty profile VERSIONS (the profile in force is the newest version; without a version the application uses the stricter four-person profile).
@@ -24,7 +25,8 @@ run({
 -- Prepare and the refusal of a profile change while a stage is in Draft, Prepared, Approved or Applied. It does NOT know the permissions of a user (system database), whether a fresh reconciliation passed, backups, recovery rehearsal or the
 -- state of the cutover period: those stay with the application and are never inferred here. The evidence digest and the plan hash are stored as given (lower-case SHA-256 hex) and never recomputed by the database.
 -- A profile version is either approved through a request decided by another user (origin 1: the approved request is linked) or recorded as the system default (origin 2: no request, allowed only as the first version of the company);
--- which of them provisioning uses is application behaviour, not part of this migration.
+-- which of them provisioning uses is application behaviour, not part of this migration. Origin 2 is REFUSED by the version guard in this migration (profile_bootstrap_not_enabled): enabling a system default version is a later,
+-- separately authorized replacement of that guard function. Stage creation and profile version insertion are serialised by one fixed advisory transaction lock (key = first 8 bytes of SHA-256 of the text hasm.company.migration-stage.lock.v1).
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0085-migration-stage.cjs (logical dictionary: CompanySchema.MigrationStage.cs). Do not edit by hand: re-run the generator.
 
 CREATE TABLE ${S} (
@@ -149,6 +151,8 @@ DECLARE
     inforce smallint;
     req ${R}%ROWTYPE;
 BEGIN
+    IF NEW.${v("Origin")} = 2 THEN RAISE EXCEPTION 'profile_bootstrap_not_enabled: a system default duty profile version needs the owner answer to Q-MIG-009 and a later authorized function replacement'; END IF;
+    PERFORM pg_advisory_xact_lock(${LOCK});
     SELECT x.${v("SeqNo")}, x.${v("Profile")} INTO last_seq, inforce FROM ${V} x ORDER BY x.${v("SeqNo")} DESC LIMIT 1;
     IF NEW.${v("SeqNo")} <> coalesce(last_seq, 0) + 1 THEN RAISE EXCEPTION 'duty profile versions are numbered contiguously from 1'; END IF;
     inforce := coalesce(inforce, 1);
@@ -228,7 +232,8 @@ BEGIN
         RAISE EXCEPTION 'invalid_transition'; END IF;
     -- actors: prepare, edit and withdraw belong to the preparer; cancel of a draft to the preparer, of a prepared or approved stage to the preparer or the approver; approve and reject never to the preparer
     IF NEW.${e("Action")} IN (1, 7, 8) AND NEW.${e("Actor")} <> st.${s("PreparedBy")} THEN RAISE EXCEPTION 'not_stage_preparer'; END IF;
-    IF NEW.${e("Action")} = 6 AND NEW.${e("Actor")} <> st.${s("PreparedBy")} AND (st.${s("State")} = 1 OR NEW.${e("Actor")} IS DISTINCT FROM st.${s("ApprovedBy")}) THEN RAISE EXCEPTION 'duty_separation_violation'; END IF;
+    IF NEW.${e("Action")} = 6 AND st.${s("State")} = 1 AND NEW.${e("Actor")} <> st.${s("PreparedBy")} THEN RAISE EXCEPTION 'not_stage_preparer'; END IF;
+    IF NEW.${e("Action")} = 6 AND st.${s("State")} <> 1 AND NEW.${e("Actor")} <> st.${s("PreparedBy")} AND NEW.${e("Actor")} IS DISTINCT FROM st.${s("ApprovedBy")} THEN RAISE EXCEPTION 'duty_separation_violation'; END IF;
     IF NEW.${e("Action")} IN (2, 3) AND NEW.${e("Actor")} = st.${s("PreparedBy")} THEN RAISE EXCEPTION 'self_approval_forbidden'; END IF;
     -- plan hash and evidence digest: presented at prepare (frozen by the stage guard), compared at approve, taken from the stage otherwise
     IF NEW.${e("Action")} = 1 THEN
@@ -252,10 +257,11 @@ BEGIN
     RAISE EXCEPTION 'migration stage events are append-only';
 END;
 $$;
--- A logged event must be followed, in the same transaction, by the stage change it describes (checked at commit).
+-- A logged event must be followed, in the same transaction, by the stage change it describes (checked at commit: the stage has reached the revision of the event, which only the stage guard can do and only with this very event;
+-- later changes of the same stage in the same transaction are allowed).
 CREATE FUNCTION ${e("FnCommit")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM ${S} x WHERE x.${s("Id")} = NEW.${e("StageId")} AND x.${s("Revision")} = NEW.${e("Revision")} AND x.${s("State")} = NEW.${e("ToState")}) THEN
+    IF NOT EXISTS (SELECT 1 FROM ${S} x WHERE x.${s("Id")} = NEW.${e("StageId")} AND x.${s("Revision")} >= NEW.${e("Revision")}) THEN
         RAISE EXCEPTION 'a migration stage event needs its stage change in the same transaction'; END IF;
     RETURN NULL;
 END;
@@ -278,6 +284,9 @@ BEGIN
     inforce := coalesce(inforce, 1);
     IF TG_OP = 'INSERT' THEN
         IF NEW.${s("Revision")} <> 1 OR NEW.${s("State")} <> 1 THEN RAISE EXCEPTION 'a migration stage starts as a draft at revision 1'; END IF;
+        PERFORM pg_advisory_xact_lock(${LOCK});
+        SELECT x.${v("Profile")} INTO inforce FROM ${V} x ORDER BY x.${v("SeqNo")} DESC LIMIT 1;
+        inforce := coalesce(inforce, 1);
         IF NEW.${s("Profile")} <> inforce THEN RAISE EXCEPTION 'the stage profile is the duty profile in force of the company'; END IF;
         NEW.${s("CreatedAtUtc")} := now(); NEW.${s("UpdatedAtUtc")} := now();
         RETURN NEW;
