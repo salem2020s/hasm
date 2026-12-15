@@ -5,7 +5,7 @@ Base: 2224d4f0b. Order (assignment): (g), (d), (c), (b), (a), (e), (f), (h). Eve
 | Slice | Item | State |
 |---|---|---|
 | g | rollback-failure audit (event 2036, UpdateRollbackFailed) | DONE locally (unit green) |
-| d | `UpdateOpenMarkerGuard` + pending-set pin test | next |
+| d | `UpdateOpenMarkerGuard` + pending-set pin test | DONE locally (6/6); REQUEST-001 PENDING-CLOUD |
 | c | `IUpdateWindowLocks` + step, fakes | queued |
 | b | `UpdatePreflightRunner` + apply step | queued |
 | a | trial migration on streamed copies, role comparison (PG facts via local-pg-test.sh) | queued |
