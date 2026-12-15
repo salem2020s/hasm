@@ -44,4 +44,18 @@ public class BankReconciliationApiTests
         foreach (var bad in new[] { "CloseAsync", "DecideLine", "ReconciliationPermissions.Close", "force" })
             Assert.DoesNotContain(bad, text.Replace("NO close route", ""), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Only_the_manager_reaches_the_ports_ImportAsync_so_no_import_path_skips_the_V36_guards()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "backend", "Hasm.Api"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        var callers = Directory.EnumerateFiles(Path.Combine(dir!, "src", "backend"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"\b(port|ports|reconciliation|service|s)\s*\.\s*ImportAsync\s*\("))
+            .Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        // only ReconciliationSessionManager.cs (the guarded manager, plus the thin port adapter declared in the same file) may call it; an endpoint or any other class calling the port or the service directly would bypass condition 1, 2 and 3
+        Assert.Equal(["ReconciliationSessionManager.cs"], callers.Distinct().ToArray());
+    }
 }

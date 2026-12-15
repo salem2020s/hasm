@@ -267,6 +267,17 @@ public class ReconciliationSessionManagerTests
     }
 
     [Fact]
+    public async Task C3_NumberThatIsNotVerbatimInEveryRawRecordIsRefusedBeforeRetention()
+    {
+        // the quoted CSV field A"B parses to A"B but the raw record carries A""B: the number is not evidenced verbatim, so nothing is retained or imported
+        var (m, port, _, store) = Build(P(Opener, ReconciliationPermissions.Import));
+        var bytes = Encoding.UTF8.GetBytes("date,amount,currency,statement_no\n2026-03-01,10,USD,\"A\"\"B\"\n");
+        var r = await m.ImportStatementAsync(Account, bytes);
+        Assert.Equal("statement_number_not_evidenced", r.Code);
+        Assert.Empty(port.Calls); Assert.Empty(store.Kept);
+    }
+
+    [Fact]
     public async Task C3_MixOfFilledAndBlankNumbersIsRefused()
     {
         var (m, port, _, _) = Build(P(Opener, ReconciliationPermissions.Import));

@@ -263,6 +263,8 @@ public class BankReconciliationEndpointTests : B6TestBase
             (ReconciliationPermissions.View, async () => (await Call(HttpMethod.Get, $"{R}/sessions/{sid}")).Status),
             (ReconciliationPermissions.View, async () => (await Call(HttpMethod.Get, $"{R}/flags")).Status),
             (ReconciliationPermissions.View, async () => (await Call(HttpMethod.Get, $"{R}/accounts/{account}/suggestions")).Status),
+            (ReconciliationPermissions.View, async () => (await Call(HttpMethod.Get, $"{R}/accounts/{account}/statement-lines/unmatched")).Status),
+            (ReconciliationPermissions.View, async () => (await Call(HttpMethod.Get, $"{R}/accounts/{account}/difference")).Status),
         };
         foreach (var (perm, run) in cases)
         {
