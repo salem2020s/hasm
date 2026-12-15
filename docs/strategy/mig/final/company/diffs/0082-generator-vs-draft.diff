@@ -1,0 +1,8 @@
+4c4
+< // 0082 is a PLACEHOLDER of the draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645. Class B (accounting input, guard): each object needs its own exact-SQL authorization (ODP-01 B) and an Opus accounting plus database-safety review.
+---
+> // 0082 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md). Class B (accounting input, guard): each object needs its own exact-SQL authorization (ODP-01 B) and an Opus accounting plus database-safety review.
+12c12
+< -- Proposed company migration ${MIGRATION} (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash). Former residual questions FXQ-1..6 are RESOLVED under D-048 in docs/strategy/mig/0082-FX-RESOLUTIONS.md (file 0082-FX-RESOLUTIONS.md); Q-FX-003 / Q-FX-006 (legal source evidence) remain external-evidence limitations: NO source is seeded.
+---
+> -- Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash). Former residual questions FXQ-1..6 are RESOLVED under D-048 in docs/strategy/mig/0082-FX-RESOLUTIONS.md (file 0082-FX-RESOLUTIONS.md); Q-FX-003 / Q-FX-006 (legal source evidence) remain external-evidence limitations: NO source is seeded.
