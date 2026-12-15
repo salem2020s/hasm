@@ -113,4 +113,4 @@ The loader refuses gaps: 0078 merges only after 0076 (S6 clearing register rev6)
 `patches/pg-tests-qr7-guard.patch` sha256 e2a9204a523fa77ba57734179ac16c2ee46f7907e2ec45d1dc816a9120490b2f (19 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-QR7-GUARD.md` (header 3800 after S6 and 0078-0086 facts).
 
 ## Reservation-resolution SQL store PostgreSQL facts (2026-12-15)
-`patches/pg-tests-resv-resolution-store.patch` sha256 6eded886e4eb89e07d87f7efa0b0640edd6646ba9a52169108626162932baf70 (9 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-RESV-RESOLUTION-STORE.md` (line NOT applied); report `docs/review-records/resv-resolution-sqlstore-report-2026-12-15.md`.
+`patches/pg-tests-resv-resolution-store.patch` sha256 d16e1857e5cf5c53fb4d236ed8548f63704f39963acf0e56246e0ac7855980c1 (11 facts, built and discovered, NOT executed); registry request `PG-REGISTRY-REQUEST-RESV-RESOLUTION-STORE.md` (line NOT applied); report `docs/review-records/resv-resolution-sqlstore-report-2026-12-15.md`.

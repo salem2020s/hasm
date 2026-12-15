@@ -1,9 +1,9 @@
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/ReservationResolutionStoreFacts.cs b/tests/integration/Hasm.Database.IntegrationTests/ReservationResolutionStoreFacts.cs
 new file mode 100644
-index 000000000..9d47cae76
+index 000000000..028958cd5
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/ReservationResolutionStoreFacts.cs
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,240 @@
 +using Hasm.Infrastructure.CompanyConfiguration;
 +using Hasm.Infrastructure.CompanyDatabase;
 +using Hasm.Infrastructure.Inventory;
@@ -22,6 +22,7 @@ index 000000000..9d47cae76
 +/// The PostgreSQL store of the reservation-resolution service (SqlReservationResolutionStore, INERT, not registered) against real PostgreSQL with the company chain 0079 applied. NOT EXECUTED when authored (the authoring VM must not run
 +/// PostgreSQL facts): the lead runs them through scripts/test-pg/cloud-validate.sh. The mandatory-reversal source is a test double (GAP G-1/G-2 of the report: no allow-list exists); reservations are written as the OWNER of the disposable
 +/// database, every value a literal. Disposable cluster only.
++/// TODO before ACTIVATION (review L-1): add a PostgresRoleFact that runs the store as the real runtime role (0079 protected patch D4-M1 grants SELECT, INSERT and the seven release columns); these facts run as the database owner and do not prove the grants.
 +/// </summary>
 +public class ReservationResolutionStoreFacts : NegativeStockTestBase
 +{
@@ -215,5 +216,31 @@ index 000000000..9d47cae76
 +        Assert.False(pending.IsCompleted, "the request must wait for the position row lock held by the other transaction");
 +        await tx.CommitAsync();
 +        Ok(await pending);
++    }
++
++    [PostgresFact]
++    public async Task A_new_request_for_the_same_reversal_is_accepted_after_the_first_was_approved()
++    {
++        var (svc, src, _, _) = await Build();
++        var a = await Reserve(7m); var b = await Reserve(3m);             // 10 reserved, after the reversal 4: shortfall 6, a alone covers it
++        var first = Ok(await svc.RequestAsync(maker, Company.Id, Req(a)));
++        Ok(await svc.ApproveAsync(checker, Company.Id, first.Id));
++        src.OnHandAfter = 1m;                                             // 3 still reserved against 1: a new shortfall of 2
++        var second = Ok(await svc.RequestAsync(maker, Company.Id, Req(b)));
++        Assert.NotEqual(first.Id, second.Id);
++        Assert.Equal(2L, await Rows(RQ.Table));
++    }
++
++    [PostgresFact]
++    public async Task An_expired_reservation_never_counts_toward_the_shortfall_like_the_posting_guard()
++    {
++        var (svc, _, _, _) = await Build();
++        var expired = Guid.NewGuid();
++        Assert.Null(await InTx($"ALTER TABLE {SR.Table} DISABLE TRIGGER {SR.TrRow}",
++            $"INSERT INTO {SR.Table} ({SR.Id}, {SR.ItemId}, {SR.WarehouseId}, {SR.Quantity}, {SR.Status}, {SR.Reason}, {SR.CreatedBy}, {SR.CreatedAtUtc}, {SR.ExpiresAtUtc}, {SR.Revision}) VALUES ('{expired}', '{Fifo.Id}', '{W1.Id}', 9, 0, 'old', '{Guid.NewGuid()}', now() - interval '2 days', now() - interval '1 hour', 1)",
++            $"ALTER TABLE {SR.Table} ENABLE TRIGGER {SR.TrRow}"));
++        var held = await Reserve(3m);                                     // active 3 against 4 after the reversal: no shortfall although 9 expired are stored
++        Fails(await svc.RequestAsync(maker, Company.Id, Req(held)), ConfigStatus.Conflict, ReservationResolutionCodes.NoConflict);
++        Assert.Equal(0L, await Rows(RQ.Table));
 +    }
 +}

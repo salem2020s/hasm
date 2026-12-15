@@ -124,6 +124,7 @@ public class SqlReservationResolutionStoreTests
     [InlineData("42P01", null, ResolutionStoreFailure.SchemaAbsent)]
     [InlineData("P0001", "a reservation of the request changed since it was selected (resolution_stale)", ResolutionStoreFailure.Stale)]
     [InlineData("P0001", "a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)", ResolutionStoreFailure.Stale)]
+    [InlineData("P0001", "a resolution selects an ACTIVE reservation of its own position (resolution_stale; the requested set is frozen at the request's commit)", ResolutionStoreFailure.Stale)]
     [InlineData("P0001", "a resolution is approved by a different user than the requester (maker-checker)", ResolutionStoreFailure.GuardRefused)]
     [InlineData("P0001", null, ResolutionStoreFailure.GuardRefused)]
     [InlineData("XX000", null, ResolutionStoreFailure.Unknown)]
@@ -191,5 +192,49 @@ public class SqlReservationResolutionStoreTests
             Assert.DoesNotContain("UnavailableMandatoryReversalSource", t);
         }
         Assert.False(new ReservationResolutionGate().Enabled);
+    }
+
+    [Fact]
+    public void The_active_sum_uses_the_ONE_shared_active_predicate_of_the_reservations_backend()
+    {
+        Assert.EndsWith($"AND {SqlReservedStockReader.ActivePredicate}", ReservationResolutionSql.ActiveSum);
+        Assert.Contains($"{SqlReservedStockReader.Expires} > transaction_timestamp()", ReservationResolutionSql.ActiveSum);      // an expired reservation never counts toward the shortfall (mutant: expiry removed dies here)
+        Assert.Contains($"{SqlReservedStockReader.Status} = {SqlReservedStockReader.ActiveLiteral}", ReservationResolutionSql.ActiveSum);
+        Assert.Contains(SqlReservedStockReader.ActivePredicate, StoreSource().Replace("{SqlReservedStockReader.ActivePredicate}", SqlReservedStockReader.ActivePredicate));
+    }
+
+    [Fact]
+    public void Pending_means_a_request_without_an_approval_row_and_the_shortfall_refuses_a_source_that_names_another_position()
+    {
+        var p = ReservationResolutionSql.PendingExists;                                  // review L-3 (M3): a request with an approval is no longer pending
+        Assert.Contains($"NOT EXISTS (SELECT 1 FROM {ReservationResolutionSql.ApTable} a WHERE a.{ReservationResolutionSql.ApRequest} = r.{ReservationResolutionSql.RqId})", p);
+        Assert.Contains($"r.{ReservationResolutionSql.RqRef} = @ref", p);
+        var s = StoreSource();                                                           // review L-3 (M4): the facts of the source must be of THIS position, else no conflict (refused by the caller)
+        Assert.Contains("if (facts is null || facts.ItemId != item || facts.WarehouseId != warehouse) return 0m;", s);
+        Assert.Contains("?? throw new ReservationResolutionStoreException(ResolutionStoreFailure.SourceUnavailable", s);
+        // review L-3 (M9): the selection and approval reads are keyed by the request id and ordered; the lock statement filters by the position
+        Assert.Contains($"WHERE x.{ReservationResolutionSql.ItRequest} = @id ORDER BY x.{ReservationResolutionSql.ItReservation}", ReservationResolutionSql.ReadSelected);
+        Assert.EndsWith($"WHERE r.{ReservationResolutionSql.RqId} = @id", ReservationResolutionSql.ReadResolution);
+        Assert.Contains($"LEFT JOIN {ReservationResolutionSql.ApTable} a ON a.{ReservationResolutionSql.ApRequest} = r.{ReservationResolutionSql.RqId}", ReservationResolutionSql.ReadResolution);
+    }
+
+    [Fact]
+    public void No_IReservationReversalPoster_implementation_exists_in_the_production_assemblies_so_the_approval_stays_fail_closed()
+    {
+        // lead decision (M-1/G-6): the port is extended LATER (poster on the unit's own CompanyAuditedWork); until then NO implementation may exist. This test fails when one appears.
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(Root(), "src"), "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains("/obj/") && !p.Contains("/bin/")))
+        {
+            var t = File.ReadAllText(f);
+            Assert.False(Regex.IsMatch(t, @"(class|record|struct)\s+\w+[^{;=]*:[^{;=]*\bIReservationReversalPoster\b"), $"{f} implements IReservationReversalPoster: extend the port (decision of M-1) and review before adding one");
+            Assert.DoesNotMatch(@"new\s+IReservationReversalPoster\b", t);
+        }
+    }
+
+    [Fact]
+    public void The_store_exposes_its_company_for_the_wiring_cross_check_and_has_no_dead_write_flag()
+    {
+        var s = StoreSource();
+        Assert.Contains("public Guid CompanyId => companyId;", s);
+        Assert.DoesNotContain("Wrote", s);
     }
 }
