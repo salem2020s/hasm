@@ -1064,8 +1064,8 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.False(asked.Wire);
         Assert.Equal("update_apply_prerequisites_unbuilt", asked.RefusalCode);               // M-4: refused with the list while anything is unbuilt
         // the list is pinned: an item leaves it only in the change that builds it (and updates this test and docs/PHASE-4.4.md)
-        Assert.Equal(["trial_migration_on_copies", "run_retention_restore_provisioning_locks", "full_health_check", "forward_resume_command",
-            "runtime_grants_after_migration", "update_commit_and_release"], UpdateApplyReadiness.UnbuiltPrerequisites);
+        Assert.Equal(["trial_migration_on_copies", "run_retention_restore_provisioning_locks", "full_health_check",
+            "runtime_grants_after_migration"], UpdateApplyReadiness.UnbuiltPrerequisites);
         // and the tool calls it before wiring anything: the default path passes null ports
         var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
         Assert.Contains("UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName])", source);

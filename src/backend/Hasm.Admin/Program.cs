@@ -185,6 +185,9 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
     "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
+    "update-resume" => Hasm.Admin.Commands.UpdateResumeCommand.IsValid(args),               // CLOUD-OPS-1 C11 (REQUEST-006)
+    "update-commit" => Hasm.Admin.Commands.UpdateCommitCommand.IsValid(args),               // CLOUD-OPS-1 C12 (REQUEST-007)
+    "update-release" => Hasm.Admin.Commands.UpdateReleaseCommand.IsValid(args),
     "migrate-database" => UpdateTrialDatabaseCommand.IsValid(args),   // CLOUD-OPS-1 C07: the NEW tool's database-explicit mode, restricted to owned trial copies
     "update-status" or "update-apply" or "update-rollback" => Hasm.Infrastructure.Updates.UpdateApplyCommands.IsValid(args),   // Phase 4.4 (LW-M1): usage parsing lives with the logic
     "update-preflight" => ParseUpdatePreflightArgs(),
@@ -259,8 +262,9 @@ if (UpdateOutputPathCommandGate.Evaluate(command, outputPathOfCommand, configura
     return Failed;
 }
 var updateGate = UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName]);
-var updateWired = command is "update-apply" or "update-rollback" && updateGate.Wire;
-if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is { } notReady)
+var updateOwnCommand = command is "update-apply" or "update-rollback" or "update-resume" or "update-commit" or "update-release";
+var updateWired = updateOwnCommand && updateGate.Wire;
+if (updateOwnCommand && updateGate.RefusalCode is { } notReady)
 {
     // fail closed (review M-4 of CT-1): the switch is refused, with the list, while a prerequisite of the apply is unbuilt; nothing is read or changed
     Console.Error.WriteLine($"Refused: {notReady}. Hasm__Update__ApplyEnabled cannot be used until these are built: {string.Join(", ", UpdateApplyReadiness.UnbuiltPrerequisites)}. Nothing was changed.");
@@ -268,6 +272,13 @@ if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is 
 }
 if (Hasm.Infrastructure.Updates.UpdateApplyCommands.Commands.Contains(command) && !updateWired)
     return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);
+if (!updateWired)
+{
+    // C11/C12: not reachable while the switch is off: each refuses update_apply_not_wired before anything is read
+    if (command == "update-resume") return Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports: null);
+    if (command == "update-commit") return Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, ports: null);
+    if (command == "update-release") return Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, ports: null);
+}
 
 if (command == "audit-keygen")
 {
@@ -1366,6 +1377,27 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
         var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
         var systemConnection = options.BuildSystemConnectionString(admin: true);
         await using var ops = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(systemConnection), new PgBackupTool(options));
+        if (args[0] is "update-commit" or "update-release")
+        {
+            // C12 (REQUEST-007): the named administrator proves the second factor BEFORE anything is read or changed (D-232 pattern, like update-apply)
+            var named = UpdateCommitRelease.Parse(args)!;
+            var mfaCode = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(mfaCode))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted. Nothing was changed."); return Failed; }
+                mfaCode = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var keyRing = new FileKekRing(EncryptionOptions.FromConfiguration(configuration));
+            var idKeys = new IdentityKeys(keyRing);
+            await using var idStore = new IdentityStore(systemConnection, TimeProvider.System, trail, idKeys);
+            await using var mfa = new MfaStore(systemConnection, TimeProvider.System, trail, new TotpSecretProtector(keyRing), keys: idKeys);
+            var (who, why) = await new OperatorMfaProof(systemConnection, idKeys, new MfaVerifier(mfa, new MfaAttemptLimiter(idStore, TimeProvider.System), TimeProvider.System), TimeProvider.System).ProveAsync(named.Operator, mfaCode);
+            if (who is null) { Console.Error.WriteLine($"Refused: {why ?? "operator_proof_required"}. Nothing was changed."); return Failed; }
+            var writer = new SystemStreamUpdateAuditWriter(systemConnection, trail);
+            return args[0] == "update-commit"
+                ? Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, UpdateCommitWiring.Build(named.StateDir, configuration[UpdateCommitWiring.TrustFileKey], writer))
+                : Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, new UpdateReleasePorts(ops, writer));
+        }
         // CLOUD-OPS-1 C03/C04: ONE holder per apply or rollback; disposed in the finally below (after a ForwardFailed the locks stay held until then, by design)
         await using var windowLocks = new UpdateWindowLockHolder(new NpgsqlUpdateWindowLocks(options));
         IUpdateApprovalGate gate = new RefusingUpdateApprovalGate("approval_required");
@@ -1403,8 +1435,8 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops)), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null, UpdateApplyCommands.DbSpaceAckOf(args));
-        return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops)), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : args[0] == "update-resume" ? UpdateForwardResume.Parse(args)?.StateDir : null, UpdateApplyCommands.DbSpaceAckOf(args));
+        return args[0] == "update-resume" ? Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports) : UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
     catch (Exception ex) when (ex is UpdateApplyException or UpdateJournalException) { Console.Error.WriteLine($"Refused: {(ex as UpdateApplyException)?.Code ?? (ex as UpdateJournalException)!.Code}. Nothing was changed."); return Failed; }

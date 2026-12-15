@@ -31,6 +31,7 @@ public static class UpdateOpenMarkerGuard
     public static IReadOnlyDictionary<string, string> UpdateOwn { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["migrate-database"] = "runs INSIDE the update window (the marker is open by design) as the new tool's trial migration of an owned hupdt copy; it refuses every other database name itself",
+        ["update-resume"] = "own-id marker rule: refuses a foreign marker, resumes only its own journal", ["update-commit"] = "own-id marker rule (RequireOwnMarkerOrNone)", ["update-release"] = "own-id marker rule; removes only its own marker",
         ["update-apply"] = "opens the marker and refuses a foreign one", ["update-rollback"] = "refuses a foreign marker, compensates its own",
     };
 

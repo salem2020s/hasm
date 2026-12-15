@@ -15,9 +15,7 @@ public static class UpdateApplyReadiness
         "trial_migration_on_copies",                 // D-173 preflight check 4 (and the check 6 before/after role comparison)
         "run_retention_restore_provisioning_locks",  // D-175 step 2: the backup run, retention, restore and provisioning locks held for the window
         "full_health_check",                         // D-175 step 8: schema gate, catalog privilege proof, audit-verify heads, key ids, new-binary health mode (only the migration-name comparison exists)
-        "forward_resume_command",                    // after a failure in reopen or an ambiguous stop in the point of no return the roles stay NOLOGIN and no command resumes forward
         "runtime_grants_after_migration",            // the privilege part of grant-company-runtime / grant-system-runtime needs a no-LOGIN mode; tables added by an update are not granted to the runtime roles
-        "update_commit_and_release",                 // update-commit (trust-list hook) and update-release (journal archive, marker removal, copies release)
     ];
 
     /// <summary>Whether the real ports may be wired for the given switch value: only the exact text <c>true</c> asks for it, and the request is refused while a prerequisite is unbuilt.</summary>
