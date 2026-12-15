@@ -14,8 +14,10 @@ Status: WIRED (`MapStockBalanceEndpoints`, `src/backend/Hasm.Api/Company/StockBa
 
 ## Notes
 - Dates are `yyyy-MM-dd` only (`:37`). A mistyped filter id is refused, never dropped (`:61`).
-- Whether quantity, value and cost fields are JSON strings or numbers is set by the view records and is NOT DETERMINABLE from the endpoint file.
-- The exact permission set of `reconciliation` (it compares with the General Ledger) is evaluated in `StockBalanceManagementService.ReconcileAsync` and was NOT RE-VERIFIED here.
+- Quantity, value and cost fields are .NET `decimal` members of the view records (`StockBalance.cs:24-63`: `Quantity`, `Value`, `AverageUnitCost`, `OpeningQuantity`, `Amount`, `LedgerValue`, ...). The ledger route writes them straight into an anonymous object (`StockBalanceEndpoints.cs:111`), so they are emitted as JSON NUMBERS, not strings. The same applies to the other routes that return the records without conversion (the balance and movement routes were not each re-read for a conversion). A client must not round them in binary floating point.
+- `reconciliation` (it compares costing with the General Ledger) is stricter than the other routes: it answers 403 unless the caller holds `company.stockbalance.view` on EVERY warehouse of the company (`visible.Count != all.Count`, or no warehouse at all, is `Denied`; `StockBalance.cs:429-433`). A caller with only some warehouses never sees a company-wide difference.
+- Enums in the rows: `Method` (costing method) and ledger `Kind`/`Direction` are integers; their meaning tables were NOT re-verified here.
+- There is no request body on this group: every input is a query parameter listed in the routes table.
 - Export mechanics (admission control, `Retry-After`, `lang`) are as in [ledger reports](../ledger/reports.md).
 
 ## Sources
