@@ -15,9 +15,26 @@ Status: WIRED. Shared behaviour: [CONVENTIONS](../CONVENTIONS.md). The cost-cent
 | POST | /api/v1/company/cost-centers/{id}/activate | `company.costcenters.activate` | 200 + ETag | 400, 403, 404, 409, 412, 428 | `:91`; service `:42` |
 
 ## Notes
-Cost-centre body fields: `id,code,nameAr,nameEn,parentId,branchId,isGroup,isActive,canReceiveAllocations,hasChildren,revision,createdAtUtc,updatedAtUtc` (`:30-34`). Input field names beyond these were NOT RE-VERIFIED.
+Cost-centre body fields: `id,code,nameAr,nameEn,parentId,branchId,isGroup,isActive,canReceiveAllocations,hasChildren,revision,createdAtUtc,updatedAtUtc` (`:30-34`). `canReceiveAllocations` is true only for an ACTIVE LEAF: a group never receives allocations (`CostCenterModel.cs:8-17`).
+
+## Request fields (records and validator in `src/backend/Hasm.Infrastructure/Ledger/CostCenterModel.cs:19-75`)
+Field errors are `{field, code}` pairs. A missing body gives field `body`, code `required`. Strings are trimmed, normalized (Unicode form C) and an empty string counts as absent.
+
+| Route | Record | Field | Type | Rule and code |
+|---|---|---|---|---|
+| POST create | `CostCenterInput` | `code` | string | required (`required`); Arabic-Indic and Persian digits are mapped to Latin, letters upper-cased; must match `^[A-Z0-9][A-Z0-9._-]{0,29}$` (`invalid_format`) |
+| POST create | | `nameAr`, `nameEn` | string | at least one required (both fields report `name_required`); at most 200 characters each (`too_long`) |
+| POST create | | `parentId` | GUID, optional | tree placement; its existence and group rules are checked by the service (codes NOT re-verified here) |
+| POST create | | `branchId` | GUID, optional | informational link to a branch; nothing forces it to match (`:8-10`) |
+| POST create | | `isGroup` | boolean, optional | default false |
+| PUT `{id}` | `CostCenterDetailsInput` | `nameAr`, `nameEn` | string | same name rules as create; `code` and `parentId` are not accepted here |
+| PUT `{id}` | | `branchId`, `isGroup` | GUID / boolean | carried by the record; their service rules (for example turning a node with children into a leaf) were NOT re-verified |
+| POST `{id}/recode` | `CostCenterCodeInput` | `code` | string | `NormalizeCode` rules as for create; the service-level duplicate-code answer was NOT re-verified |
+| POST `{id}/move` | `CostCenterMoveInput` | `parentId` | GUID, optional | new parent; cycle and group checks belong to the service and were NOT re-verified |
+| POST `{id}/activate`, `/deactivate` | none | | | `If-Match` only |
 
 ## Sources
 - `src/backend/Hasm.Api/Company/CostCenterEndpoints.cs:9-93`
 - `src/backend/Hasm.Infrastructure/Ledger/CostCenterManagementService.cs:17-42`
+- `src/backend/Hasm.Infrastructure/Ledger/CostCenterModel.cs:12-75` (records and validator)
 - `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs:280-285`
