@@ -44,6 +44,12 @@ if find "$pkg" \( -name '*.pfx' -o -name '*.key' -o -name '*.pem' -o -name 'api.
   echo "refusing: secret-looking file in the package" >&2; exit 1
 fi
 
-( cd "$pkg" && find . -type f ! -name SHA256SUMS | LC_ALL=C sort | xargs sha256sum > SHA256SUMS )
+# the manifest is only a transport integrity list: it is NOT signed and does not prove who built the package.
+# filenames that the line-based manifest cannot represent are refused; symlinks and special files are refused too
+if [ -n "$(find "$pkg" -name '*
+*' -print -quit)" ]; then echo "refusing: a file name contains a newline" >&2; exit 1; fi
+if [ -n "$(find "$pkg" -name '*\\*' -print -quit)" ]; then echo "refusing: a file name contains a backslash" >&2; exit 1; fi
+if [ -n "$(find "$pkg" ! -type f ! -type d -print -quit)" ]; then echo "refusing: symlink or special file in the package" >&2; exit 1; fi
+( cd "$pkg" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 --no-run-if-empty sha256sum -- > SHA256SUMS )
 ( cd "$out" && tar --sort=name --owner=0 --group=0 --numeric-owner -czf "hasm-linux-$version.tar.gz" "hasm-linux-$version" && sha256sum "hasm-linux-$version.tar.gz" > "hasm-linux-$version.tar.gz.sha256" )
 echo "package: $out/hasm-linux-$version.tar.gz"

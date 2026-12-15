@@ -48,7 +48,8 @@ public sealed class InMemoryRecurringLeaseStore(TimeProvider clock) : IRecurring
     }
 }
 
-public enum RecurringTemplateOutcome { Ran, LeaseHeldElsewhere, Failed }
+/// <summary>Deferred (appended last, existing values unchanged): the template was beyond the per-sweep cap and was not touched in this sweep.</summary>
+public enum RecurringTemplateOutcome { Ran, LeaseHeldElsewhere, Failed, Deferred }
 
 public sealed record RecurringTemplateReport(Guid TemplateId, RecurringTemplateOutcome Outcome, RecurringPassResult? Pass, string? Detail = null);
 
@@ -61,6 +62,8 @@ public sealed class RecurringScheduler(RecurringRunEngine engine, IRecurringLeas
 {
     private readonly TimeSpan _ttl = leaseTtl ?? TimeSpan.FromMinutes(5);
     public const string LeaseKeyPrefix = "recurring:";
+    public const string DeferredDetail = "sweep_cap_reached";
+    public const string NullTemplateDetail = "null_template";
 
     public static string LeaseKey(Guid companyId, Guid templateId) => $"{LeaseKeyPrefix}{companyId:N}:{templateId:N}";
 
@@ -68,8 +71,19 @@ public sealed class RecurringScheduler(RecurringRunEngine engine, IRecurringLeas
     {
         var reports = new List<RecurringTemplateReport>();
         if (actor == Guid.Empty || companyId == Guid.Empty || templates is null || string.IsNullOrWhiteSpace(workerId) || _ttl <= TimeSpan.Zero) return reports;
-        foreach (var template in templates.Take(maxTemplatesPerSweep))
+        var cap = Math.Max(0, maxTemplatesPerSweep);
+        for (var i = 0; i < templates.Count; i++)
         {
+            var template = templates[i];
+            // a null element has no identity: report it as Failed (Guid.Empty) and continue; it never reaches a lease or the engine and never throws
+            if (template is null) { reports.Add(new(Guid.Empty, RecurringTemplateOutcome.Failed, null, NullTemplateDetail)); continue; }
+            // starvation note: the cap is positional. The scheduler keeps no durable cursor (no policy invented here), so fairness across sweeps is the CALLER's: re-offer Deferred templates first (see the Deferred report), as the existing deferral test does.
+            if (i >= cap)
+            {
+                // beyond the per-sweep cap: visible in the report, no lease, no engine call, no ledger claim; the next sweep decides (no durable policy here)
+                reports.Add(new(template.TemplateId, RecurringTemplateOutcome.Deferred, null, DeferredDetail));
+                continue;
+            }
             ct.ThrowIfCancellationRequested();
             try
             {

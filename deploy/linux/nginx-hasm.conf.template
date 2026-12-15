@@ -20,6 +20,7 @@ server {
     ssl_session_timeout 1d;
     ssl_session_tickets off;
 
+    server_tokens off;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options "nosniff" always;
 
