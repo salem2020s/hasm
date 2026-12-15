@@ -95,7 +95,7 @@ public sealed class UpdateReviewFixTests : IDisposable
     {
         var (kid, key, pem) = UpdateSigningKeys.Generate();
         var installed = new UpdateTrust(1, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)]);
-        var (m, sig) = SignedManifest(kid, key, new UpdateManifestTrust(2, installed.Entries));
+        var (m, sig) = SignedManifest(kid, key, new UpdateManifestTrust(2, [.. installed.Entries]));
         UpdateCandidateTrustFile.Write(dir, Id, m, sig);
         Assert.Equal(2, UpdateCandidateTrustFile.Read(dir, Id, installed)!.Version);
         // tamper: ADD an Active key to the stored manifest, keep the old signature
