@@ -155,13 +155,14 @@ describe("DataTable row navigation (opt-in, DS-16 OQ-8)", () => {
     await u.click(screen.getByRole("button", { name: "drop b" }));
     expect(document.querySelectorAll('tr[tabindex="0"]')).toHaveLength(1);
     expect(rowEl("b")).toBeNull();
+    expect(rowEl("c")).toHaveAttribute("tabindex", "0");
   });
   it("moves focus to the replacement row when the focused row is removed", async () => {
     render(<Nav />);
     rowEl("b").focus();
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.click(screen.getByRole("button", { name: "drop b" }));
-    expect(document.activeElement === rowEl("c") || document.activeElement === document.body).toBe(true);
+    expect(rowEl("c")).toHaveFocus();
     expect(rowEl("c")).toHaveAttribute("tabindex", "0");
   });
   it("leaves keys typed in a control inside a row alone", async () => {
