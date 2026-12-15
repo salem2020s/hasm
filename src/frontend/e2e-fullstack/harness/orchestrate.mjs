@@ -24,7 +24,7 @@ import { request } from "node:https";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nextCode } from "./totp.mjs";
-import { permissionsSqlArray, validateFixturePermissions } from "./fixture-permissions.mjs";
+import { fixtureSeedSql, validateFixturePermissions } from "./fixture-permissions.mjs";
 import { startStaticServer } from "./static-server.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -399,9 +399,7 @@ try {
           if (typeof roleId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roleId)) return answer(400, { error: "invalid_request" });
           const codes = validateFixturePermissions(requested);
           if (!codes) return answer(400, { error: "invalid_permissions" });
-          const sql = `WITH r AS (SELECT c_59b19fa5 AS id FROM t_359332ac WHERE c_59b19fa5 = '${roleId}' AND c_0f3f541d = '${companies.a}' AND c_65735af7 IS NULL),\n`
-            + `ins AS (INSERT INTO t_3e3d4119 (c_0258a1a8, c_27be2f9e) SELECT r.id, p FROM r, unnest(${permissionsSqlArray(codes)}) AS p ON CONFLICT DO NOTHING RETURNING 1)\n`
-            + `SELECT count(*) FROM r;\n`;
+          const sql = fixtureSeedSql(roleId, companies.a, codes);
           const r = run("psql", ["-h", pgAdmin.host, "-p", pgAdmin.port, "-U", pgAdmin.user, "-d", S.sysDb, "-v", "ON_ERROR_STOP=1", "-X", "-q", "-t", "-A"], {
             env: { PATH: process.env.PATH, PGPASSWORD: pgAdmin.password }, input: sql, logName: "psql" });
           if (r.status !== 0) return answer(500, { error: "seed_failed" });
