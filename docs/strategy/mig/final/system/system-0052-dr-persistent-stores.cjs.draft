@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const MIGRATION_FILE = "0052_system_dr_persistent_stores.sql";   // number FINAL per D-659 (renumbered from 0055; gap rule needs 0049..0051 first)
+const MIGRATION_FILE = "0052_dr_persistent_stores.sql";   // number FINAL per D-659 (renumbered from 0055; gap rule needs 0049..0051 first)
 let root = __dirname;
 while (!fs.existsSync(path.join(root, "src", "backend")) && path.dirname(root) !== root) root = path.dirname(root);
 const outSql = path.join(root, "src", "backend", "Hasm.Infrastructure", "SystemDatabase", "Migrations", MIGRATION_FILE);
