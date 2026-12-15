@@ -1,6 +1,6 @@
-# Company 0086: migration evidence retention, encrypted originals, legal hold (T-MIG-006 slice M8)
+# Company 0085: migration evidence retention, encrypted originals, legal hold (T-MIG-006 slice M8)
 
-Status: **DRAFT-NOT-READY** (design stub; NO SQL candidate exists). Final number company 0086 per D-659 (`docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md`). Nothing here is authorized, applied or a decision; no accounting rule is invented. Prepared 2026-12-15 on `claude/mig-system-final`. PostgreSQL: NOT RUN.
+Status: **DRAFT-NOT-READY** (design stub; NO SQL candidate exists). Final number company 0085 per D-660 (renumbered from 0086; D-659) (`docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md`). Nothing here is authorized, applied or a decision; no accounting rule is invented. Prepared 2026-12-15 on `claude/mig-system-final`. PostgreSQL: NOT RUN.
 
 ## Why no SQL candidate
 `docs/PHASE-3.27-DATA-MIGRATION-DESIGN.md` (lines 20, 153, 167) says only: retain encrypted originals and immutable reconciliation evidence under 'reviewed retention/legal hold, no automatic purge'; M8 'needs exact-SQL authorization + retention review'; 'attachments/evidence store; key custody' and 'evidence retention periods per jurisdiction' are open (line 198). No retention design is reviewed, no storage model (DB bytea vs the attachment store with its own retention 0031/0072), no key-custody decision, no legal-hold semantics. Candidate SQL would invent retention and custody policy.

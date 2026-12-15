@@ -16,4 +16,4 @@ Status: **DRAFT-NOT-READY** (design stub; NO SQL candidate exists). Final number
 - generator `--check` line in `backend.yml`; `CompanyRuntimePrivileges` and count pins; registry bookkeeping (DP-02).
 
 ## Unlocks
-T-MIG-002, T-MIG-009 apply path (still gated by D-214 and `ApplyAuthorized=false`). Numbering: 0085..0088 wait on it.
+T-MIG-002, T-MIG-009 apply path (still gated by D-214 and `ApplyAuthorized=false`). Numbering: 0085..0087 wait on it.
