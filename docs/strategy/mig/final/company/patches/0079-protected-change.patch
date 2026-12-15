@@ -11,6 +11,31 @@ index 294a4f25b..4c881cd1a 100644
        - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
+index 648affe60..6a58d0b2a 100644
+--- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
+@@ -247,6 +247,11 @@ public static class CompanyRuntimePrivileges
+         (CompanySchema.PrintTemplate.Table, ["SELECT", "INSERT"]),
+         (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
+         (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
++        // Company 0079 (stock reservations and the Q-R7 resolution record; D-662): SELECT is required BEFORE any code that reads the reservation table is deployed (the costing posting guard reads it in every outflow: without it every outflow raises 42501). The request, approval and selected-set tables are insert-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); the reservation table changes only the release columns below. Never DELETE or TRUNCATE.
++        (CompanySchema.StockReservation.Table, ["SELECT", "INSERT"]),
++        (CompanySchema.ReservationResolutionRequest.Table, ["SELECT", "INSERT"]),
++        (CompanySchema.ReservationResolution.Table, ["SELECT", "INSERT"]),
++        (CompanySchema.ReservationResolutionItem.Table, ["SELECT", "INSERT"]),
+     ];
+ 
+     /// <summary>
+@@ -268,6 +273,8 @@ public static class CompanyRuntimePrivileges
+         (CompanySchema.BankMatch.Table, [CompanySchema.BankMatch.VoidedBy, CompanySchema.BankMatch.VoidedAtUtc]),
+         (CompanySchema.BankMatchFlag.Table, [CompanySchema.BankMatchFlag.Status, CompanySchema.BankMatchFlag.ReviewedBy, CompanySchema.BankMatchFlag.ReviewedAtUtc, CompanySchema.BankMatchFlag.ReviewNote]),
+         (CompanySchema.PrintTemplate.Table, [CompanySchema.PrintTemplate.NameAr, CompanySchema.PrintTemplate.NameEn, CompanySchema.PrintTemplate.IsActive, CompanySchema.PrintTemplate.Revision, CompanySchema.PrintTemplate.UpdatedAtUtc]),
++        // Company 0079: the release columns of a reservation (not its identity, quantity, expiry or idempotency columns; PostgreSQL guards the transitions)
++        (CompanySchema.StockReservation.Table, [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision]),
+     ];
+ 
+     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.StockReservation.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.StockReservation.cs
 new file mode 100644
 index 000000000..35ae8f1b6
@@ -189,7 +214,7 @@ index 000000000..35ae8f1b6
 +}
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0079_company_stock_reservations.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0079_company_stock_reservations.sql
 new file mode 100644
-index 000000000..fce836573
+index 000000000..1dacb4d1f
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0079_company_stock_reservations.sql
 @@ -0,0 +1,185 @@
@@ -197,7 +222,7 @@ index 000000000..fce836573
 +-- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 +-- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
 +-- ASSUMPTIONS (proposals): (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
-+-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the REQUEST is stored in the requester's own transaction (pending state), the approval record references it (one approval per request, approver different from the requester, approval time = database transaction time), and the selected reservations (with the revision of each) can be inserted only in the transaction that wrote the approval record, so the approved set is frozen at commit. Lead decisions (not schema): the reversal reference is the costing reversal key; over-cover of the shortfall is allowed (no cap, logged by the application); no approval validity window in this slice.
++-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the REQUEST is stored in the requester's own transaction (pending state), the approval record references it (one approval per request, approver different from the requester, approval time = database transaction time), and the selected reservations (with the revision of each) are inserted only in the transaction that wrote the REQUEST (the requester's own transaction), so the selected set is frozen at the request's commit; the approval is made in a different transaction and re-verifies the set. Lead decisions (not schema): the reversal reference is the costing reversal key; over-cover of the shortfall is allowed (no cap, logged by the application); no approval validity window in this slice.
 +-- The database proves the record exists, its position, the selected reservation and its revision, and that requester and approver differ; it cannot prove the permission of either user (application test) and does not check that the selected quantity covers the shortfall or that the reference names a real reversal (application: the reference text is the reversal reference of the design, its type is NOT specified there). The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
 +-- Opaque physical names (D-029) generated by tools/schema/company-0079-stock-reservations.cjs. Do not edit by hand: re-run the generator.
 +
@@ -373,14 +398,67 @@ index 000000000..fce836573
 +            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
 +        RETURN NEW;
 +    END IF;
-+    RAISE EXCEPTION 'the selected reservations of a resolution record are written once and never changed or deleted';
++    RAISE EXCEPTION 'the selected reservations of a resolution request are written once and never changed or deleted';
 +END;
 +$$;
 +CREATE TRIGGER r_fda3beec BEFORE INSERT OR UPDATE OR DELETE ON t_bb064b99 FOR EACH ROW EXECUTE FUNCTION f_937529a5();
 +CREATE TRIGGER r_96bf62dd BEFORE TRUNCATE ON t_bb064b99 FOR EACH STATEMENT EXECUTE FUNCTION f_937529a5();
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/StockReservationRuntimePrivilegesTests.cs b/tests/unit/Hasm.Infrastructure.Tests/StockReservationRuntimePrivilegesTests.cs
+new file mode 100644
+index 000000000..7252e3362
+--- /dev/null
++++ b/tests/unit/Hasm.Infrastructure.Tests/StockReservationRuntimePrivilegesTests.cs
+@@ -0,0 +1,47 @@
++using Hasm.Infrastructure.CompanyDatabase;
++
++namespace Hasm.Infrastructure.Tests;
++
++/// <summary>
++/// Pins the runtime privilege rows of company migration 0079 (review D4-M1): without the SELECT row on the reservation table every outflow, whose posting guard reads it, would raise 42501 once the migration is applied.
++/// The completeness check walks EVERY table of the 0079 dictionary, so a table added to the migration without a privilege row fails here. No database.
++/// </summary>
++public class StockReservationRuntimePrivilegesTests
++{
++    private static readonly string[] Tables0079 =
++    [
++        CompanySchema.StockReservation.Table, CompanySchema.ReservationResolutionRequest.Table, CompanySchema.ReservationResolution.Table, CompanySchema.ReservationResolutionItem.Table,
++    ];
++
++    [Fact]
++    public void Every_0079_table_has_a_privilege_row_with_select_and_insert_and_never_delete_or_truncate()
++    {
++        foreach (var table in Tables0079)
++        {
++            var row = Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == table);
++            Assert.Contains("SELECT", row.Privileges);
++            Assert.Contains("INSERT", row.Privileges);
++            Assert.DoesNotContain("DELETE", row.Privileges);
++            Assert.DoesNotContain("TRUNCATE", row.Privileges);
++            Assert.DoesNotContain("UPDATE", row.Privileges);
++        }
++    }
++
++    [Fact]
++    public void The_reservation_table_changes_only_the_release_columns()
++    {
++        var cols = Assert.Single(CompanyRuntimePrivileges.ColumnUpdates, t => t.Table == CompanySchema.StockReservation.Table).Columns;
++        string[] expected = [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision];
++        Assert.Equal(expected.OrderBy(x => x), cols.OrderBy(x => x));
++        Assert.DoesNotContain(CompanySchema.StockReservation.Quantity, cols);
++        Assert.DoesNotContain(CompanySchema.StockReservation.ExpiresAtUtc, cols);
++    }
++
++    [Fact]
++    public void Only_the_0079_tables_of_the_dictionary_are_listed_so_a_new_table_needs_a_row()
++    {
++        var dictionaryTables = typeof(CompanySchema).GetNestedTypes().Where(t => t.Name is "StockReservation" or "ReservationResolutionRequest" or "ReservationResolution" or "ReservationResolutionItem")
++            .Select(t => (string)t.GetField("Table")!.GetRawConstantValue()!).ToHashSet();
++        Assert.Equal(Tables0079.ToHashSet(), dictionaryTables);
++    }
++}
 diff --git a/tools/schema/company-0079-stock-reservations.cjs b/tools/schema/company-0079-stock-reservations.cjs
 new file mode 100644
-index 000000000..ff47a6db2
+index 000000000..be19e6a8f
 --- /dev/null
 +++ b/tools/schema/company-0079-stock-reservations.cjs
 @@ -0,0 +1,198 @@
@@ -399,7 +477,7 @@ index 000000000..ff47a6db2
 +-- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
 +-- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
 +-- ASSUMPTIONS (proposals): (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
-+-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the REQUEST is stored in the requester's own transaction (pending state), the approval record references it (one approval per request, approver different from the requester, approval time = database transaction time), and the selected reservations (with the revision of each) can be inserted only in the transaction that wrote the approval record, so the approved set is frozen at commit. Lead decisions (not schema): the reversal reference is the costing reversal key; over-cover of the shortfall is allowed (no cap, logged by the application); no approval validity window in this slice.
++-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the REQUEST is stored in the requester's own transaction (pending state), the approval record references it (one approval per request, approver different from the requester, approval time = database transaction time), and the selected reservations (with the revision of each) are inserted only in the transaction that wrote the REQUEST (the requester's own transaction), so the selected set is frozen at the request's commit; the approval is made in a different transaction and re-verifies the set. Lead decisions (not schema): the reversal reference is the costing reversal key; over-cover of the shortfall is allowed (no cap, logged by the application); no approval validity window in this slice.
 +-- The database proves the record exists, its position, the selected reservation and its revision, and that requester and approver differ; it cannot prove the permission of either user (application test) and does not check that the selected quantity covers the shortfall or that the reference names a real reversal (application: the reference text is the reversal reference of the design, its type is NOT specified there). The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
 +-- Opaque physical names (D-029) generated by tools/schema/company-0079-stock-reservations.cjs. Do not edit by hand: re-run the generator.
 +
@@ -575,7 +653,7 @@ index 000000000..ff47a6db2
 +            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
 +        RETURN NEW;
 +    END IF;
-+    RAISE EXCEPTION 'the selected reservations of a resolution record are written once and never changed or deleted';
++    RAISE EXCEPTION 'the selected reservations of a resolution request are written once and never changed or deleted';
 +END;
 +$$;
 +CREATE TRIGGER ${ri("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${RI} FOR EACH ROW EXECUTE FUNCTION ${ri("FnGuard")}();
