@@ -21,7 +21,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.10-lb-next'
+VERSION = '0.11-lb-next-full'
 ROOT = Path(r'C:\HASM\AgentSDK')
 PROFILE = ROOT / 'HASM-LOCAL-DEVELOPMENT-PROFILE.md'
 POLICY = ROOT / 'hasm_resource_policy.json'
@@ -1396,6 +1396,7 @@ async def pilot(args):
         if last.startswith('INTERRUPTED'): return 'IDLE / INTERRUPTED'
         if waiting: return 'WAITING_DEPENDENCIES'
         if last == COMPLETION_MARKER: return 'COMPLETE / REVIEW PENDING'
+        if sctx is not None and args.autocontinue and not auto_on: return 'PAUSED / ACTION REQUIRED'
         return 'IDLE'
 
     def toolbar():
@@ -1405,7 +1406,7 @@ async def pilot(args):
         return f' {status()} | {elapsed}s | Queue: {len(pending)} | Results: {results}/{sent} | Last reported: {amount} | Cap: {budget_label}{slot} '
 
     def prompt_label():
-        color = 'ansired' if fault.is_set() else 'ansiyellow' if busy else 'ansicyan' if waiting else 'ansigreen'
+        color = 'ansired' if fault.is_set() or status() == 'PAUSED / ACTION REQUIRED' else 'ansiyellow' if busy else 'ansicyan' if waiting else 'ansigreen'
         return [(color, 'HASM > ')]
 
     def drop_pending_on_fault():
@@ -1672,7 +1673,19 @@ def main(argv=None):
     if a.readiness:
         try: print_readiness(supervised_setup(a)); return 0
         except Exception as exc: print(f'ERROR: {exc}', file=sys.stderr); return 1
-    try: return asyncio.run(pilot(a))
+    try:
+        if a.supervised:
+            import fcntl
+            s=supervised_setup(a)
+            lock=Path(s['cwd']).parent/'kit'/'tasks'/'lb-next.session.lock'
+            with lock.open('a') as fd:
+                try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                except BlockingIOError: raise RuntimeError('LB-NEXT session already running; refusing duplicate launch')
+                state,detail=completion_state(s)
+                if a.start and state=='COMPLETE':
+                    print('ALL_TASKS_COMPLETE / REVIEW PENDING: '+detail); return 0
+                return asyncio.run(pilot(a))
+        return asyncio.run(pilot(a))
     except (KeyboardInterrupt, EOFError):
         print('Stopped. No lead lock access.'); return 130
     except Exception as exc:
