@@ -41,7 +41,7 @@ public abstract class CommercialPrintTestBase : Lw14TestBase
     protected new Task Start() => StartLw14Async(s => { s.AddHasmPrintSources(); s.AddHasmCommercialPrintSource(); s.AddLogging(l => l.AddProvider(errors)); }, e => e.MapPrintStandardTemplateEndpoints());
 
     /// <summary>A failure message that carries the response body, the error code and the host's logged exceptions.</summary>
-    protected string Why(string what, dynamic r) { var body = (string?)r.Body ?? ""; return $"{what}: status {r.Status}, error {r.Error}, body {body[..Math.Min(2000, body.Length)]}, host errors: {string.Join(" || ", errors.Entries)}"; }
+    protected string Why(string what, dynamic r) { var body = (string?)r.Body ?? ""; string? error; try { error = (string?)r.Error; } catch (Exception) { error = "(body is not JSON)"; } return $"{what}: status {r.Status}, error {error}, body {body[..Math.Min(2000, body.Length)]}, host errors: {string.Join(" || ", errors.Entries)}"; }
 
     protected async Task SeedAsync()
     {
