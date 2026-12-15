@@ -33,6 +33,20 @@ Status: WIRED (`MapFiscalEndpoints`, `src/backend/Hasm.Api/Company/FiscalEndpoin
 ## Body notes
 Period states: `open`, `soft_closed`, `final_closed` (`FiscalEndpoints.cs:59`). Year body: `id,name,startDate,endDate,periodType,timeZone,closed,closedAtUtc,revision,createdAtUtc,periods[]` (`:63-68`). Dates are `yyyy-MM-dd`.
 
+## Request fields (`src/backend/Hasm.Infrastructure/CompanyConfiguration/FiscalModel.cs:12-15`, `:117-148`)
+Field errors are `{field,code}` pairs; a missing body gives `body` `required`.
+
+| Route | Field | Type | Rule and code |
+|---|---|---|---|
+| POST fiscal-years (`FiscalYearInput`) | `name` | string | required (`required`); trimmed; at most 100 characters (`too_long`) |
+| | `startDate` | date `yyyy-MM-dd` | required (`required`); the first day of a month (`must_be_first_of_month`); year 1900 to 2200 (`out_of_range`). A year is exactly 12 months (`:21`) |
+| | `periodType` | string | required (`required`); `monthly` or `quarterly`, case-insensitive (`invalid_value`) |
+| POST fiscal-years/{id}/reopen-requests and fiscal-periods/{id}/reopen-requests (`ReasonInput`) | `reason` | string | required (`required`); trimmed; at least 10 (`too_short`) and at most 500 (`too_long`) characters |
+
+Closing, soft-closing, reopening, final-closing, approving and cancelling take no body (only `If-Match`). The fields of the deny `{note}`, the closing-settings PUT and `YearEndReversalInput` were NOT re-verified here.
+
+States and gate: period states are `Open`=1, `SoftClosed`=2, `FinalClosed`=3 and a year is `Monthly`=1 or `Quarterly`=2 (persisted numbers). A posting date is refused with `no_fiscal_period` (outside every period), `fiscal_period_final_closed` (never accepts postings) or `fiscal_period_soft_closed` (only for a caller the posting engine authorized for it); the check locks the period row `FOR SHARE` (`FiscalPeriodGate`, `:74-113`). A reopen request is bound to the exact object and revision the requester saw; only a DIFFERENT authorized user can approve it, and approval executes the reopening (`:156-158`). Request states: `Pending`=1 (the only non-final), `Approved`=2, `Denied`=3, `Cancelled`=4. The required close-check domains are `pending_accounting_postings`, `inventory_valuation_differences`, `pending_adjustments`, `year_end_closing`, `commercial_accounting_pending`; an unimplemented one never blocks and is reported as not implemented, never as passed (`:51`, `:26-30`).
+
 ## Gated or inert
 `closeChecksImplemented` is false while some module close-check is not implemented; the code comment says the UI must not present a close as verified then (`FiscalEndpoints.cs:83-85`). Closing entries are ordinary journal entries approved, posted and reversed through [journal](journal.md) (`FiscalClosingEndpoints.cs:11-13`).
 
@@ -43,5 +57,6 @@ Accounting treatment of year-end closing: NOT DESCRIBED here (not stated by the 
 - `src/backend/Hasm.Api/Company/FiscalEndpoints.cs:36-175`
 - `src/backend/Hasm.Api/Company/FiscalClosingEndpoints.cs:19-129`
 - `src/backend/Hasm.Infrastructure/CompanyConfiguration/FiscalCalendarManagementService.cs:19-89`
+- `src/backend/Hasm.Infrastructure/CompanyConfiguration/FiscalModel.cs:5-163`
 - `src/backend/Hasm.Infrastructure/Ledger/FiscalYearClosingService.cs:438-481`
 - `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs:260-268`, `:423-426`
