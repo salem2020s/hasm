@@ -1,0 +1,66 @@
+# N-4 entity lookup: Cloud backend half (report, 2026-12-15)
+
+Branch `claude/n4-entity-lookup` (from `origin/feature/batch-1-2-cloud`). Author: Claude Cloud implementation agent (Sonnet). NOT independently reviewed: the independent full-diff review is still to be obtained by the lead (Opus recommended: authorization surface). No SQL, no migration, no protected file, no new permission code, no catalogue edit.
+
+## What exists
+
+| Piece | Path |
+|---|---|
+| Kinds, request/page records, store interface, label composer | `src/backend/Hasm.Infrastructure/Lookup/EntityLookupModel.cs` |
+| Authorized service (`SearchAsync`, `LabelsAsync`, scope, cursor, bounds) | `src/backend/Hasm.Infrastructure/Lookup/EntityLookupService.cs` |
+| Read-only PostgreSQL store (existing tables only) | `src/backend/Hasm.Infrastructure/Lookup/PostgresEntityLookupStore.cs` |
+| Endpoint class + DI setup, UNMAPPED | `src/backend/Hasm.Api/Company/EntityLookupEndpoints.cs` |
+| Typed client methods `lookupEntities`, `lookupEntityLabels` (+ test) | `src/frontend/packages/api-client/src/index.ts`, `index.test.ts` |
+| Unit tests (27 cases) | `tests/unit/Hasm.Infrastructure.Tests/EntityLookupTests.cs` |
+| PostgreSQL facts (4, built and discovered, NOT executed) | `docs/strategy/mig/final/company/patches/pg-tests-n4-entity-lookup.patch` |
+
+## Wire contract
+
+* `GET /api/v1/company/lookup/{kind}?q=&limit=&cursor=&scope=&lang=` answers `200 { items: [{ id, label }], nextCursor: string | null, scope }`. `{kind}` is the exact camelCase name the kit uses (`bankAccount`, `bankSession`, `party`, `branch`, `warehouse`, `item`, `itemGroup`, `account`, `costCenter`, `fiscalYear`, `document`, `recurringTemplate`).
+* `GET /api/v1/company/lookup/{kind}/labels?ids=&ids=&scope=&lang=` (at most 100 ids) answers `200 { labels: [{ id, label }] }` with ONLY the ids the caller may see (a hidden id is absent exactly like an unknown id). This is the interim way to label row DTOs (flow edges, workbench flags, allocations, clearing `byBranch`): the frontend collects the ids per kind, calls this once per kind, and shows the safe "unresolved" text for an absent id. Enriching the existing row DTOs server-side (changing their JSON) is NOT done here: those endpoints and their contracts are other tracks' files; see follow-ups.
+* Bounds: `limit` 1..50 (default 25, clamped, never "all"), `q` at most 100 characters without control characters (literal, case-insensitive substring over code and names; wildcards are escaped), unknown or repeated query parameters 400, `lang` `en` (default) or `ar` (label name language, falls back to the other language), cursor at most 512 characters.
+* Order is deterministic: `(code, id)` ascending; `fiscalYear`, `bankSession`, `document` newest first (`(date key, id)` descending). The cursor is opaque base64url (last sort key, last id, a binding hash of kind, text, scope, language): a cursor of another request is `400 validation_failed` field `cursor`; a forged cursor can only move inside rows the caller may already see (the restriction is in every page query).
+* Label: `CODE - name [detail]` computed on the server (documents: `officialNumber - docType - date`; bank sessions: `account code - account name - open date`). Bank account NUMBER, bank name and cipher columns are never selected.
+* Refusals: every cause (no permission, unknown/unsupported/wrong-case kind, malformed or foreign company scope, branch scope the caller holds no grant on, non-existent branch) is the SAME `403 { error: "forbidden" }` (service code `lookup_unavailable`), decided BEFORE any input (text, limit, cursor, language) is judged, so there is no existence oracle and no input-dependent difference. 400 appears only for transport shape (unknown or repeated parameter, non-numeric `limit`) and, for an authorized caller, an invalid `q`, `lang`, `cursor`, `ids`.
+* `lookupScope`: the canonical text is `c:<companyId N-format>` or `c:<companyId N-format>/b:<branchId N-format>` (`EntityLookupService.FormatScope`). The client sends it as `scope`; the answer echoes the canonical value in `scope`. The company must be the session company; a branch must exist and the caller must hold a company-wide grant or a branch-scoped grant on it. A branch scope narrows the branch-aware kinds (`branch`, `warehouse`, `bankAccount`, `document`); other kinds ignore the branch part. Permissions are re-read on every call (never cached).
+* Mapping: NOT mapped (see "Inert and follow-ups"). `EntityLookupSetup.AddHasmEntityLookup()` registers the services; `MapEntityLookupEndpoints()` mounts both routes under `RequireAuthorization()`.
+
+## Per kind
+
+| Kind | Reused permission (existing code, no new code) | Scope rule | Status |
+|---|---|---|---|
+| `branch` | `company.branches.view` | company-wide grant lists all; otherwise only the branches of the caller's branch-scoped grants; none -> refused | DONE-inert |
+| `warehouse` | `company.warehouses.view` | company-wide grant lists all; otherwise only the caller's warehouse-scoped grants; none -> refused; a branch scope narrows by warehouse branch | DONE-inert |
+| `party` | `company.parties.view` | company-wide grant only (company-scoped resource; a narrower grant never widens it); source: `LocalParty` (code, display name) | DONE-inert |
+| `item` | `company.items.view` | company-wide only | DONE-inert |
+| `itemGroup` | `company.itemgroups.view` | company-wide only | DONE-inert |
+| `account` | `company.accounts.view` | company-wide only; group accounts included (they are valid filter values) | DONE-inert |
+| `costCenter` | `company.costcenters.view` | company-wide only (cost-center-scoped grants are not accepted by this company-scoped resource) | DONE-inert |
+| `fiscalYear` | `company.fiscalyears.view` | company-wide only; label is the year name | DONE-inert |
+| `bankAccount` | `company.cashaccounts.view` per branch (only accounts of kind bank), OR the company-wide privileged `company.reconciliation.view` (the reconciliation report already names every bank account) | per-branch list, or all bank accounts for the reconciliation viewer; branch scope narrows; cashboxes never listed | DONE-inert (decision recorded below) |
+| `bankSession` | `company.reconciliation.view` | company-wide only (the existing reconciliation report rule); label shows the bank account code/name and the open date | DONE-inert |
+| `document` | `company.commercialdocs.view` per branch AND, per family, `company.purchasing.view` / `company.sales.view` per branch (the rule of the commercial document list) | commercial view company-wide or per branch; purchase documents only on branches with the purchasing view, sales documents only with the sales view (a company-wide family view means all branches; a branch-scoped or absent one means those branches or none); branch scope narrows | DONE-inert for COMMERCIAL documents only; GAP: journal entries, stock documents, cash vouchers/transfers, cheques are not looked up (flow edges that point to them need their own read permission and table; none is invented) |
+| `recurringTemplate` | `company.recurring.view` exists, but NO template table exists (schema 0073 has the run ledger only; the engine holds templates as in-memory values) | n/a | GAP: always answers the uniform refusal; needs a template store (migration, owner-reserved) before it can be looked up |
+
+Decision recorded (D-048 routine, reversible, no migration): `bankAccount` accepts the company-wide reconciliation viewer in addition to the cash-account viewer, because the bank workbench and bank reconciliation report screens use this lookup and their callers hold the reconciliation permission, not necessarily the cash account view. The viewer already sees every bank account's id and (in the report) its identity; the lookup adds only code and name.
+
+## Tests executed (this session)
+
+* `EntityLookupTests` (new): 27 of 27 pass. Whole `Hasm.Infrastructure.Tests` (Release, under `nice`, no PostgreSQL): 6384 passed, 0 failed, 0 skipped. `@hasm/api-client`: vitest 78 of 78 (includes the new lookup test), `tsc -p .` clean. Hosted CI NOT VERIFIED (no PR opened).
+* Mutation proofs (each mutation applied to `EntityLookupService.cs`, unit class re-run, source restored; failing count shown): M1 company-wide-only check replaced by "holds the code anywhere" 7 fail; M2 branch restriction dropped 2; M3 warehouse denial removed 1; M4 bank "neither permission" denial removed 1; M5 reconciliation viewer ignored 1; M6 document family restriction dropped 1; M7 document commercial denial removed 1; M8 scope company check removed 2; M9 branch-grant requirement removed 1; M10 branch-exists check removed 1; M11 server max page size removed 1; M12 cursor binding removed 1; M13 input judged before authorization 1; M15 labels "only requested ids" filter removed 1; M16 labels restriction replaced by unrestricted 2; M17 label id cap removed 1; M18 search text cap removed 1; M19 party mapped to the wrong permission 4; M20 next cursor removed 3. M14 (removing the explicit unsupported-kind guard) SURVIVES by design: `Resolve` returns null for `recurringTemplate` too, so the guard is redundant defence in depth (equivalent mutant); the behaviour is covered by `Recurring_templates_have_no_source_and_answer_like_an_unknown_kind`.
+* PostgreSQL facts (4) authored as a patch, `dotnet build` of `Hasm.Database.IntegrationTests` 0 errors and `--list-tests` shows the 4 facts; NOT executed (policy: only through `scripts/test-pg/cloud-validate.sh`). Patch sha256 `1d5221a88333be7a7ccd8e17da7cd1e49325dac5b6b662324bcf7d240acd0b24`; it adds ONE file `tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs`, mounts the endpoints in the test host only, and needs a registry line (`EntityLookupPostgresTests` 4) in the protected-registry process (lead). The SQL has therefore been compiled but never run: row-comparison keyset `(sort, id) > (@ks, @ki)`, `to_char` sort keys and the `::text` casts are the parts to watch in the first PostgreSQL run.
+
+## Inert and follow-ups (need the lead)
+
+1. NOT mapped. `DailyTransactionEndpoints` IS mapped in `Program.cs`, but mapping a new route group also needs `EndpointReadPermissionMatrixTests` / `EndpointAuthorizationInventoryTests` / route-inventory rows (PostgreSQL and API test registries), so mapping is deliberately left to the lead: add `builder.Services.AddHasmEntityLookup();` and `app.MapEntityLookupEndpoints();` in `Program.cs`, the permission-matrix rows and the registry line.
+2. Server-side label enrichment of existing row DTOs (flow edges, workbench flags, allocations, clearing byBranch): call `EntityLookupService.LabelsAsync(user, company, kind, ids, lang)` in those endpoints (one call per kind per response) and add a `label` field next to each id; deferred because those DTOs belong to other contracts/tracks. Until then the frontend uses `/labels`.
+3. `recurringTemplate` and non-commercial `document` families: gaps above.
+4. Independent review (Opus), then `scripts/test-pg/cloud-validate.sh` of this branch with the patch applied.
+
+## Exact frontend pieces for Local (reserved LW-V3 paths, not touched here)
+
+1. Production `EntityLookup` adapter for `ReportTransport.lookup`: `search(entity, text)` -> `client.lookupEntities(entity, { text, scope: lookupScope, lang: locale })` (the typed method is in `@hasm/api-client`), returning `{ items }` from the response. Map `403` to the existing `ApiError` refusal path (the kit already shows `lwb1.entity.denied`); do not map 400 to a refusal. The first page only is needed (the kit has no cursor); `nextCursor` may be ignored.
+2. `ReportTransport.lookupScope` = the canonical text `c:<companyId N-format>` plus `/b:<branchId N-format>` when a branch is selected (N-format = 32 hex digits without hyphens: `id.replaceAll("-", "")`); compare it with the response `scope` echo if desired. A scope change keeps the existing discard behaviour of `ReportScreen`.
+3. Row-DTO labels: one `client.lookupEntityLabels(kind, ids, { scope, lang })` per kind per rendered page (at most 100 ids per call), a map from id to label, and the existing safe "unresolved" text for an absent id (hidden equals unknown, never show the id). Not needed once item 2 of the follow-ups lands.
+4. Catalogue/error codes: no new frontend error code is needed (the server answers the generic 403 `forbidden`); no change to `messages.lwb1.*.ts`. The two language-neutral strings the kit already has (`lwb1.entity.unavailable/denied/unresolved/scope_changed`) suffice.
+5. Entity names the kit may send: exactly the twelve camelCase names above; `recurringTemplate` will show the denied note until the template store exists.

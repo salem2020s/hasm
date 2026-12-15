@@ -588,6 +588,10 @@ export interface PartyRolesResponse {
 export interface ListQuery { search?: string; limit?: number; offset?: number }
 export interface CustomerGroupQuery extends ListQuery { active?: boolean }
 /** `ids` are PARTY ids (at most 100 per request): only those parties' roles come back, up to 500 rows unless `limit` is smaller. */
+export interface EntityLookupQuery { text?: string; limit?: number; cursor?: string; scope?: string; lang?: "en" | "ar" }
+export interface EntityLookupResponse { items: { id: string; label: string }[]; nextCursor: string | null; scope: string }
+export interface EntityLabelsResponse { labels: { id: string; label: string }[] }
+
 export interface PartyRoleQuery extends ListQuery { ids?: string[] }
 /** `ids` (units and item groups): at most 100 per request; only those rows of the caller's company come back, as a page with `total`. NEVER send an empty list: the server reads "no ids" as the unfiltered list, so use the `lookup...` helpers, which skip the call. */
 export interface IdsQuery extends ListQuery { ids?: string[] }
@@ -1689,6 +1693,29 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       for (const id of q?.ids ?? []) p.append("ids", id);
       const qs = p.toString();
       return get<PartyRolesResponse>(`/api/v1/company/party-roles${qs ? "?" + qs : ""}`);
+    },
+    /**
+     * N-4 entity lookup (backend: `EntityLookupEndpoints`, inert until mapped). One bounded, authorized page of `{ id, label }` options for an entity kind; every refusal (no permission, unknown kind, forbidden scope) is the same 403.
+     * `scope` is the canonical lookup scope text (`c:<companyN>` or `c:<companyN>/b:<branchN>`); the answer echoes it. `cursor` is opaque (the next page of the same kind, text, scope and language).
+     */
+    lookupEntities: (kind: string, q?: EntityLookupQuery) => {
+      const p = new URLSearchParams();
+      if (q?.text) p.set("q", q.text);
+      if (q?.limit !== undefined) p.set("limit", String(q.limit));
+      if (q?.cursor) p.set("cursor", q.cursor);
+      if (q?.scope) p.set("scope", q.scope);
+      if (q?.lang) p.set("lang", q.lang);
+      const qs = p.toString();
+      return get<EntityLookupResponse>(`/api/v1/company/lookup/${enc(kind)}${qs ? "?" + qs : ""}`);
+    },
+    /** The authorized display labels of up to 100 ids; an id the caller may not see (or that does not exist) is absent. An empty list makes no request. */
+    lookupEntityLabels: (kind: string, ids: readonly string[], q?: { scope?: string; lang?: "en" | "ar" }) => {
+      if (ids.length === 0) return Promise.resolve<EntityLabelsResponse>({ labels: [] });
+      const p = new URLSearchParams();
+      for (const id of ids) p.append("ids", id);
+      if (q?.scope) p.set("scope", q.scope);
+      if (q?.lang) p.set("lang", q.lang);
+      return get<EntityLabelsResponse>(`/api/v1/company/lookup/${enc(kind)}/labels?${p.toString()}`);
     },
     createPartyRole: (r: PartyRoleInput) => request<PartyRole>("POST", "/api/v1/company/party-roles", { body: r }),
     updatePartyRole: (id: string, r: PartyRoleInput, revision: number) => request<PartyRole>("PUT", `/api/v1/company/party-roles/${enc(id)}`, { body: r, ifMatch: revision }),

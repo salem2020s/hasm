@@ -1,0 +1,101 @@
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
+new file mode 100644
+index 000000000..9413b006b
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
+@@ -0,0 +1,95 @@
++using System.Net;
++using System.Text.Json;
++using Hasm.Api.Company;
++using Hasm.Infrastructure.Access;
++using Hasm.Infrastructure.Sales;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>
++/// N-4 entity lookup over real HTTP and PostgreSQL (the service and endpoint class are mounted by the test host only; Program.cs does not map them yet). Disposable cluster only.
++/// The unit tests (EntityLookupTests) prove the authorization rules with a fake store; these facts prove that the SQL applies the same restrictions, ordering, cursor and company isolation.
++/// </summary>
++public class EntityLookupPostgresTests : Lw14TestBase
++{
++    private const string L = "/api/v1/company/lookup";
++
++    private new Task Start() => StartLw14Async(s => s.AddHasmEntityLookup(), e => e.MapEntityLookupEndpoints());
++
++    private static JsonElement Json(string body) => JsonDocument.Parse(body).RootElement;
++    private static Guid[] Ids(string body) => [.. Json(body).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
++
++    [PostgresFact]
++    public async Task Party_lookup_searches_pages_in_code_order_and_shows_only_the_server_label()
++    {
++        await Start();
++        var a = await NewCustomerId("ELA1"); var b = await NewCustomerId("ELA2"); var c = await NewCustomerId("ELA3");
++        var cookie = await SignIn(await Holder([PermissionCatalog.Codes.PartiesView], ScopeKind.Company, null));
++        var first = await Get($"{L}/party?q=ELA&limit=2", cookie);
++        Assert.Equal(HttpStatusCode.OK, first.Status);
++        Assert.Equal([a, b], Ids(first.Body));
++        var cursor = Json(first.Body).GetProperty("nextCursor").GetString();
++        Assert.NotNull(cursor);
++        var second = await Get($"{L}/party?q=ELA&limit=2&cursor={Uri.EscapeDataString(cursor!)}", cookie);
++        Assert.Equal([c], Ids(second.Body));
++        Assert.Equal(JsonValueKind.Null, Json(second.Body).GetProperty("nextCursor").ValueKind);
++        Assert.Contains("ELA1", Json(first.Body).GetProperty("items")[0].GetProperty("label").GetString());
++        // the search is a literal substring: a wildcard matches nothing
++        Assert.Empty(Ids((await Get($"{L}/party?q=%25", cookie)).Body));
++        // a cursor of another search text is refused
++        Assert.Equal(HttpStatusCode.BadRequest, (await Get($"{L}/party?q=ELA1&cursor={Uri.EscapeDataString(cursor!)}", cookie)).Status);
++    }
++
++    [PostgresFact]
++    public async Task A_branch_scoped_holder_sees_only_the_branches_and_branch_documents_of_the_grant()
++    {
++        await Start();
++        var br1 = await NewBranchId("ELB1"); var br2 = await NewBranchId("ELB2"); var customer = await NewCustomerId("ELBC"); var (item, unit) = await NewItemAndUnit("ELBI"); var approver = await NewApprover();
++        var d1 = await ApprovedSale(SalesDocumentTypes.SalesInvoice, br1, customer, approver, null, null, (item, unit, 1m));
++        var d2 = await ApprovedSale(SalesDocumentTypes.SalesInvoice, br2, customer, approver, null, null, (item, unit, 1m));
++        var cookie = await SignIn(await Holder([PermissionCatalog.Codes.BranchesView, PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.SalesView], ScopeKind.Branch, br1));
++        Assert.Equal([br1], Ids((await Get($"{L}/branch", cookie)).Body));
++        Assert.Equal([d1.Id], Ids((await Get($"{L}/document", cookie)).Body));
++        // labels: the hidden branch is absent exactly like an unknown id
++        var labels = Json((await Get($"{L}/branch/labels?ids={br1}&ids={br2}&ids={Guid.NewGuid()}", cookie)).Body).GetProperty("labels");
++        Assert.Equal(1, labels.GetArrayLength());
++        Assert.Equal(br1, labels[0].GetProperty("id").GetGuid());
++        // a scope on the other branch, or another company, is refused like a missing permission
++        Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{L}/branch?scope=c:{Company.Id:N}/b:{br2:N}", cookie)).Status);
++        Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{L}/branch?scope=c:{Guid.NewGuid():N}", cookie)).Status);
++        Assert.Equal([br1], Ids((await Get($"{L}/branch?scope=c:{Company.Id:N}/b:{br1:N}", cookie)).Body));
++    }
++
++    [PostgresFact]
++    public async Task Every_refusal_is_the_same_403_and_a_session_never_reads_another_company()
++    {
++        await Start();
++        await NewCustomerId("ELC1");
++        var none = await SignIn(await Holder([PermissionCatalog.Codes.ConfigView], ScopeKind.Company, null));
++        var denied = await Get($"{L}/party", none);
++        var unknown = await Get($"{L}/nonsense", none);
++        var recurring = await Get($"{L}/recurringTemplate", none);
++        var badInputDenied = await Get($"{L}/party?q={new string('x', 400)}&limit=999999&cursor=%21", none);
++        foreach (var r in new[] { denied, unknown, recurring, badInputDenied }) { Assert.Equal(HttpStatusCode.Forbidden, r.Status); Assert.Equal(denied.Body, r.Body); }
++        var holder = await SignIn(await Holder([PermissionCatalog.Codes.PartiesView], ScopeKind.Company, null));
++        Assert.Equal(HttpStatusCode.OK, (await Get($"{L}/party", holder)).Status);
++        Assert.Equal(HttpStatusCode.BadRequest, (await Get($"{L}/party?companyId={Guid.NewGuid()}", holder)).Status);
++        Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{L}/recurringTemplate", holder)).Status);
++    }
++
++    [PostgresFact]
++    public async Task Hostile_input_is_refused_cleanly_without_server_errors_or_leaks()
++    {
++        await Start();
++        var cookie = await SignIn(await Holder([PermissionCatalog.Codes.PartiesView], ScopeKind.Company, null));
++        foreach (var extra in new[] { "q=' OR 1=1 --", "q=" + new string('a', 5000), "limit=-5", "limit=99999999999999999999", "cursor=" + new string('A', 5000), "lang=zz", "scope=%00", "q=a%0Ab", "x=1" })
++        {
++            var r = await Get($"{L}/party?{extra}", cookie);
++            Assert.True((int)r.Status is 400 or 403 or 414, $"{extra[..Math.Min(30, extra.Length)]}: {r.Status}");
++            Assert.DoesNotContain("Exception", r.Body); Assert.DoesNotContain("   at ", r.Body); Assert.DoesNotContain("Npgsql", r.Body);
++        }
++        Assert.Equal(HttpStatusCode.OK, (await Get($"{L}/party?limit=100000", cookie)).Status);   // clamped, never "all"
++        Assert.Equal(HttpStatusCode.BadRequest, (await Get($"{L}/party/labels?ids=" + string.Join("&ids=", Enumerable.Range(0, 101).Select(_ => Guid.NewGuid())), cookie)).Status);
++    }
++}

@@ -23,6 +23,19 @@ describe("api client", () => {
     expect(onUnauthenticated).not.toHaveBeenCalled();
   });
 
+  it("entity lookup builds the bounded query, encodes the kind and makes no request for an empty label list", async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json({ items: [], nextCursor: null, scope: "c:1" })));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch);
+    await client.lookupEntities("party");
+    await client.lookupEntities("bank Account", { text: "a&b c", limit: 25, cursor: "cur+/=", scope: "c:1/b:2", lang: "ar" });
+    expect(call(fetchMock, 0).url).toBe("https://x/api/v1/company/lookup/party");
+    expect(call(fetchMock, 1).url).toBe("https://x/api/v1/company/lookup/bank%20Account?q=a%26b+c&limit=25&cursor=cur%2B%2F%3D&scope=c%3A1%2Fb%3A2&lang=ar");
+    expect(await client.lookupEntityLabels("branch", [])).toEqual({ labels: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await client.lookupEntityLabels("branch", ["i1", "i 2"], { lang: "en" });
+    expect(call(fetchMock, 2).url).toBe("https://x/api/v1/company/lookup/branch/labels?ids=i1&ids=i+2&lang=en");
+  });
+
   it("lists party roles unchanged without a query and builds the optional search and paging parameters", async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json({ items: [], can: { configure: false } })));
     const client = createApiClient("https://x", fetchMock as unknown as typeof fetch);
