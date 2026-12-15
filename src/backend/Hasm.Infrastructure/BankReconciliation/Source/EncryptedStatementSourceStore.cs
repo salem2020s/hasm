@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.Imports;
 using Hasm.Infrastructure.Security;
 
@@ -120,13 +121,17 @@ public sealed partial class EncryptedStatementSourceStore : IStatementSourceStor
             }
             var envelope = encryptor.Encrypt(Frame(source, sourceFormat, parserVersion), Context(companyId, sha256, sourceFormat));
             try { files.Create(companyId, name, envelope); }
-            catch (IOException) { throw new StatementSourceException("source_conflict"); }     // lost a race or the name exists: never replaced
+            catch (IOException)   // source_conflict only when the name exists after the failed create (lost a race, never replaced); any other I/O failure (disk full, ...) is unreadable storage
+            {
+                throw new StatementSourceException(files.Exists(companyId, name) ? "source_conflict" : "source_unreadable");
+            }
             RequireNoLinks(companyId, name);
             var back = ReadVerified(companyId, sha256);                                         // proves what was KEPT, from disk
             return BankReconciliationService.FileHash(back.Bytes);
         }
         catch (EncryptionUnavailableException ex) { throw new StatementSourceException(ex.Code == "encryption_key_unavailable" ? "source_key_unavailable" : "source_encryption_unavailable"); }
-        catch (UnauthorizedAccessException) { throw new StatementSourceException("source_unreadable"); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { throw new StatementSourceException("source_unreadable"); }   // an IOException message may contain a path: only the code leaves
+        catch (AuditUnavailableException) { throw new StatementSourceException("source_path_unsafe"); }                                           // a directory the permission check refuses (writable by others), never its message
     }
 
     private StatementSourceRecord ReadVerified(Guid companyId, string sha256)
@@ -136,6 +141,7 @@ public sealed partial class EncryptedStatementSourceStore : IStatementSourceStor
         byte[]? envelope;
         try { envelope = files.Read(companyId, name); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new StatementSourceException("source_unreadable"); }
+        catch (AuditUnavailableException) { throw new StatementSourceException("source_path_unsafe"); }
         if (envelope is null) throw new StatementSourceException("source_not_found");
         string keyId;
         try { keyId = EnvelopeEncryptor.KeyIdOf(envelope); }

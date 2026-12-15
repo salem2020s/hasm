@@ -141,6 +141,37 @@ public sealed class StatementSourcePipelineTests : IDisposable
         await Task.CompletedTask;
     }
 
+    [Fact]
+    public async Task A_reader_that_returns_other_bytes_company_format_or_parser_version_is_a_retention_mismatch()
+    {
+        // LB-2 L-2 (mutant M7/reader side): the reader-side comparison is exercised with a fake reader
+        var real = Store();
+        await real.RetainAsync(company, BankReconciliationService.FileHash(B(Csv)), B(Csv), SourceFormats.Csv, "canonical-csv-1", default);
+        var good = await real.RetrieveAsync(company, BankReconciliationService.FileHash(B(Csv)), default);
+        foreach (var bad in new[] { good with { Bytes = B(Csv + "\n") }, good with { CompanyId = Guid.NewGuid() }, good with { SourceFormat = SourceFormats.Mt940 }, good with { ParserVersion = "canonical-csv-2" } })
+        {
+            var p = new StatementImportPipeline(real, new FakeReader(bad));
+            Assert.Equal("source_retention_mismatch", (await Assert.ThrowsAsync<StatementPipelineException>(() => p.RunAsync(company, B(Csv), SourceFormats.Csv, default))).Code);
+        }
+        Assert.Equal("STMT-1", (await new StatementImportPipeline(real, new FakeReader(good)).RunAsync(company, B(Csv), SourceFormats.Csv, default)).CsvStatementNo);   // control: the unmodified record passes
+    }
+
+    [Fact]
+    public async Task Non_store_failures_of_the_store_are_a_stable_code_without_detail_text()
+    {
+        var p = new StatementImportPipeline(new FailingStore(), Store());
+        var ex = await Assert.ThrowsAsync<StatementPipelineException>(() => p.RunAsync(company, B(Csv), SourceFormats.Csv, default));
+        Assert.Equal("source_retention_failed", ex.Code);
+        Assert.Null(ex.ParserCode);
+        Assert.DoesNotContain("disk full", ex.Message);
+    }
+
+    private sealed class FakeReader(StatementSourceRecord record) : IStatementSourceReader
+    {
+        public Task<StatementSourceRecord> RetrieveAsync(Guid companyId, string sha256, CancellationToken ct) => Task.FromResult(record);
+        public Task<StatementSourceVerification> VerifyAsync(Guid companyId, string sha256, CancellationToken ct) => Task.FromResult(new StatementSourceVerification(StatementSourceStatus.Ok, record.KeyId));
+    }
+
     private sealed class FailingStore : IStatementSourceStore
     {
         public Task<string> RetainAsync(Guid companyId, string sha256, byte[] source, short sourceFormat, string parserVersion, CancellationToken ct) => throw new InvalidOperationException("disk full");

@@ -2,7 +2,7 @@ using Hasm.Infrastructure.Imports;
 
 namespace Hasm.Infrastructure.BankReconciliation.Source;
 
-/// <summary>A refusal of the pipeline. <see cref="Code"/> is stable; <see cref="ParserCode"/> is the parser's own stable code when the original was refused by a parser. Never content, a path or a key.</summary>
+/// <summary>A refusal of the pipeline. <see cref="Code"/> is stable; <see cref="ParserCode"/> is the DETAIL code of the underlying refusal: the parser's own stable code, or the store's stable code (for example <c>source_key_unavailable</c>) for a retention failure. Never content, a path or a key.</summary>
 public sealed class StatementPipelineException(string code, string? parserCode = null) : Exception("The statement could not be imported.")
 {
     public string Code { get; } = code;
