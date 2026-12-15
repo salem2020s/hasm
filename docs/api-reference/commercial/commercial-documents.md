@@ -24,6 +24,27 @@ Authorization is branch-scoped `company.commercialdocs.*` inside `CommercialDocu
 | POST | /api/v1/company/commercial-documents/{id}/short-close | `company.commercialdocs.close` on the document branch (D-201) | 200 short-close body | 400, 403, 404, 409, 412, 428 | `If-Match`; body `ShortCloseInput` (`:70`, `:133-134`; service `:73-75`) |
 | GET | /api/v1/company/commercial-documents/{id}/short-closes | `company.commercialdocs.view` | 200 `{shortCloses[]}` | 403, 404 | `:135-136`; service `:81-83` |
 
+## Request fields (create POST and update PUT; record `CommercialDocumentInput`, `CommercialDocumentModel.cs:144`; `CheckBody` and `CreateAsync`, `CommercialDocumentService.cs:190-272`; errors answer `400 validation_failed` with `fields[{field,code}]`; an absent body gives `input` `required`)
+Enums: `status` 1 draft, 2 submitted, 3 approved, 4 rejected, 5 cancelled; `mode` 1 direct, 2 separate (`:23-26`).
+
+| Field | Rule and codes |
+|---|---|
+| `docType` | create: must match `^[a-z][a-z0-9_]{1,39}$` AND be a registered type (`document_type_not_registered`); the type determines the allowed modes (`mode` `mode_not_allowed_for_type`: a delivery or receipt type is separate mode only) |
+| `branchId` | required (`required`); the branch must exist (`branch_not_found`) and be active (`branch_inactive`) |
+| `partyId` | required (`required`); the party must hold an ACTIVE customer or supplier role (`party_role_required`) |
+| `currency` | three letters A-Z after trim and upper-casing (`currency_invalid`) |
+| `documentDate` | required (`required`) |
+| `mode` | required (`required`); 1 or 2 (`invalid_value`) |
+| `note` | optional; trimmed; at most 500 characters, no control characters (`note_invalid`) |
+| `idempotencyKey` | create: required, `^[A-Za-z0-9._:-]{8,64}$` (`idempotency_key_invalid`); idempotent per (document type, creator, key): the same payload replays the original (`replayed`), another payload gives `idempotency_key_reused` |
+| `lines[]` | at most 5000 (`too_many_lines`) |
+| `lines[n].itemId`, `unitId` | required (`required`) |
+| `lines[n].quantity` | required (`required`); greater than 0, below 1 000 000 000, at most 10 decimals (`out_of_range`) |
+| `lines[n].warehouseId` | optional GUID |
+| `lines[n].sources[]` | `{documentId,lineNo,kind,quantity}` source links; their shape is checked by `CheckSourceShape` and was NOT re-read here |
+
+Link POST `{fromDocumentId,fromLineNo,toDocumentId,toLineNo,kind,quantity,idempotencyKey}` (`DocumentLinkInput`) and short-close POST `{reason,lines[]{lineNo,quantity},idempotencyKey}` (`ShortCloseInput`) are validated in `DocumentLinkManagementService` and the short-close service; their rules were NOT re-read here. Reject and cancel bodies carry `{reason}`; limits not re-read.
+
 ## Notes
 - Status and mode are emitted as numbers (`(short)`), not names (`:76`); event kinds likewise (`:79`).
 - A document of an unviewable branch answers like an unknown id by the shared `Authorized` pattern (not re-read per route).
