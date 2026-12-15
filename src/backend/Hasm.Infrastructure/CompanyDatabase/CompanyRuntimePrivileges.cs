@@ -247,6 +247,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PrintTemplate.Table, ["SELECT", "INSERT"]),
         (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
         (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.SupplierInvoiceClearing.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S6 (company 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register; PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert until the wiring slice writes rows
     ];
 
     /// <summary>
