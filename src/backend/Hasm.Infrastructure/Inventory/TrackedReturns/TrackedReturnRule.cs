@@ -35,6 +35,7 @@ public static class TrackedReturnRule
     public static TrackedReturnDecision Decide(TrackedDispatchFact? fact, TrackedReturnRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.PostedAtUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("PostedAtUtc must be a UTC instant (D-481: the posting date is the UTC date of the application clock).", nameof(request));
         TrackedReturnDecision Refuse(string c) => new(false, c, null);
         if (request.Quantity <= 0m) return Refuse(TrackedReturnRefusal.NonPositiveQuantity);
         if (string.IsNullOrWhiteSpace(request.Identifier) || fact is null || fact.Kind != request.Kind

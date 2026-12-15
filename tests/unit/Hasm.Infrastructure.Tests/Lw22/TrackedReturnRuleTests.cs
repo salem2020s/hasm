@@ -52,7 +52,17 @@ public sealed class TrackedReturnRuleTests
         Assert.True(TrackedReturnRule.Decide(Ser(Today.AddDays(1)), Req(1m, "SN-1", TrackingKind.Serial)).Accepted);
         var onDay = TrackedReturnRule.Decide(Ser(Today), Req(1m, "SN-1", TrackingKind.Serial));
         Assert.Equal(TrackedReturnRefusal.ReceiptExpired, onDay.RefusalCode);
-        Assert.Equal(TrackedReturnRefusal.ReceiptExpired, TrackedReturnRule.Decide(Ser(Today.AddDays(2)), Req(1m, "SN-1", TrackingKind.Serial, d: Today.AddDays(2))).RefusalCode);
+        // posting date LATER than the return date crosses the expiry: only the posting-date leg makes this refusal
+        Assert.Equal(TrackedReturnRefusal.ReceiptExpired, TrackedReturnRule.Decide(Ser(Today.AddDays(1)), Req(1m, "SN-1", TrackingKind.Serial) with { PostedAtUtc = At(Today.AddDays(2)) }).RefusalCode);
+    }
+
+    [Theory]
+    [InlineData(DateTimeKind.Local)]
+    [InlineData(DateTimeKind.Unspecified)]
+    public void A_posting_instant_that_is_not_UTC_is_rejected(DateTimeKind kind)
+    {
+        var r = Req() with { PostedAtUtc = DateTime.SpecifyKind(At(Today), kind) };
+        Assert.Throws<ArgumentException>(() => TrackedReturnRule.Decide(Lot(), r));
     }
 
     [Fact]

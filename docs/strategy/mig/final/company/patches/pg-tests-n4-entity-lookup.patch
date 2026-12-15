@@ -1,9 +1,9 @@
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
 new file mode 100644
-index 000000000..e09541025
+index 000000000..161e4e6b3
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/EntityLookupPostgresTests.cs
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,235 @@
 +using System.Net;
 +using System.Text.Json;
 +using Hasm.Api.Company;
@@ -217,6 +217,8 @@ index 000000000..e09541025
 +        var sale = await ApprovedSale(SalesDocumentTypes.SalesInvoice, branch, customer, approver, null, null, (item, unit, 1m));
 +        var purchase = await ApprovedPurchase(PurchaseDocumentTypes.SupplierInvoice, branch, supplier, approver, null, null, (item, unit, 1m, 5m));
 +        var noSales = await SignIn(await Holder([PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.PurchasingView], ScopeKind.Company, null));
++        var withSales = await SignIn(await Holder([PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.SalesView], ScopeKind.Company, null));
++        Assert.Contains(sale.Id, Ids((await Get($"{L}/document?limit=50", withSales)).Body));   // positive control: the sale is visible with sales.view
 +        Assert.Equal([purchase.Id], Ids((await Get($"{L}/document?limit=50", noSales)).Body));
 +        Assert.Equal([purchase.Id], Json((await Get($"{L}/document/labels?ids={sale.Id}&ids={purchase.Id}", noSales)).Body).GetProperty("labels").EnumerateArray().Select(l => l.GetProperty("id").GetGuid()));
 +    }
