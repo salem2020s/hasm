@@ -17,6 +17,7 @@ public static class OfflineDraftCodes
     public const string SourcesUnsupported = "draft_sources_unsupported";
     public const string Conflict = "draft_conflict";
     public const string NeedsReview = "draft_needs_review";
+    /// <summary>Refusal of APPROVAL only (expired licence or Trial limit); never returned for create, edit or validate of a draft.</summary>
     public const string LicenseReadOnly = "draft_license_read_only";
     public const string KeyExists = "draft_key_exists";
     public const string NotFound = "draft_not_found";

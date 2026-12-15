@@ -199,4 +199,37 @@ public sealed class StatementSourceStoreTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s.RetainAsync(companyA, Hash(b), b, 1, "v1", cts.Token));
         Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
     }
+
+    [Fact]
+    public async Task A_file_whose_content_hash_differs_after_decryption_is_tampered_even_when_the_envelope_authenticates()
+    {
+        // LB-2 L-2 (mutant M8): the envelope is valid for the right context, but the framed bytes are not the original of that hash; only the hash recompute after decryption catches it
+        var b = Bytes(); var other = Bytes("date,amount\n2026-02-02,99.00\n");
+        var h = Hash(b);
+        var frame = new List<byte>(System.Text.Encoding.ASCII.GetBytes("HSS1")) { (byte)SourceFormats.Csv, (byte)"canonical-csv-1".Length };
+        frame.AddRange(System.Text.Encoding.ASCII.GetBytes("canonical-csv-1")); frame.AddRange(other);
+        var envelope = new EnvelopeEncryptor(ring).Encrypt([.. frame], $"stmt-source|{companyA:N}|{h}|{SourceFormats.Csv}");
+        Directory.CreateDirectory(Path.Combine(root, companyA.ToString("N")));
+        File.WriteAllBytes(FileOf(companyA, b), envelope);
+        Assert.Equal("source_tampered", (await Assert.ThrowsAsync<StatementSourceException>(() => Store().RetrieveAsync(companyA, h, default))).Code);
+        Assert.Equal(StatementSourceStatus.Tampered, (await Store().VerifyAsync(companyA, h, default)).Status);
+    }
+
+    [Fact]
+    public async Task A_directory_writable_by_others_is_a_stable_code_without_a_path_and_verify_still_returns_a_verdict()
+    {
+        // LB-2 L-1: AuditUnavailableException of the permission check must not escape (no path, no "checkpoint directory" text)
+        if (OperatingSystem.IsWindows()) return;   // POSIX mode bits only; the Windows ACL check is not exercised here
+        var dir = Path.Combine(root, companyA.ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.SetUnixFileMode(dir, (UnixFileMode)0x1FF);   // 0777
+        var strict = new EncryptedStatementSourceStore(root, new EnvelopeEncryptor(ring), new EncryptionOptions());
+        var b = Bytes();
+        var ex = await Assert.ThrowsAsync<StatementSourceException>(() => strict.RetainAsync(companyA, Hash(b), b, SourceFormats.Csv, "canonical-csv-1", default));
+        Assert.Equal("source_path_unsafe", ex.Code);
+        Assert.DoesNotContain(root, ex.Message); Assert.DoesNotContain("checkpoint", ex.Message, StringComparison.OrdinalIgnoreCase);
+        var v = await strict.VerifyAsync(companyA, Hash(b), default);   // never throws: the damage is the verdict
+        Assert.Equal(StatementSourceStatus.Unreadable, v.Status);
+        Assert.Equal("source_path_unsafe", (await Assert.ThrowsAsync<StatementSourceException>(() => strict.RetrieveAsync(companyA, Hash(b), default))).Code);
+    }
 }

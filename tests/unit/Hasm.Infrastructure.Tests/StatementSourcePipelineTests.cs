@@ -75,6 +75,17 @@ public sealed class StatementSourcePipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_statement_number_not_evidenced_verbatim_in_every_raw_record_is_refused_and_nothing_is_retained()
+    {
+        // the quoted field A"B parses to A"B while the raw record carries A""B (the quoted-value case of ReconciliationSessionManagerTests C3)
+        var ex = await Assert.ThrowsAsync<StatementPipelineException>(() => Pipe().RunAsync(company, B("date,amount,currency,statement_no\n2026-03-01,10,USD,\"A\"\"B\"\n"), SourceFormats.Csv, default));
+        Assert.Equal("statement_number_not_evidenced", ex.Code);
+        Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        // an evidenced number still passes (the plain case)
+        Assert.Equal("STMT-1", (await Pipe().RunAsync(company, B(Csv), SourceFormats.Csv, default)).CsvStatementNo);
+    }
+
+    [Fact]
     public async Task Unsupported_formats_empty_input_and_an_empty_company_are_refused()
     {
         var p = Pipe();
@@ -128,6 +139,37 @@ public sealed class StatementSourcePipelineTests : IDisposable
         Assert.Equal("mt940-1", StatementImportPipeline.ParserVersionOf(SourceFormats.Mt940));
         Assert.Equal("camt053-1", StatementImportPipeline.ParserVersionOf(SourceFormats.Camt053));
         await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_reader_that_returns_other_bytes_company_format_or_parser_version_is_a_retention_mismatch()
+    {
+        // LB-2 L-2 (mutant M7/reader side): the reader-side comparison is exercised with a fake reader
+        var real = Store();
+        await real.RetainAsync(company, BankReconciliationService.FileHash(B(Csv)), B(Csv), SourceFormats.Csv, "canonical-csv-1", default);
+        var good = await real.RetrieveAsync(company, BankReconciliationService.FileHash(B(Csv)), default);
+        foreach (var bad in new[] { good with { Bytes = B(Csv + "\n") }, good with { CompanyId = Guid.NewGuid() }, good with { SourceFormat = SourceFormats.Mt940 }, good with { ParserVersion = "canonical-csv-2" } })
+        {
+            var p = new StatementImportPipeline(real, new FakeReader(bad));
+            Assert.Equal("source_retention_mismatch", (await Assert.ThrowsAsync<StatementPipelineException>(() => p.RunAsync(company, B(Csv), SourceFormats.Csv, default))).Code);
+        }
+        Assert.Equal("STMT-1", (await new StatementImportPipeline(real, new FakeReader(good)).RunAsync(company, B(Csv), SourceFormats.Csv, default)).CsvStatementNo);   // control: the unmodified record passes
+    }
+
+    [Fact]
+    public async Task Non_store_failures_of_the_store_are_a_stable_code_without_detail_text()
+    {
+        var p = new StatementImportPipeline(new FailingStore(), Store());
+        var ex = await Assert.ThrowsAsync<StatementPipelineException>(() => p.RunAsync(company, B(Csv), SourceFormats.Csv, default));
+        Assert.Equal("source_retention_failed", ex.Code);
+        Assert.Null(ex.ParserCode);
+        Assert.DoesNotContain("disk full", ex.Message);
+    }
+
+    private sealed class FakeReader(StatementSourceRecord record) : IStatementSourceReader
+    {
+        public Task<StatementSourceRecord> RetrieveAsync(Guid companyId, string sha256, CancellationToken ct) => Task.FromResult(record);
+        public Task<StatementSourceVerification> VerifyAsync(Guid companyId, string sha256, CancellationToken ct) => Task.FromResult(new StatementSourceVerification(StatementSourceStatus.Ok, record.KeyId));
     }
 
     private sealed class FailingStore : IStatementSourceStore

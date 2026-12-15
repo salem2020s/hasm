@@ -2,7 +2,7 @@ using Hasm.Infrastructure.Imports;
 
 namespace Hasm.Infrastructure.BankReconciliation.Source;
 
-/// <summary>A refusal of the pipeline. <see cref="Code"/> is stable; <see cref="ParserCode"/> is the parser's own stable code when the original was refused by a parser. Never content, a path or a key.</summary>
+/// <summary>A refusal of the pipeline. <see cref="Code"/> is stable; <see cref="ParserCode"/> is the DETAIL code of the underlying refusal: the parser's own stable code, or the store's stable code (for example <c>source_key_unavailable</c>) for a retention failure. Never content, a path or a key.</summary>
 public sealed class StatementPipelineException(string code, string? parserCode = null) : Exception("The statement could not be imported.")
 {
     public string Code { get; } = code;
@@ -49,7 +49,11 @@ public sealed class StatementImportPipeline(IStatementSourceStore store, IStatem
                 case SourceFormats.Csv:
                     var csv = CanonicalCsvParser.ParseBytes(bytes);
                     if (!csv.IsOk || csv.Lines.Count == 0) throw new StatementPipelineException("statement_unparsable", csv.Errors.FirstOrDefault()?.Code);
-                    return new Parsed(csv.Lines, string.IsNullOrWhiteSpace(csv.StatementNo) ? null : csv.StatementNo.Trim(), []);
+                    var statementNo = string.IsNullOrWhiteSpace(csv.StatementNo) ? null : csv.StatementNo.Trim();
+                    // V-36 condition 3 (as ReconciliationSessionManager.ImportStatementAsync): a statement number must occur verbatim (ordinal) in every line's raw record, else nothing is retained
+                    if (statementNo is not null && !csv.Lines.All(l => l.RawRecord is { } raw && raw.Contains(statementNo, StringComparison.Ordinal)))
+                        throw new StatementPipelineException("statement_number_not_evidenced");
+                    return new Parsed(csv.Lines, statementNo, []);
                 case SourceFormats.Mt940:
                     return Checked(Mt940Parser.Parse(bytes, lim));
                 case SourceFormats.Camt053:

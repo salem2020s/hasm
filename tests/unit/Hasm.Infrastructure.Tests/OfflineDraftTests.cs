@@ -82,10 +82,30 @@ public sealed class OfflineDraftTests
     }
 
     [Fact]
-    public void License_expired_rule_is_read_only_refusal_and_inactive_otherwise()
+    public async Task License_expiry_never_blocks_a_draft_and_refuses_only_approval()
     {
-        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.LicenseGate(true)!.Code);
-        Assert.Null(OfflineDraftService.LicenseGate(false));
+        // create/edit/validate take no licence input at all: an expired licence cannot refuse them (PHASE-4.7 conflict rule 5)
+        var s = Svc("quote_x");
+        var create = await s.ValidateAsync(Guid.NewGuid(), Guid.NewGuid(), new OfflineDraftRequest(Valid() with { Lines = [new CommercialLineInput(null, null, -1m, null)] }));
+        Assert.DoesNotContain(create.Fields, f => f.Code == OfflineDraftCodes.LicenseReadOnly);
+        Assert.NotEqual(OfflineDraftCodes.LicenseReadOnly, create.Code);
+        var edit = await s.ValidateAsync(Guid.NewGuid(), Guid.NewGuid(), new OfflineDraftRequest(Valid(), Guid.NewGuid(), null));
+        Assert.NotEqual(OfflineDraftCodes.LicenseReadOnly, edit.Code);
+        var src = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Infrastructure", "OfflineDrafts", "OfflineDraftService.cs"));
+        Assert.Equal(1, src.Split("OfflineDraftCodes.LicenseReadOnly").Length - 1);   // referenced only by the approval gate
+        Assert.DoesNotContain("LicenseGate(", src.Replace("ApprovalLicenseGate(", ""));
+        // approval is the only refusal
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.ApprovalLicenseGate(true)!.Code);
+        Assert.Null(OfflineDraftService.ApprovalLicenseGate(false));
+    }
+
+    [Fact]
+    public void The_ok_verdict_is_documented_as_exactly_the_checks_performed()
+    {
+        var contract = File.ReadAllText(Path.Combine(RepositoryRoot(), "docs", "api-contracts", "offline-drafts.md"));
+        Assert.Contains("NOT a promise of acceptance", contract);
+        Assert.Contains("revalidates items, units, accounting period, price/currency rules and Trial/licence limits", contract);
+        Assert.DoesNotContain("would be accepted now", contract);
     }
 
     [Fact]
