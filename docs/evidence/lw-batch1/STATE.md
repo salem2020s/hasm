@@ -1,8 +1,8 @@
 # LW-BATCH1 STATE
 
-BASE-SHA: c0f0b6facb042c3aa3a07bd2d130217794754334
-LOCAL-COMMIT: bc94f8855c9ba19fabdcec671d0d7ff828f33d5f (wip(LW-M15/J-impl): error code reference with test and coverage estimate)
-LAST-VALIDATED-HEAD: 2b79f37e76bfb489a620c44232c4574fed4edfc7 (code state: unit 5970/5970, Api 449/449; later commits are documentation, plus ROUTE-INDEX with ReferenceConformance 5/5)
+BASE-SHA: a7bcfa4ec3ca28f7569642cd5630ee0af75661b5 (refreshed base; the older c0f0b6fa references below are historical)
+LOCAL-COMMIT: 312388900 (local(LW-M16): declarative report kit and report screens); use `git rev-parse HEAD` for the exact head
+LAST-VALIDATED-HEAD: NONE on the refreshed base: a full solution build, whole unit and Api projects and the whole frontend suite have NOT been re-run since the rebase. Targeted runs this session: Lw19 19 tests, ReferenceConformance unit 12/12 and Api 6/6, Lw20 LinuxDeploymentFiles 23/23, PG MigrationReferenceDataReaderTests 3/3 (0 skipped), frontend Lw16 + guards 39/39, typecheck clean.
 DELIVERY-READY: LW-M15, LW-M17, LW-M19, partial LW-M18 and LW-M20 (see milestone table); head = the final evidence commit of branch local/LW-BATCH1
 PUSH-REQUEST: local/LW-BATCH1 at its current head (owner pushes; Local never pushes)
 REMOTE-VERIFIED: none
@@ -12,15 +12,15 @@ FRONTEND-VALIDATION-REQUEST: none
 | id | status | current step | notes |
 |---|---|---|---|
 | LW-M15 | DELIVERED-VALIDATED (solution build clean, unit 5933 and api 449 passed; reserves R-1..R-3 optional and not done; the 89 undocumented routes belong to groups with existing contracts or out of scope such as Purchase*, see COVERAGE.md) | consolidation | All route groups M-A to M-H are written (ledger, cash, inventory, parties, pricing, tax, commercial, imports, attachments, retention, inbox, branches, cost centres, policies, company configuration, access, auth, preferences, notes, security notices). M-I CLI reference + test, M-J permissions.md (per resource and per code) + error-codes.md + three tests written. COVERAGE.md and CLOUD-REQUESTS.md written. Text-scan estimate: 486 routes found, 397 documented, 89 not documented (see COVERAGE.md); every one of the 397 documented rows matched a route in source by the scan. |
-| LW-M16 | BLOCKED-PARTIAL | M-A done (docs/evidence/lw-batch1/lw-m16/M-A/AUDIT.md) | M-B..: no LEAD-UNLOCK naming a screen; recorded in lw-m16/CLOUD-REQUESTS.md C-5 |
+| LW-M16 | IN-PROGRESS (7 slices built: numbering register + continuity, statement (gated), ageing export, clearing balance, commercial reconciliation, stock valuation export, cheque report) | remaining slices: operational reports, document flow, daily transactions, tracking reports, bank-reconciliation report; movement report blocked by contract gap C-9 | vitest 39 passed; Playwright/geometry/screenshots NOT RUN; see lw-m16/CLOUD-REQUESTS.md |
 | LW-M17 | DELIVERED-VALIDATED (partial by blockers N-2, N-4, N-5; PG gap noted) | M-A, M-B, M-C (analysis), M-D done | open-items export and negative-stock alert source, inert; see VALIDATION.md |
 | LW-M18 | IN-PROGRESS (M-A enumeration done, M-C drill tests 10 + runbook draft done and passing in filtered runs; M-A contracts/catalog/sealed-document batches not started; M-B blocked N-7) | full validation pending (run whole unit and api projects before marking validated) | evidence in lw-m18/ |
 | (old M17 row) | | | | contract docs/api-contracts/lw-open-items-export.md, WIRING-REQUEST and PERMISSION-NOTES written |
 | LW-M19 | DELIVERED-VALIDATED (inert; partial by blockers N-8) | M-A readers+runner+endpoint, M-B closing-rate confirmation, M-C reservations | see VALIDATION.md; MIGRATION-REQUEST-1/2, WIRING/PERMISSION/PG-REGISTRY requests in lw-m19/ |
 | LW-M20 | PARTIAL (M-A, M-B delivered as evidence; M-C..G blocked, N-9) | lw-m20/TRACEABILITY-REFRESH.md, T-QA-005-SCENARIO-SPEC.md, CLOUD-REQUESTS.md | docs only; no build impact |
-| LW-M21..M25 | BLOCKED (N-11) | prerequisites checked in the base: absent | recorded, nothing built |
-| LW-M26, LW-M27 | BLOCKED (N-12) | backend packages not on the base | recorded |
-| LW-M28, LW-M29 | BLOCKED (N-13) | no P-13 / no lead instruction | recorded |
+| LW-M21..M25 | TO RE-EVALUATE (N-11 is STALE on the refreshed base) | ports-only / test-only amendments apply | not started this session |
+| LW-M26, LW-M27 | TO RE-EVALUATE (N-12 is STALE) | read-only screens and gated states | not started |
+| LW-M28, LW-M29 | TO RE-EVALUATE | test-only D-214 composition (docs/local-worker/D214-TEST-COMPOSITION.md) | not started |
 
 ## Continuation of 2026-12-15 (LEAD-UNLOCK: LW-M15 R-2 R-3, LW-M18 M-B, LW-M20 M-C)
 - LW-M15 R-2 DONE: `docs/api-reference/GLOSSARY.md` (51 terms, generated from docs/QA/GLOSSARY.md by tools/gen-glossary.js). No human Arabic sign-off claimed; Q-UI-001 and Q-UI-002 stay OPEN.

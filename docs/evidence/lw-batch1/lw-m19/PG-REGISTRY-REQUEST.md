@@ -5,7 +5,7 @@ Run through `bash scripts/test-pg/local-pg-test.sh --class <Class> --expect <Cla
 | Class | File | Executed | Passed | Failed | Skipped |
 |---|---|---|---|---|---|
 | ControlConfigurationReaderTests | tests/integration/Hasm.Database.IntegrationTests/Lw19/ControlConfigurationReaderTests.cs | 3 | 3 | 0 | 0 |
-| MigrationReferenceDataReaderTests | tests/integration/Hasm.Database.IntegrationTests/Lw19/MigrationReferenceDataReaderTests.cs | 2 | 2 | 0 | 0 |
+| MigrationReferenceDataReaderTests | tests/integration/Hasm.Database.IntegrationTests/Lw19/MigrationReferenceDataReaderTests.cs | 3 | 3 | 0 | 0 |
 
 History: the first run of ControlConfigurationReaderTests failed 2 of 3 (the test expected an empty party-role list but the shared fixture already holds customer `C1`); the test was corrected, not the reader.
 The gate prints "SUBSET PASSED ... no per-class registry check": the classes are not in the registry yet (Cloud adds them).
