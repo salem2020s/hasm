@@ -20,7 +20,10 @@ if ($LASTEXITCODE -ne 0) { Invoke-Checked 'git' @('-C',$repo,'fetch','--no-tags'
 $raw=& git -C $repo show "${ApprovedBase}:docs/local-worker/next/LB-NEXT-ADMISSION.json"
 if ($LASTEXITCODE -ne 0) { throw 'No final admission at this commit; do not launch.' }
 $m=($raw -join "`n") | ConvertFrom-Json
-if ($m.version -ne 1 -or $m.task -cne 'lb-next' -or $m.status -cne 'APPROVED_FOR_LAUNCH' -or @($m.phases | Where-Object { $_.id -cne 'P-QA' }).Count -lt 2) { throw 'Final multi-phase production admission required' }
+if ($m.version -ne 1 -or $m.task -cne 'lb-next' -or $m.status -cne 'APPROVED_FOR_LAUNCH') { throw 'Final production admission required' }
+$requiredIds=@('P-REC','P-RPT','P-RES','P-FXS','P-PUR','P-SAL','P-QA')
+$actualIds=@($m.phases | ForEach-Object { $_.id })
+if ($actualIds.Count -ne $requiredIds.Count -or @($requiredIds | Where-Object { $_ -cnotin $actualIds }).Count -ne 0) { throw 'Full LB-NEXT seven-phase admission required' }
 Invoke-Checked 'wsl.exe' @('-d','HASM-Worker','-u','salem','--exec','env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','bash',"$tools/Preflight-HasmLBNext.sh")
 Invoke-Checked 'wsl.exe' @('-d','HASM-Worker','-u','salem','--exec','env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','bash',"$tools/Prepare-HasmLBNext.sh",$ApprovedBase)
 $bridge=Join-Path $PSScriptRoot 'Invoke-HasmLBNextOwnerBridge.ps1'
