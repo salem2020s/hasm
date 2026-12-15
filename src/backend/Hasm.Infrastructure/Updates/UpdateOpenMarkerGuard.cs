@@ -11,27 +11,44 @@ public static class UpdateOpenMarkerGuard
     public const string UnreadableCode = "update_state_unreadable";
 
     /// <summary>
-    /// H-2 (D-175: the guard belongs in EVERY mutating command): the commands that are READ-ONLY and may run while an update is open. Everything else in <c>Hasm.Admin/Program.cs</c> is guarded by default; a pin test parses every
-    /// <c>case "&lt;command&gt;"</c> label of Program.cs and requires <see cref="GuardRequired"/> plus this list to cover EXACTLY that set, so a new command fails until it is classified.
+    /// H-2/D-1 (D-175: the guard belongs in EVERY mutating command): the classification basis is <c>ApprovalRouting.AdminCommands</c> (every <c>Hasm.Admin</c> command, whether dispatched by a <c>case</c> label or by <c>if (command == ...)</c>; a command
+    /// that is not there cannot be run). Three classes cover it EXACTLY, so a new command fails the pin test until classified: <see cref="GuardRequired"/> (mutating, the default), <see cref="ReadOnly"/> (explicit allow-list WITH the stated reason) and
+    /// <see cref="UpdateOwn"/> (the update commands, which enforce the marker with their own id).
     /// </summary>
-    public static IReadOnlyList<string> ReadOnly { get; } =
-    [
-        "approval-show", "audit-verify", "audit-readiness", "audit-export", "audit-retention-report", "audit-retention-preview", "identity-audit-report",
-        "encryption-key-retirement-report", "backup-retention-plan", "backup-hold-list", "update-preflight", "tracking-precheck",
-    ];
+    public static IReadOnlyDictionary<string, string> ReadOnly { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["approval-show"] = "prints a stored request; changes nothing",
+        ["audit-verify"] = "read-only verification", ["audit-readiness"] = "read-only report", ["audit-export"] = "read-only snapshot written to one NEW file outside the database",
+        ["audit-export-verify"] = "offline verification of an export file; no database", ["audit-copy"] = "copies an export to a NEW file; no database, no installation state",
+        ["audit-retention-report"] = "read-only report", ["audit-retention-preview"] = "read-only preview", ["identity-audit-report"] = "read-only report",
+        ["encryption-key-retirement-report"] = "read-only report", ["backup-retention-plan"] = "plan only", ["backup-retention-preview"] = "read-only preview",
+        ["backup-hold-list"] = "read-only list", ["backup-status"] = "read-only status", ["tracking-precheck"] = "read-only precheck", ["postgres-preflight"] = "read-only preflight",
+        ["key-rotation-check"] = "read-only dry run", ["layout-check"] = "read-only installer layout validation", ["support-bundle"] = "writes one NEW diagnostics file; no database, no installation state",
+        ["update-status"] = "prints the journal state", ["update-verify"] = "read-only package verifier",
+    };
 
-    /// <summary>The mutating commands (the default class): each calls <see cref="Require"/> first. Cloud wires them (REQUEST-001).</summary>
+    /// <summary>The update commands themselves: they enforce the marker with their OWN update id (a foreign marker refuses), so the generic guard does not apply.</summary>
+    public static IReadOnlyDictionary<string, string> UpdateOwn { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["update-apply"] = "opens the marker and refuses a foreign one", ["update-rollback"] = "refuses a foreign marker, compensates its own",
+    };
+
+    /// <summary>
+    /// The mutating commands (the default class): each calls <see cref="Require"/> first. Cloud wires them (REQUEST-001). Includes <c>provision-company</c> (creates and migrates a company database), the key generators (write key files), <c>identity-tag</c> (tags rows) and
+    /// <c>update-preflight</c> (D-4: once check 4 is wired it creates and drops <c>hupdt</c> databases; the authoritative trial runs inside the apply, so a preflight during an open update has no purpose).
+    /// </summary>
     public static IReadOnlyList<string> GuardRequired { get; } =
     [
-        "init-system-db", "migrate-companies", "register-company", "grant-system-runtime", "grant-company-runtime", "grant-company-admin", "grant-first-approver",
-        "bootstrap-admin", "bootstrap-second-admin", "mfa-dr-reset", "acknowledge-tracking-quantity-only", "activate-tracking",
+        "init-system-db", "migrate-companies", "register-company", "provision-company", "grant-system-runtime", "grant-company-runtime", "grant-company-admin", "grant-first-approver",
+        "bootstrap-admin", "bootstrap-second-admin", "mfa-dr-reset", "acknowledge-tracking-quantity-only", "activate-tracking", "identity-tag", "update-preflight",
+        "audit-keygen", "encryption-keygen", "backup-recovery-keygen", "backup-signing-keygen",
         "approval-request", "approval-approve", "approval-request-access", "update-approval-request",
         "emergency-approval-request", "emergency-create", "emergency-activate", "emergency-deactivate", "emergency-rotate",
         "grant-fiscal-approver", "revoke-fiscal-approver", "grant-journal-approver", "revoke-journal-approver", "grant-import-approver", "revoke-import-approver",
         "grant-cash-account-manager", "revoke-cash-account-manager", "grant-cash-account-sensitive-viewer", "revoke-cash-account-sensitive-viewer",
         "grant-commercial-document-closer", "revoke-commercial-document-closer",
         "audit-anchor", "backup-company", "trial-restore-company", "drop-trial-restore", "backup-run", "backup-replicate", "backup-replica-verify", "backup-recovery-test",
-        "backup-signing-keygen", "backup-keys", "restore-cutover-request", "restore-cutover-execute", "restore-cutover-resume",
+        "backup-keys", "restore-cutover-request", "restore-cutover-execute", "restore-cutover-resume",
         "backup-destination-retire-request", "backup-destination-retire-approve", "backup-destination-attest", "backup-destination-attest-revoke", "backup-destination-confirm-independence",
         "backup-retention-apply", "backup-hold-place",
     ];
@@ -42,20 +59,46 @@ public static class UpdateOpenMarkerGuard
     /// <summary>The guarded commands whose call is still MISSING.</summary>
     public static IReadOnlyList<string> PendingCommands => GuardRequired.Where(c => !WiredCommands.Contains(c)).ToList();
 
+    /// <summary>The file-system reads the guard needs, behind a seam so the inaccessible-path cases are testable without root-dependent permissions.</summary>
+    internal interface IStateFileSystem
+    {
+        bool DirectoryExists(string path);
+        bool FileExists(string path);
+        /// <summary>The entry NAMES of an existing directory; throws when it cannot be listed.</summary>
+        IReadOnlyList<string> EntryNames(string directory);
+    }
+
+    private sealed class RealFileSystem : IStateFileSystem
+    {
+        public bool DirectoryExists(string path) => Directory.Exists(path);
+        public bool FileExists(string path) => File.Exists(path);
+        public IReadOnlyList<string> EntryNames(string directory) => Directory.EnumerateFileSystemEntries(directory).Select(e => Path.GetFileName(e)).ToList();
+    }
+
     /// <summary>
-    /// True when an <c>update.open</c> marker exists in <paramref name="stateDirectory"/>. A MISSING directory means no update is open; a directory that exists but cannot be read (or is not a directory) FAILS CLOSED
-    /// with <c>update_state_unreadable</c> (M-4): an unreadable state is never treated as "no update".
+    /// True when an <c>update.open</c> marker exists in <paramref name="stateDirectory"/>. Only a state directory that PROVABLY does not exist means no update is open. FAIL CLOSED (<c>update_state_unreadable</c>, M-4/D-3) when the path is a file, when the directory exists but
+    /// cannot be listed, or when it (or an ancestor) is inaccessible: <c>Directory.Exists</c> answers false for a path the caller may not traverse, so absence is proven only by listing the nearest existing ancestor and not finding the next path component in it.
     /// </summary>
-    public static bool IsOpen(string stateDirectory)
+    public static bool IsOpen(string stateDirectory) => IsOpen(stateDirectory, new RealFileSystem());
+
+    internal static bool IsOpen(string stateDirectory, IStateFileSystem fs)
     {
         UpdateWorkspace.RequireAbsolute(stateDirectory);
         var full = Path.GetFullPath(stateDirectory);
         try
         {
-            if (File.Exists(full)) throw new UpdateApplyException(UnreadableCode);          // the state path is not a directory
-            if (!Directory.Exists(full)) return false;
-            _ = Directory.EnumerateFileSystemEntries(full).FirstOrDefault();                  // surfaces an unreadable directory
-            return File.Exists(Path.Combine(full, UpdateFileSteps.MarkerName));
+            if (fs.FileExists(full)) throw new UpdateApplyException(UnreadableCode);          // the state path is not a directory
+            if (!fs.DirectoryExists(full))
+            {
+                // prove absence: find the nearest existing ancestor and the next component below it
+                var child = full; var parent = Path.GetDirectoryName(child);
+                while (parent is not null && !fs.DirectoryExists(parent)) { child = parent; parent = Path.GetDirectoryName(child); }
+                if (parent is null) return false;                                                  // no existing ancestor at all: nothing can be open
+                if (fs.EntryNames(parent).Contains(Path.GetFileName(child), StringComparer.OrdinalIgnoreCase)) throw new UpdateApplyException(UnreadableCode);   // it exists but is inaccessible
+                return false;
+            }
+            _ = fs.EntryNames(full);                                                               // surfaces an unreadable directory
+            return fs.FileExists(Path.Combine(full, UpdateFileSteps.MarkerName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new UpdateApplyException(UnreadableCode); }
     }

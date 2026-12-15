@@ -5,7 +5,12 @@ public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHeal
     IReadOnlyList<IUpdateStep>? Reopen = null, IUpdateApprovalGate? Approval = null, IUpdateAuditWriter? Audit = null, UpdateWindowLockHolder? WindowLocks = null)
 {
     /// <summary>D-175 order: marker, stage (verify and extract), quiesce, pre-update backup, copies, install, switch, migrate, health, applied, reopen (forward only).</summary>
-    public IReadOnlyList<IUpdateStep> Plan() =>
+    public IReadOnlyList<IUpdateStep> Plan() => WindowLocks is null ? CorePlan() :
+    [
+        UpdateWindowLockSteps.Acquire(WindowLocks), .. CorePlan(), UpdateWindowLockSteps.Release(WindowLocks),      // D-2: a holder in the ports puts the window steps in the plan (acquire first, release last), so the two cannot disagree
+    ];
+
+    private IReadOnlyList<IUpdateStep> CorePlan() =>
     [
         UpdateFileSteps.OpenMarker(), UpdateFileSteps.Stage(), .. Quiesce, UpdateFileSteps.PreUpdateBackup(Backup), .. Copies,
         UpdateFileSteps.InstallSideBySide(), UpdateFileSteps.SwitchPointer(), .. Migrate, UpdateFileSteps.HealthCheck(Health), UpdateFileSteps.PointOfNoReturn(OnApplied), .. (Reopen ?? []),
@@ -206,7 +211,7 @@ public static class UpdateApplyCommands
         UpdateRunResult result;
         try
         {
-            if (ports.WindowLocks is not null) ports.WindowLocks.EnsureHeldForAsync(st, CancellationToken.None).GetAwaiter().GetResult();     // M-3: compensate under the window locks, also in a new process
+            UpdateWindowLockHolder.EnsureForResumeAsync(ports.WindowLocks, st, CancellationToken.None).GetAwaiter().GetResult();     // M-3/D-2 (fail closed without a holder): compensate under the window locks, also in a new process
             result = new UpdateApplyEngine(journal, ports.Plan()).RollbackAsync(ctx).GetAwaiter().GetResult();
         }
         finally { if (ports.WindowLocks is not null) { try { ports.WindowLocks.ReleaseAllAsync().GetAwaiter().GetResult(); } catch (UpdateApplyException) { /* the process ends; the locks die with their connections */ } } }

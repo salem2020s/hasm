@@ -178,6 +178,33 @@ public sealed class UpdateTrialMigrationTests
     }
 
     [Fact]
+    public async Task D6_an_unreadable_live_journal_is_refused_trial_live_unreadable_never_treated_as_unchanged()
+    {
+        var o = new Ops(); o.Applied.Remove("codb");                       // the live journal of the company cannot be read (null before and after)
+        var r = await Run(o, new Copier(o), new Migrator(o));
+        Assert.False(r.Ok);
+        Assert.Contains(r.Findings, f => f.Code == UpdateTrialMigration.LiveUnreadableCode && f.Tag == "c1");
+        Assert.DoesNotContain(r.Findings, f => f.Tag == "system");
+    }
+
+    [Fact]
+    public async Task D5_a_half_copy_whose_own_cleanup_failed_is_reported_not_owned_and_left_alone()
+    {
+        var o = new Ops(); var trial = UpdateDbNaming.TrialName(Id, "sysdb");
+        var c = new CleanupFailingCopier(o);
+        var r = await Run(o, c, new Migrator(o), null, Sys);
+        Assert.Contains(r.Findings, f => f.Code == UpdateDbCodes.CopyFailed);
+        Assert.Contains(r.Findings, f => f.Code == UpdateTrialMigration.NotOwnedCode);
+        Assert.True(o.Dbs.ContainsKey(trial));
+        Assert.DoesNotContain(o.Log, x => x.StartsWith("drop:"));
+    }
+
+    private sealed class CleanupFailingCopier(Ops ops) : IUpdateTrialCopier
+    {
+        public Task CopyStreamedAsync(UpdateDbTarget live, string trial, CancellationToken ct) { ops.Dbs[trial] = null; throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }
+    }
+
+    [Fact]
     public async Task A_database_that_appears_after_the_check_and_makes_the_copier_refuse_is_never_dropped()
     {
         var o = new Ops(); var trial = UpdateDbNaming.TrialName(Id, "sysdb");
