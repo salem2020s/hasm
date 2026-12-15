@@ -10,8 +10,9 @@ public class ClosingRateConfirmationTests
     private const string Base = "JOD";
     private static readonly DateOnly Past = new(2020, 12, 31);
     private static ClosingRateConfirmationService Svc() => new(new InMemorySourcedRateStore(), TimeProvider.System);
-    private static SourcedRateInput In(RateKind k = RateKind.Closing, decimal? rate = 0.71m, string? label = "CBJ", string? note = null, string cur = "usd", DateOnly? asOf = null)
-        => new(cur, k, rate, asOf ?? Past, label, "ref-1", note);
+    private static SourcedRateInput In(RateKind k = RateKind.Closing, decimal? rate = 0.71m, Guid? src = null, string? note = null, string cur = "usd", DateOnly? asOf = null, string? evidence = "ev-1")
+        => new(cur, k, rate, asOf ?? Past, k == RateKind.Estimated ? null : src ?? Src, "ref-1", evidence, note);
+    private static readonly Guid Src = Guid.NewGuid();
     private static Task<RateWorkflowResult> Propose(ClosingRateConfirmationService s, SourcedRateInput? i, Guid actor, Guid? company = null) => s.ProposeAsync(company ?? C1, Base, i, actor, default);
 
     [Fact]
@@ -20,7 +21,8 @@ public class ClosingRateConfirmationTests
         var s = Svc();
         Assert.Equal("invalid_exchange_rate", (await Propose(s, In(rate: 0m), A)).Code);
         Assert.Equal("invalid_exchange_rate", (await Propose(s, In(rate: null), A)).Code);
-        Assert.Equal("source_label_required", (await Propose(s, In(label: " "), A)).Code);
+        Assert.Equal("source_required", (await Propose(s, new SourcedRateInput("USD", RateKind.Closing, 0.71m, Past, null, null, "ev", null), A)).Code);
+        Assert.Equal("evidence_required", (await Propose(s, In(evidence: " "), A)).Code);
         Assert.Equal("body_required", (await Propose(s, null, A)).Code);
         var ok = await Propose(s, In(), A);
         Assert.True(ok.Ok);
@@ -36,7 +38,7 @@ public class ClosingRateConfirmationTests
         Assert.Equal("currency_is_base", (await Propose(s, In(cur: "jod"), A)).Code);
         var future = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         Assert.Equal("as_of_in_future", (await Propose(s, In(asOf: future), A)).Code);
-        Assert.Equal("as_of_required", (await Propose(s, new SourcedRateInput("USD", RateKind.Closing, 0.71m, null, "CBJ", null, null), A)).Code);
+        Assert.Equal("as_of_required", (await Propose(s, new SourcedRateInput("USD", RateKind.Closing, 0.71m, null, Src, null, "ev", null), A)).Code);
     }
 
     [Fact]
@@ -45,7 +47,8 @@ public class ClosingRateConfirmationTests
         var s = Svc();
         Assert.Equal("estimate_note_required", (await Propose(s, In(RateKind.Estimated), A)).Code);
         Assert.True((await Propose(s, In(RateKind.Estimated, note: "no exchangeability"), A)).Ok);
-        Assert.Null((await Propose(s, In(RateKind.Closing, note: "x"), A)).Rate!.EstimateNote);
+        Assert.Equal("estimate_note_not_allowed", (await Propose(s, In(RateKind.Closing, note: "x"), A)).Code);
+        Assert.Equal("evidence_required", (await Propose(s, In(RateKind.Estimated, note: "n", evidence: null), A)).Code);
     }
 
     [Fact]
@@ -79,8 +82,8 @@ public class ClosingRateConfirmationTests
         await s.ConfirmAsync(C1, closing, B, default);
         Assert.True((await s.RequireUsableForClosingAsync(C1, closing, default)).Ok);
         var spot = (await Propose(s, In(RateKind.Spot, cur: "eur"), A)).Rate!.Id;
-        await s.ConfirmAsync(C1, spot, B, default);
-        Assert.Equal("rate_kind_not_closing", (await s.RequireUsableForClosingAsync(C1, spot, default)).Code);
+        Assert.Equal("spot_rate_confirmation_not_supported", (await s.ConfirmAsync(C1, spot, B, default)).Code);
+        Assert.Equal("rate_not_confirmed", (await s.RequireUsableForClosingAsync(C1, spot, default)).Code);
     }
 
     [Fact]
@@ -97,6 +100,23 @@ public class ClosingRateConfirmationTests
         var eur = (await Propose(s, In(cur: "EUR"), A)).Rate!.Id;
         Assert.True((await s.ConfirmAsync(C1, eur, B, default)).Ok);
     }
+
+    [Fact]
+    public async Task Store_uniqueness_is_per_currency_kind_and_as_of()
+    {
+        var store = new InMemorySourcedRateStore();
+        var s = new ClosingRateConfirmationService(store, TimeProvider.System);
+        var a = (await Propose(s, In(RateKind.Spot), A)).Rate!;
+        var b = (await Propose(s, In(RateKind.Spot, rate: 0.72m), A)).Rate!;
+        Assert.True((await store.TryConfirmAsync(C1, a.Id, B, DateTimeOffset.UtcNow, default)).Ok);
+        Assert.Equal("closing_rate_already_confirmed", (await store.TryConfirmAsync(C1, b.Id, B, DateTimeOffset.UtcNow, default)).Code);
+        var c = (await Propose(s, In(), A)).Rate!; // closing, same currency and as-of: a different kind is a different key
+        Assert.True((await store.TryConfirmAsync(C1, c.Id, B, DateTimeOffset.UtcNow, default)).Ok);
+    }
+
+    [Fact]
+    public void Status_codes_mirror_the_0082_candidate()
+        => Assert.Equal(new[] { 1, 2, 3, 4 }, new[] { RateRecordStatus.Proposed, RateRecordStatus.Confirmed, RateRecordStatus.Superseded, RateRecordStatus.Rejected }.Select(x => (int)x));
 
     [Fact]
     public async Task Rates_are_company_isolated()
