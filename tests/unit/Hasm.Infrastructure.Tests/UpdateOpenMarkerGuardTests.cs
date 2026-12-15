@@ -94,6 +94,23 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
     }
 
     [Fact]
+    public void E4_a_path_without_any_existing_ancestor_fails_closed()
+    {
+        var fs = new FakeFs();                                                           // not even the root exists (an absent or inaccessible drive or share)
+        Assert.Equal("update_state_unreadable", Assert.Throws<UpdateApplyException>(() => UpdateOpenMarkerGuard.IsOpen(Path.GetFullPath(Path.Combine(dir, "p", "state")), fs)).Code);
+    }
+
+    [Fact]
+    public void E3_the_apply_stays_fail_closed_without_a_window_lock_holder_until_CreateAsync_requires_one()
+    {
+        // The readiness item may be removed ONLY together with a CreateAsync that REQUIRES the holder (like approval and audit). Plan() without a holder has no lock steps.
+        var removed = !UpdateApplyReadiness.UnbuiltPrerequisites.Contains("run_retention_restore_provisioning_locks");
+        var create = typeof(UpdateDatabasePorts).GetMethod(nameof(UpdateDatabasePorts.CreateAsync))!;
+        var requires = create.GetParameters().Any(p => p.ParameterType == typeof(UpdateWindowLockHolder) && !p.HasDefaultValue);
+        Assert.True(!removed || requires, "run_retention_restore_provisioning_locks was removed from the readiness list but CreateAsync does not require the window lock holder");
+    }
+
+    [Fact]
     public void D1_every_ApprovalRouting_AdminCommands_key_is_classified_exactly_once_and_every_Program_cs_case_label_is_covered()
     {
         var admin = Hasm.Infrastructure.Approvals.ApprovalRouting.AdminCommands.Keys.ToHashSet(StringComparer.Ordinal);
@@ -104,7 +121,9 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
         Assert.All(readOnly.Concat(own), kv => Assert.False(string.IsNullOrWhiteSpace(kv.Value)));                     // a stated reason for every exemption
         var classified = guarded.Concat(readOnly.Keys).Concat(own.Keys).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(admin.OrderBy(c => c, StringComparer.Ordinal), classified.OrderBy(c => c, StringComparer.Ordinal));    // a new command fails until classified; a stale name fails too
-        Assert.Contains("provision-company", guarded);                                                                      // creates and migrates a company database
+        Assert.Contains("provision-company", guarded);
+        Assert.Contains("backup-retention-plan", guarded);                                                                  // E-1: writes system audit event 2014 and the checkpoint
+        Assert.DoesNotContain("backup-retention-plan", readOnly.Keys);                                                                      // creates and migrates a company database
         foreach (var k in new[] { "audit-keygen", "encryption-keygen", "backup-recovery-keygen", "identity-tag", "update-preflight" }) Assert.Contains(k, guarded);
         // cross-check: every `case "<command>"` label of Program.cs is a classified command (the dispatch cannot add a command outside the register)
         var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
