@@ -31,6 +31,38 @@ Status: WIRED (`MapInventoryEndpoints`, `src/backend/Hasm.Api/Company/InventoryE
 | POST | /api/v1/company/inventory/items/{id}/barcodes/{barcodeId}/activate | `company.barcodes.activate` | 200 barcode | 403, 404, 409 | `:56` |
 | GET | /api/v1/company/inventory/barcode-lookup | `company.items.view` | 200 lookup result | 400, 403, 404 | query `barcode` (`:253`; service `:104-106`) |
 
+## Request fields (validators `InventoryValidation`, `InventoryModel.cs:64-247`; errors answer `400 validation_failed` with `fields[{field,code}]`; a missing body gives `body` `required`; texts are trimmed and NFC-normalised, empty becomes absent, no control characters: `invalid_characters`; too long: `too_long`)
+Enums: `ValuationMethod` 1 FIFO, 2 moving average; `ItemType` 1 goods, 2 service; `BarcodeKind` 1 EAN-13, 2 EAN-8, 3 UPC-A, 4 internal (`:25-30`).
+
+### Units (`UnitInput`, `TryNormalizeUnit`, `:113-127`)
+| Field | Create | Update |
+|---|---|---|
+| `code` | required (`required`); upper-cased; `^[A-Z0-9][A-Z0-9_-]{0,19}$` (`invalid_format`) | a different value gives `immutable` |
+| `nameAr`, `nameEn` | at least one required (both report `name_required`); at most 100 characters each | same |
+| `decimals` | required (`required`); 0 to 6 (`out_of_range`) | a different value gives `immutable` |
+
+### Item groups (`ItemGroupInput`, `TryNormalizeGroup`, `:129-142`)
+`code` as units (same pattern, immutable on update); names at least one, at most 200; `valuation` optional, 1 or 2 (`invalid_method`; absent = inherit, resolved up the parent chain then the company default, `ResolveValuation`); `parentId` optional, the empty GUID gives `parentId` `invalid`. Parent existence and cycle rules are service-level and were NOT re-read here.
+
+### Items (`ItemInput`, `TryNormalizeItem`, `:148-192`)
+| Field | Rule and codes |
+|---|---|
+| `code` | optional on create (generated as `ITM-` plus six digits when absent); else upper-cased `^[A-Z0-9][A-Z0-9_-]{0,29}$` (`invalid_format`); immutable on update |
+| `nameAr`, `nameEn` | at least one required (`name_required`); at most 200 characters |
+| `itemType` | create: required (`required`), 1 or 2 (`invalid`); update: a different value gives `immutable` |
+| `groupId` | required (`required`; the empty GUID too) |
+| `baseUnitId` | create: required; update: a different value gives `immutable` |
+| `purchaseUnitId`, `salesUnitId` | optional; must be the base unit or one of the alternates (`unit_not_defined_for_item`) |
+| `isLot`, `isSerial`, `hasExpiry` | optional booleans (default false); a service item cannot be tracked (`itemType` `service_cannot_be_tracked`). Tracking activation itself is gated (see stock tracking) |
+| `notes` | optional; at most 1000 characters |
+| `alternateUnits[]` | at most 20 (`too_many`); each `unitId` required (`required`), not the base unit (`equals_base_unit`), no repeat (`duplicate`); `factor` required (`required`), positive, at most 10 decimals and 18 integer digits (`invalid_factor`, `IsValidFactor`) |
+
+### Barcodes (`BarcodeInput`, `TryNormalizeBarcode`, `:210-235`)
+`barcode` required (`required`), trimmed and upper-cased, `^[A-Z0-9][A-Z0-9._/-]{0,49}$` (`invalid_format`); `kind` optional, 1 to 4 (`invalid`): when given as EAN-13, EAN-8 or UPC-A the code must be digits of length 13, 8 or 12 (`invalid_length_or_digits`) with a valid GS1 check digit (`invalid_check_digit`); when omitted the kind is detected (13, 8 or 12 digits with a valid check digit become that kind, anything else is internal). `unitId` is the unit the barcode stands for (its checks are service-level, NOT re-read).
+
+### Settings (`InventorySettingsInput {defaultValuation}`)
+`defaultValuation` is 1 or 2 or absent; its validation is in the settings service and was NOT re-read here.
+
 ## Notes
 Exact response bodies (field lists) and the revision or `If-Match` use of the barcode routes were not re-read per route; the item, unit and group bodies are produced by the `*View` records. Where a status such as 404 or 409 is listed it follows the shared result mapping in [CONVENTIONS](../CONVENTIONS.md) (C-3, C-4), not a per-route reading. Unit and group lists accept the repeated `ids` parameter of C-8.
 
