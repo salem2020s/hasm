@@ -1,0 +1,44 @@
+# PostgreSQL expected-count registry request for the Q-R7 posting guard facts (DP-02 bookkeeping; NOT applied)
+
+`.github/workflows/backend.yml` is protected and is NOT edited here. Date 2026-12-15. Nothing was executed (PG NOT RUN: the authoring VM must not run PostgreSQL facts); counts come from source discovery and equal `dotnet test --list-tests` of the built integration project (19 discovered, 0 build errors).
+
+## 1. Patch
+
+`patches/pg-tests-qr7-guard.patch`, sha256 `fe56ec907bf1f14685e0cca2cc016c010021c80c01dfc146c4b50ed241e75032`: ONE new file `tests/integration/Hasm.Database.IntegrationTests/ReservationPostingGuardFacts.cs` (tests only, no SQL, no migration, no protected file). It applies (`git apply --check` verified) on the tree that carries, in order: the S6 patch, placeholders 0077/0083/0084/0085, the six chain patches 0078..0086 (0079 is REQUIRED: the facts read the reservation table and the runtime-privilege SELECT row), `integration-pins-0077-0086.patch` and `pg-tests-0078-0086.patch`. Base: `origin/feature/batch-1-2-cloud` at 929389b09 (includes the merged guard `ReservationPostingGuard.cs`, `InternalsVisibleTo Hasm.Database.IntegrationTests` already present).
+
+## 2. New classes and counts (source discovery of `[PostgresFact]` / `[PostgresRoleFact]`, no theories)
+
+| Class | Facts | Kind | Harness |
+|---|---|---|---|
+| ReservationPostingGuardFacts | 17 | PostgresFact | NegativeStockTestBase (costing, document posting, reversal, adjustment, stocktake, negative stock) |
+| ReservationPostingGuardCompensationFacts | 2 | PostgresRoleFact | CompensationPlanTestBase (real runtime role, executor grant, as CompensationPlanExecutorTests) |
+| **Total** | **19** | | |
+
+The abstract `ReservationGuardTestBase` and the static `ReservationGuardSql` have no facts.
+
+## 3. Proposed registry lines (NOT applied; raise-only)
+
+```
+                # Q-R7 posting guard facts (patch pg-tests-qr7-guard.patch; PostgreSQL company chain 0079 required); counts by source discovery, NOT YET EXECUTED, the lead verifies with cloud-validate.sh and corrects a line if discovery or execution differs
+                "ReservationPostingGuardFacts": 17, "ReservationPostingGuardCompensationFacts": 2,
+```
+Arithmetic from the actual base: `origin/feature/batch-1-2-cloud` header = 3634. The S6 patch raises it to 3747 (as recorded in PG-REGISTRY-REQUEST-0078-0086.md and read from the patched throwaway tree), the 0078-0086 request adds 34 (3781), this request adds 19: **3800**. If the Local V2 requests (+1 and +13 in section 5 of the 0078-0086 request, final 3795) are applied too, the header is 3795 + 19 = **3814**. Recompute from the actual base at apply time.
+
+## 4. What each fact proves and the mapping to the spec (RESERVATION-POSTING-GUARD-SPEC.md section 3)
+
+Draft stubs 20 became 19 real facts plus 1 documented gap.
+- T2 (12 in the spec): authored 11 (FIFO row 2, average row 3, transfer out leg, adjustment shortage, stocktake shortage with a surplus line refused as a whole, stock document issue, document reversal of a receipt row 6, adjustment reversal of a receipt type, expired or released does not block incl. the exact expiry boundary by the production predicate, tracked items and isolation, inflows never guarded). Each refusal asserts `stock_reserved`, that the costing ledger (entries, operations, layers, consumptions, positions, audit), document counts and the position are unchanged, and, where the path allows, that the same posting succeeds after the ORDINARY release (D-662: no resolution workflow).
+- T3 (2): covered part guarded; reserved equals on hand, the exception issue is refused whole (no obligation, journal, stock change) and posts after the release.
+- T4 (2): engine-level reversal refusal names both reservation ids and `after=0 reserved=7`, changes nothing; partial release still refused, full release lets the retry succeed.
+- T5 (1): two orders of a position-lock race, creator and issue never both succeed (the creator in the test follows the protocol the future store must follow, `LockPositionsInWorkAsync`, review L-5; the store itself does not exist yet, so this proves the ENGINE side of the protocol, not a store).
+- T7 (1): table present, API gate default off (`new ReservationGate().Enabled` false, the engine takes no gate), issue still refused.
+- M-2 (2, role facts): back-dated receipt with a reservation on the transfer destination succeeds (the storno dips W2 from 5 to 0 mid-plan, end-of-plan 5 covers the reservation 5); a reservation of 6 against the 5 the plan ends with is refused `stock_reserved` and the footprint (row counts, positions digest, entries digest, plan status) is byte-identical.
+
+## 5. Documented stubs, gaps and deviations from the draft (honest list)
+
+1. L-4 (`T2_adjustment_reversal_order_L4_conservative_refusal`): NOT authored. It needs one adjustment with a receipt-back AND an issue-back on the SAME position; a stocktake refuses a duplicate item (`duplicate_item`, StocktakeModel), and an adjustment has one warehouse, so the situation cannot be built. No rule was invented. The nearest observable property (a refused reversal of an adjustment with mixed lines is atomic) is covered by the stocktake-with-surplus fact (posting side) and the adjustment-reversal fact. If the owner wants L-4 as written, a design change (two lines per item) would be needed first.
+2. `T2_tracked_items_unaffected` was renamed `T2_tracked_items_cannot_hold_reservations_and_other_positions_are_unaffected`: the engine refuses a tracked item (`tracked_item_not_supported_yet`) before any reservation read, and the 0079 insert guard refuses a reservation of a tracked item; the fact asserts those two and the isolation by item and warehouse. A tracked issue that "succeeds regardless of reservations" does not exist yet.
+3. `T2_stocktake_shortage_refused_through_the_adjustment_path` and `T2_adjustment_shortage_refused` are the same code path (adjustments are only generated from stocktakes); the second was authored as a mixed shortage plus surplus posting to make it a distinct fact.
+4. `M2_back_dated_issue_leaving_reserved_stock_uncovered_is_refused_and_rolls_back_the_plan` was renamed `M2_plan_ending_with_a_position_below_its_reservations_is_refused_and_rolls_back_the_plan`: the cost-only replay scenario of the executor tests does not change quantities, so the end-of-plan refusal is exercised with an over-reservation (6 against the final 5), not with a back-dated issue; a quantity-changing plan (an Issue event) was not authored because that executor scenario has no existing harness to copy and was not verifiable here.
+5. The expired-reservation fixtures switch the 0079 insert row trigger off and on again inside one owner transaction (the insert guard refuses an already expired reservation, review L-4); the boundary probe rolls its row back.
+6. NOT VERIFIED: execution of every fact (expected SQLSTATE-free assertions were derived by reading the engine, the 0079 candidate and the existing harness); the runtime-role facts need the role-capable cluster and the 0079 runtime SELECT privilege row (otherwise the guard fails closed with `reservation_check_unavailable`, QR7-GUARD-FOLLOWUPS M-1); the T5 timing uses a 500 ms queueing delay and 60 s limits (correctness does not depend on the delay, only the "waits for the lock" assertion does); error-detail format `after=0 reserved=7` is the guard's own `Detail` string.
