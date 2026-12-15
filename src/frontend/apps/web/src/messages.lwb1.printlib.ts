@@ -21,6 +21,12 @@ export const printlibAr: Record<string, string> = {
   "lwb1.plib.latestVersion": "آخر إصدار",
   "lwb1.plib.revision": "المراجعة",
   "lwb1.plib.count": "عدد القوالب",
+  "lwb1.plib.std.title": "كتالوج القوالب القياسية",
+  "lwb1.plib.std.description": "قراءة فقط: التخطيطات الجاهزة المتاحة. لا يُنشأ ولا يُنشر أي قالب من هذه الشاشة؛ يُحفظ النص عبر شاشات التصميم.",
+  "lwb1.plib.std.language": "اللغة",
+  "lwb1.plib.std.lang.ar": "العربية",
+  "lwb1.plib.std.lang.en": "الإنجليزية",
+  "lwb1.plib.std.version": "إصدار الكتالوج",
 };
 
 export const printlibEn: Record<string, string> = {
@@ -45,4 +51,10 @@ export const printlibEn: Record<string, string> = {
   "lwb1.plib.latestVersion": "Latest version",
   "lwb1.plib.revision": "Revision",
   "lwb1.plib.count": "Templates",
+  "lwb1.plib.std.title": "Standard template catalogue",
+  "lwb1.plib.std.description": "Read only: the ready layouts on offer. Nothing is created or published from this screen; the body is saved through the designer screens.",
+  "lwb1.plib.std.language": "Language",
+  "lwb1.plib.std.lang.ar": "Arabic",
+  "lwb1.plib.std.lang.en": "English",
+  "lwb1.plib.std.version": "Catalogue version",
 };
