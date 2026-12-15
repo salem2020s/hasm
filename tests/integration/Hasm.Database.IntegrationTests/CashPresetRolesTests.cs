@@ -261,11 +261,25 @@ public class CashPresetRolesMigrationTests : PostgresTestBase
             await cmd.ExecuteNonQueryAsync();
             return new UserRecord(id, login, login, "", UserState.Active, false, DateTimeOffset.UtcNow, null);
         }
+        // the schema is BEFORE the emergency flag column (system migration 0048), which the current access service reads, so memberships and role assignments are written by plain SQL with the columns of the old schema
+        async Task Member(Guid user, Guid? grantedBy)
+        {
+            await using var cmd = new NpgsqlCommand($"INSERT INTO {SystemSchema.UserCompanyAccess.Table} ({SystemSchema.UserCompanyAccess.UserId},{SystemSchema.UserCompanyAccess.CompanyId},{SystemSchema.UserCompanyAccess.GrantedAtUtc},{SystemSchema.UserCompanyAccess.GrantedBy}) VALUES (@u,@c,now(),@g)", conn0);
+            cmd.Parameters.AddWithValue("u", user); cmd.Parameters.AddWithValue("c", company); cmd.Parameters.AddWithValue("g", (object?)grantedBy ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        async Task Assign(Guid user, Guid role)
+        {
+            await using var cmd = new NpgsqlCommand($"INSERT INTO {Ra.Table} ({Ra.Id},{Ra.UserId},{Ra.CompanyId},{Ra.RoleId},{Ra.ScopeKind},{Ra.ScopeId},{Ra.GrantedAtUtc},{Ra.GrantedBy}) VALUES (@i,@u,@c,@r,0,NULL,now(),NULL)", conn0);
+            cmd.Parameters.AddWithValue("i", Guid.NewGuid()); cmd.Parameters.AddWithValue("u", user); cmd.Parameters.AddWithValue("c", company); cmd.Parameters.AddWithValue("r", role);
+            await cmd.ExecuteNonQueryAsync();
+        }
         var admin = await LegacyUser("upgrade-admin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await access.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
+        await Member(admin.Id, null);
+        await Assign(admin.Id, PresetRoles.CompanyAdministratorId);
         var approver = await LegacyUser("upgrade-approver");
-        Assert.True((await access.GrantMembershipAsync(admin.Id, company, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await access.GrantFiscalApproverUnapprovedAsync(approver.Login, company));
+        await Member(approver.Id, admin.Id);
+        await Assign(approver.Id, PresetRoles.FiscalApproverId);
 
         var rolesBefore = await Rows(Ro.Table);
         var permissionsBefore = await Rows(Rp.Table);
