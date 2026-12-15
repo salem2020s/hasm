@@ -1252,3 +1252,4 @@ dialog.read-report-detail:not([open]) { display: none; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
 .dt tr[data-row-key]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.dt-wrap.sticky-head { scroll-padding-block-start: calc(var(--control-height) + var(--table-pad-y)); } /* focused rows are not hidden under the sticky header */
