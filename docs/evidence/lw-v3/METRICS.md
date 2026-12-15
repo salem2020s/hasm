@@ -9,6 +9,7 @@
 | CostOfSalesDerivationTests | Passed 9, Failed 0, Skipped 0 |
 | Shell suite test-linux-package.sh | owner run 1: passed=36 failed=2 (valid-package dry-run; bug found and fixed in install-layout.sh); owner run 2 after fix: passed=38 failed=0, exit 0 |
 | Continuous phase (base 078a9dea3) results seen | RealizedFxSettlementPlannerTests 17/17; Lw22 filter 23/23; OpenItemsReportDocumentsTests 10/10; NegativeStockObligationAlertSourceTests 7/7; V3PurchaseReturnLineageResidualTests 9/9; V3MigrationReconciliationResidualTests 6/6; Lw20 filter 38/38; V3LinuxBackupUnitsPinTests 7/7. Examined with no genuine gap found (already covered): CostOfSalesDerivation (I03), LandedCostAllocator (12 tests), LogRedactor (116 refs), MigrationReconciliation M1 (16 tests, residual added), cheque register/receivables UI (exists as cr.* screens outside Lw dirs). |
+| Strict local PG gates (local-pg-test.sh, registry-expected, 0 skipped) | CogsReclassEffectTests 12/12; CommercialDeliveryRevenueEffectTests 13/13; CogsReclassPostGuardTests 9/9 |
 | Commits | I01 d0538fae0, I02+I03 03513ca4e, I04 b71e91af5, I05 + final: see git log |
 | Frontend typecheck (after owner npm ci) | clean, exit 0 (web, api-client, ui, e2e) |
 | Frontend build | succeeded (vite, 298 modules) |

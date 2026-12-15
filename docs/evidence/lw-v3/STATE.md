@@ -7,7 +7,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | ID | Status | Completed child slices / note |
 |---|---|---|
 | T-CDF-004 | IN-PROGRESS | child: NegativeStockObligationAlertSource bound/scope/field tests (7/7); S8 open behavior blocked (Cloud routes) |
-| T-CDF-001..003, 005, 006 | NOT-STARTED | 5 rows, to examine |
+| T-CDF-001 | IN-PROGRESS | child: strict local PG facts on existing reviewed classes, all PASS with executed==expected, 0 skipped: CogsReclassEffectTests 12/12, CommercialDeliveryRevenueEffectTests 13/13, CogsReclassPostGuardTests 9/9 (LOCAL EVIDENCE, not Cloud validation). Q-CDF-006 authorization/Q-ACC-013 still gate activation; no new test needed so far |
+| T-CDF-002, 003, 005, 006 | NOT-STARTED | 4 rows, to examine |
 | T-ACC-010 | NOT-STARTED | |
 | T-INV-001 | BLOCKED-PARTIAL | examined: no expiry-disposal source exists in src/backend (only ExpiryCorrection, a different feature); disposal needs DP-08/Q-INV-001 debit mapping, so nothing runnable without inventing mapping (see NEEDS N-6) |
 | T-INV-002 | IN-PROGRESS | child: TrackedReturnRule precedence/trim/boundary/expiry/null tests (Lw22 23/23, commit dd32e26be) |
