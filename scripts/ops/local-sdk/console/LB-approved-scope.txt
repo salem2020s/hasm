@@ -1,0 +1,17 @@
+src/backend/Hasm.Infrastructure/Updates/**
+src/backend/Hasm.Admin/Commands/*.cs
+tests/unit/Hasm.Infrastructure.Tests/Update*
+tests/integration/Hasm.Database.IntegrationTests/Update*
+docs/PHASE-4.4.md
+src/backend/Hasm.Infrastructure/BankReconciliation/Source/**
+tests/unit/Hasm.Infrastructure.Tests/StatementSource*Tests.cs
+tests/integration/Hasm.Database.IntegrationTests/StatementSource*Tests.cs
+src/backend/Hasm.Infrastructure/OfflineDrafts/**
+src/backend/Hasm.Api/LocalWork/OfflineDrafts*.cs
+docs/api-contracts/offline-drafts.md
+tests/unit/Hasm.Infrastructure.Tests/OfflineDraft*Tests.cs
+tests/integration/Hasm.Api.Tests/OfflineDraft*Tests.cs
+tests/integration/Hasm.Database.IntegrationTests/OfflineDraft*Tests.cs
+docs/evidence/lb-1/**
+docs/evidence/lb-2/**
+docs/evidence/lb-3/**
