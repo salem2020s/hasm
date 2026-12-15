@@ -1,4 +1,5 @@
 using Hasm.Infrastructure.CommercialAccounting;
+using Hasm.Infrastructure.Purchasing;
 using Npgsql;
 using RV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashPostingReview;
 
@@ -11,6 +12,8 @@ public enum D214Gate
     CashPosting = 1,
     /// <summary>COGS clearing composition flag (S4d3-5): opened by <see cref="D214TestComposition.OpenCogsClearing"/>, an options value handed to a test-constructed service or test host.</summary>
     CommercialCogsClearing = 2,
+    /// <summary>Supplier invoice rounding tolerance (S6 option B, D-472): opened by <see cref="D214TestComposition.OpenRoundingTolerance"/>, an options value passed to <c>SupplierInvoiceMatcher.Match</c> by the test.</summary>
+    InvoiceRoundingTolerance = 3,
 }
 
 /// <summary>
@@ -25,7 +28,7 @@ public static class D214TestComposition
 
     /// <summary>The gates that exist in code but have NO test-only opening here (a compile-time constant or a per-call input of src/, not an injectable composition value); listed so nobody assumes they are covered.</summary>
     public static IReadOnlyList<string> GatesWithoutTestOpening { get; } =
-        ["InvoiceRoundingTolerance.Enabled (const false, S6 option B, D-472)", "CommercialEffectJudgeInput.ReconciliationEnabled (per-call input of the revenue effect)"];
+        ["CommercialEffectJudgeInput.ReconciliationEnabled (per-call input of the revenue effect)"];
 
     /// <summary>Throws unless the connection targets a loopback host on the isolated test port 5433 (never 5432, never a remote host).</summary>
     public static void RequireDisposableCluster(NpgsqlConnection conn)
@@ -50,4 +53,7 @@ public static class D214TestComposition
 
     /// <summary>A COGS clearing options value with the flag ON, for a test-constructed service. It never mutates <see cref="CommercialClearingOptions.Production"/>.</summary>
     public static CommercialClearingOptions OpenCogsClearing() => new(ClearingEnabled: true);
+
+    /// <summary>A rounding tolerance options value that is ON (at most one base minor unit per line), for a test calling <c>SupplierInvoiceMatcher.Match</c>. The constant <c>InvoiceRoundingTolerance.Enabled</c> stays false.</summary>
+    public static InvoiceRoundingToleranceOptions OpenRoundingTolerance() => new(Enabled: true);
 }
