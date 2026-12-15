@@ -11,18 +11,37 @@ public sealed class TrackedReturnRuleTests
     private static TrackedReturnRequest Req(decimal q = 2m, string? id = "LOT-1", TrackingKind k = TrackingKind.Lot, DateOnly? d = null, Guid? cust = null) => new(cust ?? Cust, k, id, q, d ?? Today);
 
     [Fact]
-    public void An_in_date_lot_returns_saleable_and_the_expiry_day_itself_is_still_in_date()
+    public void An_in_date_lot_returns_saleable_and_the_day_before_expiry_is_in_date()
     {
         Assert.Equal(ReturnDisposition.Saleable, TrackedReturnRule.Decide(Lot(), Req()).Disposition);
-        Assert.Equal(ReturnDisposition.Saleable, TrackedReturnRule.Decide(Lot(exp: Today), Req()).Disposition);
+        Assert.Equal(ReturnDisposition.Saleable, TrackedReturnRule.Decide(Lot(exp: Today.AddDays(1)), Req()).Disposition);
     }
 
     [Fact]
-    public void Expired_goods_are_accepted_back_only_as_not_saleable_never_saleable()
+    public void The_expiry_day_itself_is_expired_and_the_return_is_refused_at_receipt()
+    {
+        var d = TrackedReturnRule.Decide(Lot(exp: Today), Req());
+        Assert.False(d.Accepted);
+        Assert.Equal("receipt_expired", d.RefusalCode);
+        Assert.Null(d.Disposition);
+    }
+
+    [Fact]
+    public void Expired_goods_are_refused_never_accepted_back_in_any_disposition()
     {
         var d = TrackedReturnRule.Decide(Lot(exp: Today.AddDays(-1)), Req());
-        Assert.True(d.Accepted);
-        Assert.Equal(ReturnDisposition.NotSaleable, d.Disposition);
+        Assert.False(d.Accepted);
+        Assert.Equal(TrackedReturnRefusal.ReceiptExpired, d.RefusalCode);
+    }
+
+    [Fact]
+    public void The_operative_date_is_the_later_of_the_effective_and_posting_dates()
+    {
+        var exp = Today.AddDays(5);
+        Assert.True(TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today) with { PostingDate = Today.AddDays(4) }).Accepted);
+        Assert.Equal("receipt_expired", TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today) with { PostingDate = exp }).RefusalCode);
+        Assert.Equal("receipt_expired", TrackedReturnRule.Decide(Lot(exp: exp), Req(d: exp) with { PostingDate = Today }).RefusalCode);
+        Assert.True(TrackedReturnRule.Decide(Lot(exp: exp), Req(d: Today.AddDays(4)) with { PostingDate = Today }).Accepted);
     }
 
     [Fact]
