@@ -1,4 +1,4 @@
--- DRAFT NOT AUTHORIZED. Proposed company migration 0081 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; renumbered from the occupied 0067): reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md, reworked after review). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md.
+-- Migration 0080: reversal dimension guard (PA-3, item (g) of docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md). See docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
 -- Forward-only and ADDITIVE: ONE new function and ONE new trigger on the journal entry table. NO existing function, trigger, constraint, table, column or row is replaced, dropped or modified; nothing is seeded. No SECURITY DEFINER.
 --
 -- WHAT IT ADDS. The posting-grade validation (f_ba4c6a0d, migrations 0008/0009) already requires every reversal (type 2) to mirror its original at submit, approve and post: line count, reverses_line, account, currency, rate, rate id,

@@ -23,7 +23,7 @@ index 000000000..0ae44021e
 +namespace Hasm.Database.IntegrationTests;
 +
 +/// <summary>
-+/// Statements of the company 0079 reservation table as the OWNER of the disposable database (the reservations API has no store yet, so the tests write the rows the way the future store would; every value is a literal).
++/// Statements of the company 0078 reservation table as the OWNER of the disposable database (the reservations API has no store yet, so the tests write the rows the way the future store would; every value is a literal).
 +/// An EXPIRED reservation cannot be inserted while the insert guard is on (it refuses an expiry in the past, review L-4), so the fixture switches that one row trigger off for the length of the insert and on again, in the same transaction.
 +/// </summary>
 +internal static class ReservationGuardSql
@@ -77,8 +77,8 @@ index 000000000..0ae44021e
 +
 +/// <summary>
 +/// Further gaps (review L-3, tracked in the registry request): no fact for the stock-DOCUMENT transfer caller (StockPosting.cs:387; the engine helper Move is covered) and none for a quantity-changing back-dated issue plan.
-+/// Fixture note (review L-4): two facts (inflows: 5 reserved on an empty W2; M2 refusal: 6 reserved against 5) rely on over-reservation, which the 0079 insert trigger permits (no coverage check); a later database coverage rule would need those fixtures reworked.
-+/// Q-R7 posting guard (D-646, D-647, D-662; docs/strategy/RESERVATION-POSTING-GUARD-SPEC.md) against real PostgreSQL with the company chain 0079 applied: an outflow may not leave a position with less than its ACTIVE reservations
++/// Fixture note (review L-4): two facts (inflows: 5 reserved on an empty W2; M2 refusal: 6 reserved against 5) rely on over-reservation, which the 0078 insert trigger permits (no coverage check); a later database coverage rule would need those fixtures reworked.
++/// Q-R7 posting guard (D-646, D-647, D-662; docs/strategy/RESERVATION-POSTING-GUARD-SPEC.md) against real PostgreSQL with the company chain 0078 applied: an outflow may not leave a position with less than its ACTIVE reservations
 +/// (status active and expiry strictly after the transaction instant); inflows are never guarded; the refusal is <c>stock_reserved</c> and writes nothing. NOT EXECUTED when authored (no PostgreSQL on the authoring VM): the lead runs them
 +/// through scripts/test-pg/cloud-validate.sh. Documented GAP (not a fact): the spec row "L-4 conservative refusal of an adjustment reversal whose receipt-back dips below the sum although the following issue-back would restore it" cannot be
 +/// built because a stocktake refuses a duplicate item (<c>duplicate_item</c>), so one adjustment never has a receipt-back and an issue-back on the same position; the atomic refusal of a mixed adjustment is covered by the facts below.
@@ -449,7 +449,7 @@ index 000000000..0ae44021e
 +}
 +
 +/// <summary>
-+/// Q-R7 end-of-plan check of the compensation executor (review M-2) through the REAL runtime role (which needs the SELECT row on the reservation table that the 0079 patch adds, else every plan would fail closed with
++/// Q-R7 end-of-plan check of the compensation executor (review M-2) through the REAL runtime role (which needs the SELECT row on the reservation table that the 0078 patch adds, else every plan would fail closed with
 +/// <c>reservation_check_unavailable</c>). The scenario is the cost-only moving-average replay of CompensationPlanExecutorTests: receipt of 10 into W1, transfer of 5 to W2, a back-dated receipt event. The storno of the transfer's
 +/// in leg takes W2 from 5 to 0 in the middle of the plan and the rebook restores it. NOT EXECUTED when authored.
 +/// </summary>

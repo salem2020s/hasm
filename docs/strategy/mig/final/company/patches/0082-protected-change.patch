@@ -1,473 +1,64 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
-index e60aa7749..083beecad 100644
+index 083beecad..669e8ff2b 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -155,6 +155,8 @@ jobs:
-         run: node tools/schema/company-0080-recurring-template.cjs --check
-       - name: Verify the company 0081 (reversal dimension guard, PA-3 T-CASH-001) generated schema is current
-         run: node tools/schema/company-0081-reversal-dimension-guard.cjs --check
-+      - name: Verify the company 0082 (FX rate sources and monetary classification, T-FX-001) generated schema is current
-+        run: node tools/schema/company-0082-fx-rate-sources.cjs --check
+@@ -157,6 +157,8 @@ jobs:
+         run: node tools/schema/company-0080-reversal-dimension-guard.cjs --check
+       - name: Verify the company 0081 (FX rate sources and monetary classification, T-FX-001) generated schema is current
+         run: node tools/schema/company-0081-fx-rate-sources.cjs --check
++      - name: Verify the company 0082 (indexed audit evidence source, V-58) generated schema is current
++        run: node tools/schema/company-0082-audit-upload-evidence.cjs --check
        - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
-diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-index b01bb651a..6b171bde2 100644
---- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-+++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-@@ -259,6 +259,11 @@ public static class CompanyRuntimePrivileges
-         // Company 0080 (recurring templates and the skip record (T-PRT-002); never DELETE or TRUNCATE).
-         (CompanySchema.RecurringTemplate.Table, ["SELECT", "INSERT"]),
-         (CompanySchema.RecurringRunSkip.Table, ["SELECT", "INSERT"]),
-+        // Company 0082 (FX rate sources, sourced rates and monetary classification (T-FX-001); the rate kind table is SELECT ONLY (reference vocabulary, a later kind arrives by migration); classification is insert-only; never DELETE or TRUNCATE).
-+        (CompanySchema.FxRateSource.Table, ["SELECT", "INSERT"]),
-+        (CompanySchema.FxRateKind.Table, ["SELECT"]),
-+        (CompanySchema.FxSourcedRate.Table, ["SELECT", "INSERT"]),
-+        (CompanySchema.FxAccountClassification.Table, ["SELECT", "INSERT"]),
-     ];
- 
-     /// <summary>
-@@ -286,6 +291,10 @@ public static class CompanyRuntimePrivileges
-         (CompanySchema.StockReservation.Table, [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision]),
-         // Company 0080: the mutable columns of a recurring template (the rule, time zone and document type are immutable; PostgreSQL guards pause consistency and revision); the skip record is insert-only
-         (CompanySchema.RecurringTemplate.Table, [CompanySchema.RecurringTemplate.EndDate, CompanySchema.RecurringTemplate.PayloadReference, CompanySchema.RecurringTemplate.IsPaused, CompanySchema.RecurringTemplate.PausedAtUtc, CompanySchema.RecurringTemplate.PausedBy, CompanySchema.RecurringTemplate.Revision, CompanySchema.RecurringTemplate.UpdatedBy, CompanySchema.RecurringTemplate.UpdatedAtUtc]),
-+        // Company 0082: the mutable columns of a rate source (not its code or creation stamps)
-+        (CompanySchema.FxRateSource.Table, [CompanySchema.FxRateSource.NameAr, CompanySchema.FxRateSource.NameEn, CompanySchema.FxRateSource.Description, CompanySchema.FxRateSource.IsActive, CompanySchema.FxRateSource.Revision, CompanySchema.FxRateSource.UpdatedAtUtc]),
-+        // Company 0082: the decision columns of a sourced rate: needed for the proposed-to-confirmed/rejected and confirmed-to-superseded transitions only; PostgreSQL refuses any later change of decided_by, decided_at and the decision note (review M-3) and any change of the content columns
-+        (CompanySchema.FxSourcedRate.Table, [CompanySchema.FxSourcedRate.Status, CompanySchema.FxSourcedRate.DecidedBy, CompanySchema.FxSourcedRate.DecidedAtUtc, CompanySchema.FxSourcedRate.DecisionNote, CompanySchema.FxSourcedRate.SupersededBy, CompanySchema.FxSourcedRate.ExchangeRateId, CompanySchema.FxSourcedRate.Revision]),
-     ];
- 
-     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
-diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.FxRateSources.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.FxRateSources.cs
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.AuditUploadEvidence.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.AuditUploadEvidence.cs
 new file mode 100644
-index 000000000..1e612fea6
+index 000000000..77fa42c21
 --- /dev/null
-+++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.FxRateSources.cs
-@@ -0,0 +1,192 @@
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.AuditUploadEvidence.cs
+@@ -0,0 +1,16 @@
 +namespace Hasm.Infrastructure.CompanyDatabase;
 +
-+// GENERATED by tools/schema/company-0082-fx-rate-sources.cjs for the company migration of FX rate sources, sourced rates and monetary classification (T-FX-001). Do not edit: re-run the generator.
++// GENERATED by tools/schema/company-0082-audit-upload-evidence.cjs for the company migration of the indexed audit evidence source (V-58 option a). Do not edit: re-run the generator.
 +// Physical names are opaque (D-029), derived deterministically from the logical token, and fixed: changing one requires a new migration.
 +public static partial class CompanySchema
 +{
-+    public static class FxRateSource
++    public static class AuditUploadEvidence
 +    {
-+        public const string Table = "t_c8a8dd42";
-+        public const string Id = "c_ac1231d3";
-+        public const string Code = "c_16ee0217";
-+        public const string NameAr = "c_10141e4f";
-+        public const string NameEn = "c_7c25699f";
-+        public const string Description = "c_1499a89a";
-+        public const string IsActive = "c_16ffe5a7";
-+        public const string Revision = "c_1dc194c0";
-+        public const string CreatedBy = "c_ec63350c";
-+        public const string CreatedAtUtc = "c_32df7378";
-+        public const string UpdatedAtUtc = "c_df4c3530";
-+        public const string Pk = "k_6373768f";
-+        public const string UqCode = "k_b4db9b7c";
-+        public const string CkValues = "k_f961c8bd";
-+        public const string FnGuard = "f_60a3fc5e";
-+        public const string FnRefuse = "f_4ece4968";
-+        public const string TrRow = "r_59360573";
-+        public const string TrDelete = "r_e8890d7a";
-+        public const string TrTruncate = "r_243d5da0";
++        public const string IxSubject = "k_46a146f7";
 +    }
 +
-+    public static class FxRateKind
++    private static IReadOnlyDictionary<string, string> AuditUploadEvidenceMap { get; } = new Dictionary<string, string>
 +    {
-+        public const string Table = "t_31412a78";
-+        public const string Code = "c_a382ada6";
-+        public const string NameEn = "c_6ca72508";
-+        public const string FeedsPostingRate = "c_94d0e971";
-+        public const string IsEstimate = "c_3d3ac95e";
-+        public const string Pk = "k_a45f7430";
-+        public const string CkValues = "k_5b0bb63e";
-+        public const string FnRefuse = "f_df3c9151";
-+        public const string TrUpdate = "r_906d09ae";
-+        public const string TrDelete = "r_f07b912a";
-+        public const string TrTruncate = "r_0cd79334";
-+    }
-+
-+    public static class FxSourcedRate
-+    {
-+        public const string Table = "t_9832beb9";
-+        public const string Id = "c_f20c2526";
-+        public const string CurrencyCode = "c_cdda6de0";
-+        public const string Kind = "c_7957ab0a";
-+        public const string Rate = "c_e15c87f5";
-+        public const string EffectiveDate = "c_a48159fa";
-+        public const string SourceId = "c_90acd170";
-+        public const string SourceReference = "c_036051e2";
-+        public const string EvidenceReference = "c_786cecd0";
-+        public const string EstimateNote = "c_744e376c";
-+        public const string EnteredBy = "c_cea7b024";
-+        public const string EnteredAtUtc = "c_e87c64e0";
-+        public const string Status = "c_ffa0260a";
-+        public const string DecidedBy = "c_e8d4d5c7";
-+        public const string DecidedAtUtc = "c_a045053b";
-+        public const string DecisionNote = "c_5053135c";
-+        public const string SupersededBy = "c_e785635a";
-+        public const string ExchangeRateId = "c_a13049e1";
-+        public const string Revision = "c_4908fc48";
-+        public const string Pk = "k_2643f98e";
-+        public const string FkCurrency = "k_57a79d88";
-+        public const string FkKind = "k_82553111";
-+        public const string FkSource = "k_02de4b9b";
-+        public const string FkSuperseder = "k_740643d8";
-+        public const string FkExchangeRate = "k_6bbe86ff";
-+        public const string CkValues = "k_6fb637c4";
-+        public const string CkLink = "k_81b79199";
-+        public const string CkDecision = "k_574e0029";
-+        public const string UqActive = "k_76150834";
-+        public const string UqLink = "k_ff96a16d";
-+        public const string IxLookup = "k_61f9b608";
-+        public const string FnGuard = "f_6332ac72";
-+        public const string FnSupersede = "f_c4d433d4";
-+        public const string TrSupersede = "r_c60186cb";
-+        public const string FnRefuse = "f_bd51d13b";
-+        public const string TrRow = "r_0d961dbd";
-+        public const string TrDelete = "r_bb1df034";
-+        public const string TrTruncate = "r_44f86086";
-+    }
-+
-+    public static class FxAccountClassification
-+    {
-+        public const string Table = "t_f011e3f4";
-+        public const string AccountId = "c_8778b218";
-+        public const string EffectiveFrom = "c_01039928";
-+        public const string Classification = "c_d5cc0c07";
-+        public const string Basis = "c_79c51f5e";
-+        public const string ProposedBy = "c_f9eaad67";
-+        public const string ApprovedBy = "c_a17404cb";
-+        public const string ApprovedAtUtc = "c_cff81c4f";
-+        public const string Pk = "k_9ebf835f";
-+        public const string FkAccount = "k_333dba5c";
-+        public const string CkValues = "k_a1840bd9";
-+        public const string FnRefuse = "f_64b958cb";
-+        public const string TrUpdate = "r_189f1930";
-+        public const string TrDelete = "r_1515152e";
-+        public const string TrTruncate = "r_74798c47";
-+    }
-+
-+    private static IReadOnlyDictionary<string, string> FxRateSourcesMap { get; } = new Dictionary<string, string>
-+    {
-+        ["FxRateSource"] = FxRateSource.Table,
-+        ["FxRateSource.Id"] = FxRateSource.Id,
-+        ["FxRateSource.Code"] = FxRateSource.Code,
-+        ["FxRateSource.NameAr"] = FxRateSource.NameAr,
-+        ["FxRateSource.NameEn"] = FxRateSource.NameEn,
-+        ["FxRateSource.Description"] = FxRateSource.Description,
-+        ["FxRateSource.IsActive"] = FxRateSource.IsActive,
-+        ["FxRateSource.Revision"] = FxRateSource.Revision,
-+        ["FxRateSource.CreatedBy"] = FxRateSource.CreatedBy,
-+        ["FxRateSource.CreatedAtUtc"] = FxRateSource.CreatedAtUtc,
-+        ["FxRateSource.UpdatedAtUtc"] = FxRateSource.UpdatedAtUtc,
-+        ["FxRateSource.Pk"] = FxRateSource.Pk,
-+        ["FxRateSource.UqCode"] = FxRateSource.UqCode,
-+        ["FxRateSource.CkValues"] = FxRateSource.CkValues,
-+        ["FxRateSource.FnGuard"] = FxRateSource.FnGuard,
-+        ["FxRateSource.FnRefuse"] = FxRateSource.FnRefuse,
-+        ["FxRateSource.TrRow"] = FxRateSource.TrRow,
-+        ["FxRateSource.TrDelete"] = FxRateSource.TrDelete,
-+        ["FxRateSource.TrTruncate"] = FxRateSource.TrTruncate,
-+        ["FxRateKind"] = FxRateKind.Table,
-+        ["FxRateKind.Code"] = FxRateKind.Code,
-+        ["FxRateKind.NameEn"] = FxRateKind.NameEn,
-+        ["FxRateKind.FeedsPostingRate"] = FxRateKind.FeedsPostingRate,
-+        ["FxRateKind.IsEstimate"] = FxRateKind.IsEstimate,
-+        ["FxRateKind.Pk"] = FxRateKind.Pk,
-+        ["FxRateKind.CkValues"] = FxRateKind.CkValues,
-+        ["FxRateKind.FnRefuse"] = FxRateKind.FnRefuse,
-+        ["FxRateKind.TrUpdate"] = FxRateKind.TrUpdate,
-+        ["FxRateKind.TrDelete"] = FxRateKind.TrDelete,
-+        ["FxRateKind.TrTruncate"] = FxRateKind.TrTruncate,
-+        ["FxSourcedRate"] = FxSourcedRate.Table,
-+        ["FxSourcedRate.Id"] = FxSourcedRate.Id,
-+        ["FxSourcedRate.CurrencyCode"] = FxSourcedRate.CurrencyCode,
-+        ["FxSourcedRate.Kind"] = FxSourcedRate.Kind,
-+        ["FxSourcedRate.Rate"] = FxSourcedRate.Rate,
-+        ["FxSourcedRate.EffectiveDate"] = FxSourcedRate.EffectiveDate,
-+        ["FxSourcedRate.SourceId"] = FxSourcedRate.SourceId,
-+        ["FxSourcedRate.SourceReference"] = FxSourcedRate.SourceReference,
-+        ["FxSourcedRate.EvidenceReference"] = FxSourcedRate.EvidenceReference,
-+        ["FxSourcedRate.EstimateNote"] = FxSourcedRate.EstimateNote,
-+        ["FxSourcedRate.EnteredBy"] = FxSourcedRate.EnteredBy,
-+        ["FxSourcedRate.EnteredAtUtc"] = FxSourcedRate.EnteredAtUtc,
-+        ["FxSourcedRate.Status"] = FxSourcedRate.Status,
-+        ["FxSourcedRate.DecidedBy"] = FxSourcedRate.DecidedBy,
-+        ["FxSourcedRate.DecidedAtUtc"] = FxSourcedRate.DecidedAtUtc,
-+        ["FxSourcedRate.DecisionNote"] = FxSourcedRate.DecisionNote,
-+        ["FxSourcedRate.SupersededBy"] = FxSourcedRate.SupersededBy,
-+        ["FxSourcedRate.ExchangeRateId"] = FxSourcedRate.ExchangeRateId,
-+        ["FxSourcedRate.Revision"] = FxSourcedRate.Revision,
-+        ["FxSourcedRate.Pk"] = FxSourcedRate.Pk,
-+        ["FxSourcedRate.FkCurrency"] = FxSourcedRate.FkCurrency,
-+        ["FxSourcedRate.FkKind"] = FxSourcedRate.FkKind,
-+        ["FxSourcedRate.FkSource"] = FxSourcedRate.FkSource,
-+        ["FxSourcedRate.FkSuperseder"] = FxSourcedRate.FkSuperseder,
-+        ["FxSourcedRate.FkExchangeRate"] = FxSourcedRate.FkExchangeRate,
-+        ["FxSourcedRate.CkValues"] = FxSourcedRate.CkValues,
-+        ["FxSourcedRate.CkLink"] = FxSourcedRate.CkLink,
-+        ["FxSourcedRate.CkDecision"] = FxSourcedRate.CkDecision,
-+        ["FxSourcedRate.UqActive"] = FxSourcedRate.UqActive,
-+        ["FxSourcedRate.UqLink"] = FxSourcedRate.UqLink,
-+        ["FxSourcedRate.IxLookup"] = FxSourcedRate.IxLookup,
-+        ["FxSourcedRate.FnGuard"] = FxSourcedRate.FnGuard,
-+        ["FxSourcedRate.FnSupersede"] = FxSourcedRate.FnSupersede,
-+        ["FxSourcedRate.TrSupersede"] = FxSourcedRate.TrSupersede,
-+        ["FxSourcedRate.FnRefuse"] = FxSourcedRate.FnRefuse,
-+        ["FxSourcedRate.TrRow"] = FxSourcedRate.TrRow,
-+        ["FxSourcedRate.TrDelete"] = FxSourcedRate.TrDelete,
-+        ["FxSourcedRate.TrTruncate"] = FxSourcedRate.TrTruncate,
-+        ["FxAccountClassification"] = FxAccountClassification.Table,
-+        ["FxAccountClassification.AccountId"] = FxAccountClassification.AccountId,
-+        ["FxAccountClassification.EffectiveFrom"] = FxAccountClassification.EffectiveFrom,
-+        ["FxAccountClassification.Classification"] = FxAccountClassification.Classification,
-+        ["FxAccountClassification.Basis"] = FxAccountClassification.Basis,
-+        ["FxAccountClassification.ProposedBy"] = FxAccountClassification.ProposedBy,
-+        ["FxAccountClassification.ApprovedBy"] = FxAccountClassification.ApprovedBy,
-+        ["FxAccountClassification.ApprovedAtUtc"] = FxAccountClassification.ApprovedAtUtc,
-+        ["FxAccountClassification.Pk"] = FxAccountClassification.Pk,
-+        ["FxAccountClassification.FkAccount"] = FxAccountClassification.FkAccount,
-+        ["FxAccountClassification.CkValues"] = FxAccountClassification.CkValues,
-+        ["FxAccountClassification.FnRefuse"] = FxAccountClassification.FnRefuse,
-+        ["FxAccountClassification.TrUpdate"] = FxAccountClassification.TrUpdate,
-+        ["FxAccountClassification.TrDelete"] = FxAccountClassification.TrDelete,
-+        ["FxAccountClassification.TrTruncate"] = FxAccountClassification.TrTruncate,
++        ["AuditUploadEvidence.IxSubject"] = AuditUploadEvidence.IxSubject,
 +    };
 +}
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
-index 95f42e691..dcebb2523 100644
+index dcebb2523..a19f7e616 100644
 --- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
 @@ -55,7 +55,7 @@ public static partial class CompanySchema
      public static IReadOnlyDictionary<string, string> Map => map.Value;
  
      private static readonly Lazy<IReadOnlyDictionary<string, string>> map = new(() =>
--        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).Concat(ReversalDimensionGuardMap).ToDictionary(kv => kv.Key, kv => kv.Value));
-+        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).Concat(ReversalDimensionGuardMap).Concat(FxRateSourcesMap).ToDictionary(kv => kv.Key, kv => kv.Value));
+-        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).Concat(ReversalDimensionGuardMap).Concat(FxRateSourcesMap).ToDictionary(kv => kv.Key, kv => kv.Value));
++        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).Concat(ReversalDimensionGuardMap).Concat(FxRateSourcesMap).Concat(AuditUploadEvidenceMap).ToDictionary(kv => kv.Key, kv => kv.Value));
  
      private static IReadOnlyDictionary<string, string> Phase1Map { get; } = new Dictionary<string, string>
      {
-diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0082_company_fx_rate_sources.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0082_company_fx_rate_sources.sql
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0082_company_audit_upload_evidence.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0082_company_audit_upload_evidence.sql
 new file mode 100644
-index 000000000..7d05030f8
+index 000000000..aeee2f873
 --- /dev/null
-+++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0082_company_fx_rate_sources.sql
-@@ -0,0 +1,185 @@
-+-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (FX-2 explicit approved monetary classification, FX-3 / Q-FX-006 documented sources, types, effective dates, evidence, independent confirmation, no ambiguous duplicate active rates, estimated rates separate); exact bytes NOT authorized.
-+-- Proposed company migration 0082 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash). Former residual questions FXQ-1..6 are RESOLVED under D-048 in docs/strategy/mig/0082-FX-RESOLUTIONS.md (file 0082-FX-RESOLUTIONS.md); Q-FX-003 / Q-FX-006 (legal source evidence) remain external-evidence limitations: NO source is seeded.
-+-- Forward-only and ADDITIVE: FOUR new tables (a rate-kind reference table, sources, sourced rates, classification), guard functions and triggers; the existing exchange-rate table (migration 0008) and every posting object are UNTOUCHED; nothing is seeded except the three rate KINDS (reference vocabulary: spot, closing, estimated; NO source, NO rate, NO classification: no Syrian legal rate source or fallback is invented, FX-3).
-+-- REVIEW M-1 (no DROP in the loader, so a kind or link rule fixed by a CHECK would be permanent): the allowed kinds and what each kind may do (feed a posting rate, is an estimate) live in the insert-only kind table, enforced by the guard function; a later migration widens the rule by INSERTING a kind row (for example an average rate kind for FX-5), never by dropping a constraint.
-+-- REVIEW L-2 (stated, not enforceable here): the classification table has no link to a revaluation run (no run table exists yet), so the database cannot refuse a classification effective before an already-executed revaluation; the revaluation slices (d)/(e) must add that rule with the run table, and the application refuses it until then.
-+-- NOT in this migration: the revaluation run, carrying-value history and settlement difference tables (FX-1, FX-4, slices (d) and (e), their own migrations and D-214), presentation-currency translation (FX-5). Runtime privileges are NOT granted here (see the draft notes). INERT until the application uses it.
-+-- Opaque physical names (D-029) generated by tools/schema/company-0082-fx-rate-sources.cjs. Do not edit by hand: re-run the generator.
-+
-+CREATE TABLE t_c8a8dd42 (
-+    c_ac1231d3 uuid NOT NULL,
-+    c_16ee0217 text NOT NULL,
-+    c_10141e4f text NOT NULL,
-+    c_7c25699f text NOT NULL,
-+    c_1499a89a text NULL,
-+    c_16ffe5a7 boolean NOT NULL,
-+    c_1dc194c0 bigint NOT NULL,
-+    c_ec63350c uuid NOT NULL,
-+    c_32df7378 timestamptz NOT NULL,
-+    c_df4c3530 timestamptz NOT NULL,
-+    CONSTRAINT k_6373768f PRIMARY KEY (c_ac1231d3),
-+    CONSTRAINT k_b4db9b7c UNIQUE (c_16ee0217),
-+    CONSTRAINT k_f961c8bd CHECK (c_1dc194c0 >= 1 AND c_16ee0217 ~ '^[A-Z0-9][A-Z0-9._-]{0,29}$'
-+        AND c_10141e4f = btrim(c_10141e4f) AND char_length(c_10141e4f) BETWEEN 1 AND 120
-+        AND c_7c25699f = btrim(c_7c25699f) AND char_length(c_7c25699f) BETWEEN 1 AND 120
-+        AND (c_1499a89a IS NULL OR char_length(c_1499a89a) BETWEEN 1 AND 1000))
-+);
-+CREATE FUNCTION f_60a3fc5e() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    IF TG_OP = 'INSERT' THEN
-+        IF NEW.c_1dc194c0 <> 1 THEN RAISE EXCEPTION 'a rate source starts at revision 1'; END IF;
-+        RETURN NEW;
-+    END IF;
-+    IF NEW.c_ac1231d3 <> OLD.c_ac1231d3 OR NEW.c_16ee0217 <> OLD.c_16ee0217 OR NEW.c_ec63350c <> OLD.c_ec63350c OR NEW.c_32df7378 <> OLD.c_32df7378 THEN
-+        RAISE EXCEPTION 'the code and creation stamps of a rate source never change'; END IF;
-+    IF NEW.c_1dc194c0 <> OLD.c_1dc194c0 + 1 THEN RAISE EXCEPTION 'the revision of a rate source advances by one'; END IF;
-+    RETURN NEW;
-+END;
-+$$;
-+CREATE FUNCTION f_4ece4968() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'rate sources are never deleted (deactivate instead)';
-+END;
-+$$;
-+CREATE TRIGGER r_59360573 BEFORE INSERT OR UPDATE ON t_c8a8dd42 FOR EACH ROW EXECUTE FUNCTION f_60a3fc5e();
-+CREATE TRIGGER r_e8890d7a BEFORE DELETE ON t_c8a8dd42 FOR EACH ROW EXECUTE FUNCTION f_4ece4968();
-+CREATE TRIGGER r_243d5da0 BEFORE TRUNCATE ON t_c8a8dd42 FOR EACH STATEMENT EXECUTE FUNCTION f_4ece4968();
-+
-+-- Rate kinds (reference vocabulary, INSERT-ONLY, three rows seeded below; widening = a later migration inserts a row, no DROP needed): 1 spot, 2 closing, 3 estimated (lack of exchangeability, IAS 21.19A: separately classified and controlled).
-+CREATE TABLE t_31412a78 (
-+    c_a382ada6 smallint NOT NULL,
-+    c_6ca72508 text NOT NULL,
-+    c_94d0e971 boolean NOT NULL,
-+    c_3d3ac95e boolean NOT NULL,
-+    CONSTRAINT k_a45f7430 PRIMARY KEY (c_a382ada6),
-+    CONSTRAINT k_5b0bb63e CHECK (c_a382ada6 >= 1 AND c_6ca72508 = btrim(c_6ca72508) AND char_length(c_6ca72508) BETWEEN 1 AND 60)
-+);
-+CREATE FUNCTION f_df3c9151() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'rate kinds are never changed or deleted (a new kind is a new row)';
-+END;
-+$$;
-+CREATE TRIGGER r_906d09ae BEFORE UPDATE ON t_31412a78 FOR EACH ROW EXECUTE FUNCTION f_df3c9151();
-+CREATE TRIGGER r_f07b912a BEFORE DELETE ON t_31412a78 FOR EACH ROW EXECUTE FUNCTION f_df3c9151();
-+CREATE TRIGGER r_0cd79334 BEFORE TRUNCATE ON t_31412a78 FOR EACH STATEMENT EXECUTE FUNCTION f_df3c9151();
-+-- FXQ-1: ONLY a confirmed (or later superseded) SPOT rate feeds the append-only posting rate table (migration 0008); closing and estimated rates never write a posting rate. Only CONFIRMED closing rates are read by the revaluation run; estimated rates feed neither.
-+INSERT INTO t_31412a78 (c_a382ada6, c_6ca72508, c_94d0e971, c_3d3ac95e) VALUES (1, 'spot', true, false), (2, 'closing', false, false), (3, 'estimated', false, true);
-+
-+-- Kind: a code of the kind table above. Status: 1 proposed, 2 confirmed (ACTIVE), 3 superseded, 4 rejected.
-+CREATE TABLE t_9832beb9 (
-+    c_f20c2526 uuid NOT NULL,
-+    c_cdda6de0 varchar(3) NOT NULL,
-+    c_7957ab0a smallint NOT NULL,
-+    c_e15c87f5 numeric(20,10) NOT NULL,
-+    c_a48159fa date NOT NULL,
-+    c_90acd170 uuid NULL,
-+    c_036051e2 text NULL,
-+    c_786cecd0 text NULL,
-+    c_744e376c text NULL,
-+    c_cea7b024 uuid NOT NULL,
-+    c_e87c64e0 timestamptz NOT NULL,
-+    c_ffa0260a smallint NOT NULL,
-+    c_e8d4d5c7 uuid NULL,
-+    c_a045053b timestamptz NULL,
-+    c_5053135c text NULL,
-+    c_e785635a uuid NULL,
-+    c_a13049e1 bigint NULL,
-+    c_4908fc48 bigint NOT NULL,
-+    CONSTRAINT k_2643f98e PRIMARY KEY (c_f20c2526),
-+    CONSTRAINT k_57a79d88 FOREIGN KEY (c_cdda6de0) REFERENCES t_451e91be (c_b6064cf1),
-+    CONSTRAINT k_82553111 FOREIGN KEY (c_7957ab0a) REFERENCES t_31412a78 (c_a382ada6),
-+    CONSTRAINT k_02de4b9b FOREIGN KEY (c_90acd170) REFERENCES t_c8a8dd42 (c_ac1231d3),
-+    CONSTRAINT k_740643d8 FOREIGN KEY (c_e785635a) REFERENCES t_9832beb9 (c_f20c2526),
-+    CONSTRAINT k_6bbe86ff FOREIGN KEY (c_a13049e1) REFERENCES t_eba5b513 (c_e3463fc9),
-+    CONSTRAINT k_6fb637c4 CHECK (c_e15c87f5 > 0 AND c_4908fc48 >= 1 AND c_ffa0260a IN (1, 2, 3, 4)
-+        AND (c_036051e2 IS NULL OR (c_036051e2 = btrim(c_036051e2) AND char_length(c_036051e2) BETWEEN 1 AND 200))
-+        AND (c_786cecd0 IS NULL OR (c_786cecd0 = btrim(c_786cecd0) AND char_length(c_786cecd0) BETWEEN 1 AND 200))
-+        AND (c_744e376c IS NULL OR char_length(c_744e376c) BETWEEN 1 AND 2000)
-+        AND (c_5053135c IS NULL OR char_length(c_5053135c) BETWEEN 1 AND 500)),
-+    -- review M-1: the kind-dependent rules (observed rate needs source and evidence and no estimate note; estimate needs note and evidence; link only for a kind that feeds a posting rate) are enforced by the guard function from the kind table, so a later kind needs no DROP. A link exists only for a confirmed or superseded rate.
-+    CONSTRAINT k_81b79199 CHECK (c_a13049e1 IS NULL OR c_ffa0260a IN (2, 3)),
-+    -- independent confirmation (maker-checker): the decider is not the enterer
-+    CONSTRAINT k_574e0029 CHECK ((c_ffa0260a = 1 AND c_e8d4d5c7 IS NULL AND c_a045053b IS NULL AND c_e785635a IS NULL)
-+        OR (c_ffa0260a = 2 AND c_e8d4d5c7 IS NOT NULL AND c_e8d4d5c7 <> c_cea7b024 AND c_a045053b IS NOT NULL AND c_e785635a IS NULL)
-+        OR (c_ffa0260a = 3 AND c_e8d4d5c7 IS NOT NULL AND c_e8d4d5c7 <> c_cea7b024 AND c_a045053b IS NOT NULL AND c_e785635a IS NOT NULL)
-+        OR (c_ffa0260a = 4 AND c_e8d4d5c7 IS NOT NULL AND c_e8d4d5c7 <> c_cea7b024 AND c_a045053b IS NOT NULL AND c_5053135c IS NOT NULL AND c_e785635a IS NULL))
-+);
-+-- no ambiguous duplicate ACTIVE rates (FX-3): at most one confirmed rate per currency, kind and effective date
-+CREATE UNIQUE INDEX k_76150834 ON t_9832beb9 (c_cdda6de0, c_7957ab0a, c_a48159fa) WHERE c_ffa0260a = 2;
-+CREATE UNIQUE INDEX k_ff96a16d ON t_9832beb9 (c_a13049e1) WHERE c_a13049e1 IS NOT NULL;
-+CREATE INDEX k_61f9b608 ON t_9832beb9 (c_cdda6de0, c_7957ab0a, c_a48159fa DESC);
-+CREATE FUNCTION f_6332ac72() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    IF TG_OP = 'INSERT' THEN
-+        IF NEW.c_ffa0260a <> 1 OR NEW.c_4908fc48 <> 1 THEN RAISE EXCEPTION 'a sourced rate is proposed first (status 1, revision 1)'; END IF;
-+        IF (SELECT x.c_3d3ac95e FROM t_31412a78 x WHERE x.c_a382ada6 = NEW.c_7957ab0a) THEN
-+            IF NEW.c_744e376c IS NULL OR NEW.c_786cecd0 IS NULL THEN RAISE EXCEPTION 'an estimated rate needs a method note and evidence'; END IF;
-+        ELSIF NEW.c_90acd170 IS NULL OR NEW.c_786cecd0 IS NULL OR NEW.c_744e376c IS NOT NULL THEN
-+            RAISE EXCEPTION 'an observed rate needs a documented source and evidence and no estimate note'; END IF;
-+        RETURN NEW;
-+    END IF;
-+    IF NEW.c_f20c2526 <> OLD.c_f20c2526 OR NEW.c_cdda6de0 <> OLD.c_cdda6de0 OR NEW.c_7957ab0a <> OLD.c_7957ab0a OR NEW.c_e15c87f5 <> OLD.c_e15c87f5 OR NEW.c_a48159fa <> OLD.c_a48159fa
-+       OR NEW.c_90acd170 IS DISTINCT FROM OLD.c_90acd170 OR NEW.c_036051e2 IS DISTINCT FROM OLD.c_036051e2 OR NEW.c_786cecd0 IS DISTINCT FROM OLD.c_786cecd0
-+       OR NEW.c_744e376c IS DISTINCT FROM OLD.c_744e376c OR NEW.c_cea7b024 <> OLD.c_cea7b024 OR NEW.c_e87c64e0 <> OLD.c_e87c64e0 THEN
-+        RAISE EXCEPTION 'the content of a sourced rate never changes (a correction is a new proposed rate that supersedes)'; END IF;
-+    IF NEW.c_4908fc48 <> OLD.c_4908fc48 + 1 THEN RAISE EXCEPTION 'the revision of a sourced rate advances by one'; END IF;
-+    IF OLD.c_ffa0260a <> 1 AND (NEW.c_e8d4d5c7 IS DISTINCT FROM OLD.c_e8d4d5c7 OR NEW.c_a045053b IS DISTINCT FROM OLD.c_a045053b OR NEW.c_5053135c IS DISTINCT FROM OLD.c_5053135c) THEN
-+        RAISE EXCEPTION 'the confirmation evidence (who, when, note) of a decided sourced rate never changes (review M-3)'; END IF;
-+    IF NOT ((OLD.c_ffa0260a = 1 AND NEW.c_ffa0260a IN (2, 4)) OR (OLD.c_ffa0260a = 2 AND NEW.c_ffa0260a = 3)) THEN
-+        RAISE EXCEPTION 'this sourced rate status change is not allowed'; END IF;
-+    IF NEW.c_a045053b IS DISTINCT FROM OLD.c_a045053b AND (NEW.c_a045053b > transaction_timestamp() OR NEW.c_a045053b < NEW.c_e87c64e0) THEN
-+        RAISE EXCEPTION 'the decision time is not in the future and not before the entry (review L-1: the database clock decides)'; END IF;
-+    IF OLD.c_ffa0260a = 1 AND NEW.c_ffa0260a = 2 AND (NEW.c_a13049e1 IS NOT NULL) <> (SELECT x.c_94d0e971 FROM t_31412a78 x WHERE x.c_a382ada6 = NEW.c_7957ab0a) THEN
-+        RAISE EXCEPTION 'a confirmed rate links a posting rate exactly when its kind feeds the posting rate'; END IF;
-+    IF NEW.c_a13049e1 IS DISTINCT FROM OLD.c_a13049e1 AND NOT (OLD.c_ffa0260a = 1 AND NEW.c_ffa0260a = 2) THEN RAISE EXCEPTION 'the posting rate link is set at confirmation only'; END IF;
-+    IF OLD.c_ffa0260a = 1 AND NEW.c_ffa0260a = 2 AND NEW.c_a13049e1 IS NOT NULL THEN
-+        -- review M-3: the posting rate named by the link must be the confirmed rate (0008 is append-only, so this stays true)
-+        IF NOT EXISTS (SELECT 1 FROM t_eba5b513 e WHERE e.c_e3463fc9 = NEW.c_a13049e1 AND e.c_3fdf88c5 = NEW.c_cdda6de0
-+                       AND e.c_515a2107 = NEW.c_e15c87f5 AND e.c_94455323 = NEW.c_a48159fa) THEN
-+            RAISE EXCEPTION 'the linked posting rate must have the currency, rate and date of the confirmed sourced rate'; END IF;
-+    END IF;
-+    IF OLD.c_ffa0260a = 2 AND NEW.c_ffa0260a = 3 AND NEW.c_e785635a = NEW.c_f20c2526 THEN RAISE EXCEPTION 'a rate cannot supersede itself'; END IF;
-+    RETURN NEW;
-+END;
-+$$;
-+-- review M-4: at commit the superseding rate has the same currency, kind and effective date and is CONFIRMED. Order for the application: the old rate 2 to 3 first (the partial unique index allows one confirmed rate), then the new rate 1 to 2, in one transaction
-+CREATE FUNCTION f_c4d433d4() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    IF NOT EXISTS (SELECT 1 FROM t_9832beb9 n WHERE n.c_f20c2526 = NEW.c_e785635a AND n.c_ffa0260a = 2 AND n.c_cdda6de0 = NEW.c_cdda6de0
-+                   AND n.c_7957ab0a = NEW.c_7957ab0a AND n.c_a48159fa = NEW.c_a48159fa) THEN
-+        RAISE EXCEPTION 'a superseded rate needs a confirmed superseding rate of the same currency, kind and effective date'; END IF;
-+    RETURN NULL;
-+END;
-+$$;
-+CREATE CONSTRAINT TRIGGER r_c60186cb AFTER UPDATE OF c_ffa0260a ON t_9832beb9 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.c_ffa0260a = 3) EXECUTE FUNCTION f_c4d433d4();
-+CREATE FUNCTION f_bd51d13b() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'sourced rates are never deleted (they are superseded or rejected)';
-+END;
-+$$;
-+CREATE TRIGGER r_0d961dbd BEFORE INSERT OR UPDATE ON t_9832beb9 FOR EACH ROW EXECUTE FUNCTION f_6332ac72();
-+CREATE TRIGGER r_bb1df034 BEFORE DELETE ON t_9832beb9 FOR EACH ROW EXECUTE FUNCTION f_bd51d13b();
-+CREATE TRIGGER r_44f86086 BEFORE TRUNCATE ON t_9832beb9 FOR EACH STATEMENT EXECUTE FUNCTION f_bd51d13b();
-+
-+-- FX-2: explicit approved monetary classification per account, versioned by effective date, INSERT-ONLY; the account type or number is never read to infer it; no row = unclassified = the run refuses (code, fail closed).
-+-- Classification: 1 monetary, 2 non-monetary. Both the proposer and an independent approver are recorded at insert (the approval itself is the application's approval framework).
-+CREATE TABLE t_f011e3f4 (
-+    c_8778b218 uuid NOT NULL,
-+    c_01039928 date NOT NULL,
-+    c_d5cc0c07 smallint NOT NULL,
-+    c_79c51f5e text NOT NULL,
-+    c_f9eaad67 uuid NOT NULL,
-+    c_a17404cb uuid NOT NULL,
-+    c_cff81c4f timestamptz NOT NULL,
-+    CONSTRAINT k_9ebf835f PRIMARY KEY (c_8778b218, c_01039928),
-+    CONSTRAINT k_333dba5c FOREIGN KEY (c_8778b218) REFERENCES t_11d107a9 (c_29a86598),
-+    CONSTRAINT k_a1840bd9 CHECK (c_d5cc0c07 IN (1, 2) AND c_a17404cb <> c_f9eaad67 AND c_79c51f5e = btrim(c_79c51f5e) AND char_length(c_79c51f5e) BETWEEN 1 AND 500)
-+);
-+CREATE FUNCTION f_64b958cb() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'an account classification is written once (a change is a new row with a later effective date)';
-+END;
-+$$;
-+CREATE TRIGGER r_189f1930 BEFORE UPDATE ON t_f011e3f4 FOR EACH ROW EXECUTE FUNCTION f_64b958cb();
-+CREATE TRIGGER r_1515152e BEFORE DELETE ON t_f011e3f4 FOR EACH ROW EXECUTE FUNCTION f_64b958cb();
-+CREATE TRIGGER r_74798c47 BEFORE TRUNCATE ON t_f011e3f4 FOR EACH STATEMENT EXECUTE FUNCTION f_64b958cb();
-diff --git a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
-index 06a55a597..26461ed08 100644
---- a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
-+++ b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
-@@ -52,5 +52,9 @@ internal static class CommercialAccountingTestTables
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionItem.Table,   // company 0079
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringTemplate.Table,   // company 0080
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRunSkip.Table,   // company 0080
-+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateSource.Table,   // company 0082
-+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateKind.Table,   // company 0082
-+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxSourcedRate.Table,   // company 0082
-+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxAccountClassification.Table,   // company 0082
-     ];
- }
-diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
-index f8da745a5..0219a098d 100644
---- a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
-+++ b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
-@@ -275,6 +275,7 @@ public class ConfigurationSchemaContractTests
-         CompanySchema.BankStatementImport.Table, CompanySchema.BankStatementLine.Table, CompanySchema.BankLineReview.Table, CompanySchema.BankReconciliationSession.Table, CompanySchema.BankMatch.Table, CompanySchema.BankMatchFlag.Table,   // B6 draft (migration 0074, owner-authorized SQL bytes): bank statement import, lines (copied statement amounts, evidence only), reviews, reconciliation sessions, matches and flags; reconciliation never posts or changes a ledger balance
-         CompanySchema.PrintTemplate.Table, CompanySchema.PrintTemplateVersion.Table, CompanySchema.PrintTemplateSeal.Table,   // B6 draft (migration 0075, owner-authorized SQL bytes): print templates, their versions and seals (presentation only, no amount, no ledger effect)
-         CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register: quantities and base amounts COPIED from the sealed invoice line and the receipt valuation, the journal entry id and the declared GRNI account; inert until the wiring slice
-+        CompanySchema.FxRateSource.Table, CompanySchema.FxRateKind.Table, CompanySchema.FxSourcedRate.Table, CompanySchema.FxAccountClassification.Table,   // company 0082
-         CompanySchema.RecurringTemplate.Table, CompanySchema.RecurringRunSkip.Table,   // company 0080
-         CompanySchema.StockReservation.Table, CompanySchema.ReservationResolutionRequest.Table, CompanySchema.ReservationResolution.Table, CompanySchema.ReservationResolutionItem.Table,   // company 0079
-         CompanySchema.ReportDesign.Table, CompanySchema.ReportDesignVersion.Table,   // company 0078
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0082_company_audit_upload_evidence.sql
+@@ -0,0 +1,5 @@
++-- Migration 0082: V-58 indexed evidence source, option (a) (docs/evidence/sec-005/REQUESTS.md R-2, docs/VERIFICATION-BACKLOG.md V-58, D-627; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, D-660).
++-- Forward-only and ADDITIVE: ONE partial index on the business-audit table (t_2db8cf1f, company migration 0002). No column, constraint, trigger, function, grant or row is added, changed or dropped; the append-only guards of the audit table are untouched.
++-- Purpose: the attachment download gate finds the upload audit event (event type 1600) of one attachment by subject id; the table has no index on the subject, so every non-memoised lookup reads the whole company audit stream. The index covers exactly the 1600 rows.
++-- Build note: a plain CREATE INDEX takes a SHARE lock on the audit table for the duration of the build (audit appends wait); CREATE INDEX CONCURRENTLY cannot run inside the migration transaction, so it is NOT used. Index name (opaque, D-029) derived by SHA-256 of the seed below plus the token.
++CREATE INDEX k_46a146f7 ON t_2db8cf1f (c_629e971c) WHERE c_4c6c6496 = 1600;
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
-index 4899471b8..1a31685d7 100644
+index 1a31685d7..f1f353e42 100644
 --- a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
 +++ b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
 @@ -51,7 +51,7 @@ public class CompanySchemaTests
@@ -479,219 +70,24 @@ index 4899471b8..1a31685d7 100644
          Assert.DoesNotContain(system, s => s.Name.Contains("identity"));
          Assert.DoesNotContain(company, s => s.Name.Contains("registry"));
      }
-diff --git a/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs b/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
-index 222e467b6..9444e4062 100644
---- a/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
-+++ b/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
-@@ -121,7 +121,7 @@ public class TrackingLedgerSchemaDerivationTests
-         Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedBy, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedAtUtc, header);
-         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignment.Table).Privileges);
-         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignmentLine.Table).Privileges);
--        Assert.Equal(11, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
-+        Assert.Equal(13, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
-         var statements = CompanyRuntimePrivileges.SchemaStatements("r");
-         Assert.Contains(statements, s => s.StartsWith("GRANT UPDATE (") && s.Contains(IS.State) && s.Contains(IS.WarehouseId) && s.Contains(IS.Table));
-         Assert.DoesNotContain(statements, s => s.Contains("FUNCTION"));   // no statement grants or revokes a function: the barrier is the table privilege (SELECT only), and a function ACL would not survive a restore
-diff --git a/tools/schema/company-0082-fx-rate-sources.cjs b/tools/schema/company-0082-fx-rate-sources.cjs
+diff --git a/tools/schema/company-0082-audit-upload-evidence.cjs b/tools/schema/company-0082-audit-upload-evidence.cjs
 new file mode 100644
-index 000000000..10450a1aa
+index 000000000..ec1c6002c
 --- /dev/null
-+++ b/tools/schema/company-0082-fx-rate-sources.cjs
-@@ -0,0 +1,197 @@
++++ b/tools/schema/company-0082-audit-upload-evidence.cjs
+@@ -0,0 +1,15 @@
 +#!/usr/bin/env node
-+// PREPARED GENERATOR DRAFT (NOT authorized, NOT under tools/schema, NOT wired into CI, NOT RUN): deterministic generator for COMPANY migration 0082, FX rate sources, sourced rates with independent confirmation, and the explicit
-+// monetary classification configuration (T-FX-001; PHASE-3.18 slice (c) and F7/F10/F11; owner answers FX-2 and FX-3 of D-646). Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs.
-+// 0082 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md). Class B (accounting input, guard): each object needs its own exact-SQL authorization (ODP-01 B) and an Opus accounting plus database-safety review.
++// Deterministic generator for COMPANY migration 0082, indexed audit evidence source (V-58 option (a), docs/evidence/sec-005/REQUESTS.md R-2, D-627, D-640).
++// 0082 is the FINAL number (D-660; renumbered from the draft number 0089, which D-659 first moved to 0087). The draft had no generator (its index name was derived by hand); this one reproduces the same opaque name (seed hasm.company.audit-upload-evidence.v1: + token AuditUploadEvidence.IxSubject) on tools/schema/lib-b6-generator.cjs.
++// The audit table and its columns are existing names resolved from CompanySchema.cs (BusinessAudit).
 +const { run } = require("./lib-b6-generator.cjs");
-+const SRC = "{{FxRateSource}}", KND = "{{FxRateKind}}", RATE = "{{FxSourcedRate}}", CLS = "{{FxAccountClassification}}";
-+const k = (n) => `{{FxRateKind.${n}}}`, o = (n) => `{{FxRateSource.${n}}}`, r = (n) => `{{FxSourcedRate.${n}}}`, c = (n) => `{{FxAccountClassification.${n}}}`;
 +run({
-+  defaultNumber: "0082", slug: "fx_rate_sources", csName: "FxRateSources", mapName: "FxRateSourcesMap", seed: "hasm.company.fx-rate-sources.v1:",
-+  title: "FX rate sources, sourced rates and monetary classification (T-FX-001)",
-+  template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Direction approved by the owner in D-646 (FX-2 explicit approved monetary classification, FX-3 / Q-FX-006 documented sources, types, effective dates, evidence, independent confirmation, no ambiguous duplicate active rates, estimated rates separate); exact bytes NOT authorized.
-+-- Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash). Former residual questions FXQ-1..6 are RESOLVED under D-048 in docs/strategy/mig/0082-FX-RESOLUTIONS.md (file 0082-FX-RESOLUTIONS.md); Q-FX-003 / Q-FX-006 (legal source evidence) remain external-evidence limitations: NO source is seeded.
-+-- Forward-only and ADDITIVE: FOUR new tables (a rate-kind reference table, sources, sourced rates, classification), guard functions and triggers; the existing exchange-rate table (migration 0008) and every posting object are UNTOUCHED; nothing is seeded except the three rate KINDS (reference vocabulary: spot, closing, estimated; NO source, NO rate, NO classification: no Syrian legal rate source or fallback is invented, FX-3).
-+-- REVIEW M-1 (no DROP in the loader, so a kind or link rule fixed by a CHECK would be permanent): the allowed kinds and what each kind may do (feed a posting rate, is an estimate) live in the insert-only kind table, enforced by the guard function; a later migration widens the rule by INSERTING a kind row (for example an average rate kind for FX-5), never by dropping a constraint.
-+-- REVIEW L-2 (stated, not enforceable here): the classification table has no link to a revaluation run (no run table exists yet), so the database cannot refuse a classification effective before an already-executed revaluation; the revaluation slices (d)/(e) must add that rule with the run table, and the application refuses it until then.
-+-- NOT in this migration: the revaluation run, carrying-value history and settlement difference tables (FX-1, FX-4, slices (d) and (e), their own migrations and D-214), presentation-currency translation (FX-5). Runtime privileges are NOT granted here (see the draft notes). INERT until the application uses it.
-+-- Opaque physical names (D-029) generated by tools/schema/company-0082-fx-rate-sources.cjs. Do not edit by hand: re-run the generator.
-+
-+CREATE TABLE ${SRC} (
-+    ${o("Id")} uuid NOT NULL,
-+    ${o("Code")} text NOT NULL,
-+    ${o("NameAr")} text NOT NULL,
-+    ${o("NameEn")} text NOT NULL,
-+    ${o("Description")} text NULL,
-+    ${o("IsActive")} boolean NOT NULL,
-+    ${o("Revision")} bigint NOT NULL,
-+    ${o("CreatedBy")} uuid NOT NULL,
-+    ${o("CreatedAtUtc")} timestamptz NOT NULL,
-+    ${o("UpdatedAtUtc")} timestamptz NOT NULL,
-+    CONSTRAINT ${o("Pk")} PRIMARY KEY (${o("Id")}),
-+    CONSTRAINT ${o("UqCode")} UNIQUE (${o("Code")}),
-+    CONSTRAINT ${o("CkValues")} CHECK (${o("Revision")} >= 1 AND ${o("Code")} ~ '^[A-Z0-9][A-Z0-9._-]{0,29}$'
-+        AND ${o("NameAr")} = btrim(${o("NameAr")}) AND char_length(${o("NameAr")}) BETWEEN 1 AND 120
-+        AND ${o("NameEn")} = btrim(${o("NameEn")}) AND char_length(${o("NameEn")}) BETWEEN 1 AND 120
-+        AND (${o("Description")} IS NULL OR char_length(${o("Description")}) BETWEEN 1 AND 1000))
-+);
-+CREATE FUNCTION ${o("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    IF TG_OP = 'INSERT' THEN
-+        IF NEW.${o("Revision")} <> 1 THEN RAISE EXCEPTION 'a rate source starts at revision 1'; END IF;
-+        RETURN NEW;
-+    END IF;
-+    IF NEW.${o("Id")} <> OLD.${o("Id")} OR NEW.${o("Code")} <> OLD.${o("Code")} OR NEW.${o("CreatedBy")} <> OLD.${o("CreatedBy")} OR NEW.${o("CreatedAtUtc")} <> OLD.${o("CreatedAtUtc")} THEN
-+        RAISE EXCEPTION 'the code and creation stamps of a rate source never change'; END IF;
-+    IF NEW.${o("Revision")} <> OLD.${o("Revision")} + 1 THEN RAISE EXCEPTION 'the revision of a rate source advances by one'; END IF;
-+    RETURN NEW;
-+END;
-+$$;
-+CREATE FUNCTION ${o("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'rate sources are never deleted (deactivate instead)';
-+END;
-+$$;
-+CREATE TRIGGER ${o("TrRow")} BEFORE INSERT OR UPDATE ON ${SRC} FOR EACH ROW EXECUTE FUNCTION ${o("FnGuard")}();
-+CREATE TRIGGER ${o("TrDelete")} BEFORE DELETE ON ${SRC} FOR EACH ROW EXECUTE FUNCTION ${o("FnRefuse")}();
-+CREATE TRIGGER ${o("TrTruncate")} BEFORE TRUNCATE ON ${SRC} FOR EACH STATEMENT EXECUTE FUNCTION ${o("FnRefuse")}();
-+
-+-- Rate kinds (reference vocabulary, INSERT-ONLY, three rows seeded below; widening = a later migration inserts a row, no DROP needed): 1 spot, 2 closing, 3 estimated (lack of exchangeability, IAS 21.19A: separately classified and controlled).
-+CREATE TABLE ${KND} (
-+    ${k("Code")} smallint NOT NULL,
-+    ${k("NameEn")} text NOT NULL,
-+    ${k("FeedsPostingRate")} boolean NOT NULL,
-+    ${k("IsEstimate")} boolean NOT NULL,
-+    CONSTRAINT ${k("Pk")} PRIMARY KEY (${k("Code")}),
-+    CONSTRAINT ${k("CkValues")} CHECK (${k("Code")} >= 1 AND ${k("NameEn")} = btrim(${k("NameEn")}) AND char_length(${k("NameEn")}) BETWEEN 1 AND 60)
-+);
-+CREATE FUNCTION ${k("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'rate kinds are never changed or deleted (a new kind is a new row)';
-+END;
-+$$;
-+CREATE TRIGGER ${k("TrUpdate")} BEFORE UPDATE ON ${KND} FOR EACH ROW EXECUTE FUNCTION ${k("FnRefuse")}();
-+CREATE TRIGGER ${k("TrDelete")} BEFORE DELETE ON ${KND} FOR EACH ROW EXECUTE FUNCTION ${k("FnRefuse")}();
-+CREATE TRIGGER ${k("TrTruncate")} BEFORE TRUNCATE ON ${KND} FOR EACH STATEMENT EXECUTE FUNCTION ${k("FnRefuse")}();
-+-- FXQ-1: ONLY a confirmed (or later superseded) SPOT rate feeds the append-only posting rate table (migration 0008); closing and estimated rates never write a posting rate. Only CONFIRMED closing rates are read by the revaluation run; estimated rates feed neither.
-+INSERT INTO ${KND} (${k("Code")}, ${k("NameEn")}, ${k("FeedsPostingRate")}, ${k("IsEstimate")}) VALUES (1, 'spot', true, false), (2, 'closing', false, false), (3, 'estimated', false, true);
-+
-+-- Kind: a code of the kind table above. Status: 1 proposed, 2 confirmed (ACTIVE), 3 superseded, 4 rejected.
-+CREATE TABLE ${RATE} (
-+    ${r("Id")} uuid NOT NULL,
-+    ${r("CurrencyCode")} varchar(3) NOT NULL,
-+    ${r("Kind")} smallint NOT NULL,
-+    ${r("Rate")} numeric(20,10) NOT NULL,
-+    ${r("EffectiveDate")} date NOT NULL,
-+    ${r("SourceId")} uuid NULL,
-+    ${r("SourceReference")} text NULL,
-+    ${r("EvidenceReference")} text NULL,
-+    ${r("EstimateNote")} text NULL,
-+    ${r("EnteredBy")} uuid NOT NULL,
-+    ${r("EnteredAtUtc")} timestamptz NOT NULL,
-+    ${r("Status")} smallint NOT NULL,
-+    ${r("DecidedBy")} uuid NULL,
-+    ${r("DecidedAtUtc")} timestamptz NULL,
-+    ${r("DecisionNote")} text NULL,
-+    ${r("SupersededBy")} uuid NULL,
-+    ${r("ExchangeRateId")} bigint NULL,
-+    ${r("Revision")} bigint NOT NULL,
-+    CONSTRAINT ${r("Pk")} PRIMARY KEY (${r("Id")}),
-+    CONSTRAINT ${r("FkCurrency")} FOREIGN KEY (${r("CurrencyCode")}) REFERENCES [[Currency.Table]] ([[Currency.Code]]),
-+    CONSTRAINT ${r("FkKind")} FOREIGN KEY (${r("Kind")}) REFERENCES ${KND} (${k("Code")}),
-+    CONSTRAINT ${r("FkSource")} FOREIGN KEY (${r("SourceId")}) REFERENCES ${SRC} (${o("Id")}),
-+    CONSTRAINT ${r("FkSuperseder")} FOREIGN KEY (${r("SupersededBy")}) REFERENCES ${RATE} (${r("Id")}),
-+    CONSTRAINT ${r("FkExchangeRate")} FOREIGN KEY (${r("ExchangeRateId")}) REFERENCES [[ExchangeRate.Table]] ([[ExchangeRate.Id]]),
-+    CONSTRAINT ${r("CkValues")} CHECK (${r("Rate")} > 0 AND ${r("Revision")} >= 1 AND ${r("Status")} IN (1, 2, 3, 4)
-+        AND (${r("SourceReference")} IS NULL OR (${r("SourceReference")} = btrim(${r("SourceReference")}) AND char_length(${r("SourceReference")}) BETWEEN 1 AND 200))
-+        AND (${r("EvidenceReference")} IS NULL OR (${r("EvidenceReference")} = btrim(${r("EvidenceReference")}) AND char_length(${r("EvidenceReference")}) BETWEEN 1 AND 200))
-+        AND (${r("EstimateNote")} IS NULL OR char_length(${r("EstimateNote")}) BETWEEN 1 AND 2000)
-+        AND (${r("DecisionNote")} IS NULL OR char_length(${r("DecisionNote")}) BETWEEN 1 AND 500)),
-+    -- review M-1: the kind-dependent rules (observed rate needs source and evidence and no estimate note; estimate needs note and evidence; link only for a kind that feeds a posting rate) are enforced by the guard function from the kind table, so a later kind needs no DROP. A link exists only for a confirmed or superseded rate.
-+    CONSTRAINT ${r("CkLink")} CHECK (${r("ExchangeRateId")} IS NULL OR ${r("Status")} IN (2, 3)),
-+    -- independent confirmation (maker-checker): the decider is not the enterer
-+    CONSTRAINT ${r("CkDecision")} CHECK ((${r("Status")} = 1 AND ${r("DecidedBy")} IS NULL AND ${r("DecidedAtUtc")} IS NULL AND ${r("SupersededBy")} IS NULL)
-+        OR (${r("Status")} = 2 AND ${r("DecidedBy")} IS NOT NULL AND ${r("DecidedBy")} <> ${r("EnteredBy")} AND ${r("DecidedAtUtc")} IS NOT NULL AND ${r("SupersededBy")} IS NULL)
-+        OR (${r("Status")} = 3 AND ${r("DecidedBy")} IS NOT NULL AND ${r("DecidedBy")} <> ${r("EnteredBy")} AND ${r("DecidedAtUtc")} IS NOT NULL AND ${r("SupersededBy")} IS NOT NULL)
-+        OR (${r("Status")} = 4 AND ${r("DecidedBy")} IS NOT NULL AND ${r("DecidedBy")} <> ${r("EnteredBy")} AND ${r("DecidedAtUtc")} IS NOT NULL AND ${r("DecisionNote")} IS NOT NULL AND ${r("SupersededBy")} IS NULL))
-+);
-+-- no ambiguous duplicate ACTIVE rates (FX-3): at most one confirmed rate per currency, kind and effective date
-+CREATE UNIQUE INDEX ${r("UqActive")} ON ${RATE} (${r("CurrencyCode")}, ${r("Kind")}, ${r("EffectiveDate")}) WHERE ${r("Status")} = 2;
-+CREATE UNIQUE INDEX ${r("UqLink")} ON ${RATE} (${r("ExchangeRateId")}) WHERE ${r("ExchangeRateId")} IS NOT NULL;
-+CREATE INDEX ${r("IxLookup")} ON ${RATE} (${r("CurrencyCode")}, ${r("Kind")}, ${r("EffectiveDate")} DESC);
-+CREATE FUNCTION ${r("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    IF TG_OP = 'INSERT' THEN
-+        IF NEW.${r("Status")} <> 1 OR NEW.${r("Revision")} <> 1 THEN RAISE EXCEPTION 'a sourced rate is proposed first (status 1, revision 1)'; END IF;
-+        IF (SELECT x.${k("IsEstimate")} FROM ${KND} x WHERE x.${k("Code")} = NEW.${r("Kind")}) THEN
-+            IF NEW.${r("EstimateNote")} IS NULL OR NEW.${r("EvidenceReference")} IS NULL THEN RAISE EXCEPTION 'an estimated rate needs a method note and evidence'; END IF;
-+        ELSIF NEW.${r("SourceId")} IS NULL OR NEW.${r("EvidenceReference")} IS NULL OR NEW.${r("EstimateNote")} IS NOT NULL THEN
-+            RAISE EXCEPTION 'an observed rate needs a documented source and evidence and no estimate note'; END IF;
-+        RETURN NEW;
-+    END IF;
-+    IF NEW.${r("Id")} <> OLD.${r("Id")} OR NEW.${r("CurrencyCode")} <> OLD.${r("CurrencyCode")} OR NEW.${r("Kind")} <> OLD.${r("Kind")} OR NEW.${r("Rate")} <> OLD.${r("Rate")} OR NEW.${r("EffectiveDate")} <> OLD.${r("EffectiveDate")}
-+       OR NEW.${r("SourceId")} IS DISTINCT FROM OLD.${r("SourceId")} OR NEW.${r("SourceReference")} IS DISTINCT FROM OLD.${r("SourceReference")} OR NEW.${r("EvidenceReference")} IS DISTINCT FROM OLD.${r("EvidenceReference")}
-+       OR NEW.${r("EstimateNote")} IS DISTINCT FROM OLD.${r("EstimateNote")} OR NEW.${r("EnteredBy")} <> OLD.${r("EnteredBy")} OR NEW.${r("EnteredAtUtc")} <> OLD.${r("EnteredAtUtc")} THEN
-+        RAISE EXCEPTION 'the content of a sourced rate never changes (a correction is a new proposed rate that supersedes)'; END IF;
-+    IF NEW.${r("Revision")} <> OLD.${r("Revision")} + 1 THEN RAISE EXCEPTION 'the revision of a sourced rate advances by one'; END IF;
-+    IF OLD.${r("Status")} <> 1 AND (NEW.${r("DecidedBy")} IS DISTINCT FROM OLD.${r("DecidedBy")} OR NEW.${r("DecidedAtUtc")} IS DISTINCT FROM OLD.${r("DecidedAtUtc")} OR NEW.${r("DecisionNote")} IS DISTINCT FROM OLD.${r("DecisionNote")}) THEN
-+        RAISE EXCEPTION 'the confirmation evidence (who, when, note) of a decided sourced rate never changes (review M-3)'; END IF;
-+    IF NOT ((OLD.${r("Status")} = 1 AND NEW.${r("Status")} IN (2, 4)) OR (OLD.${r("Status")} = 2 AND NEW.${r("Status")} = 3)) THEN
-+        RAISE EXCEPTION 'this sourced rate status change is not allowed'; END IF;
-+    IF NEW.${r("DecidedAtUtc")} IS DISTINCT FROM OLD.${r("DecidedAtUtc")} AND (NEW.${r("DecidedAtUtc")} > transaction_timestamp() OR NEW.${r("DecidedAtUtc")} < NEW.${r("EnteredAtUtc")}) THEN
-+        RAISE EXCEPTION 'the decision time is not in the future and not before the entry (review L-1: the database clock decides)'; END IF;
-+    IF OLD.${r("Status")} = 1 AND NEW.${r("Status")} = 2 AND (NEW.${r("ExchangeRateId")} IS NOT NULL) <> (SELECT x.${k("FeedsPostingRate")} FROM ${KND} x WHERE x.${k("Code")} = NEW.${r("Kind")}) THEN
-+        RAISE EXCEPTION 'a confirmed rate links a posting rate exactly when its kind feeds the posting rate'; END IF;
-+    IF NEW.${r("ExchangeRateId")} IS DISTINCT FROM OLD.${r("ExchangeRateId")} AND NOT (OLD.${r("Status")} = 1 AND NEW.${r("Status")} = 2) THEN RAISE EXCEPTION 'the posting rate link is set at confirmation only'; END IF;
-+    IF OLD.${r("Status")} = 1 AND NEW.${r("Status")} = 2 AND NEW.${r("ExchangeRateId")} IS NOT NULL THEN
-+        -- review M-3: the posting rate named by the link must be the confirmed rate (0008 is append-only, so this stays true)
-+        IF NOT EXISTS (SELECT 1 FROM [[ExchangeRate.Table]] e WHERE e.[[ExchangeRate.Id]] = NEW.${r("ExchangeRateId")} AND e.[[ExchangeRate.CurrencyCode]] = NEW.${r("CurrencyCode")}
-+                       AND e.[[ExchangeRate.Rate]] = NEW.${r("Rate")} AND e.[[ExchangeRate.ValidFrom]] = NEW.${r("EffectiveDate")}) THEN
-+            RAISE EXCEPTION 'the linked posting rate must have the currency, rate and date of the confirmed sourced rate'; END IF;
-+    END IF;
-+    IF OLD.${r("Status")} = 2 AND NEW.${r("Status")} = 3 AND NEW.${r("SupersededBy")} = NEW.${r("Id")} THEN RAISE EXCEPTION 'a rate cannot supersede itself'; END IF;
-+    RETURN NEW;
-+END;
-+$$;
-+-- review M-4: at commit the superseding rate has the same currency, kind and effective date and is CONFIRMED. Order for the application: the old rate 2 to 3 first (the partial unique index allows one confirmed rate), then the new rate 1 to 2, in one transaction
-+CREATE FUNCTION ${r("FnSupersede")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    IF NOT EXISTS (SELECT 1 FROM ${RATE} n WHERE n.${r("Id")} = NEW.${r("SupersededBy")} AND n.${r("Status")} = 2 AND n.${r("CurrencyCode")} = NEW.${r("CurrencyCode")}
-+                   AND n.${r("Kind")} = NEW.${r("Kind")} AND n.${r("EffectiveDate")} = NEW.${r("EffectiveDate")}) THEN
-+        RAISE EXCEPTION 'a superseded rate needs a confirmed superseding rate of the same currency, kind and effective date'; END IF;
-+    RETURN NULL;
-+END;
-+$$;
-+CREATE CONSTRAINT TRIGGER ${r("TrSupersede")} AFTER UPDATE OF ${r("Status")} ON ${RATE} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.${r("Status")} = 3) EXECUTE FUNCTION ${r("FnSupersede")}();
-+CREATE FUNCTION ${r("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'sourced rates are never deleted (they are superseded or rejected)';
-+END;
-+$$;
-+CREATE TRIGGER ${r("TrRow")} BEFORE INSERT OR UPDATE ON ${RATE} FOR EACH ROW EXECUTE FUNCTION ${r("FnGuard")}();
-+CREATE TRIGGER ${r("TrDelete")} BEFORE DELETE ON ${RATE} FOR EACH ROW EXECUTE FUNCTION ${r("FnRefuse")}();
-+CREATE TRIGGER ${r("TrTruncate")} BEFORE TRUNCATE ON ${RATE} FOR EACH STATEMENT EXECUTE FUNCTION ${r("FnRefuse")}();
-+
-+-- FX-2: explicit approved monetary classification per account, versioned by effective date, INSERT-ONLY; the account type or number is never read to infer it; no row = unclassified = the run refuses (code, fail closed).
-+-- Classification: 1 monetary, 2 non-monetary. Both the proposer and an independent approver are recorded at insert (the approval itself is the application's approval framework).
-+CREATE TABLE ${CLS} (
-+    ${c("AccountId")} uuid NOT NULL,
-+    ${c("EffectiveFrom")} date NOT NULL,
-+    ${c("Classification")} smallint NOT NULL,
-+    ${c("Basis")} text NOT NULL,
-+    ${c("ProposedBy")} uuid NOT NULL,
-+    ${c("ApprovedBy")} uuid NOT NULL,
-+    ${c("ApprovedAtUtc")} timestamptz NOT NULL,
-+    CONSTRAINT ${c("Pk")} PRIMARY KEY (${c("AccountId")}, ${c("EffectiveFrom")}),
-+    CONSTRAINT ${c("FkAccount")} FOREIGN KEY (${c("AccountId")}) REFERENCES [[Account.Table]] ([[Account.Id]]),
-+    CONSTRAINT ${c("CkValues")} CHECK (${c("Classification")} IN (1, 2) AND ${c("ApprovedBy")} <> ${c("ProposedBy")} AND ${c("Basis")} = btrim(${c("Basis")}) AND char_length(${c("Basis")}) BETWEEN 1 AND 500)
-+);
-+CREATE FUNCTION ${c("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'an account classification is written once (a change is a new row with a later effective date)';
-+END;
-+$$;
-+CREATE TRIGGER ${c("TrUpdate")} BEFORE UPDATE ON ${CLS} FOR EACH ROW EXECUTE FUNCTION ${c("FnRefuse")}();
-+CREATE TRIGGER ${c("TrDelete")} BEFORE DELETE ON ${CLS} FOR EACH ROW EXECUTE FUNCTION ${c("FnRefuse")}();
-+CREATE TRIGGER ${c("TrTruncate")} BEFORE TRUNCATE ON ${CLS} FOR EACH STATEMENT EXECUTE FUNCTION ${c("FnRefuse")}();
++  defaultNumber: "0082", slug: "audit_upload_evidence", csName: "AuditUploadEvidence", mapName: "AuditUploadEvidenceMap", seed: "hasm.company.audit-upload-evidence.v1:",
++  title: "the indexed audit evidence source (V-58 option a)",
++  template: (MIGRATION) => `-- Migration ${MIGRATION}: V-58 indexed evidence source, option (a) (docs/evidence/sec-005/REQUESTS.md R-2, docs/VERIFICATION-BACKLOG.md V-58, D-627; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, D-660).
++-- Forward-only and ADDITIVE: ONE partial index on the business-audit table (t_2db8cf1f, company migration 0002). No column, constraint, trigger, function, grant or row is added, changed or dropped; the append-only guards of the audit table are untouched.
++-- Purpose: the attachment download gate finds the upload audit event (event type 1600) of one attachment by subject id; the table has no index on the subject, so every non-memoised lookup reads the whole company audit stream. The index covers exactly the 1600 rows.
++-- Build note: a plain CREATE INDEX takes a SHARE lock on the audit table for the duration of the build (audit appends wait); CREATE INDEX CONCURRENTLY cannot run inside the migration transaction, so it is NOT used. Index name (opaque, D-029) derived by SHA-256 of the seed below plus the token.
++CREATE INDEX {{AuditUploadEvidence.IxSubject}} ON [[BusinessAudit.Table]] ([[BusinessAudit.SubjectId]]) WHERE [[BusinessAudit.EventType]] = 1600;
 +`,
 +});

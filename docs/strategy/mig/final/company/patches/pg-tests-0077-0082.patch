@@ -1,8 +1,8 @@
-diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0077ReportDesignerTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0077ReportDesignerTests.cs
 new file mode 100644
 index 000000000..a378c462d
 --- /dev/null
-+++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0077ReportDesignerTests.cs
 @@ -0,0 +1,109 @@
 +using Npgsql;
 +using D = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign;
@@ -10,7 +10,7 @@ index 000000000..a378c462d
 +
 +namespace Hasm.Database.IntegrationTests;
 +
-+/// <summary>Statement builders of the company migration 0078 tables; the version hash is computed by the statement, as an honest writer would.</summary>
++/// <summary>Statement builders of the company migration 0077 tables; the version hash is computed by the statement, as an honest writer would.</summary>
 +public abstract class DesignerSqlBase : ChainPgTestBase
 +{
 +    protected static string InsDesign(Guid id, int visibility = 1, int currentVersion = 1, int revision = 1) =>
@@ -32,8 +32,8 @@ index 000000000..a378c462d
 +    }
 +}
 +
-+/// <summary>Company migration 0078 (report designer persistence) as the OWNER: header and highest version agree at commit, contiguous immutable versions with a database-checked hash, the frozen header columns, and one mutant per key guard.</summary>
-+public class Chain0078ReportDesignerTests : DesignerSqlBase
++/// <summary>Company migration 0077 (report designer persistence) as the OWNER: header and highest version agree at commit, contiguous immutable versions with a database-checked hash, the frozen header columns, and one mutant per key guard.</summary>
++public class Chain0077ReportDesignerTests : DesignerSqlBase
 +{
 +    [PostgresFact]
 +    public async Task D78_01_a_header_and_its_first_version_are_written_together_and_the_current_version_is_the_highest_at_commit()
@@ -92,8 +92,8 @@ index 000000000..a378c462d
 +    }
 +}
 +
-+/// <summary>Company migration 0078 as the REAL runtime role: the seven-column header UPDATE, and the FOR NO KEY UPDATE lock of the version guard that needs it.</summary>
-+public class Chain0078ReportDesignerRuntimeRoleTests : DesignerSqlBase
++/// <summary>Company migration 0077 as the REAL runtime role: the seven-column header UPDATE, and the FOR NO KEY UPDATE lock of the version guard that needs it.</summary>
++public class Chain0077ReportDesignerRuntimeRoleTests : DesignerSqlBase
 +{
 +    protected override bool RolesRequired => true;
 +
@@ -113,11 +113,11 @@ index 000000000..a378c462d
 +        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {D.Table}")).State);
 +    }
 +}
-diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReservationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReservationTests.cs
 new file mode 100644
 index 000000000..d071e1643
 --- /dev/null
-+++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReservationTests.cs
 @@ -0,0 +1,292 @@
 +using Npgsql;
 +using SR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;
@@ -127,7 +127,7 @@ index 000000000..d071e1643
 +
 +namespace Hasm.Database.IntegrationTests;
 +
-+/// <summary>Statement builders of the company migration 0079 tables (stock reservations and the Q-R7 resolution record); every value is a literal so a test reads as the SQL a hostile writer would send.</summary>
++/// <summary>Statement builders of the company migration 0078 tables (stock reservations and the Q-R7 resolution record); every value is a literal so a test reads as the SQL a hostile writer would send.</summary>
 +public abstract class ReservationSqlBase : ChainPgTestBase
 +{
 +    protected static string InsRes(Guid id, Guid item, Guid wh, Guid by, string qty = "5", string? key = null, string expires = "now() + interval '1 day'", int status = 0, int revision = 1, string created = "now()") =>
@@ -179,8 +179,8 @@ index 000000000..d071e1643
 +    }
 +}
 +
-+/// <summary>Company migration 0079 (stock reservations, Q-R7 resolution record; D-662) as the OWNER: the guard functions, constraints and insert-only tables, with one mutant (a trigger or constraint removed) per key guard.</summary>
-+public class Chain0079ReservationTests : ReservationSqlBase
++/// <summary>Company migration 0078 (stock reservations, Q-R7 resolution record; D-662) as the OWNER: the guard functions, constraints and insert-only tables, with one mutant (a trigger or constraint removed) per key guard.</summary>
++public class Chain0078ReservationTests : ReservationSqlBase
 +{
 +    [PostgresFact]
 +    public async Task R79_01_a_reservation_starts_active_at_revision_one_for_an_active_untracked_goods_item_and_refuses_the_rest()
@@ -377,8 +377,8 @@ index 000000000..d071e1643
 +    }
 +}
 +
-+/// <summary>Company migration 0079 as the REAL per-company runtime role (role-capable cluster only): the privilege rows pinned by the patch, the release-column UPDATE only, and nothing else.</summary>
-+public class Chain0079ReservationRuntimeRoleTests : ReservationSqlBase
++/// <summary>Company migration 0078 as the REAL per-company runtime role (role-capable cluster only): the privilege rows pinned by the patch, the release-column UPDATE only, and nothing else.</summary>
++public class Chain0078ReservationRuntimeRoleTests : ReservationSqlBase
 +{
 +    protected override bool RolesRequired => true;
 +
@@ -411,11 +411,11 @@ index 000000000..d071e1643
 +        Assert.Equal(1, await Sql<int>($"SELECT {SR.Status}::int FROM {SR.Table} WHERE {SR.Id} = '{a}'"));
 +    }
 +}
-diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0079RecurringTemplateTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0079RecurringTemplateTests.cs
 new file mode 100644
 index 000000000..74837cb3c
 --- /dev/null
-+++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0079RecurringTemplateTests.cs
 @@ -0,0 +1,132 @@
 +using Npgsql;
 +using T = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringTemplate;
@@ -425,7 +425,7 @@ index 000000000..74837cb3c
 +
 +namespace Hasm.Database.IntegrationTests;
 +
-+/// <summary>Statement builders of the company migration 0080 tables and of the 0073 run ledger rows the exclusivity guard reads.</summary>
++/// <summary>Statement builders of the company migration 0079 tables and of the 0073 run ledger rows the exclusivity guard reads.</summary>
 +public abstract class RecurringSqlBase : ChainPgTestBase
 +{
 +    protected static string InsTemplate(Guid id, string type = "journal_entry", int every = 1, string startDate = "2026-01-01", string endDate = "NULL", bool paused = false, int revision = 1, string pausedAt = "now()") =>
@@ -451,8 +451,8 @@ index 000000000..74837cb3c
 +        $"UPDATE {Rr.Table} SET {Rr.Status} = 1, {Rr.FailureReason} = NULL, {Rr.CompletedAtUtc} = NULL, {Rr.Attempt} = 2, {Rr.Revision} = 3 WHERE {Rr.Id} = '{id}'";
 +}
 +
-+/// <summary>Company migration 0080 (durable recurring template, run skip, claim/skip exclusivity) as the OWNER, with one mutant per key guard.</summary>
-+public class Chain0080RecurringTemplateTests : RecurringSqlBase
++/// <summary>Company migration 0079 (durable recurring template, run skip, claim/skip exclusivity) as the OWNER, with one mutant per key guard.</summary>
++public class Chain0079RecurringTemplateTests : RecurringSqlBase
 +{
 +    [PostgresFact]
 +    public async Task T80_01_a_template_keeps_its_cycle_rule_changes_only_the_mutable_columns_by_one_revision_and_is_never_deleted()
@@ -526,8 +526,8 @@ index 000000000..74837cb3c
 +    }
 +}
 +
-+/// <summary>Company migration 0080 as the REAL runtime role: the column UPDATE list and the FOR SHARE / FOR NO KEY UPDATE locks of the guards, which need a column UPDATE grant.</summary>
-+public class Chain0080RecurringTemplateRuntimeRoleTests : RecurringSqlBase
++/// <summary>Company migration 0079 as the REAL runtime role: the column UPDATE list and the FOR SHARE / FOR NO KEY UPDATE locks of the guards, which need a column UPDATE grant.</summary>
++public class Chain0079RecurringTemplateRuntimeRoleTests : RecurringSqlBase
 +{
 +    protected override bool RolesRequired => true;
 +
@@ -549,11 +549,11 @@ index 000000000..74837cb3c
 +        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {K.Table}")).State);
 +    }
 +}
-diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0081ReversalDimensionGuardTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0081ReversalDimensionGuardTests.cs
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0080ReversalDimensionGuardTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0080ReversalDimensionGuardTests.cs
 new file mode 100644
 index 000000000..288a5df9f
 --- /dev/null
-+++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0081ReversalDimensionGuardTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0080ReversalDimensionGuardTests.cs
 @@ -0,0 +1,148 @@
 +using System.Net;
 +using Hasm.Infrastructure.CompanyConfiguration;
@@ -569,7 +569,7 @@ index 000000000..288a5df9f
 +
 +namespace Hasm.Database.IntegrationTests;
 +
-+/// <summary>Company migration 0081 (PA-3 reversal dimension guard): promoted from docs/drafts/ReversalDimensionGuardTests.cs.draft (compiled and run 6 of 6 on the isolated 5433 cluster as a temporary class) with the structure fact and the mutant added.</summary>
++/// <summary>Company migration 0080 (PA-3 reversal dimension guard): promoted from docs/drafts/ReversalDimensionGuardTests.cs.draft (compiled and run 6 of 6 on the isolated 5433 cluster as a temporary class) with the structure fact and the mutant added.</summary>
 +public class ReversalDimensionGuardTests : CashTransferPostingTestBase
 +{
 +    private const string Refusal = "a reversal must keep the branch, the rounding flag, the override reason and the cost-center allocations of its original";
@@ -703,11 +703,11 @@ index 000000000..288a5df9f
 +        Assert.Equal("", await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
 +    }
 +}
-diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0081FxRateSourceTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0081FxRateSourceTests.cs
 new file mode 100644
 index 000000000..f8db5cb78
 --- /dev/null
-+++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0081FxRateSourceTests.cs
 @@ -0,0 +1,238 @@
 +using Hasm.Infrastructure.CompanyDatabase;
 +using Hasm.Infrastructure.CompanyConfiguration;
@@ -722,10 +722,10 @@ index 000000000..f8db5cb78
 +namespace Hasm.Database.IntegrationTests;
 +
 +/// <summary>
-+/// Company migration 0082 (FX rate sources, sourced rates, rate kinds, monetary classification; reviews M-1, M-3) as the OWNER: the kind table decides the kind-dependent rules (no permanent CHECK), the confirmation evidence is immutable after the decision,
++/// Company migration 0081 (FX rate sources, sourced rates, rate kinds, monetary classification; reviews M-1, M-3) as the OWNER: the kind table decides the kind-dependent rules (no permanent CHECK), the confirmation evidence is immutable after the decision,
 +/// independent confirmation, one confirmed rate per currency, kind and date, the supersede order at commit, and the insert-only tables. One mutant (a trigger removed) per key guard.
 +/// </summary>
-+public class Chain0082FxRateSourceTests : ChainPgTestBase
++public class Chain0081FxRateSourceTests : ChainPgTestBase
 +{
 +    private const string Ccy = "USD";
 +    private readonly Guid maker = Guid.NewGuid(), checker = Guid.NewGuid();
@@ -918,8 +918,8 @@ index 000000000..f8db5cb78
 +    }
 +}
 +
-+/// <summary>Company migration 0082 as the REAL runtime role (role-capable cluster only): the column UPDATE lists pinned by the patch.</summary>
-+public class Chain0082FxRateSourceRuntimeRoleTests : ChainPgTestBase
++/// <summary>Company migration 0081 as the REAL runtime role (role-capable cluster only): the column UPDATE lists pinned by the patch.</summary>
++public class Chain0081FxRateSourceRuntimeRoleTests : ChainPgTestBase
 +{
 +    protected override bool RolesRequired => true;
 +
@@ -947,11 +947,11 @@ index 000000000..f8db5cb78
 +        Assert.Equal((null, null), await RunOn(rt, $"UPDATE {SRC.Table} SET {SRC.NameEn} = 'N', {SRC.Revision} = 2, {SRC.UpdatedAtUtc} = now() WHERE {SRC.Id} = '{src}'"));
 +    }
 +}
-diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0082AuditEvidenceIndexTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0082AuditEvidenceIndexTests.cs
 new file mode 100644
 index 000000000..badb889f3
 --- /dev/null
-+++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0082AuditEvidenceIndexTests.cs
 @@ -0,0 +1,31 @@
 +using Npgsql;
 +using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
@@ -959,8 +959,8 @@ index 000000000..badb889f3
 +
 +namespace Hasm.Database.IntegrationTests;
 +
-+/// <summary>Company migration 0086 (V-58 indexed audit evidence): the partial index exists on the audit table for the upload event type, serves the lookup by subject, and is not used for another event type.</summary>
-+public class Chain0086AuditEvidenceIndexTests : ChainPgTestBase
++/// <summary>Company migration 0082 (V-58 indexed audit evidence): the partial index exists on the audit table for the upload event type, serves the lookup by subject, and is not used for another event type.</summary>
++public class Chain0082AuditEvidenceIndexTests : ChainPgTestBase
 +{
 +    [PostgresFact]
 +    public async Task A86_01_the_partial_index_covers_exactly_the_upload_events_and_serves_the_lookup_by_subject()
@@ -999,7 +999,7 @@ index 000000000..f40679f62
 +namespace Hasm.Database.IntegrationTests;
 +
 +/// <summary>
-+/// Shared plumbing of the PostgreSQL classes of the company migration chain 0078 to 0086 (review L-3 follow-up, docs/strategy/mig/final/company/PG-REGISTRY-REQUEST-0078-0086.md). Every statement runs as the OWNER of a disposable company database
++/// Shared plumbing of the PostgreSQL classes of the company migration chain 0077 to 0082 (review L-3 follow-up, docs/strategy/mig/final/company/PG-REGISTRY-REQUEST-0077-0082.md). Every statement runs as the OWNER of a disposable company database
 +/// (the triggers and constraints apply to the owner too) unless a test opens the runtime role through <see cref="AsRuntime"/>. A mutant is a trigger switched off by the test itself: the refused statement must then succeed, which proves the test exercises that guard.
 +/// </summary>
 +public abstract class ChainPgTestBase : InventoryTestBase

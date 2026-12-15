@@ -1,452 +1,740 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
-index ed17680a0..b54b9a6e6 100644
+index b54b9a6e6..adbfb01c7 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -147,6 +147,8 @@ jobs:
-         run: node tools/schema/company-0075-print-templates.cjs --check
-       - name: Verify the company 0076 (supplier invoice clearing register, Phase 3.15 S6) generated schema is current
+@@ -149,6 +149,8 @@ jobs:
          run: node tools/schema/company-0076-supplier-invoice-clearing-register.cjs --check
-+      - name: Verify the company 0078 (report designer, T-RPT-006) generated schema is current
-+        run: node tools/schema/company-0078-report-designer.cjs --check
+       - name: Verify the company 0077 (report designer, T-RPT-006) generated schema is current
+         run: node tools/schema/company-0077-report-designer.cjs --check
++      - name: Verify the company 0078 (stock reservations, T-INV-003) generated schema is current
++        run: node tools/schema/company-0078-stock-reservations.cjs --check
        - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-index 6ff7abc0a..46dfaf0db 100644
+index 46dfaf0db..75941b365 100644
 --- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
-@@ -248,6 +248,9 @@ public static class CompanyRuntimePrivileges
-         (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
-         (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
-         (CompanySchema.SupplierInvoiceClearing.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S6 (company 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register; PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert until the wiring slice writes rows
-+        // Company 0078 (report designer persistence (T-RPT-006); versions insert-only; never DELETE or TRUNCATE).
-+        (CompanySchema.ReportDesign.Table, ["SELECT", "INSERT"]),
-+        (CompanySchema.ReportDesignVersion.Table, ["SELECT", "INSERT"]),
+@@ -251,6 +251,11 @@ public static class CompanyRuntimePrivileges
+         // Company 0077 (report designer persistence (T-RPT-006); versions insert-only; never DELETE or TRUNCATE).
+         (CompanySchema.ReportDesign.Table, ["SELECT", "INSERT"]),
+         (CompanySchema.ReportDesignVersion.Table, ["SELECT", "INSERT"]),
++        // Company 0078 (stock reservations and the Q-R7 resolution record (D-662): SELECT is required BEFORE any code that reads the reservation table is deployed (the costing posting guard reads it in every outflow: without it every outflow raises 42501); request, approval and selected-set tables are insert-only; never DELETE or TRUNCATE).
++        (CompanySchema.StockReservation.Table, ["SELECT", "INSERT"]),
++        (CompanySchema.ReservationResolutionRequest.Table, ["SELECT", "INSERT"]),
++        (CompanySchema.ReservationResolution.Table, ["SELECT", "INSERT"]),
++        (CompanySchema.ReservationResolutionItem.Table, ["SELECT", "INSERT"]),
      ];
  
      /// <summary>
-@@ -269,6 +272,8 @@ public static class CompanyRuntimePrivileges
-         (CompanySchema.BankMatch.Table, [CompanySchema.BankMatch.VoidedBy, CompanySchema.BankMatch.VoidedAtUtc]),
-         (CompanySchema.BankMatchFlag.Table, [CompanySchema.BankMatchFlag.Status, CompanySchema.BankMatchFlag.ReviewedBy, CompanySchema.BankMatchFlag.ReviewedAtUtc, CompanySchema.BankMatchFlag.ReviewNote]),
+@@ -274,6 +279,8 @@ public static class CompanyRuntimePrivileges
          (CompanySchema.PrintTemplate.Table, [CompanySchema.PrintTemplate.NameAr, CompanySchema.PrintTemplate.NameEn, CompanySchema.PrintTemplate.IsActive, CompanySchema.PrintTemplate.Revision, CompanySchema.PrintTemplate.UpdatedAtUtc]),
-+        // Company 0078: the mutable columns of a report design header (not its owner, base definition or creation time)
-+        (CompanySchema.ReportDesign.Table, [CompanySchema.ReportDesign.NameAr, CompanySchema.ReportDesign.NameEn, CompanySchema.ReportDesign.Visibility, CompanySchema.ReportDesign.IsDisabled, CompanySchema.ReportDesign.CurrentVersion, CompanySchema.ReportDesign.Revision, CompanySchema.ReportDesign.UpdatedAtUtc]),
+         // Company 0077: the mutable columns of a report design header (not its owner, base definition or creation time)
+         (CompanySchema.ReportDesign.Table, [CompanySchema.ReportDesign.NameAr, CompanySchema.ReportDesign.NameEn, CompanySchema.ReportDesign.Visibility, CompanySchema.ReportDesign.IsDisabled, CompanySchema.ReportDesign.CurrentVersion, CompanySchema.ReportDesign.Revision, CompanySchema.ReportDesign.UpdatedAtUtc]),
++        // Company 0078: the release columns of a reservation (not its identity, quantity, expiry or idempotency columns; PostgreSQL guards the transitions)
++        (CompanySchema.StockReservation.Table, [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision]),
      ];
  
      /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
-diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ReportDesigner.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ReportDesigner.cs
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.StockReservation.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.StockReservation.cs
 new file mode 100644
-index 000000000..4d85a4b69
+index 000000000..35ae8f1b6
 --- /dev/null
-+++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ReportDesigner.cs
-@@ -0,0 +1,100 @@
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.StockReservation.cs
+@@ -0,0 +1,170 @@
 +namespace Hasm.Infrastructure.CompanyDatabase;
 +
-+// GENERATED by tools/schema/company-0078-report-designer.cjs for the company migration of report designer persistence (T-RPT-006). Do not edit: re-run the generator.
++// GENERATED by tools/schema/company-0078-stock-reservations.cjs for the company migration of stock reservations (T-INV-003). Do not edit: re-run the generator.
 +// Physical names are opaque (D-029), derived deterministically from the logical token, and fixed: changing one requires a new migration.
 +public static partial class CompanySchema
 +{
-+    public static class ReportDesign
++    public static class ReservationResolutionRequest
 +    {
-+        public const string Table = "t_19e93c55";
-+        public const string Id = "c_7e5c4b9c";
-+        public const string OwnerUserId = "c_df136da8";
-+        public const string NameAr = "c_e1b3a897";
-+        public const string NameEn = "c_1a7026b4";
-+        public const string BaseDefinitionId = "c_37db74b1";
-+        public const string Visibility = "c_6285ce93";
-+        public const string IsDisabled = "c_3046ec6a";
-+        public const string CurrentVersion = "c_00e727b3";
-+        public const string Revision = "c_7c175b6e";
-+        public const string CreatedAtUtc = "c_7d79699a";
-+        public const string UpdatedAtUtc = "c_71cdc46a";
-+        public const string Pk = "k_1668014e";
-+        public const string CkValues = "k_82437322";
-+        public const string IxOwner = "k_df1af431";
-+        public const string FnGuard = "f_c6b0f2d0";
-+        public const string FnRefuse = "f_1ade3730";
-+        public const string TrRow = "r_e68f66da";
-+        public const string TrDelete = "r_e2896ed6";
-+        public const string TrTruncate = "r_c7145623";
-+        public const string FnConsistent = "f_369a6689";
-+        public const string TrConsistent = "r_747dd5e3";
++        public const string Table = "t_fe5696fa";
++        public const string Id = "c_61229849";
++        public const string ItemId = "c_c86cfb93";
++        public const string WarehouseId = "c_7f59f9cc";
++        public const string ReversalReference = "c_29996c04";
++        public const string Shortfall = "c_4c88857e";
++        public const string Reason = "c_7e3222ba";
++        public const string RequestedBy = "c_1b6c1dee";
++        public const string RequestedAtUtc = "c_c5c4fa44";
++        public const string WrittenInXact = "c_0ccbd1bf";
++        public const string Pk = "k_bbdec367";
++        public const string FkItem = "k_2c39ca80";
++        public const string FkWarehouse = "k_40147cdf";
++        public const string CkValues = "k_da7dfda0";
++        public const string FnGuard = "f_0c5edab8";
++        public const string TrRow = "r_07aaf4b1";
++        public const string TrTruncate = "r_75df6f6a";
 +    }
 +
-+    public static class ReportDesignVersion
++    public static class ReservationResolution
 +    {
-+        public const string Table = "t_a0744538";
-+        public const string DesignId = "c_3fc45787";
-+        public const string Number = "c_a22d350e";
-+        public const string SchemaVersion = "c_5afb5a9a";
-+        public const string BodyJson = "c_22c528be";
-+        public const string BodySha256 = "c_583e4a85";
-+        public const string AuthorUserId = "c_97e666a6";
-+        public const string CreatedAtUtc = "c_47d80cbe";
-+        public const string Pk = "k_65ff5be1";
-+        public const string FkDesign = "k_65887a2b";
-+        public const string CkValues = "k_86655901";
-+        public const string FnGuard = "f_522fa20f";
-+        public const string FnRefuse = "f_680be7da";
-+        public const string TrRow = "r_e45a3fc5";
-+        public const string TrUpdate = "r_e4cd41d5";
-+        public const string TrDelete = "r_88be9813";
-+        public const string TrTruncate = "r_406f8a84";
-+        public const string FnConsistent = "f_044400dd";
-+        public const string TrConsistent = "r_f901e7af";
++        public const string Table = "t_1006366a";
++        public const string Id = "c_96da1fa5";
++        public const string RequestId = "c_eb02e612";
++        public const string ApprovedBy = "c_622c20c8";
++        public const string ApprovedAtUtc = "c_b64147e7";
++        public const string Pk = "k_6b97642e";
++        public const string UqRequest = "k_65bb2ac4";
++        public const string FkRequest = "k_b5689371";
++        public const string FnGuard = "f_7c99e394";
++        public const string TrRow = "r_1c16f773";
++        public const string TrTruncate = "r_82562b5c";
 +    }
 +
-+    private static IReadOnlyDictionary<string, string> ReportDesignerMap { get; } = new Dictionary<string, string>
++    public static class ReservationResolutionItem
 +    {
-+        ["ReportDesign"] = ReportDesign.Table,
-+        ["ReportDesign.Id"] = ReportDesign.Id,
-+        ["ReportDesign.OwnerUserId"] = ReportDesign.OwnerUserId,
-+        ["ReportDesign.NameAr"] = ReportDesign.NameAr,
-+        ["ReportDesign.NameEn"] = ReportDesign.NameEn,
-+        ["ReportDesign.BaseDefinitionId"] = ReportDesign.BaseDefinitionId,
-+        ["ReportDesign.Visibility"] = ReportDesign.Visibility,
-+        ["ReportDesign.IsDisabled"] = ReportDesign.IsDisabled,
-+        ["ReportDesign.CurrentVersion"] = ReportDesign.CurrentVersion,
-+        ["ReportDesign.Revision"] = ReportDesign.Revision,
-+        ["ReportDesign.CreatedAtUtc"] = ReportDesign.CreatedAtUtc,
-+        ["ReportDesign.UpdatedAtUtc"] = ReportDesign.UpdatedAtUtc,
-+        ["ReportDesign.Pk"] = ReportDesign.Pk,
-+        ["ReportDesign.CkValues"] = ReportDesign.CkValues,
-+        ["ReportDesign.IxOwner"] = ReportDesign.IxOwner,
-+        ["ReportDesign.FnGuard"] = ReportDesign.FnGuard,
-+        ["ReportDesign.FnRefuse"] = ReportDesign.FnRefuse,
-+        ["ReportDesign.TrRow"] = ReportDesign.TrRow,
-+        ["ReportDesign.TrDelete"] = ReportDesign.TrDelete,
-+        ["ReportDesign.TrTruncate"] = ReportDesign.TrTruncate,
-+        ["ReportDesignVersion"] = ReportDesignVersion.Table,
-+        ["ReportDesignVersion.DesignId"] = ReportDesignVersion.DesignId,
-+        ["ReportDesignVersion.Number"] = ReportDesignVersion.Number,
-+        ["ReportDesignVersion.SchemaVersion"] = ReportDesignVersion.SchemaVersion,
-+        ["ReportDesignVersion.BodyJson"] = ReportDesignVersion.BodyJson,
-+        ["ReportDesignVersion.BodySha256"] = ReportDesignVersion.BodySha256,
-+        ["ReportDesignVersion.AuthorUserId"] = ReportDesignVersion.AuthorUserId,
-+        ["ReportDesignVersion.CreatedAtUtc"] = ReportDesignVersion.CreatedAtUtc,
-+        ["ReportDesignVersion.Pk"] = ReportDesignVersion.Pk,
-+        ["ReportDesignVersion.FkDesign"] = ReportDesignVersion.FkDesign,
-+        ["ReportDesignVersion.CkValues"] = ReportDesignVersion.CkValues,
-+        ["ReportDesignVersion.FnGuard"] = ReportDesignVersion.FnGuard,
-+        ["ReportDesignVersion.FnRefuse"] = ReportDesignVersion.FnRefuse,
-+        ["ReportDesignVersion.TrRow"] = ReportDesignVersion.TrRow,
-+        ["ReportDesignVersion.TrUpdate"] = ReportDesignVersion.TrUpdate,
-+        ["ReportDesignVersion.TrDelete"] = ReportDesignVersion.TrDelete,
-+        ["ReportDesignVersion.TrTruncate"] = ReportDesignVersion.TrTruncate,
-+        ["ReportDesign.FnConsistent"] = ReportDesign.FnConsistent,
-+        ["ReportDesignVersion.FnConsistent"] = ReportDesignVersion.FnConsistent,
-+        ["ReportDesignVersion.TrConsistent"] = ReportDesignVersion.TrConsistent,
-+        ["ReportDesign.TrConsistent"] = ReportDesign.TrConsistent,
++        public const string Table = "t_bb064b99";
++        public const string RequestId = "c_a2a5166d";
++        public const string ReservationId = "c_5718ef08";
++        public const string RevisionAtSelection = "c_e9156dd4";
++        public const string Pk = "k_ac19181d";
++        public const string FkRequest = "k_35b23d66";
++        public const string FkReservation = "k_f04395d7";
++        public const string CkValues = "k_8bfaa4fc";
++        public const string IxReservation = "k_5259f54b";
++        public const string FnGuard = "f_937529a5";
++        public const string TrRow = "r_fda3beec";
++        public const string TrTruncate = "r_96bf62dd";
++    }
++
++    public static class StockReservation
++    {
++        public const string Table = "t_b28f67a5";
++        public const string Id = "c_ca5ef27b";
++        public const string Status = "c_0ecd553e";
++        public const string Revision = "c_9ca283f4";
++        public const string ItemId = "c_81d57a41";
++        public const string WarehouseId = "c_01c066fb";
++        public const string Quantity = "c_dc933a56";
++        public const string PurposeReference = "c_721c2835";
++        public const string Reason = "c_0e382915";
++        public const string IdempotencyKey = "c_b0c57dd1";
++        public const string RequestFingerprint = "c_573dacb3";
++        public const string CreatedBy = "c_75626d8c";
++        public const string CreatedAtUtc = "c_47a14ac6";
++        public const string ExpiresAtUtc = "c_283c196a";
++        public const string ReleasedBy = "c_1f07ec52";
++        public const string ReleasedAtUtc = "c_639a3d1d";
++        public const string ReleaseKind = "c_d186c153";
++        public const string ReleaseReason = "c_0eaee2af";
++        public const string ResolutionRef = "c_2da65358";
++        public const string Pk = "k_3c69e5a8";
++        public const string UqIdempotency = "k_bdb1680d";
++        public const string FkResolution = "k_6c9aea69";
++        public const string FkItem = "k_a13e859d";
++        public const string FkWarehouse = "k_255a759e";
++        public const string CkValues = "k_1248ae41";
++        public const string CkState = "k_0a40168f";
++        public const string IxActive = "k_e210ac8e";
++        public const string FnGuard = "f_6c8b90cd";
++        public const string FnRefuse = "f_68291f09";
++        public const string TrRow = "r_b616196d";
++        public const string TrDelete = "r_74a1070e";
++        public const string TrTruncate = "r_4c0b18cf";
++    }
++
++    private static IReadOnlyDictionary<string, string> StockReservationMap { get; } = new Dictionary<string, string>
++    {
++        ["ReservationResolutionRequest"] = ReservationResolutionRequest.Table,
++        ["ReservationResolutionRequest.Id"] = ReservationResolutionRequest.Id,
++        ["ReservationResolutionRequest.ItemId"] = ReservationResolutionRequest.ItemId,
++        ["ReservationResolutionRequest.WarehouseId"] = ReservationResolutionRequest.WarehouseId,
++        ["ReservationResolutionRequest.ReversalReference"] = ReservationResolutionRequest.ReversalReference,
++        ["ReservationResolutionRequest.Shortfall"] = ReservationResolutionRequest.Shortfall,
++        ["ReservationResolutionRequest.Reason"] = ReservationResolutionRequest.Reason,
++        ["ReservationResolutionRequest.RequestedBy"] = ReservationResolutionRequest.RequestedBy,
++        ["ReservationResolutionRequest.RequestedAtUtc"] = ReservationResolutionRequest.RequestedAtUtc,
++        ["ReservationResolutionRequest.WrittenInXact"] = ReservationResolutionRequest.WrittenInXact,
++        ["ReservationResolutionRequest.Pk"] = ReservationResolutionRequest.Pk,
++        ["ReservationResolutionRequest.FkItem"] = ReservationResolutionRequest.FkItem,
++        ["ReservationResolutionRequest.FkWarehouse"] = ReservationResolutionRequest.FkWarehouse,
++        ["ReservationResolutionRequest.CkValues"] = ReservationResolutionRequest.CkValues,
++        ["ReservationResolutionRequest.FnGuard"] = ReservationResolutionRequest.FnGuard,
++        ["ReservationResolutionRequest.TrRow"] = ReservationResolutionRequest.TrRow,
++        ["ReservationResolutionRequest.TrTruncate"] = ReservationResolutionRequest.TrTruncate,
++        ["ReservationResolution"] = ReservationResolution.Table,
++        ["ReservationResolution.Id"] = ReservationResolution.Id,
++        ["ReservationResolution.RequestId"] = ReservationResolution.RequestId,
++        ["ReservationResolution.ApprovedBy"] = ReservationResolution.ApprovedBy,
++        ["ReservationResolution.ApprovedAtUtc"] = ReservationResolution.ApprovedAtUtc,
++        ["ReservationResolution.Pk"] = ReservationResolution.Pk,
++        ["ReservationResolution.UqRequest"] = ReservationResolution.UqRequest,
++        ["ReservationResolution.FkRequest"] = ReservationResolution.FkRequest,
++        ["ReservationResolution.FnGuard"] = ReservationResolution.FnGuard,
++        ["ReservationResolutionItem"] = ReservationResolutionItem.Table,
++        ["ReservationResolutionItem.RequestId"] = ReservationResolutionItem.RequestId,
++        ["StockReservation"] = StockReservation.Table,
++        ["StockReservation.Id"] = StockReservation.Id,
++        ["ReservationResolutionItem.ReservationId"] = ReservationResolutionItem.ReservationId,
++        ["StockReservation.Status"] = StockReservation.Status,
++        ["StockReservation.Revision"] = StockReservation.Revision,
++        ["ReservationResolutionItem.RevisionAtSelection"] = ReservationResolutionItem.RevisionAtSelection,
++        ["ReservationResolution.TrRow"] = ReservationResolution.TrRow,
++        ["ReservationResolution.TrTruncate"] = ReservationResolution.TrTruncate,
++        ["StockReservation.ItemId"] = StockReservation.ItemId,
++        ["StockReservation.WarehouseId"] = StockReservation.WarehouseId,
++        ["StockReservation.Quantity"] = StockReservation.Quantity,
++        ["StockReservation.PurposeReference"] = StockReservation.PurposeReference,
++        ["StockReservation.Reason"] = StockReservation.Reason,
++        ["StockReservation.IdempotencyKey"] = StockReservation.IdempotencyKey,
++        ["StockReservation.RequestFingerprint"] = StockReservation.RequestFingerprint,
++        ["StockReservation.CreatedBy"] = StockReservation.CreatedBy,
++        ["StockReservation.CreatedAtUtc"] = StockReservation.CreatedAtUtc,
++        ["StockReservation.ExpiresAtUtc"] = StockReservation.ExpiresAtUtc,
++        ["StockReservation.ReleasedBy"] = StockReservation.ReleasedBy,
++        ["StockReservation.ReleasedAtUtc"] = StockReservation.ReleasedAtUtc,
++        ["StockReservation.ReleaseKind"] = StockReservation.ReleaseKind,
++        ["StockReservation.ReleaseReason"] = StockReservation.ReleaseReason,
++        ["StockReservation.ResolutionRef"] = StockReservation.ResolutionRef,
++        ["StockReservation.Pk"] = StockReservation.Pk,
++        ["StockReservation.UqIdempotency"] = StockReservation.UqIdempotency,
++        ["StockReservation.FkResolution"] = StockReservation.FkResolution,
++        ["StockReservation.FkItem"] = StockReservation.FkItem,
++        ["StockReservation.FkWarehouse"] = StockReservation.FkWarehouse,
++        ["StockReservation.CkValues"] = StockReservation.CkValues,
++        ["StockReservation.CkState"] = StockReservation.CkState,
++        ["StockReservation.IxActive"] = StockReservation.IxActive,
++        ["StockReservation.FnGuard"] = StockReservation.FnGuard,
++        ["StockReservation.FnRefuse"] = StockReservation.FnRefuse,
++        ["StockReservation.TrRow"] = StockReservation.TrRow,
++        ["StockReservation.TrDelete"] = StockReservation.TrDelete,
++        ["StockReservation.TrTruncate"] = StockReservation.TrTruncate,
++        ["ReservationResolutionItem.Pk"] = ReservationResolutionItem.Pk,
++        ["ReservationResolutionItem.FkRequest"] = ReservationResolutionItem.FkRequest,
++        ["ReservationResolutionItem.FkReservation"] = ReservationResolutionItem.FkReservation,
++        ["ReservationResolutionItem.CkValues"] = ReservationResolutionItem.CkValues,
++        ["ReservationResolutionItem.IxReservation"] = ReservationResolutionItem.IxReservation,
++        ["ReservationResolutionItem.FnGuard"] = ReservationResolutionItem.FnGuard,
++        ["ReservationResolutionItem.TrRow"] = ReservationResolutionItem.TrRow,
++        ["ReservationResolutionItem.TrTruncate"] = ReservationResolutionItem.TrTruncate,
 +    };
 +}
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
-index c9f3b17c2..249f0337f 100644
+index 249f0337f..4f490db5a 100644
 --- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
 @@ -55,7 +55,7 @@ public static partial class CompanySchema
      public static IReadOnlyDictionary<string, string> Map => map.Value;
  
      private static readonly Lazy<IReadOnlyDictionary<string, string>> map = new(() =>
--        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).ToDictionary(kv => kv.Key, kv => kv.Value));
-+        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).ToDictionary(kv => kv.Key, kv => kv.Value));
+-        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).ToDictionary(kv => kv.Key, kv => kv.Value));
++        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).ToDictionary(kv => kv.Key, kv => kv.Value));
  
      private static IReadOnlyDictionary<string, string> Phase1Map { get; } = new Dictionary<string, string>
      {
-diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_report_designer.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_report_designer.sql
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_stock_reservations.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_stock_reservations.sql
 new file mode 100644
-index 000000000..f010efc01
+index 000000000..1dacb4d1f
 --- /dev/null
-+++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_report_designer.sql
-@@ -0,0 +1,112 @@
-+-- DRAFT NOT AUTHORIZED. Proposed company migration 0078 (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md, Class A candidate).
-+-- DEFAULTS RECONCILED (D-663, docs/strategy/mig/DEFAULTS-RECONCILIATION-2026-12-15.md): the permission questions DP-03 and Q-RPT-003/004/005 are answered by D-637 and D-642 (dedicated least-privilege presets, the catalogue codes company.reportdesigner.{design,run,share} privileged and in no preset, running also needs the base report's own permission); they concern permission codes and report behaviour, not columns, so this draft stores no permission, preset or grant data; an answer that needs a stored field voids the draft. Comment-only change: the bytes were re-hashed and need re-review.
-+-- ASSUMPTIONS (proposals): (A1) a new version is refused while the design is disabled; (A2) the header may change names only together with a new version (current_version rises by exactly one); (A3) the body is a JSON object of at most 65536 octets and schema_version is 1;
-+-- (A4, review L-9: both functions read the CURRENT header row at commit, so several versions in one transaction are accepted) two deferred constraint triggers (one on the header, one on the version) make "header current_version = highest version number" true at commit for every write path; the ONLY possible order inside one transaction is HEADER FIRST (the version guard refuses a missing design and the foreign key is not deferrable), then the version; (A5) names are 1..120 characters trimmed, at least one language present is NOT required (both columns NOT NULL, as in the request).
-+-- Forward-only and ADDITIVE: TWO new tables, guard functions and triggers; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). INERT until a production store is registered.
-+-- Opaque physical names (D-029) generated by tools/schema/company-0078-report-designer.cjs. Do not edit by hand: re-run the generator.
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0078_company_stock_reservations.sql
+@@ -0,0 +1,185 @@
++-- Migration 0078: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined) and D-662; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
++-- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see CompanyRuntimePrivileges). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
++-- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
++-- DESIGN CHOICES: (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
++-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the REQUEST is stored in the requester's own transaction (pending state), the approval record references it (one approval per request, approver different from the requester, approval time = database transaction time), and the selected reservations (with the revision of each) are inserted only in the transaction that wrote the REQUEST (the requester's own transaction), so the selected set is frozen at the request's commit; the approval is made in a different transaction and re-verifies the set. Lead decisions (not schema): the reversal reference is the costing reversal key; over-cover of the shortfall is allowed (no cap, logged by the application); no approval validity window in this slice.
++-- The database proves the record exists, its position, the selected reservation and its revision, and that requester and approver differ; it cannot prove the permission of either user (application test) and does not check that the selected quantity covers the shortfall or that the reference names a real reversal (application: the reference text is the reversal reference of the design, its type is NOT specified there). The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
++-- Opaque physical names (D-029) generated by tools/schema/company-0078-stock-reservations.cjs. Do not edit by hand: re-run the generator.
 +
-+CREATE TABLE t_19e93c55 (
-+    c_7e5c4b9c uuid NOT NULL,
-+    c_df136da8 uuid NOT NULL,
-+    c_e1b3a897 text NOT NULL,
-+    c_1a7026b4 text NOT NULL,
-+    c_37db74b1 text NOT NULL,
-+    c_6285ce93 smallint NOT NULL,
-+    c_3046ec6a boolean NOT NULL,
-+    c_00e727b3 integer NOT NULL,
-+    c_7c175b6e bigint NOT NULL,
-+    c_7d79699a timestamptz NOT NULL,
-+    c_71cdc46a timestamptz NOT NULL,
-+    CONSTRAINT k_1668014e PRIMARY KEY (c_7e5c4b9c),
-+    CONSTRAINT k_82437322 CHECK (c_6285ce93 IN (1, 2) AND c_00e727b3 >= 1 AND c_7c175b6e >= 1
-+        AND c_e1b3a897 = btrim(c_e1b3a897) AND char_length(c_e1b3a897) BETWEEN 1 AND 120
-+        AND c_1a7026b4 = btrim(c_1a7026b4) AND char_length(c_1a7026b4) BETWEEN 1 AND 120
-+        AND c_37db74b1 = btrim(c_37db74b1) AND char_length(c_37db74b1) BETWEEN 1 AND 200)
++-- Q-R7 (D-662, RESERVATION-REVERSAL-RESOLUTION-DESIGN.md section 3): step 2 AUTHORIZE has two writers. (1) The REQUEST: the requester selects, gives a reason and the request is stored in the REQUESTER's own transaction (INSERT-ONLY; the pending state lives here, review D2-M2).
++-- reversal_reference is the costing reversal key (lead decision, text 1..200); the shortfall is the shortfall at selection. The request is created BEFORE the reservation table only to keep the file order simple: it references item and warehouse only.
++CREATE TABLE t_fe5696fa (
++    c_61229849 uuid NOT NULL,
++    c_c86cfb93 uuid NOT NULL,
++    c_7f59f9cc uuid NOT NULL,
++    c_29996c04 text NOT NULL,
++    c_4c88857e numeric(28,10) NOT NULL,
++    c_7e3222ba text NOT NULL,
++    c_1b6c1dee uuid NOT NULL,
++    c_c5c4fa44 timestamptz NOT NULL,
++    c_0ccbd1bf bigint NOT NULL DEFAULT txid_current(),
++    CONSTRAINT k_bbdec367 PRIMARY KEY (c_61229849),
++    CONSTRAINT k_2c39ca80 FOREIGN KEY (c_c86cfb93) REFERENCES t_2f2a7184 (c_be51f22e),
++    CONSTRAINT k_40147cdf FOREIGN KEY (c_7f59f9cc) REFERENCES t_d2006f04 (c_a9f73cc2),
++    CONSTRAINT k_da7dfda0 CHECK (c_4c88857e > 0
++        AND c_29996c04 = btrim(c_29996c04) AND char_length(c_29996c04) BETWEEN 1 AND 200
++        AND c_7e3222ba = btrim(c_7e3222ba) AND char_length(c_7e3222ba) BETWEEN 1 AND 500)
 +);
-+CREATE INDEX k_df1af431 ON t_19e93c55 (c_df136da8);
-+CREATE FUNCTION f_c6b0f2d0() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION f_0c5edab8() RETURNS trigger LANGUAGE plpgsql AS $$
 +BEGIN
 +    IF TG_OP = 'INSERT' THEN
-+        IF NEW.c_7c175b6e <> 1 OR NEW.c_00e727b3 <> 1 THEN RAISE EXCEPTION 'a report design starts at revision 1 and version 1'; END IF;
++        IF NEW.c_c5c4fa44 <> transaction_timestamp() THEN RAISE EXCEPTION 'the request time of a resolution request is the database transaction time (review D2-L1)'; END IF;
++        IF NEW.c_0ccbd1bf <> txid_current() THEN RAISE EXCEPTION 'the transaction stamp of a resolution request is the current transaction (review D3-M1)'; END IF;
 +        RETURN NEW;
 +    END IF;
-+    IF NEW.c_7e5c4b9c <> OLD.c_7e5c4b9c OR NEW.c_df136da8 <> OLD.c_df136da8 OR NEW.c_37db74b1 <> OLD.c_37db74b1 OR NEW.c_7d79699a <> OLD.c_7d79699a THEN
-+        RAISE EXCEPTION 'the owner, the base definition and the creation time of a report design never change'; END IF;
-+    IF NEW.c_7c175b6e <> OLD.c_7c175b6e + 1 THEN RAISE EXCEPTION 'the revision of a report design advances by one'; END IF;
-+    IF NEW.c_00e727b3 NOT IN (OLD.c_00e727b3, OLD.c_00e727b3 + 1) THEN RAISE EXCEPTION 'the current version of a report design rises by at most one'; END IF;
-+    IF (NEW.c_e1b3a897 <> OLD.c_e1b3a897 OR NEW.c_1a7026b4 <> OLD.c_1a7026b4) AND NEW.c_00e727b3 <> OLD.c_00e727b3 + 1 THEN
-+        RAISE EXCEPTION 'the names of a report design change only together with a new version'; END IF;
-+    RETURN NEW;
++    RAISE EXCEPTION 'a reservation resolution request is written once and never changed or deleted';
 +END;
 +$$;
-+CREATE FUNCTION f_1ade3730() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'report designs are never deleted (disable instead)';
-+END;
-+$$;
-+CREATE TRIGGER r_e68f66da BEFORE INSERT OR UPDATE ON t_19e93c55 FOR EACH ROW EXECUTE FUNCTION f_c6b0f2d0();
-+CREATE TRIGGER r_e2896ed6 BEFORE DELETE ON t_19e93c55 FOR EACH ROW EXECUTE FUNCTION f_1ade3730();
-+CREATE TRIGGER r_c7145623 BEFORE TRUNCATE ON t_19e93c55 FOR EACH STATEMENT EXECUTE FUNCTION f_1ade3730();
++CREATE TRIGGER r_07aaf4b1 BEFORE INSERT OR UPDATE OR DELETE ON t_fe5696fa FOR EACH ROW EXECUTE FUNCTION f_0c5edab8();
++CREATE TRIGGER r_75df6f6a BEFORE TRUNCATE ON t_fe5696fa FOR EACH STATEMENT EXECUTE FUNCTION f_0c5edab8();
 +
-+CREATE TABLE t_a0744538 (
-+    c_3fc45787 uuid NOT NULL,
-+    c_a22d350e integer NOT NULL,
-+    c_5afb5a9a integer NOT NULL,
-+    c_22c528be text NOT NULL,
-+    c_583e4a85 char(64) NOT NULL,
-+    c_97e666a6 uuid NOT NULL,
-+    c_47d80cbe timestamptz NOT NULL,
-+    CONSTRAINT k_65ff5be1 PRIMARY KEY (c_3fc45787, c_a22d350e),
-+    CONSTRAINT k_65887a2b FOREIGN KEY (c_3fc45787) REFERENCES t_19e93c55 (c_7e5c4b9c),
-+    CONSTRAINT k_86655901 CHECK (c_a22d350e >= 1 AND c_5afb5a9a = 1 AND c_583e4a85 ~ '^[0-9a-f]{64}$' AND octet_length(c_22c528be) BETWEEN 2 AND 65536)
++-- (2) The APPROVAL record: INSERT-ONLY, one per request (unique), written by a DIFFERENT user in a DIFFERENT transaction than the request; position, shortfall, reason and requester are those of the referenced request. the REQUEST carries written_in_xact (txid_current(), precedent 0053 and 0067) and the requester's selected reservations are inserted ONLY in that transaction, so the requested set is frozen at the request's commit (review D2-M1, D3-M1 b); the approval is refused in the same transaction as its request (D3-M1 a) and re-verifies that every selected reservation is still active at its selected revision. Over-cover is allowed and not capped (lead decision), no approval validity window in this slice (lead decision).
++CREATE TABLE t_1006366a (
++    c_96da1fa5 uuid NOT NULL,
++    c_eb02e612 uuid NOT NULL,
++    c_622c20c8 uuid NOT NULL,
++    c_b64147e7 timestamptz NOT NULL,
++    CONSTRAINT k_6b97642e PRIMARY KEY (c_96da1fa5),
++    CONSTRAINT k_65bb2ac4 UNIQUE (c_eb02e612),
++    CONSTRAINT k_b5689371 FOREIGN KEY (c_eb02e612) REFERENCES t_fe5696fa (c_61229849)
 +);
-+CREATE FUNCTION f_522fa20f() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION f_7c99e394() RETURNS trigger LANGUAGE plpgsql AS $$
 +DECLARE
-+    disabled boolean;
-+    last_number integer;
++    maker uuid;
++    made timestamptz;
 +BEGIN
-+    -- the design row is the lock that serialises concurrent new versions of ONE design
-+    SELECT x.c_3046ec6a INTO disabled FROM t_19e93c55 x WHERE x.c_7e5c4b9c = NEW.c_3fc45787 FOR NO KEY UPDATE;
-+    IF disabled IS NOT FALSE THEN RAISE EXCEPTION 'a version is added to an existing, enabled report design only'; END IF;
-+    SELECT coalesce(max(y.c_a22d350e), 0) INTO last_number FROM t_a0744538 y WHERE y.c_3fc45787 = NEW.c_3fc45787;
-+    IF NEW.c_a22d350e <> last_number + 1 THEN RAISE EXCEPTION 'report design versions are numbered contiguously from 1'; END IF;
-+    IF jsonb_typeof(NEW.c_22c528be::jsonb) <> 'object' THEN RAISE EXCEPTION 'the body of a report design version is a JSON object'; END IF;
-+    IF NEW.c_583e4a85 <> encode(sha256(convert_to(NEW.c_22c528be, 'UTF8')), 'hex') THEN RAISE EXCEPTION 'the body hash of a report design version is derived by the database and does not match'; END IF;
++    IF TG_OP = 'INSERT' THEN
++        SELECT x.c_1b6c1dee, x.c_c5c4fa44 INTO maker, made FROM t_fe5696fa x WHERE x.c_61229849 = NEW.c_eb02e612;
++        IF NEW.c_622c20c8 = maker THEN RAISE EXCEPTION 'a resolution is approved by a different user than the requester (maker-checker)'; END IF;
++        IF NEW.c_b64147e7 <> transaction_timestamp() OR NEW.c_b64147e7 < made THEN RAISE EXCEPTION 'the approval time is the database transaction time and not before the request (review D2-L1)'; END IF;
++        IF EXISTS (SELECT 1 FROM t_fe5696fa x WHERE x.c_61229849 = NEW.c_eb02e612 AND x.c_0ccbd1bf = txid_current()) THEN RAISE EXCEPTION 'a resolution is approved in a different transaction than its request (review D3-M1: one actor cannot invent a requester)'; END IF;
++        IF NOT EXISTS (SELECT 1 FROM t_bb064b99 y WHERE y.c_a2a5166d = NEW.c_eb02e612) THEN RAISE EXCEPTION 'a resolution request names at least one reservation (resolution_stale)'; END IF;
++        IF EXISTS (SELECT 1 FROM t_bb064b99 y JOIN t_b28f67a5 a ON a.c_ca5ef27b = y.c_5718ef08 WHERE y.c_a2a5166d = NEW.c_eb02e612 AND (a.c_0ecd553e <> 0 OR a.c_9ca283f4 <> y.c_e9156dd4)) THEN
++            RAISE EXCEPTION 'a reservation of the request changed since it was selected (resolution_stale)'; END IF;
++        RETURN NEW;
++    END IF;
++    RAISE EXCEPTION 'a reservation resolution record is written once and never changed or deleted';
++END;
++$$;
++CREATE TRIGGER r_1c16f773 BEFORE INSERT OR UPDATE OR DELETE ON t_1006366a FOR EACH ROW EXECUTE FUNCTION f_7c99e394();
++CREATE TRIGGER r_82562b5c BEFORE TRUNCATE ON t_1006366a FOR EACH STATEMENT EXECUTE FUNCTION f_7c99e394();
++
++CREATE TABLE t_b28f67a5 (
++    c_ca5ef27b uuid NOT NULL,
++    c_81d57a41 uuid NOT NULL,
++    c_01c066fb uuid NOT NULL,
++    c_dc933a56 numeric(28,10) NOT NULL,
++    c_0ecd553e smallint NOT NULL,
++    c_721c2835 text NULL,
++    c_0e382915 text NOT NULL,
++    c_b0c57dd1 text NULL,
++    c_573dacb3 text NULL,
++    c_75626d8c uuid NOT NULL,
++    c_47a14ac6 timestamptz NOT NULL,
++    c_283c196a timestamptz NOT NULL,
++    c_1f07ec52 uuid NULL,
++    c_639a3d1d timestamptz NULL,
++    c_d186c153 smallint NULL,
++    c_0eaee2af text NULL,
++    c_2da65358 uuid NULL,
++    c_9ca283f4 bigint NOT NULL,
++    CONSTRAINT k_3c69e5a8 PRIMARY KEY (c_ca5ef27b),
++    CONSTRAINT k_bdb1680d UNIQUE (c_75626d8c, c_b0c57dd1),
++    CONSTRAINT k_6c9aea69 FOREIGN KEY (c_2da65358) REFERENCES t_1006366a (c_96da1fa5),
++    CONSTRAINT k_a13e859d FOREIGN KEY (c_81d57a41) REFERENCES t_2f2a7184 (c_be51f22e),
++    CONSTRAINT k_255a759e FOREIGN KEY (c_01c066fb) REFERENCES t_d2006f04 (c_a9f73cc2),
++    CONSTRAINT k_1248ae41 CHECK (c_dc933a56 > 0 AND c_9ca283f4 >= 1 AND c_0ecd553e IN (0, 1, 2, 3) AND c_283c196a > c_47a14ac6
++        AND (c_b0c57dd1 IS NULL OR (c_b0c57dd1 = btrim(c_b0c57dd1) AND char_length(c_b0c57dd1) BETWEEN 1 AND 128 AND c_573dacb3 IS NOT NULL))
++        AND (c_573dacb3 IS NULL OR char_length(c_573dacb3) BETWEEN 1 AND 1500) AND c_283c196a <= c_47a14ac6 + interval '30 days'
++        AND (c_721c2835 IS NULL OR (c_721c2835 = btrim(c_721c2835) AND char_length(c_721c2835) BETWEEN 1 AND 200))
++        AND c_0e382915 = btrim(c_0e382915) AND char_length(c_0e382915) BETWEEN 1 AND 500
++        AND (c_0eaee2af IS NULL OR (c_0eaee2af = btrim(c_0eaee2af) AND char_length(c_0eaee2af) BETWEEN 1 AND 500))),
++    CONSTRAINT k_0a40168f CHECK (
++        (c_0ecd553e = 0 AND c_1f07ec52 IS NULL AND c_639a3d1d IS NULL AND c_d186c153 IS NULL AND c_0eaee2af IS NULL AND c_2da65358 IS NULL)
++        OR (c_0ecd553e = 1 AND c_1f07ec52 IS NOT NULL AND c_639a3d1d IS NOT NULL AND c_d186c153 IN (1, 2) AND c_0eaee2af IS NOT NULL
++            AND ((c_d186c153 = 2) = (c_2da65358 IS NOT NULL)))
++        OR (c_0ecd553e = 2 AND c_1f07ec52 IS NULL AND c_639a3d1d IS NOT NULL AND c_d186c153 IS NULL AND c_0eaee2af IS NULL AND c_2da65358 IS NULL)
++        OR (c_0ecd553e = 3))
++);
++-- the active sum of one position: covers the sum without touching the heap for the quantity and the expiry test (expiry is evaluated against transaction_timestamp() in the ONE shared SQL expression of the application, never in an index predicate)
++CREATE INDEX k_e210ac8e ON t_b28f67a5 (c_81d57a41, c_01c066fb) INCLUDE (c_dc933a56, c_283c196a) WHERE c_0ecd553e = 0;
++
++CREATE FUNCTION f_6c8b90cd() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    goods smallint;
++    is_lot boolean;
++    is_serial boolean;
++    has_expiry boolean;
++    item_active boolean;
++    wh_active boolean;
++BEGIN
++    IF TG_OP = 'INSERT' THEN
++        IF NEW.c_0ecd553e <> 0 OR NEW.c_9ca283f4 <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
++        IF NEW.c_47a14ac6 > transaction_timestamp() THEN RAISE EXCEPTION 'the creation time of a reservation is not in the future (review L-5: the 30-day maximum is measured from a real instant)'; END IF;
++        IF NEW.c_283c196a <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;
++        SELECT i.c_74e6031c, i.c_5a28ea5e, i.c_f913e227, i.c_6617f8f5, i.c_18451cd8 INTO goods, is_lot, is_serial, has_expiry, item_active FROM t_2f2a7184 i WHERE i.c_be51f22e = NEW.c_81d57a41;
++        IF goods IS DISTINCT FROM 1 OR item_active IS NOT TRUE THEN RAISE EXCEPTION 'only an active goods item can be reserved'; END IF;
++        IF is_lot OR is_serial OR has_expiry THEN RAISE EXCEPTION 'tracked items (lot, serial, expiry) cannot be reserved'; END IF;
++        SELECT w.c_49cbc053 INTO wh_active FROM t_d2006f04 w WHERE w.c_a9f73cc2 = NEW.c_01c066fb;
++        IF wh_active IS NOT TRUE THEN RAISE EXCEPTION 'a reservation needs an active warehouse'; END IF;
++        RETURN NEW;
++    END IF;
++    IF NEW.c_ca5ef27b <> OLD.c_ca5ef27b OR NEW.c_81d57a41 <> OLD.c_81d57a41 OR NEW.c_01c066fb <> OLD.c_01c066fb OR NEW.c_dc933a56 <> OLD.c_dc933a56
++       OR NEW.c_721c2835 IS DISTINCT FROM OLD.c_721c2835 OR NEW.c_0e382915 IS DISTINCT FROM OLD.c_0e382915 OR NEW.c_b0c57dd1 IS DISTINCT FROM OLD.c_b0c57dd1 OR NEW.c_573dacb3 IS DISTINCT FROM OLD.c_573dacb3
++       OR NEW.c_75626d8c <> OLD.c_75626d8c OR NEW.c_47a14ac6 <> OLD.c_47a14ac6 OR NEW.c_283c196a <> OLD.c_283c196a THEN
++        RAISE EXCEPTION 'the item, warehouse, quantity, expiry and creation stamps of a reservation never change (a correction is a new reservation)'; END IF;
++    IF NEW.c_9ca283f4 <> OLD.c_9ca283f4 + 1 THEN RAISE EXCEPTION 'the revision of a reservation advances by one'; END IF;
++    IF OLD.c_0ecd553e <> 0 THEN RAISE EXCEPTION 'a reservation that left the active state is final'; END IF;
++    -- review M-5: the database clock decides, never a caller-supplied timestamp
++    IF NEW.c_0ecd553e = 2 AND transaction_timestamp() < OLD.c_283c196a THEN RAISE EXCEPTION 'a reservation is marked expired at or after its expiry only'; END IF;
++    IF NEW.c_639a3d1d > transaction_timestamp() OR NEW.c_639a3d1d < OLD.c_47a14ac6 THEN RAISE EXCEPTION 'the release time is not in the future and not before the creation'; END IF;
++    IF NEW.c_0ecd553e NOT IN (1, 2) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
++    -- D-662 stale check in the database: a Q-R7 release must be named by the stored resolution record of the same position at the CURRENT revision of this reservation
++    IF NEW.c_0ecd553e = 1 AND NEW.c_d186c153 = 2 THEN
++        IF NOT EXISTS (SELECT 1 FROM t_1006366a y JOIN t_bb064b99 x ON x.c_a2a5166d = y.c_eb02e612 JOIN t_fe5696fa z ON z.c_61229849 = y.c_eb02e612
++                       WHERE y.c_96da1fa5 = NEW.c_2da65358 AND x.c_5718ef08 = OLD.c_ca5ef27b AND x.c_e9156dd4 = OLD.c_9ca283f4
++                         AND z.c_c86cfb93 = OLD.c_81d57a41 AND z.c_7f59f9cc = OLD.c_01c066fb) THEN
++            RAISE EXCEPTION 'a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)'; END IF;
++    END IF;
 +    RETURN NEW;
 +END;
 +$$;
-+CREATE FUNCTION f_680be7da() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION f_68291f09() RETURNS trigger LANGUAGE plpgsql AS $$
 +BEGIN
-+    RAISE EXCEPTION 'report design versions are immutable';
++    RAISE EXCEPTION 'reservations are never deleted (release them)';
 +END;
 +$$;
-+CREATE TRIGGER r_e45a3fc5 BEFORE INSERT ON t_a0744538 FOR EACH ROW EXECUTE FUNCTION f_522fa20f();
-+CREATE TRIGGER r_e4cd41d5 BEFORE UPDATE ON t_a0744538 FOR EACH ROW EXECUTE FUNCTION f_680be7da();
-+CREATE TRIGGER r_88be9813 BEFORE DELETE ON t_a0744538 FOR EACH ROW EXECUTE FUNCTION f_680be7da();
-+CREATE TRIGGER r_406f8a84 BEFORE TRUNCATE ON t_a0744538 FOR EACH STATEMENT EXECUTE FUNCTION f_680be7da();
++CREATE TRIGGER r_b616196d BEFORE INSERT OR UPDATE ON t_b28f67a5 FOR EACH ROW EXECUTE FUNCTION f_6c8b90cd();
++CREATE TRIGGER r_74a1070e BEFORE DELETE ON t_b28f67a5 FOR EACH ROW EXECUTE FUNCTION f_68291f09();
++CREATE TRIGGER r_4c0b18cf BEFORE TRUNCATE ON t_b28f67a5 FOR EACH STATEMENT EXECUTE FUNCTION f_68291f09();
 +
-+-- header and highest version agree at commit (A4): a version insert WITHOUT a header update must fail at commit, so the same check is also deferred on the version table
-+CREATE FUNCTION f_369a6689() RETURNS trigger LANGUAGE plpgsql AS $$
-+DECLARE
-+    top integer;
-+    cur integer;
++-- Q-R7 selected reservations of a resolution REQUEST (the requester's chosen set, review D3-M1 b): one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY, inserted only in the request's own transaction.
++CREATE TABLE t_bb064b99 (
++    c_a2a5166d uuid NOT NULL,
++    c_5718ef08 uuid NOT NULL,
++    c_e9156dd4 bigint NOT NULL,
++    CONSTRAINT k_ac19181d PRIMARY KEY (c_a2a5166d, c_5718ef08),
++    CONSTRAINT k_35b23d66 FOREIGN KEY (c_a2a5166d) REFERENCES t_fe5696fa (c_61229849),
++    CONSTRAINT k_f04395d7 FOREIGN KEY (c_5718ef08) REFERENCES t_b28f67a5 (c_ca5ef27b),
++    CONSTRAINT k_8bfaa4fc CHECK (c_e9156dd4 >= 1)
++);
++CREATE INDEX k_5259f54b ON t_bb064b99 (c_5718ef08);
++CREATE FUNCTION f_937529a5() RETURNS trigger LANGUAGE plpgsql AS $$
 +BEGIN
-+    SELECT max(y.c_a22d350e) INTO top FROM t_a0744538 y WHERE y.c_3fc45787 = NEW.c_7e5c4b9c;
-+    SELECT x.c_00e727b3 INTO cur FROM t_19e93c55 x WHERE x.c_7e5c4b9c = NEW.c_7e5c4b9c;
-+    IF top IS DISTINCT FROM cur THEN RAISE EXCEPTION 'the current version of a report design must be its highest version'; END IF;
-+    RETURN NULL;
++    IF TG_OP = 'INSERT' THEN
++        IF NOT EXISTS (SELECT 1 FROM t_b28f67a5 a JOIN t_fe5696fa c ON c.c_61229849 = NEW.c_a2a5166d
++                       WHERE c.c_0ccbd1bf = txid_current() AND a.c_ca5ef27b = NEW.c_5718ef08 AND a.c_81d57a41 = c.c_c86cfb93 AND a.c_01c066fb = c.c_7f59f9cc
++                         AND a.c_0ecd553e = 0 AND a.c_9ca283f4 = NEW.c_e9156dd4) THEN
++            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
++        RETURN NEW;
++    END IF;
++    RAISE EXCEPTION 'the selected reservations of a resolution request are written once and never changed or deleted';
 +END;
 +$$;
-+CREATE FUNCTION f_044400dd() RETURNS trigger LANGUAGE plpgsql AS $$
-+DECLARE
-+    cur integer;
-+    top integer;
-+BEGIN
-+    SELECT x.c_00e727b3 INTO cur FROM t_19e93c55 x WHERE x.c_7e5c4b9c = NEW.c_3fc45787;
-+    SELECT max(y.c_a22d350e) INTO top FROM t_a0744538 y WHERE y.c_3fc45787 = NEW.c_3fc45787;
-+    IF cur IS DISTINCT FROM top THEN RAISE EXCEPTION 'the current version of a report design must be its highest version'; END IF;
-+    RETURN NULL;
-+END;
-+$$;
-+CREATE CONSTRAINT TRIGGER r_f901e7af AFTER INSERT ON t_a0744538 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_044400dd();
-+CREATE CONSTRAINT TRIGGER r_747dd5e3 AFTER INSERT OR UPDATE ON t_19e93c55 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_369a6689();
++CREATE TRIGGER r_fda3beec BEFORE INSERT OR UPDATE OR DELETE ON t_bb064b99 FOR EACH ROW EXECUTE FUNCTION f_937529a5();
++CREATE TRIGGER r_96bf62dd BEFORE TRUNCATE ON t_bb064b99 FOR EACH STATEMENT EXECUTE FUNCTION f_937529a5();
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
-index 12cc18c38..e65070be5 100644
+index e65070be5..86ea7429e 100644
 --- a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
 +++ b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
-@@ -44,5 +44,7 @@ internal static class CommercialAccountingTestTables
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion.Table,
-         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateSeal.Table,
+@@ -46,5 +46,9 @@ internal static class CommercialAccountingTestTables
          Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076)
-+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign.Table,   // company 0078
-+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion.Table,   // company 0078
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign.Table,   // company 0077
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion.Table,   // company 0077
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation.Table,   // company 0078
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionRequest.Table,   // company 0078
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolution.Table,   // company 0078
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionItem.Table,   // company 0078
      ];
  }
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/TrackingGateTestSupport.cs b/tests/integration/Hasm.Database.IntegrationTests/TrackingGateTestSupport.cs
+index 292d0626c..ecf93cd29 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/TrackingGateTestSupport.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/TrackingGateTestSupport.cs
+@@ -49,6 +49,8 @@ internal static class TrackingGateTestSupport
+         table == TB.Table ? $"placeholder integer, {TB.Quantity} numeric, {TB.UpdatedAtUtc} timestamptz, {TB.ItemId} uuid, {TB.WarehouseId} uuid"
+         : table == TL.Table ? $"placeholder integer, {TL.DocumentId} uuid, {TL.LineNo} integer, {TL.DocumentRevision} bigint, {TL.ItemId} uuid, {TL.LotCode} varchar, {TL.SerialNo} varchar, {TL.ManufacturedOn} date, {TL.ExpiresOn} date, {TL.BaseQuantity} numeric"   // S2c: the document read selects the tracking details
+         : table == TG.Table ? $"placeholder integer, {TG.Id} smallint, {TG.Active} boolean"                                                                                                                                                              // S2c: the receipt validation reads the gate
++        // company 0078: the costing posting guard (SqlReservedStockReader) reads these columns of the reservation table in every outflow, so a drill below 0078 needs them on the placeholder (else 42703)
++        : table == CompanySchema.StockReservation.Table ? $"placeholder integer, {CompanySchema.StockReservation.Id} uuid, {CompanySchema.StockReservation.ItemId} uuid, {CompanySchema.StockReservation.WarehouseId} uuid, {CompanySchema.StockReservation.Quantity} numeric, {CompanySchema.StockReservation.Status} smallint, {CompanySchema.StockReservation.ExpiresAtUtc} timestamptz, {CompanySchema.StockReservation.ReleasedBy} uuid, {CompanySchema.StockReservation.ReleasedAtUtc} timestamptz, {CompanySchema.StockReservation.ReleaseKind} smallint, {CompanySchema.StockReservation.ReleaseReason} text, {CompanySchema.StockReservation.ResolutionRef} uuid, {CompanySchema.StockReservation.Revision} bigint"
+         : table == CompanySchema.TrackingReassignment.Table || CommercialAccountingTestTables.Since0072.Contains(table) && CompanyRuntimePrivileges.ColumnUpdates.Any(c => c.Table == table) ? "placeholder integer, " + string.Join(", ", CompanyRuntimePrivileges.ColumnUpdates.Single(c => c.Table == table).Columns.Select(c => c + " integer"))
+         : table == ISR.Table ? $"placeholder integer, {ISR.State} smallint, {ISR.WarehouseId} uuid, {ISR.ItemId} uuid"
+         // 3.8D E2c: the ordinary posting, reversal and readers now ask these tables (empty until a plan or an epoch exists), so a drill below company migration 0036 needs the columns they read
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
-index d677639bb..76c427591 100644
+index 76c427591..fd13ed066 100644
 --- a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
 +++ b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
 @@ -275,6 +275,7 @@ public class ConfigurationSchemaContractTests
          CompanySchema.BankStatementImport.Table, CompanySchema.BankStatementLine.Table, CompanySchema.BankLineReview.Table, CompanySchema.BankReconciliationSession.Table, CompanySchema.BankMatch.Table, CompanySchema.BankMatchFlag.Table,   // B6 draft (migration 0074, owner-authorized SQL bytes): bank statement import, lines (copied statement amounts, evidence only), reviews, reconciliation sessions, matches and flags; reconciliation never posts or changes a ledger balance
          CompanySchema.PrintTemplate.Table, CompanySchema.PrintTemplateVersion.Table, CompanySchema.PrintTemplateSeal.Table,   // B6 draft (migration 0075, owner-authorized SQL bytes): print templates, their versions and seals (presentation only, no amount, no ledger effect)
          CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register: quantities and base amounts COPIED from the sealed invoice line and the receipt valuation, the journal entry id and the declared GRNI account; inert until the wiring slice
-+        CompanySchema.ReportDesign.Table, CompanySchema.ReportDesignVersion.Table,   // company 0078
++        CompanySchema.StockReservation.Table, CompanySchema.ReservationResolutionRequest.Table, CompanySchema.ReservationResolution.Table, CompanySchema.ReservationResolutionItem.Table,   // company 0078
+         CompanySchema.ReportDesign.Table, CompanySchema.ReportDesignVersion.Table,   // company 0077
          CompanySchema.StocktakeTrackingCount.Table,   // Phase 3.8C S4a (migration 0063, D-491): the per-lot and per-serial count rows of a DRAFT stocktake line (no cost, journal or stock effect)
          CompanySchema.TrackingQuantityOnlyAck.Table,   // Phase 3.8C OQ-3 (migration 0062, D-488): the append-only, single-row company acknowledgement that serial tracking is quantity-only (a person, a reason and a time; no amount, no balance, no financial history; no runtime privilege)
-         CompanySchema.TrackingSettings.Table,   // Phase 3.8C S3a (migration 0060): the singleton "expiring soon" window (a display setting in days, no amount, no balance, no financial history)
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
-index fdde29a3f..fbc18fd2d 100644
+index fbc18fd2d..a55c77288 100644
 --- a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
 +++ b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
 @@ -51,7 +51,7 @@ public class CompanySchemaTests
          var system = MigrationScript.LoadEmbedded();
          var company = MigrationScript.LoadEmbeddedCompany();
          Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], system.Select(s => s.Version));
--        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], company.Select(s => s.Version));
+-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77], company.Select(s => s.Version));
 +        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78], company.Select(s => s.Version));
          Assert.DoesNotContain(system, s => s.Name.Contains("identity"));
          Assert.DoesNotContain(company, s => s.Name.Contains("registry"));
      }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/StockReservationRuntimePrivilegesTests.cs b/tests/unit/Hasm.Infrastructure.Tests/StockReservationRuntimePrivilegesTests.cs
+new file mode 100644
+index 000000000..6fdb31ea6
+--- /dev/null
++++ b/tests/unit/Hasm.Infrastructure.Tests/StockReservationRuntimePrivilegesTests.cs
+@@ -0,0 +1,47 @@
++using Hasm.Infrastructure.CompanyDatabase;
++
++namespace Hasm.Infrastructure.Tests;
++
++/// <summary>
++/// Pins the runtime privilege rows of company migration 0078 (reviews D4-M1, D5-L1): without the SELECT row on the reservation table every outflow, whose posting guard reads it, would raise 42501 once the migration is applied.
++/// The completeness facts walk every table of the 0078 dictionary and the registered schema map, so a table dropped from the map or from the privilege catalogue fails here. No database.
++/// </summary>
++public class StockReservationRuntimePrivilegesTests
++{
++    private static readonly string[] Tables0078 =
++    [
++        CompanySchema.StockReservation.Table, CompanySchema.ReservationResolutionRequest.Table, CompanySchema.ReservationResolution.Table, CompanySchema.ReservationResolutionItem.Table,
++    ];
++
++    [Fact]
++    public void Every_0078_table_has_a_privilege_row_with_select_and_insert_and_never_update_delete_or_truncate()
++    {
++        foreach (var table in Tables0078)
++        {
++            var row = Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == table);
++            Assert.Contains("SELECT", row.Privileges);
++            Assert.Contains("INSERT", row.Privileges);
++            Assert.DoesNotContain("DELETE", row.Privileges);
++            Assert.DoesNotContain("TRUNCATE", row.Privileges);
++            Assert.DoesNotContain("UPDATE", row.Privileges);
++        }
++    }
++
++    [Fact]
++    public void Every_0078_table_is_registered_in_the_schema_map_so_the_completeness_tests_see_it()
++    {
++        // removing the dictionary concatenation from CompanySchema.Map makes this fail (D5-M1 a, D5-L1)
++        var mapped = CompanySchema.Map.Where(kv => !kv.Key.Contains('.')).Select(kv => kv.Value).ToHashSet();
++        foreach (var table in Tables0078) Assert.Contains(table, mapped);
++    }
++
++    [Fact]
++    public void The_reservation_table_changes_only_the_release_columns()
++    {
++        var cols = Assert.Single(CompanyRuntimePrivileges.ColumnUpdates, t => t.Table == CompanySchema.StockReservation.Table).Columns;
++        string[] expected = [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision];
++        Assert.Equal(expected.OrderBy(x => x), cols.OrderBy(x => x));
++        Assert.DoesNotContain(CompanySchema.StockReservation.Quantity, cols);
++        Assert.DoesNotContain(CompanySchema.StockReservation.ExpiresAtUtc, cols);
++    }
++}
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs b/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
-index 0c47377ea..8e55c1888 100644
+index 8e55c1888..e82a24707 100644
 --- a/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
 +++ b/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
 @@ -121,7 +121,7 @@ public class TrackingLedgerSchemaDerivationTests
          Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedBy, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedAtUtc, header);
          Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignment.Table).Privileges);
          Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignmentLine.Table).Privileges);
--        Assert.Equal(8, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
-+        Assert.Equal(9, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
+-        Assert.Equal(9, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
++        Assert.Equal(10, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
          var statements = CompanyRuntimePrivileges.SchemaStatements("r");
          Assert.Contains(statements, s => s.StartsWith("GRANT UPDATE (") && s.Contains(IS.State) && s.Contains(IS.WarehouseId) && s.Contains(IS.Table));
          Assert.DoesNotContain(statements, s => s.Contains("FUNCTION"));   // no statement grants or revokes a function: the barrier is the table privilege (SELECT only), and a function ACL would not survive a restore
-diff --git a/tools/schema/company-0078-report-designer.cjs b/tools/schema/company-0078-report-designer.cjs
+diff --git a/tools/schema/company-0078-stock-reservations.cjs b/tools/schema/company-0078-stock-reservations.cjs
 new file mode 100644
-index 000000000..a42ef7663
+index 000000000..be19e6a8f
 --- /dev/null
-+++ b/tools/schema/company-0078-report-designer.cjs
-@@ -0,0 +1,123 @@
++++ b/tools/schema/company-0078-stock-reservations.cjs
+@@ -0,0 +1,198 @@
 +#!/usr/bin/env node
-+// PREPARED GENERATOR DRAFT (NOT authorized, NOT under tools/schema, NOT wired into CI, NOT RUN): deterministic generator for COMPANY migration 0078, report designer persistence (T-RPT-006, docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md).
++// Deterministic generator for COMPANY migration 0078, stock reservations (T-INV-003; docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md sections 4, 5, 9).
 +// Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0078 is the FINAL number (D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
 +const { run } = require("./lib-b6-generator.cjs");
-+const D = "{{ReportDesign}}", V = "{{ReportDesignVersion}}";
-+const d = (n) => `{{ReportDesign.${n}}}`, v = (n) => `{{ReportDesignVersion.${n}}}`;
++const S = "{{StockReservation}}";
++const s = (n) => `{{StockReservation.${n}}}`;
++const RQ = "{{ReservationResolutionRequest}}", R = "{{ReservationResolution}}", RI = "{{ReservationResolutionItem}}";
++const q = (n) => `{{ReservationResolutionRequest.${n}}}`, r = (n) => `{{ReservationResolution.${n}}}`, ri = (n) => `{{ReservationResolutionItem.${n}}}`;
 +run({
-+  defaultNumber: "0078", slug: "report_designer", csName: "ReportDesigner", mapName: "ReportDesignerMap", seed: "hasm.company.report-designer.v1:",
-+  title: "report designer persistence (T-RPT-006)",
-+  template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Proposed company migration ${MIGRATION} (FINAL number, D-659, docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md; a renumbering voids the hash): report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md, Class A candidate).
-+-- DEFAULTS RECONCILED (D-663, docs/strategy/mig/DEFAULTS-RECONCILIATION-2026-12-15.md): the permission questions DP-03 and Q-RPT-003/004/005 are answered by D-637 and D-642 (dedicated least-privilege presets, the catalogue codes company.reportdesigner.{design,run,share} privileged and in no preset, running also needs the base report's own permission); they concern permission codes and report behaviour, not columns, so this draft stores no permission, preset or grant data; an answer that needs a stored field voids the draft. Comment-only change: the bytes were re-hashed and need re-review.
-+-- ASSUMPTIONS (proposals): (A1) a new version is refused while the design is disabled; (A2) the header may change names only together with a new version (current_version rises by exactly one); (A3) the body is a JSON object of at most 65536 octets and schema_version is 1;
-+-- (A4, review L-9: both functions read the CURRENT header row at commit, so several versions in one transaction are accepted) two deferred constraint triggers (one on the header, one on the version) make "header current_version = highest version number" true at commit for every write path; the ONLY possible order inside one transaction is HEADER FIRST (the version guard refuses a missing design and the foreign key is not deferrable), then the version; (A5) names are 1..120 characters trimmed, at least one language present is NOT required (both columns NOT NULL, as in the request).
-+-- Forward-only and ADDITIVE: TWO new tables, guard functions and triggers; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see the draft notes). INERT until a production store is registered.
-+-- Opaque physical names (D-029) generated by tools/schema/company-0078-report-designer.cjs. Do not edit by hand: re-run the generator.
++  defaultNumber: "0078", slug: "stock_reservations", csName: "StockReservation", mapName: "StockReservationMap", seed: "hasm.company.stock-reservation.v1:",
++  title: "stock reservations (T-INV-003)",
++  template: (MIGRATION) => `-- Migration ${MIGRATION}: stock reservations and the Q-R7 resolution record. Direction approved by the owner in D-646 (Q-R1..Q-R9 = recommended defaults, Q-R7 and Q-R8 refined) and D-662; number allocated in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md (D-659).
++-- Forward-only and ADDITIVE: FOUR new tables (the stock reservation, the Q-R7 resolution request, the approval record and its selected-reservation rows), their guard functions and triggers and ONE partial index; no existing object is touched; nothing is seeded. Runtime privileges are NOT granted here (see CompanyRuntimePrivileges). NO accounting effect: no journal, no cost entry, no change of any cost position (contract 1.1).
++-- NOT in this migration (protected costing, application code, Q-R8: application guard under the position lock, database backstop only if independent review finds it insufficient): the stock_reserved guard in InventoryCostingService.AppendEntryAsync, the available-stock read, the warehouse-deactivation refusal.
++-- DESIGN CHOICES: (A1) status values are the NUMBERS OF THE CODE (ReservationStatus in ReservationModel.cs, review L-1): 0 active, 1 released, 2 expired (set only by optional housekeeping at or after expires_at; expiry is derived and needs no job, contract 4.3), 3 consumed (reserved by the contract, NOT settable: Q-R4 no automatic consumption, so the guard refuses status 3);
++-- (A2, review H-1) the idempotency key is OPTIONAL (a create without a header has none), unique per (created_by, key) as ReservationService and the contract state (NULL keys never collide), and the stored request fingerprint decides replay versus idempotency_key_reused (required whenever a key is present); (A3) tracked (lot, serial, expiry) items and non-goods items are refused at insert (Q-R3); (A4, D-662) Q-R7: the single design is docs/strategy/mig/RESERVATION-REVERSAL-RESOLUTION-DESIGN.md (maker-checker, stored resolution record, stale check). A release with release_kind 2 must reference a stored resolution record of the SAME position that names this very reservation at its CURRENT revision (the stale check); the REQUEST is stored in the requester's own transaction (pending state), the approval record references it (one approval per request, approver different from the requester, approval time = database transaction time), and the selected reservations (with the revision of each) are inserted only in the transaction that wrote the REQUEST (the requester's own transaction), so the selected set is frozen at the request's commit; the approval is made in a different transaction and re-verifies the set. Lead decisions (not schema): the reversal reference is the costing reversal key; over-cover of the shortfall is allowed (no cap, logged by the application); no approval validity window in this slice.
++-- The database proves the record exists, its position, the selected reservation and its revision, and that requester and approver differ; it cannot prove the permission of either user (application test) and does not check that the selected quantity covers the shortfall or that the reference names a real reversal (application: the reference text is the reversal reference of the design, its type is NOT specified there). The 30-day maximum of Q-R2 has a CHECK backstop; the 24-hour default is an application setting.
++-- Opaque physical names (D-029) generated by tools/schema/company-0078-stock-reservations.cjs. Do not edit by hand: re-run the generator.
 +
-+CREATE TABLE ${D} (
-+    ${d("Id")} uuid NOT NULL,
-+    ${d("OwnerUserId")} uuid NOT NULL,
-+    ${d("NameAr")} text NOT NULL,
-+    ${d("NameEn")} text NOT NULL,
-+    ${d("BaseDefinitionId")} text NOT NULL,
-+    ${d("Visibility")} smallint NOT NULL,
-+    ${d("IsDisabled")} boolean NOT NULL,
-+    ${d("CurrentVersion")} integer NOT NULL,
-+    ${d("Revision")} bigint NOT NULL,
-+    ${d("CreatedAtUtc")} timestamptz NOT NULL,
-+    ${d("UpdatedAtUtc")} timestamptz NOT NULL,
-+    CONSTRAINT ${d("Pk")} PRIMARY KEY (${d("Id")}),
-+    CONSTRAINT ${d("CkValues")} CHECK (${d("Visibility")} IN (1, 2) AND ${d("CurrentVersion")} >= 1 AND ${d("Revision")} >= 1
-+        AND ${d("NameAr")} = btrim(${d("NameAr")}) AND char_length(${d("NameAr")}) BETWEEN 1 AND 120
-+        AND ${d("NameEn")} = btrim(${d("NameEn")}) AND char_length(${d("NameEn")}) BETWEEN 1 AND 120
-+        AND ${d("BaseDefinitionId")} = btrim(${d("BaseDefinitionId")}) AND char_length(${d("BaseDefinitionId")}) BETWEEN 1 AND 200)
++-- Q-R7 (D-662, RESERVATION-REVERSAL-RESOLUTION-DESIGN.md section 3): step 2 AUTHORIZE has two writers. (1) The REQUEST: the requester selects, gives a reason and the request is stored in the REQUESTER's own transaction (INSERT-ONLY; the pending state lives here, review D2-M2).
++-- reversal_reference is the costing reversal key (lead decision, text 1..200); the shortfall is the shortfall at selection. The request is created BEFORE the reservation table only to keep the file order simple: it references item and warehouse only.
++CREATE TABLE ${RQ} (
++    ${q("Id")} uuid NOT NULL,
++    ${q("ItemId")} uuid NOT NULL,
++    ${q("WarehouseId")} uuid NOT NULL,
++    ${q("ReversalReference")} text NOT NULL,
++    ${q("Shortfall")} numeric(28,10) NOT NULL,
++    ${q("Reason")} text NOT NULL,
++    ${q("RequestedBy")} uuid NOT NULL,
++    ${q("RequestedAtUtc")} timestamptz NOT NULL,
++    ${q("WrittenInXact")} bigint NOT NULL DEFAULT txid_current(),
++    CONSTRAINT ${q("Pk")} PRIMARY KEY (${q("Id")}),
++    CONSTRAINT ${q("FkItem")} FOREIGN KEY (${q("ItemId")}) REFERENCES [[Item.Table]] ([[Item.Id]]),
++    CONSTRAINT ${q("FkWarehouse")} FOREIGN KEY (${q("WarehouseId")}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
++    CONSTRAINT ${q("CkValues")} CHECK (${q("Shortfall")} > 0
++        AND ${q("ReversalReference")} = btrim(${q("ReversalReference")}) AND char_length(${q("ReversalReference")}) BETWEEN 1 AND 200
++        AND ${q("Reason")} = btrim(${q("Reason")}) AND char_length(${q("Reason")}) BETWEEN 1 AND 500)
 +);
-+CREATE INDEX ${d("IxOwner")} ON ${D} (${d("OwnerUserId")});
-+CREATE FUNCTION ${d("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION ${q("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 +BEGIN
 +    IF TG_OP = 'INSERT' THEN
-+        IF NEW.${d("Revision")} <> 1 OR NEW.${d("CurrentVersion")} <> 1 THEN RAISE EXCEPTION 'a report design starts at revision 1 and version 1'; END IF;
++        IF NEW.${q("RequestedAtUtc")} <> transaction_timestamp() THEN RAISE EXCEPTION 'the request time of a resolution request is the database transaction time (review D2-L1)'; END IF;
++        IF NEW.${q("WrittenInXact")} <> txid_current() THEN RAISE EXCEPTION 'the transaction stamp of a resolution request is the current transaction (review D3-M1)'; END IF;
 +        RETURN NEW;
 +    END IF;
-+    IF NEW.${d("Id")} <> OLD.${d("Id")} OR NEW.${d("OwnerUserId")} <> OLD.${d("OwnerUserId")} OR NEW.${d("BaseDefinitionId")} <> OLD.${d("BaseDefinitionId")} OR NEW.${d("CreatedAtUtc")} <> OLD.${d("CreatedAtUtc")} THEN
-+        RAISE EXCEPTION 'the owner, the base definition and the creation time of a report design never change'; END IF;
-+    IF NEW.${d("Revision")} <> OLD.${d("Revision")} + 1 THEN RAISE EXCEPTION 'the revision of a report design advances by one'; END IF;
-+    IF NEW.${d("CurrentVersion")} NOT IN (OLD.${d("CurrentVersion")}, OLD.${d("CurrentVersion")} + 1) THEN RAISE EXCEPTION 'the current version of a report design rises by at most one'; END IF;
-+    IF (NEW.${d("NameAr")} <> OLD.${d("NameAr")} OR NEW.${d("NameEn")} <> OLD.${d("NameEn")}) AND NEW.${d("CurrentVersion")} <> OLD.${d("CurrentVersion")} + 1 THEN
-+        RAISE EXCEPTION 'the names of a report design change only together with a new version'; END IF;
-+    RETURN NEW;
++    RAISE EXCEPTION 'a reservation resolution request is written once and never changed or deleted';
 +END;
 +$$;
-+CREATE FUNCTION ${d("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+BEGIN
-+    RAISE EXCEPTION 'report designs are never deleted (disable instead)';
-+END;
-+$$;
-+CREATE TRIGGER ${d("TrRow")} BEFORE INSERT OR UPDATE ON ${D} FOR EACH ROW EXECUTE FUNCTION ${d("FnGuard")}();
-+CREATE TRIGGER ${d("TrDelete")} BEFORE DELETE ON ${D} FOR EACH ROW EXECUTE FUNCTION ${d("FnRefuse")}();
-+CREATE TRIGGER ${d("TrTruncate")} BEFORE TRUNCATE ON ${D} FOR EACH STATEMENT EXECUTE FUNCTION ${d("FnRefuse")}();
++CREATE TRIGGER ${q("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${RQ} FOR EACH ROW EXECUTE FUNCTION ${q("FnGuard")}();
++CREATE TRIGGER ${q("TrTruncate")} BEFORE TRUNCATE ON ${RQ} FOR EACH STATEMENT EXECUTE FUNCTION ${q("FnGuard")}();
 +
-+CREATE TABLE ${V} (
-+    ${v("DesignId")} uuid NOT NULL,
-+    ${v("Number")} integer NOT NULL,
-+    ${v("SchemaVersion")} integer NOT NULL,
-+    ${v("BodyJson")} text NOT NULL,
-+    ${v("BodySha256")} char(64) NOT NULL,
-+    ${v("AuthorUserId")} uuid NOT NULL,
-+    ${v("CreatedAtUtc")} timestamptz NOT NULL,
-+    CONSTRAINT ${v("Pk")} PRIMARY KEY (${v("DesignId")}, ${v("Number")}),
-+    CONSTRAINT ${v("FkDesign")} FOREIGN KEY (${v("DesignId")}) REFERENCES ${D} (${d("Id")}),
-+    CONSTRAINT ${v("CkValues")} CHECK (${v("Number")} >= 1 AND ${v("SchemaVersion")} = 1 AND ${v("BodySha256")} ~ '^[0-9a-f]{64}$' AND octet_length(${v("BodyJson")}) BETWEEN 2 AND 65536)
++-- (2) The APPROVAL record: INSERT-ONLY, one per request (unique), written by a DIFFERENT user in a DIFFERENT transaction than the request; position, shortfall, reason and requester are those of the referenced request. the REQUEST carries written_in_xact (txid_current(), precedent 0053 and 0067) and the requester's selected reservations are inserted ONLY in that transaction, so the requested set is frozen at the request's commit (review D2-M1, D3-M1 b); the approval is refused in the same transaction as its request (D3-M1 a) and re-verifies that every selected reservation is still active at its selected revision. Over-cover is allowed and not capped (lead decision), no approval validity window in this slice (lead decision).
++CREATE TABLE ${R} (
++    ${r("Id")} uuid NOT NULL,
++    ${r("RequestId")} uuid NOT NULL,
++    ${r("ApprovedBy")} uuid NOT NULL,
++    ${r("ApprovedAtUtc")} timestamptz NOT NULL,
++    CONSTRAINT ${r("Pk")} PRIMARY KEY (${r("Id")}),
++    CONSTRAINT ${r("UqRequest")} UNIQUE (${r("RequestId")}),
++    CONSTRAINT ${r("FkRequest")} FOREIGN KEY (${r("RequestId")}) REFERENCES ${RQ} (${q("Id")})
 +);
-+CREATE FUNCTION ${v("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION ${r("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 +DECLARE
-+    disabled boolean;
-+    last_number integer;
++    maker uuid;
++    made timestamptz;
 +BEGIN
-+    -- the design row is the lock that serialises concurrent new versions of ONE design
-+    SELECT x.${d("IsDisabled")} INTO disabled FROM ${D} x WHERE x.${d("Id")} = NEW.${v("DesignId")} FOR NO KEY UPDATE;
-+    IF disabled IS NOT FALSE THEN RAISE EXCEPTION 'a version is added to an existing, enabled report design only'; END IF;
-+    SELECT coalesce(max(y.${v("Number")}), 0) INTO last_number FROM ${V} y WHERE y.${v("DesignId")} = NEW.${v("DesignId")};
-+    IF NEW.${v("Number")} <> last_number + 1 THEN RAISE EXCEPTION 'report design versions are numbered contiguously from 1'; END IF;
-+    IF jsonb_typeof(NEW.${v("BodyJson")}::jsonb) <> 'object' THEN RAISE EXCEPTION 'the body of a report design version is a JSON object'; END IF;
-+    IF NEW.${v("BodySha256")} <> encode(sha256(convert_to(NEW.${v("BodyJson")}, 'UTF8')), 'hex') THEN RAISE EXCEPTION 'the body hash of a report design version is derived by the database and does not match'; END IF;
++    IF TG_OP = 'INSERT' THEN
++        SELECT x.${q("RequestedBy")}, x.${q("RequestedAtUtc")} INTO maker, made FROM ${RQ} x WHERE x.${q("Id")} = NEW.${r("RequestId")};
++        IF NEW.${r("ApprovedBy")} = maker THEN RAISE EXCEPTION 'a resolution is approved by a different user than the requester (maker-checker)'; END IF;
++        IF NEW.${r("ApprovedAtUtc")} <> transaction_timestamp() OR NEW.${r("ApprovedAtUtc")} < made THEN RAISE EXCEPTION 'the approval time is the database transaction time and not before the request (review D2-L1)'; END IF;
++        IF EXISTS (SELECT 1 FROM ${RQ} x WHERE x.${q("Id")} = NEW.${r("RequestId")} AND x.${q("WrittenInXact")} = txid_current()) THEN RAISE EXCEPTION 'a resolution is approved in a different transaction than its request (review D3-M1: one actor cannot invent a requester)'; END IF;
++        IF NOT EXISTS (SELECT 1 FROM ${RI} y WHERE y.${ri("RequestId")} = NEW.${r("RequestId")}) THEN RAISE EXCEPTION 'a resolution request names at least one reservation (resolution_stale)'; END IF;
++        IF EXISTS (SELECT 1 FROM ${RI} y JOIN ${S} a ON a.${s("Id")} = y.${ri("ReservationId")} WHERE y.${ri("RequestId")} = NEW.${r("RequestId")} AND (a.${s("Status")} <> 0 OR a.${s("Revision")} <> y.${ri("RevisionAtSelection")})) THEN
++            RAISE EXCEPTION 'a reservation of the request changed since it was selected (resolution_stale)'; END IF;
++        RETURN NEW;
++    END IF;
++    RAISE EXCEPTION 'a reservation resolution record is written once and never changed or deleted';
++END;
++$$;
++CREATE TRIGGER ${r("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${R} FOR EACH ROW EXECUTE FUNCTION ${r("FnGuard")}();
++CREATE TRIGGER ${r("TrTruncate")} BEFORE TRUNCATE ON ${R} FOR EACH STATEMENT EXECUTE FUNCTION ${r("FnGuard")}();
++
++CREATE TABLE ${S} (
++    ${s("Id")} uuid NOT NULL,
++    ${s("ItemId")} uuid NOT NULL,
++    ${s("WarehouseId")} uuid NOT NULL,
++    ${s("Quantity")} numeric(28,10) NOT NULL,
++    ${s("Status")} smallint NOT NULL,
++    ${s("PurposeReference")} text NULL,
++    ${s("Reason")} text NOT NULL,
++    ${s("IdempotencyKey")} text NULL,
++    ${s("RequestFingerprint")} text NULL,
++    ${s("CreatedBy")} uuid NOT NULL,
++    ${s("CreatedAtUtc")} timestamptz NOT NULL,
++    ${s("ExpiresAtUtc")} timestamptz NOT NULL,
++    ${s("ReleasedBy")} uuid NULL,
++    ${s("ReleasedAtUtc")} timestamptz NULL,
++    ${s("ReleaseKind")} smallint NULL,
++    ${s("ReleaseReason")} text NULL,
++    ${s("ResolutionRef")} uuid NULL,
++    ${s("Revision")} bigint NOT NULL,
++    CONSTRAINT ${s("Pk")} PRIMARY KEY (${s("Id")}),
++    CONSTRAINT ${s("UqIdempotency")} UNIQUE (${s("CreatedBy")}, ${s("IdempotencyKey")}),
++    CONSTRAINT ${s("FkResolution")} FOREIGN KEY (${s("ResolutionRef")}) REFERENCES ${R} (${r("Id")}),
++    CONSTRAINT ${s("FkItem")} FOREIGN KEY (${s("ItemId")}) REFERENCES [[Item.Table]] ([[Item.Id]]),
++    CONSTRAINT ${s("FkWarehouse")} FOREIGN KEY (${s("WarehouseId")}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
++    CONSTRAINT ${s("CkValues")} CHECK (${s("Quantity")} > 0 AND ${s("Revision")} >= 1 AND ${s("Status")} IN (0, 1, 2, 3) AND ${s("ExpiresAtUtc")} > ${s("CreatedAtUtc")}
++        AND (${s("IdempotencyKey")} IS NULL OR (${s("IdempotencyKey")} = btrim(${s("IdempotencyKey")}) AND char_length(${s("IdempotencyKey")}) BETWEEN 1 AND 128 AND ${s("RequestFingerprint")} IS NOT NULL))
++        AND (${s("RequestFingerprint")} IS NULL OR char_length(${s("RequestFingerprint")}) BETWEEN 1 AND 1500) AND ${s("ExpiresAtUtc")} <= ${s("CreatedAtUtc")} + interval '30 days'
++        AND (${s("PurposeReference")} IS NULL OR (${s("PurposeReference")} = btrim(${s("PurposeReference")}) AND char_length(${s("PurposeReference")}) BETWEEN 1 AND 200))
++        AND ${s("Reason")} = btrim(${s("Reason")}) AND char_length(${s("Reason")}) BETWEEN 1 AND 500
++        AND (${s("ReleaseReason")} IS NULL OR (${s("ReleaseReason")} = btrim(${s("ReleaseReason")}) AND char_length(${s("ReleaseReason")}) BETWEEN 1 AND 500))),
++    CONSTRAINT ${s("CkState")} CHECK (
++        (${s("Status")} = 0 AND ${s("ReleasedBy")} IS NULL AND ${s("ReleasedAtUtc")} IS NULL AND ${s("ReleaseKind")} IS NULL AND ${s("ReleaseReason")} IS NULL AND ${s("ResolutionRef")} IS NULL)
++        OR (${s("Status")} = 1 AND ${s("ReleasedBy")} IS NOT NULL AND ${s("ReleasedAtUtc")} IS NOT NULL AND ${s("ReleaseKind")} IN (1, 2) AND ${s("ReleaseReason")} IS NOT NULL
++            AND ((${s("ReleaseKind")} = 2) = (${s("ResolutionRef")} IS NOT NULL)))
++        OR (${s("Status")} = 2 AND ${s("ReleasedBy")} IS NULL AND ${s("ReleasedAtUtc")} IS NOT NULL AND ${s("ReleaseKind")} IS NULL AND ${s("ReleaseReason")} IS NULL AND ${s("ResolutionRef")} IS NULL)
++        OR (${s("Status")} = 3))
++);
++-- the active sum of one position: covers the sum without touching the heap for the quantity and the expiry test (expiry is evaluated against transaction_timestamp() in the ONE shared SQL expression of the application, never in an index predicate)
++CREATE INDEX ${s("IxActive")} ON ${S} (${s("ItemId")}, ${s("WarehouseId")}) INCLUDE (${s("Quantity")}, ${s("ExpiresAtUtc")}) WHERE ${s("Status")} = 0;
++
++CREATE FUNCTION ${s("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    goods smallint;
++    is_lot boolean;
++    is_serial boolean;
++    has_expiry boolean;
++    item_active boolean;
++    wh_active boolean;
++BEGIN
++    IF TG_OP = 'INSERT' THEN
++        IF NEW.${s("Status")} <> 0 OR NEW.${s("Revision")} <> 1 THEN RAISE EXCEPTION 'a reservation starts active at revision 1'; END IF;
++        IF NEW.${s("CreatedAtUtc")} > transaction_timestamp() THEN RAISE EXCEPTION 'the creation time of a reservation is not in the future (review L-5: the 30-day maximum is measured from a real instant)'; END IF;
++        IF NEW.${s("ExpiresAtUtc")} <= transaction_timestamp() THEN RAISE EXCEPTION 'a reservation that is already expired cannot be created (review L-4)'; END IF;
++        SELECT i.[[Item.ItemType]], i.[[Item.IsLot]], i.[[Item.IsSerial]], i.[[Item.HasExpiry]], i.[[Item.IsActive]] INTO goods, is_lot, is_serial, has_expiry, item_active FROM [[Item.Table]] i WHERE i.[[Item.Id]] = NEW.${s("ItemId")};
++        IF goods IS DISTINCT FROM 1 OR item_active IS NOT TRUE THEN RAISE EXCEPTION 'only an active goods item can be reserved'; END IF;
++        IF is_lot OR is_serial OR has_expiry THEN RAISE EXCEPTION 'tracked items (lot, serial, expiry) cannot be reserved'; END IF;
++        SELECT w.[[Warehouse.IsActive]] INTO wh_active FROM [[Warehouse.Table]] w WHERE w.[[Warehouse.Id]] = NEW.${s("WarehouseId")};
++        IF wh_active IS NOT TRUE THEN RAISE EXCEPTION 'a reservation needs an active warehouse'; END IF;
++        RETURN NEW;
++    END IF;
++    IF NEW.${s("Id")} <> OLD.${s("Id")} OR NEW.${s("ItemId")} <> OLD.${s("ItemId")} OR NEW.${s("WarehouseId")} <> OLD.${s("WarehouseId")} OR NEW.${s("Quantity")} <> OLD.${s("Quantity")}
++       OR NEW.${s("PurposeReference")} IS DISTINCT FROM OLD.${s("PurposeReference")} OR NEW.${s("Reason")} IS DISTINCT FROM OLD.${s("Reason")} OR NEW.${s("IdempotencyKey")} IS DISTINCT FROM OLD.${s("IdempotencyKey")} OR NEW.${s("RequestFingerprint")} IS DISTINCT FROM OLD.${s("RequestFingerprint")}
++       OR NEW.${s("CreatedBy")} <> OLD.${s("CreatedBy")} OR NEW.${s("CreatedAtUtc")} <> OLD.${s("CreatedAtUtc")} OR NEW.${s("ExpiresAtUtc")} <> OLD.${s("ExpiresAtUtc")} THEN
++        RAISE EXCEPTION 'the item, warehouse, quantity, expiry and creation stamps of a reservation never change (a correction is a new reservation)'; END IF;
++    IF NEW.${s("Revision")} <> OLD.${s("Revision")} + 1 THEN RAISE EXCEPTION 'the revision of a reservation advances by one'; END IF;
++    IF OLD.${s("Status")} <> 0 THEN RAISE EXCEPTION 'a reservation that left the active state is final'; END IF;
++    -- review M-5: the database clock decides, never a caller-supplied timestamp
++    IF NEW.${s("Status")} = 2 AND transaction_timestamp() < OLD.${s("ExpiresAtUtc")} THEN RAISE EXCEPTION 'a reservation is marked expired at or after its expiry only'; END IF;
++    IF NEW.${s("ReleasedAtUtc")} > transaction_timestamp() OR NEW.${s("ReleasedAtUtc")} < OLD.${s("CreatedAtUtc")} THEN RAISE EXCEPTION 'the release time is not in the future and not before the creation'; END IF;
++    IF NEW.${s("Status")} NOT IN (1, 2) THEN RAISE EXCEPTION 'a reservation is released or marked expired only (no automatic consumption)'; END IF;
++    -- D-662 stale check in the database: a Q-R7 release must be named by the stored resolution record of the same position at the CURRENT revision of this reservation
++    IF NEW.${s("Status")} = 1 AND NEW.${s("ReleaseKind")} = 2 THEN
++        IF NOT EXISTS (SELECT 1 FROM ${R} y JOIN ${RI} x ON x.${ri("RequestId")} = y.${r("RequestId")} JOIN ${RQ} z ON z.${q("Id")} = y.${r("RequestId")}
++                       WHERE y.${r("Id")} = NEW.${s("ResolutionRef")} AND x.${ri("ReservationId")} = OLD.${s("Id")} AND x.${ri("RevisionAtSelection")} = OLD.${s("Revision")}
++                         AND z.${q("ItemId")} = OLD.${s("ItemId")} AND z.${q("WarehouseId")} = OLD.${s("WarehouseId")}) THEN
++            RAISE EXCEPTION 'a resolution release needs a stored resolution record of the same position that names this reservation at its current revision (resolution_stale)'; END IF;
++    END IF;
 +    RETURN NEW;
 +END;
 +$$;
-+CREATE FUNCTION ${v("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
++CREATE FUNCTION ${s("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
 +BEGIN
-+    RAISE EXCEPTION 'report design versions are immutable';
++    RAISE EXCEPTION 'reservations are never deleted (release them)';
 +END;
 +$$;
-+CREATE TRIGGER ${v("TrRow")} BEFORE INSERT ON ${V} FOR EACH ROW EXECUTE FUNCTION ${v("FnGuard")}();
-+CREATE TRIGGER ${v("TrUpdate")} BEFORE UPDATE ON ${V} FOR EACH ROW EXECUTE FUNCTION ${v("FnRefuse")}();
-+CREATE TRIGGER ${v("TrDelete")} BEFORE DELETE ON ${V} FOR EACH ROW EXECUTE FUNCTION ${v("FnRefuse")}();
-+CREATE TRIGGER ${v("TrTruncate")} BEFORE TRUNCATE ON ${V} FOR EACH STATEMENT EXECUTE FUNCTION ${v("FnRefuse")}();
++CREATE TRIGGER ${s("TrRow")} BEFORE INSERT OR UPDATE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnGuard")}();
++CREATE TRIGGER ${s("TrDelete")} BEFORE DELETE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnRefuse")}();
++CREATE TRIGGER ${s("TrTruncate")} BEFORE TRUNCATE ON ${S} FOR EACH STATEMENT EXECUTE FUNCTION ${s("FnRefuse")}();
 +
-+-- header and highest version agree at commit (A4): a version insert WITHOUT a header update must fail at commit, so the same check is also deferred on the version table
-+CREATE FUNCTION ${d("FnConsistent")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+DECLARE
-+    top integer;
-+    cur integer;
++-- Q-R7 selected reservations of a resolution REQUEST (the requester's chosen set, review D3-M1 b): one row per reservation with the revision it had at selection (the stale check compares it); INSERT-ONLY, inserted only in the request's own transaction.
++CREATE TABLE ${RI} (
++    ${ri("RequestId")} uuid NOT NULL,
++    ${ri("ReservationId")} uuid NOT NULL,
++    ${ri("RevisionAtSelection")} bigint NOT NULL,
++    CONSTRAINT ${ri("Pk")} PRIMARY KEY (${ri("RequestId")}, ${ri("ReservationId")}),
++    CONSTRAINT ${ri("FkRequest")} FOREIGN KEY (${ri("RequestId")}) REFERENCES ${RQ} (${q("Id")}),
++    CONSTRAINT ${ri("FkReservation")} FOREIGN KEY (${ri("ReservationId")}) REFERENCES ${S} (${s("Id")}),
++    CONSTRAINT ${ri("CkValues")} CHECK (${ri("RevisionAtSelection")} >= 1)
++);
++CREATE INDEX ${ri("IxReservation")} ON ${RI} (${ri("ReservationId")});
++CREATE FUNCTION ${ri("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 +BEGIN
-+    SELECT max(y.${v("Number")}) INTO top FROM ${V} y WHERE y.${v("DesignId")} = NEW.${d("Id")};
-+    SELECT x.${d("CurrentVersion")} INTO cur FROM ${D} x WHERE x.${d("Id")} = NEW.${d("Id")};
-+    IF top IS DISTINCT FROM cur THEN RAISE EXCEPTION 'the current version of a report design must be its highest version'; END IF;
-+    RETURN NULL;
++    IF TG_OP = 'INSERT' THEN
++        IF NOT EXISTS (SELECT 1 FROM ${S} a JOIN ${RQ} c ON c.${q("Id")} = NEW.${ri("RequestId")}
++                       WHERE c.${q("WrittenInXact")} = txid_current() AND a.${s("Id")} = NEW.${ri("ReservationId")} AND a.${s("ItemId")} = c.${q("ItemId")} AND a.${s("WarehouseId")} = c.${q("WarehouseId")}
++                         AND a.${s("Status")} = 0 AND a.${s("Revision")} = NEW.${ri("RevisionAtSelection")}) THEN
++            RAISE EXCEPTION 'a resolution selects an ACTIVE reservation of its own position at its current revision, in the transaction that wrote its request (resolution_stale; the requested set is frozen at the request's commit)'; END IF;
++        RETURN NEW;
++    END IF;
++    RAISE EXCEPTION 'the selected reservations of a resolution request are written once and never changed or deleted';
 +END;
 +$$;
-+CREATE FUNCTION ${v("FnConsistent")}() RETURNS trigger LANGUAGE plpgsql AS $$
-+DECLARE
-+    cur integer;
-+    top integer;
-+BEGIN
-+    SELECT x.${d("CurrentVersion")} INTO cur FROM ${D} x WHERE x.${d("Id")} = NEW.${v("DesignId")};
-+    SELECT max(y.${v("Number")}) INTO top FROM ${V} y WHERE y.${v("DesignId")} = NEW.${v("DesignId")};
-+    IF cur IS DISTINCT FROM top THEN RAISE EXCEPTION 'the current version of a report design must be its highest version'; END IF;
-+    RETURN NULL;
-+END;
-+$$;
-+CREATE CONSTRAINT TRIGGER ${v("TrConsistent")} AFTER INSERT ON ${V} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${v("FnConsistent")}();
-+CREATE CONSTRAINT TRIGGER ${d("TrConsistent")} AFTER INSERT OR UPDATE ON ${D} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${d("FnConsistent")}();
++CREATE TRIGGER ${ri("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${RI} FOR EACH ROW EXECUTE FUNCTION ${ri("FnGuard")}();
++CREATE TRIGGER ${ri("TrTruncate")} BEFORE TRUNCATE ON ${RI} FOR EACH STATEMENT EXECUTE FUNCTION ${ri("FnGuard")}();
 +`,
 +});
