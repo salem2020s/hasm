@@ -1,30 +1,39 @@
-# Consolidated owner request for the complete LW-BATCH1 assignment (2026-12-15)
+# LW-BATCH1: owner-request reconciliation against the canonical Batch 0 register (2026-12-15)
 
-ONE package. Nothing below is authorized by this document; each row names the exact artifact or answer needed and what stays fail-closed until then. Local does NOT wait for any row: it builds inert ports and in-memory implementations; Cloud integrates authorized SQL, wiring and registry after intake (no second refresh). Detail packages: `docs/strategy/mig/OWNER-AUTHORIZATION-PACKAGE.md`, `docs/strategy/mig/0055-DESIGN-RESOLUTION.md`, `docs/local-worker/LW-BATCH1-READINESS-MATRIX.md`.
+Supersedes the earlier version of this file, which listed questions that the register already answers (lead error, corrected by the owner on 2026-12-15). Authority order: `docs/strategy/batch0/QUESTION-REGISTER.md` (+ `ANSWER-REGISTER.md`), `OWNER-DECISIONS-OUTSTANDING.md`, `docs/DECISIONS.md` (D-634, D-637, D-640, D-646), approved reconciliation records. Older phase documents that still label a question OPEN are stale; the register wins. Nothing here authorizes SQL bytes, protected files, activation or professional sign-off.
 
-## A. Exact-hash migration authorizations (D-254, one reply per file; none requested until the generator, independent database review and PostgreSQL facts exist)
-| # | Artifact | Draft hash today | State | Needed before the request is sent |
-|---|---|---|---|---|
-| A1 | system 0049 migration-analysis access (`migration-analyst` preset, OQ-2 option a) | `d438ba00...0b4a` | draft header "DRAFT ... NOT authorized" retained (D-641); generator draft | generator + `--check` (protected `tools/schema`), `ApprovedTriggerSwitches` entry (protected), independent DB review |
-| A2 | company 0081 reversal dimension guard (PA-3) | `cae71c5a...` | draft | same + measured duration |
-| A3 | company 0089 audit upload evidence (V-58, additive partial index) | `bd013e2a...` | draft | locking/duration measured on a validation run |
-| A4 | system 0055 DR stores (identity R-1) | `e8705d29...` is VOID if the revised proposal is adopted | design resolved in docs; Opus security review in progress | adopted revised SQL, new hash, independent security review of the final bytes |
-| A5 | FX rate source (MIGRATION-REQUEST-1), reservations (MIGRATION-REQUEST-2), recurring template, report designer persistence, stage persistence, cheque forward-fixes | none | NOT drafted | owner questions in section C first |
+## 1. Previously approved (ACCEPTED-APPROVED): implement now
+Q-INV-005 (Q-R1..Q-R6 reservations), Q-SAL-001 (Q-S1..Q-S10; Q-S9 superseded by D3/D-640), Q-SAL-007/008/009, Q-FX-001 (rounding residual clearing), Q-FX-002 (rate sources and types), Q-FX-009, Q-FX-010, Q-AR-001, Q-CASH-001/003/009, Q-MIG-004 (twelve topics), Q-INV-008/009, Q-IDN-005 (emergency account, DR custodians bootstrap), D1-D9 (D-634).
 
-## B. Protected-file instructions (one consolidated instruction, requested only with the artifacts)
-`.github/workflows/backend.yml` `--check` line for the new generators, `ApprovedTriggerSwitches` entry, `tools/schema` generator additions; DP-02 registry lines for Local's PostgreSQL classes (`ControlConfigurationReaderTests` 3, `MigrationReferenceDataReaderTests` 2; header total recomputed at edit time) are covered by the standing DP-02 authorization after intake and independent review, no per-edit instruction.
+## 2. Accepted recommended answers: proceed under the recorded authority
+Q-INV-002 (3.8C complete without reservations; separate reservations phase = Q-R9), Q-FX-007, Q-FX-008 (presentation currency 3.24, FX-5), Q-AR-004/005/006/009, Q-SAL-002/003/005/006, Q-ADM-002/005/007/010, Q-MIG-005/008/010, Q-IDN-004/006.
 
-## C. Owner decisions (genuinely owner-reserved)
-1. 0055: names of the three DR custodians; key ceremony; acceptance (or replacement) of the trust-on-first-use first-key registration residual (Opus security review M-2).
-2. DP-04 (receivable control account) and D-322 per-company recognition policy: unblocks the production `IAllocatableDocumentTypes` (CX6-PROVIDERS.md).
-3. Q-FX-003, Q-FX-006, DP-22 (rate evidence), PHASE-3.18-OPEN-QUESTIONS 1-5: FX schema and the FX run codes.
-4. Q-R1..Q-R9 (reservations; Q-R7 interaction with negative stock): reservations schema and costing guard.
-5. DP-05, DP-14 (migration stage persistence), OQ-1 of M2b, DP-24 closure.
-6. Notification Center scope (`OWNER-2026-12-11-NOTIFICATION-CENTER`), TR-4.6-AUDIT-EXPORT-GOVERNANCE.
-7. Q-CASH-005/006 (cheque forward-fix migrations), Q-CHQ-4/5 (cheque policy approval), V-36/V-37 (reconciliation close/reopen design).
-8. D-214 gates (DP-11, Q-ACC-001): per-gate explicit instruction after per-gate accounting and security reviews bound to the exact head; required for LW-M28/M29 and posting QA. Never delegated.
-9. Preset grants for the new catalogue-only codes (operational presets), each under its own exact-hash authorization; D9 research package; ui-001/win-007 design gates; native Windows/Linux/Tauri evidence on the owner machine.
-10. Licensing activation blocker D-569 stays until High/Medium findings are resolved and an independent exact-head re-review exists.
+## 3. Accepted conditional answers: implement within the binding conditions of the register entry
+| Entry | Direction (binding conditions are in the register "Reconciled" line) | Implementation consequence for Local's chain |
+|---|---|---|
+| Q-INV-006 (Q-R7) | stock-reducing posting respects reservations; mandatory reversals via explicit authorized audited resolution (D-646 refinement) | design the reversal-conflict workflow; independent accounting review |
+| Q-FX-004 / Q-FX-005 (FX-1, FX-2) | delta revaluation default; explicit approved monetary classification, fail closed | inert FX schema/contracts |
+| Q-FX-011 | replacement of the year-end foreign-balance guard | exact-hash artifact (section 5) |
+| Q-CASH-004/005/006 (Q-CHQ-1..3) | A for identity if schema allows else service check + forward fix; re-presentation configurable, default OFF; outgoing Returned/Stopped audited | forward-fix migration (0071 rule function, log CHECK, trigger) as an exact-hash artifact |
+| Q-CASH-007 (Q-CHQ-4/5) | cheque permission codes and policy maker-checker | codes exist catalogue-only (D-642); preset grants later |
+| Q-MIG-001 | OQ-1 option C (control accounts must agree; fail closed) | per-company versioned mapping (D-322 / DP-04) |
+| Q-MIG-002 | OQ-2 option (a), dedicated preset, confirmed | 0049 artifact (section 5) |
+| Q-ACC-015 (V-12) | option A (base-only correction document, mapped rounding account, maker-checker, no auto write-off); release gate | design + implement behind gates |
+| Q-AR-002 / Q-AR-003 / Q-AR-008 | allocation codes (done D-637/638); advances; bad debts | per entry |
+| Q-SAL-004 (D3) | tracked-item sales/deliveries/returns in Release 1, activation gated | T-SAL-004 after prerequisites |
+| Q-ADM-001/003 | preset roles, default approval policies | preset matrix artifact (section 5) |
 
-## D. What the owner does operationally
-The refresh commands (`LW-BATCH1-REFRESH.md`) and keeping the console log of Local's first long run (see `EXECUTION-STOP-RCA-2026-12-15.md`).
+## 4. Missing technical evidence: obtain by implementation and tests (NOT owner questions)
+Measured duration/locking of company 0081 and 0089 (V-58), reservation concurrency and bypass tests (Q-R8), PostgreSQL facts for every new class, Local's registry lines (DP-02, after intake), route and permission conformance, the D-214 test-only composition (in progress), rate-source evidence structure.
+
+## 5. Exact-hash or protected-file authorization: prepare the artifact, request only when it exists
+System 0049 (Q-MIG-003), 0055 (design resolved, Opus review closed except confirmation; revised bytes), company 0081 (Q-CASH-002 PA-3), 0089 (V-58), recurring template (Q-CDF-014), designer persistence, FX rate source, reservations, cheque forward fixes (Q-CASH-004/005/006), stage persistence/M4b-M11 (Q-MIG-009), preset matrix and grants (Q-ADM-001/003, Q-AR-002, Q-ACC-008 C), Q-FX-011, Q-INV-004/007, Q-IDN-001/002, protected CI lines (`backend.yml --check`, `ApprovedTriggerSwitches`, `tools/schema`). Each one separately, with generated bytes, independent review bound to the head and the lead's final number allocation (Q-ADM-010).
+
+## 6. External professional or legal evidence: limitation preserved (D9)
+Q-FX-003 (IAS 29; D2), Q-FX-006 (lack of exchangeability and Syrian rate source; evidence, no invented source), Q-TAX-001/002 (tax regime and rounding: configurable, no legal default claimed), Q-AR-007 (set-off), Q-CASH-008 (cheque endorsement), Q-UI-001/002, specialist sign-offs V-13/V-48. Implementation proceeds configurable and fail-closed; no compliance claim.
+
+## 7. Genuinely unanswered owner questions relevant to Local: NONE
+Checked against the register: every question previously listed to the owner today has a recorded answer, an accepted direction with binding conditions, an exact-artifact step or an external-evidence limitation. Not Local-relevant but still OPEN in the register: Q-IDN-002 (least-privilege mechanism for security-notice mark-read, OWNER-AUTHORIZATION, before activation, mechanism not yet drafted), Q-ADM-011 (owner Windows/WSL validation run), the D8 commercial items. They block no Local milestone.
+
+## Disposition of the items I wrongly listed earlier
+Q-R1..R9 -> sections 1, 2, 3 (Q-INV-005, Q-INV-002, Q-INV-006). FX-1..5 -> sections 1-3 (Q-FX-001/002/004/005/008) and 6 (Q-FX-006). OQ-1/OQ-2/DP-04/05/14 -> Q-MIG-001/002/003. DP-24 -> `T-QA-004` load-test environment only (owner-provided environment, not an LW milestone dependency). Q-CHQ-1..5 -> Q-CASH-004..007. Q-SAL-001/Q-PT -> approved (Q-SAL-001, D3). Q-TAX-002 -> section 6. Q-ACC-015 -> section 3. Notification Center scope and audit export routing -> decided by D-576 and D-646. Reconciliation close/reopen -> D-646 (design). 0055 custodians -> deployment decision (D-646), Q-IDN-005 approved. D-214 -> Q-ACC-001 staged instruction, section 5 (per-gate, at ACT).
