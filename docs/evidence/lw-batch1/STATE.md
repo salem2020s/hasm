@@ -18,8 +18,8 @@ FRONTEND-VALIDATION-REQUEST: none
 | (old M17 row) | | | | contract docs/api-contracts/lw-open-items-export.md, WIRING-REQUEST and PERMISSION-NOTES written |
 | LW-M19 | DELIVERED-VALIDATED (inert; partial by blockers N-8) | M-A readers+runner+endpoint, M-B closing-rate confirmation, M-C reservations | see VALIDATION.md; MIGRATION-REQUEST-1/2, WIRING/PERMISSION/PG-REGISTRY requests in lw-m19/ |
 | LW-M20 | PARTIAL (M-A, M-B delivered as evidence; M-C..G blocked, N-9) | lw-m20/TRACEABILITY-REFRESH.md, T-QA-005-SCENARIO-SPEC.md, CLOUD-REQUESTS.md | docs only; no build impact |
-| LW-M21 | PARTIAL: M-D inert allocation write seam delivered (commit 923fc61d9; 9 unit + 3 Api pin tests passed; PG behavioural test open, N-17); M-B contract check done, M-C PG results (13/13) partial, M-A BLOCKED (N-26) | contract docs/api-contracts/lw-allocation-writes.md, lw-m21/*-REQUEST.md | no gate opened |
-| LW-M22 | BLOCKED (N-15, N-25) | schema-free ports only; none defined without the register | |
+| LW-M21 | PARTIAL: M-D inert allocation write seam (D-637 corrected: approval fail-closed via IAllocationApprovalAuthority; unit 11/11, Api 3/3, PG AllocationWriteSeamTests 1/1); M-B contract check done; M-C 8 more Lw14 PG classes pass, CommercialPrintSourceTests 4/5 (N-27, Cloud test-helper defect); M-A: catalogue and labels already on base, only Cloud registration remains (N-26) | contract docs/api-contracts/lw-allocation-writes.md, lw-m21/*-REQUEST.md | no gate opened |
+| LW-M22 | PARTIAL: M-D sales return eligibility (unit 6/6), M-F tracked return rule (unit 5/5), both pure and inert; M-A persistence blocked by absent 0077 (N-15), M-B needs T-TAX-001, M-G Cloud trigger; the rest already on base (N-25) | no journal shapes invented | |
 | LW-M23 | PARTIAL: M-C inert cheque write seam; M-E settlement planner (unit 6/6); M-A, M-B, M-D in-memory ports next; M-F needs Q-ACC-010/011 review (N-25) | in-memory ports only; lw-m23/WIRING-REQUEST.md | |
 | LW-M24 | BLOCKED (N-23: every milestone needs SQL/schema or unbuilt M23 M-D) | schema-free analysis only; none remains | |
 | LW-M25 | PARTIAL: M-A scheduler sweep + lease port + in-memory lease (commit 664bfe0a4; Lw25 9/9 passed); M-B..M-D BLOCKED (N-24) | N-16 | |
@@ -28,7 +28,8 @@ FRONTEND-VALIDATION-REQUEST: none
 
 ## Continuation of 2026-12-15 (LEAD-UNLOCK: LW-M15 R-2 R-3, LW-M18 M-B, LW-M20 M-C)
 - LW-M15 R-2 DONE: `docs/api-reference/GLOSSARY.md` (51 terms, generated from docs/QA/GLOSSARY.md by tools/gen-glossary.js). No human Arabic sign-off claimed; Q-UI-001 and Q-UI-002 stay OPEN.
-- LW-M15 R-3 STARTED, 1 of the group files done: request-field table of `cash/cash-accounts.md`. The other group files have no request-field section yet (R-3 is open and optional; counted from this checkout: none of the other 38 group files (39 files under the six group folders) have one). Route and permission recounts wait for the refreshed base.
+- LW-M15 R-3 IN PROGRESS, 4 of 39 group files done (cash-accounts, party-roles, cost-centers, branches); 35 remain.
+- (earlier note) request-field table of `cash/cash-accounts.md`. The other group files have no request-field section yet (R-3 is open and optional; counted from this checkout: none of the other 38 group files (39 files under the six group folders) have one). Route and permission recounts wait for the refreshed base.
 - LW-M18 M-B DONE as evidence: `lw-m18/T-QA-003-INVARIANTS-MATRIX.md` (8 invariants: 4 EXISTING, 4 PARTIAL; 10 scenarios: 6 EXISTING, 4 PARTIAL; gaps G-1..G-8 with reproductions), pinned by `Lw18/InvariantMatrixConformanceTests` (2 passed). Final acceptance owner-reserved.
 - LW-M20 M-C DONE as procedure and pin: `lw-m20/T-QA-006-DRILLS.md`, `Lw20/RestoreDrillProcedurePinTests` (8 passed); reference PG classes CompanyRestoreIsolationTests 2/2 and PhysicalNamingAcceptanceTests 3/3 passed (local gate, subset). No drill executed; real validation is Cloud's.
 - Also run: unit ReferenceConformance 12/12, Api ReferenceConformance 5/5 (after the doc edits). Full unit and api suites were not re-run in this step.
