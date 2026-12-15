@@ -42,7 +42,9 @@ function Get-WorkerState {
     [pscustomobject]@{ Head=$head; Base=$base; Dirty=[bool]((Wsl-Git @('status','--porcelain','--untracked-files=all')).Trim()) }
 }
 function Get-RemoteHead {
-    $line = (Win-Git @('ls-remote','--exit-code','origin',$branch)).Trim()
+    # A new V4 delivery branch does not yet exist. Distinguish an empty successful listing from a failed remote query.
+    $line = (Win-Git @('ls-remote','origin',$branch)).Trim()
+    if (-not $line) { return '' }
     if ($line -cnotmatch '^([0-9a-f]{40})\s+refs/heads/local/LW-V4$') { throw 'Unexpected remote branch response' }
     return $Matches[1]
 }
@@ -101,8 +103,11 @@ function Publish-Delivery {
     if ((Win-Git @('rev-parse',$ref)).Trim() -cne $ApprovedHead) { throw 'Intake ref mismatch' }
     $remote = Get-RemoteHead
     if ($remote -ceq $ApprovedHead) { Write-Host "ALREADY_PUBLISHED $remote"; return }
-    $null = Win-Git @('fetch','--no-tags','origin',$branch)
-    $null = Win-Git @('merge-base','--is-ancestor',$remote,$ApprovedHead)
+    if ($remote) {
+        $null = Win-Git @('fetch','--no-tags','origin',$branch)
+        $null = Win-Git @('merge-base','--is-ancestor',$remote,$ApprovedHead)
+    }
+    # First publication creates only local/LW-V4. All pushes remain non-force and exact-head approved.
     $null = Win-Git @('push','origin',"$($ApprovedHead):$($branch)")
     if ((Get-RemoteHead) -cne $ApprovedHead) { throw 'Remote verification mismatch' }
     Write-Host "PUBLISHED_VERIFIED $ApprovedHead"
@@ -119,7 +124,7 @@ function Wake-Worker {
     $json = [ordered]@{nonce=$nonce;base=$ApprovedBase;head=$ApprovedHead;resolved=@($Resolved)} | ConvertTo-Json -Compress
     [IO.File]::WriteAllText($temp,$json,(New-Object System.Text.UTF8Encoding($false)))
     $null = Wsl-Run @('mv','-f','--',"$kit/tasks/LW-V4.resume.$nonce.tmp","$kit/tasks/LW-V4.resume.json")
-    Write-Host "RESUME_EVENT_WRITTEN $nonce (requires V08 already in dependency wait; no permission change)"
+    Write-Host "RESUME_EVENT_WRITTEN $nonce (requires V09 already in dependency wait; no permission change)"
 }
 if ($Watch -and $Mode -ne 'Stage') { throw '-Watch is allowed only with Stage' }
 $null = New-Item -ItemType Directory -Force -Path $backup
