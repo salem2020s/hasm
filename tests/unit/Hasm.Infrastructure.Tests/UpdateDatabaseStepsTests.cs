@@ -580,6 +580,138 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.DoesNotContain(UpdateForwardResume.CommandName, UpdateApplyCommands.Commands);      // not one of the three wired commands: Cloud dispatches it
     }
 
+    // ---------------------------------------------------------------- LB-1 (h) commit and release
+
+    private sealed class FakeInstaller : IUpdateTrustInstaller
+    {
+        public readonly List<int> Installed = []; public bool Fail;
+        public Task InstallAsync(UpdateTrust candidate, CancellationToken ct) { if (Fail) throw new IOException("disk"); Installed.Add(candidate.Version); return Task.CompletedTask; }
+    }
+
+    private UpdateTrust TrustV(int v) => new(v, [new TrustedUpdateKey(publisher.Id, publisher.Pem, UpdateKeyStatus.Active)]);
+    private static string[] CommitArgs(Rig r, string verb = "update-commit", string op = "admin.one") => [verb, "--state-dir", r.State, "--operator", op];
+
+    private async Task<Rig> AppliedRig()
+    {
+        var r = NewRig();
+        Assert.Equal(UpdateRunResult.Applied, await Engine(r).RunAsync(Ctx(r)));
+        return r;
+    }
+
+    [Fact]
+    public async Task Commit_installs_the_successor_trust_list_first_then_writes_the_record_and_the_audit_event()
+    {
+        var r = await AppliedRig(); var inst = new FakeInstaller();
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r), o, e, new UpdateCommitPorts(TrustV(1), TrustV(2), inst, r.Audit)));
+        Assert.Equal([2], inst.Installed);
+        Assert.Equal(UpdateOutcome.Committed, new UpdateApplyJournal(r.State).Observe().Outcome);
+        var ev = r.Audit.Events.Last();
+        Assert.Equal(UpdateAuditEvents.UpdateCommitted, ev.Code);
+        Assert.Contains($"id={new UpdateApplyJournal(r.State).Read().Records[0].Detail.Split(';')[0][3..]};by=admin.one;trust=2", ev.Detail);
+    }
+
+    [Fact]
+    public async Task A_trust_regression_or_a_failing_installer_leaves_the_update_Applied_and_uncommitted()
+    {
+        var r = await AppliedRig(); var inst = new FakeInstaller();
+        using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e, new UpdateCommitPorts(TrustV(3), TrustV(2), inst, r.Audit)));     // lower version
+        Assert.Contains("trust_list_regression", e.ToString());
+        Assert.Empty(inst.Installed);
+        var changed = new UpdateTrust(1, [new TrustedUpdateKey(publisher.Id, publisher.Pem, UpdateKeyStatus.Retired, Created)]);
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e2, new UpdateCommitPorts(TrustV(1), changed, inst, r.Audit)));   // same version, changed key status
+        Assert.Contains("trust_list_regression", e2.ToString());
+        using var e3 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e3, new UpdateCommitPorts(TrustV(1), TrustV(2), new FakeInstaller { Fail = true }, r.Audit)));
+        Assert.Contains("file_unreadable", e3.ToString());
+        Assert.Equal(UpdateOutcome.Applied, new UpdateApplyJournal(r.State).Observe().Outcome);
+        Assert.DoesNotContain(r.Audit.Events, x => x.Code == UpdateAuditEvents.UpdateCommitted);
+    }
+
+    [Fact]
+    public async Task Commit_is_refused_unless_Applied_and_twice_and_an_audit_outage_does_not_undo_it()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system";
+        Assert.Equal(UpdateRunResult.RolledBack, await Engine(r).RunAsync(Ctx(r)));
+        using var e1 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e1, new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit)));
+        Assert.Contains("update_not_applied", e1.ToString());
+        var r2 = await AppliedRig(); r2.Audit.FailOnCode = UpdateAuditEvents.UpdateCommitted;
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r2), new StringWriter(), e2, new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r2.Audit)));
+        Assert.Contains("audit_write_failed", e2.ToString());
+        Assert.Equal(UpdateOutcome.Committed, new UpdateApplyJournal(r2.State).Observe().Outcome);
+        using var e3 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r2), new StringWriter(), e3, new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r2.Audit)));
+        Assert.Contains("update_already_committed", e3.ToString());
+    }
+
+    [Fact]
+    public async Task Release_drops_only_the_owned_copies_removes_the_marker_archives_the_journal_and_audits()
+    {
+        var r = await AppliedRig();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), new StringWriter(), new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit)));
+        foreach (var t in FakeOps.All) Assert.True(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(r.Id, t.LiveName)));      // the copies exist until released
+        var id = r.Id;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), o, e, new UpdateReleasePorts(r.Ops, r.Audit)));
+        foreach (var t in FakeOps.All) { Assert.False(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(id, t.LiveName))); Assert.Equal("migrated", r.Ops.Dbs[t.LiveName].Data); }   // live untouched
+        Assert.False(File.Exists(Path.Combine(r.State, UpdateFileSteps.MarkerName)));
+        Assert.False(File.Exists(Path.Combine(r.State, UpdateApplyJournal.FileName)));
+        Assert.True(File.Exists(Path.Combine(r.State, $"update-journal-{id}.archived.jsonl")));               // archived, never deleted
+        Assert.Equal(UpdateAuditEvents.UpdateReleased, r.Audit.Events.Last().Code);
+        // the next update may begin: the journal is empty again
+        Assert.Equal(0, new UpdateApplyJournal(r.State).Observe().Records);
+    }
+
+    [Fact]
+    public async Task Release_refuses_an_uncommitted_update_a_foreign_marker_and_a_copy_that_is_not_ours_and_is_idempotent()
+    {
+        var r = await AppliedRig();
+        using var e1 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e1, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("update_not_committed", e1.ToString());
+        UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), new StringWriter(), new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit));
+        r.Ops.Dbs[UpdateDbNaming.CopyName(r.Id, FakeOps.All[0].LiveName)].Owner = null;             // a copy that lost our mark
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e2, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("copy_not_owned", e2.ToString());
+        Assert.True(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(r.Id, FakeOps.All[0].LiveName)));   // never dropped
+        Assert.True(File.Exists(Path.Combine(r.State, UpdateApplyJournal.FileName)));                  // nothing archived
+        r.Ops.Dbs[UpdateDbNaming.CopyName(r.Id, FakeOps.All[0].LiveName)].Owner = r.Id;
+        File.WriteAllText(Path.Combine(r.State, UpdateFileSteps.MarkerName), Guid.NewGuid().ToString("N") + "\n");
+        using var e3 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e3, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("update_in_progress", e3.ToString());
+        File.WriteAllText(Path.Combine(r.State, UpdateFileSteps.MarkerName), r.Id + "\n");
+        // a first release that dropped some copies and then stopped is simply re-run
+        r.Ops.Dbs.Remove(UpdateDbNaming.CopyName(r.Id, FakeOps.All[1].LiveName));
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), new StringWriter(), new UpdateReleasePorts(r.Ops, r.Audit)));
+    }
+
+    [Fact]
+    public void Commit_and_release_arguments_are_strict_and_the_commands_refuse_when_not_wired()
+    {
+        var abs = Path.GetFullPath(root);
+        Assert.NotNull(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", "admin.one"]));
+        Assert.NotNull(UpdateCommitRelease.Parse(["update-release", "--state-dir", abs, "--operator", "a@b"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", "rel", "--operator", "x"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", "bad;login"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", "a b"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", new string('a', 65)]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-apply", "--state-dir", abs, "--operator", "x"]));
+        using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(["update-commit", "--state-dir", abs, "--operator", "x"], new StringWriter(), e, null));
+        Assert.Contains("update_apply_not_wired", e.ToString());
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(["update-release", "--state-dir", abs, "--operator", "x"], new StringWriter(), e2, null));
+        Assert.Contains("update_apply_not_wired", e2.ToString());
+        Assert.DoesNotContain(UpdateCommitRelease.CommitName, UpdateApplyCommands.Commands);
+    }
+
     // ---------------------------------------------------------------- fail closed
 
     [Fact]
