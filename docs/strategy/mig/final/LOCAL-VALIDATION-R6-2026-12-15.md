@@ -6,9 +6,9 @@ Status: PROCEDURE for the owner's local WSL environment (owner decision 2026-12-
 | Run | Branch | Full commit SHA | Contents |
 |---|---|---|---|
 | base | `feature/batch-1-2-cloud` @ `4b558a2e1f24c6bee0275d0cb8f14eb3bcecc193` | `4b558a2e1f24c6bee0275d0cb8f14eb3bcecc193` | integration line incl. the AllocationWriteSeamTests fix |
-| A | `validation/r6-run-a` | `b530e3c8866694cc09c9462f27bb76e4ef7bdb5a` | base + S6 delta-8 patch + 7 DP-02 registry lines |
-| B | `validation/r6-run-b` | `6441ce214c4a4d5b672ccd01768e932dcffa13c8` | A + patches 0077..0082 + `integration-pins-0077-0082` + `pg-tests-0077-0082` + `pg-tests-qr7-guard` + `pg-tests-resv-resolution-store` + `pg-tests-n4-entity-lookup` + `pg-tests-local-v2-m1` + registry lines (3863 total) |
-Check `git rev-parse HEAD` equals the SHA before anything else. Never merge, rebase or push these; never run on port 5432.
+| A | `validation/r6-run-a` | `7c17c20d9091870a8c1007efdbdcf0fba094fe86` | base + S6 delta-8 patch + 7 DP-02 registry lines |
+| B | `validation/r6-run-b` | `18b3bbb681c284c7561d34826648bff82ace868c` | A + patches 0077..0082 + `integration-pins-0077-0082` + `pg-tests-0077-0082` + `pg-tests-qr7-guard` + `pg-tests-resv-resolution-store` + `pg-tests-n4-entity-lookup` + `pg-tests-local-v2-m1` + registry lines (3863 total) |
+SHAs of 2026-12-15 after the D-668 stale-reference correction (commit `910d68109`, branch `claude/d668-stale-test-refs`, integration head `269cfb80`): the first pair of run SHAs (`b530e3c8…`, `6441ce21…`) is SUPERSEDED (one unit test read the pre-renumbering candidate name; only a test path and two messages changed, no SQL or hashed patch byte). Check `git rev-parse HEAD` equals the SHA before anything else. Never merge, rebase or push these; never run on port 5432.
 
 ## 2. Verified hashes (computed from the branch files, equal to r6 section 9)
 SQL (src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations): 0076 `3e079def…c9c6` (full `3e079defbcf2c6344f88de514312792002384f2a354cf34b59080ac29c3ea9c6`), 0077 `2cefaa6aecb24905c5cdfa35befaf3b09e098cea7a902a492de1d9d89284a46f`, 0078 `13e8f2bad50009cd211e182b3292773144c73c8bc49cc7f601f488292d9ebb08`, 0079 `9f07a9ceea91190c16b5f7a917f1176b00356709e5f0a96a6aef7f3baea37c62`, 0080 `cca099fa81dfcdbd287b36999ef6d89668c41ab836914b80c993e927c1c7002f`, 0081 `986b996db440232f1e762b4101d2e09b0819485d030ec4227817e37e469a9258`, 0082 `736b5420ad0b257daa2b8c40a65ec47ffbe70c9e5a9782ba68f49a21930c5d2f`.
