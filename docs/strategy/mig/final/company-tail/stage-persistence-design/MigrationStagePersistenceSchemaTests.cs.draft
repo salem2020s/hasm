@@ -7,7 +7,7 @@
 //  M2 add an extra edge (for example Approve 3 -> 3)                              -> The_edge_set_of_the_event_guard_equals_the_machine_edge_set_exactly
 //  M3 Withdraw no longer preparer-only (drop 8 from IN (1, 7, 8))                 -> The_actor_rules_of_the_event_guard_match_the_machine
 //  M4 apply gate only on Accept                                                    -> The_apply_gate_refuses_apply_and_accept
-//  M8 the REPEATABLE READ refusal removed from either guard                    -> The_version_guard_refuses_origin_two_and_the_check_ties_origin_to_the_request_link (both guards scanned) and the PG fact A_repeatable_read_transaction_cannot_create...
+//  M8 the isolation refusal removed from either guard, or weakened back to REPEATABLE READ only (<> 'read committed' required)                    -> The_version_guard_refuses_origin_two_and_the_check_ties_origin_to_the_request_link (both guards scanned) and the PG fact A_repeatable_read_transaction_cannot_create...
 //  M9 an extra OR-part in the edge list, such as (NEW.action = 2 AND true)        -> The_edge_set_of_the_event_guard_equals_the_machine_edge_set_exactly (every part must match the shape in full)
 //  M10 the stage-side advisory lock moved after the profile read                   -> PostgreSQL fact ..._serialised_by_the_advisory_lock_in_both_orders (order 2); the unit fact pins the lock first
 //  M5 origin 2 allowed beyond the first version / origin 2 not refused             -> The_version_guard_refuses_origin_two_and_the_check_ties_origin_to_the_request_link
@@ -196,10 +196,10 @@ public sealed class MigrationStagePersistenceSchemaTests
         Assert.Matches(new Regex($@"BEGIN\s+IF NEW\.{o} = 2 THEN RAISE EXCEPTION 'profile_bootstrap_not_enabled"), g);                                                             // FIRST statement of the guard
         Assert.Contains("pg_advisory_xact_lock(-9005555585014814909)", g);
         Assert.Contains("pg_advisory_xact_lock(-9005555585014814909)", StageGuard);
-        // the lock is followed (before any read of the profile or the open stages) by the REPEATABLE READ refusal, in BOTH guards; the stage guard takes it before reading the profile in force again
+        // the lock is followed (before any read of the profile or the open stages) by the refusal of every isolation level but READ COMMITTED, in BOTH guards; the stage guard takes it before reading the profile in force again
         foreach (var guard in new[] { g, StageGuard })
         {
-            Assert.Matches(new Regex(@"pg_advisory_xact_lock\(-9005555585014814909\);\s+IF current_setting\('transaction_isolation'\) = 'repeatable read' THEN RAISE EXCEPTION 'profile_lock_needs_read_committed"), guard);
+            Assert.Matches(new Regex(@"pg_advisory_xact_lock\(-9005555585014814909\);\s+IF current_setting\('transaction_isolation'\) <> 'read committed' THEN RAISE EXCEPTION 'profile_lock_needs_read_committed"), guard);
         }
         var insertBranch = StageGuard[StageGuard.IndexOf("IF TG_OP = 'INSERT' THEN", StringComparison.Ordinal)..];
         Assert.True(insertBranch.IndexOf("pg_advisory_xact_lock", StringComparison.Ordinal) < insertBranch.IndexOf($"SELECT x.{Vr.Profile} INTO inforce", StringComparison.Ordinal));
