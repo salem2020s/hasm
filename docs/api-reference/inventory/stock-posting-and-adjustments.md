@@ -13,6 +13,22 @@ Status: WIRED as mapped (`MapStockPostingEndpoints`, `src/backend/Hasm.Api/Compa
 | POST | /api/v1/company/stock-adjustments/{id}/posting | `company.stockdocs.post` (warehouse) | 200 adjustment body with `posting{...}` | 400, 403, 404, 409 | body `{lines[]{lineNo,amount}}` for surplus lines, 512 KiB; idempotent; no `If-Match` (`:30`, `:73-79`; service `:534`) |
 | POST | /api/v1/company/stock-adjustments/{id}/reversal | `company.stockdocs.reverse` (warehouse) | 200 adjustment body | 400, 403, 404, 409 | body `{effectiveDate,reason}`; once (`:81-86`; service `:537`) |
 
+## Request fields (errors answer `400 validation_failed` with `fields[{field,code}]`)
+### Posting POST bodies `{lines[]{lineNo,amount}}` (record `StockPostInput`; `StockPosting.cs:134-154`, `ReadSourceAmounts`)
+| Case | Rule and codes |
+|---|---|
+| a document that is NOT a receipt (issue, transfer) | no amounts may be sent: any entry gives `lines` `amounts_not_allowed` (`:139`) |
+| a receipt | every document line needs an entered amount exactly once: a null item gives `lines[i]` `required`; a `lineNo` that is not on the document gives `lines[i].lineNo` `line_not_found`; `amount` required (`required`) and not negative (`negative_amount`, zero is allowed by this check); a repeated line gives `lines[i].lineNo` `duplicate_line`; a missing line gives `lines` `amount_required_for_every_line` (`:143-152`) |
+| precision | an amount with more decimals than the base currency allows, or an invalid amount, gives `lines` `amount_precision_exceeded` or `invalid_amount` (`:165`) |
+
+### Reversal POST bodies `{effectiveDate,reason}` (record `StockReverseInput`, `StockPosting.cs:42`; document reversal `StockPosting.Reversal.cs:53-63`, adjustment reversal `StockAdjustment.cs:417-423`)
+| Field | Rule and codes |
+|---|---|
+| `effectiveDate` | required (`required`), `yyyy-MM-dd` (`invalid_date`) |
+| `reason` | required after trimming (`required`); at most 500 characters (`too_long`); no control characters (`invalid_characters`) (the document reversal is read; the adjustment reversal shows the same first checks and its remaining lines were NOT re-read) |
+
+The stocktake adjustment POST binds no body (the revision is the `If-Match`; `StockAdjustmentEndpoints.cs:58-63`).
+
 ## Concurrency
 Stock document posting uses `If-Match`. An adjustment is immutable, so its posting and reversal are fenced by their own uniqueness and the company stock lock instead of a revision (`StockAdjustmentEndpoints.cs:25-26`).
 
