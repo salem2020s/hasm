@@ -74,7 +74,7 @@ public interface IReservationResolutionUnit
     Task<ReservationResolution?> GetResolutionAsync(Guid id, CancellationToken ct);
     /// <summary>True when a request for the reversal exists that has no approval row yet (application check under the position lock; 0079 has no unique index for it).</summary>
     Task<bool> PendingRequestExistsAsync(string reversalRef, CancellationToken ct);
-    /// <summary>Inserts the request (insert-only, never updated) and its audit event.</summary>
+    /// <summary>Inserts the request AND its selected-reservation rows (the frozen set with revisions; insert-only, never updated) and its audit event.</summary>
     Task InsertRequestAsync(ReservationResolution request, ReservationAuditEntry audit, CancellationToken ct);
     /// <summary>Inserts the approval row (insert-only, unique per request; false when one exists) BEFORE any release; the reservation's resolution_ref is the APPROVAL id.</summary>
     Task<bool> InsertApprovalAsync(Guid requestId, Guid approvalId, Guid approver, ReservationAuditEntry audit, CancellationToken ct);

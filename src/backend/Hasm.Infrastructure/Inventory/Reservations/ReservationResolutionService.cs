@@ -35,7 +35,7 @@ public sealed class ReservationResolutionService
     {
         if (!_gate.Enabled) return Conflict<ReservationResolution>(ReservationResolutionCodes.NotEnabled);
         if (req is null) return Bad<ReservationResolution>("body", "required");
-        if (string.IsNullOrWhiteSpace(req.ReversalRef) || req.ReversalRef.Length > 200) return Bad<ReservationResolution>("reversalRef", "invalid");
+        if (string.IsNullOrWhiteSpace(req.ReversalRef) || req.ReversalRef.Length > 200 || req.ReversalRef.Trim() != req.ReversalRef) return Bad<ReservationResolution>("reversalRef", "invalid");
         var allowed = await _access.WarehousesAsync(user, company, ReservationResolutionPermissions.Request, ct);
         if (allowed is null || allowed.Count == 0) return Denied<ReservationResolution>();
         var reason = req.Reason?.Trim();

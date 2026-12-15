@@ -58,6 +58,8 @@ internal sealed class FakeResolutionStore : IReservationResolutionStore
         public Task<bool> ReleaseForResolutionAsync(Guid rid, long rev, Guid approvalId, Guid actor, string reason, ReservationAuditEntry a, CancellationToken ct)
         {
             if (++_released > s.FailReleaseAfter) throw new InvalidOperationException("boom");
+            // 0079: resolution_ref is a foreign key to an existing APPROVAL id (never the request id)
+            if (!s.Resolutions.Values.Any(x => x.ApprovalId == approvalId)) return Task.FromResult(false);
             if (!s.Rows.TryGetValue(rid, out var r) || s.LoseCas.Contains(rid) || (s.CasStrict && (r.Status != ReservationStatus.Active || r.Revision != rev))) return Task.FromResult(false);
             s.Rows[rid] = r with { Status = ReservationStatus.Released, Revision = r.Revision + 1, ReleasedBy = actor, ReleasedAtUtc = s.Now, ReleaseReason = reason };
             s.Audit.Add(a); s.Events.Add("release"); return Task.FromResult(true);
@@ -181,6 +183,8 @@ public class ReservationResolutionServiceTests
         Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReservationIds = [] })).Status);
         Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReservationIds = [a.Id, a.Id] })).Status);
         Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReversalRef = " " })).Status);
+        Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReversalRef = " " + _s.RevRef })).Status);   // 0079 refuses btrim differences
+        Assert.Equal(ConfigStatus.Invalid, (await Svc().RequestAsync(_maker, _company, Req(a) with { ReversalRef = _s.RevRef + "\t" })).Status);
         Assert.Equal(0, _s.Units);
     }
 
@@ -205,6 +209,7 @@ public class ReservationResolutionServiceTests
         Assert.Equal(2, _s.UnitIds.Count); Assert.NotEqual(_s.UnitIds[0], _s.UnitIds[1]);   // request and approval: different units
         Assert.Equal(["approval", "release", "release", "post"], _s.Events);              // approval BEFORE release; the reversal is posted in the same unit, after the releases
         Assert.Equal(1, _s.PostCalls);
+        Assert.NotEqual(p.Id, r.Value.ApprovalId);   // the release carries the approval id (the fake refuses a request id)
         Assert.All(_s.Rows.Values, x => { Assert.Equal(ReservationStatus.Released, x.Status); Assert.Equal(_checker, x.ReleasedBy); });
         Assert.Equal(2, _s.Audit.Count(x => x.EventType == ReservationAuditEvents.Released));
         Assert.Single(_s.Audit, x => x.EventType == ReservationResolutionAuditEvents.Approved);
