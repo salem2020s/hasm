@@ -11,7 +11,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_issue_fifo_refused_when_it_would_uncover_an_active_reservation()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>row 3 (average branch): same as above on a moving-average item</summary>
@@ -19,7 +19,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_issue_average_refused_when_it_would_uncover_an_active_reservation()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>TransferAsync out leg (OutflowAsync): source position uncovered -> stock_reserved, nothing written; destination unaffected</summary>
@@ -27,7 +27,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_transfer_out_leg_refused_through_the_helper()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>StockAdjustment shortage line (StockAdjustment.cs:321) -> stock_reserved</summary>
@@ -35,7 +35,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_adjustment_shortage_refused()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>stocktake shortage posted via the adjustment path -> stock_reserved</summary>
@@ -43,7 +43,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_stocktake_shortage_refused_through_the_adjustment_path()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>delivery/purchase-return style stock document issue (StockPosting.cs:363) -> stock_reserved</summary>
@@ -51,7 +51,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_stock_document_issue_refused()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>StockPosting.Reversal.cs:98 reversing a receipt (row 6 outflow-entry) -> stock_reserved naming the reservation ids, no change (D-662 resolution NOT built: refused and the user releases through the ordinary audited release)</summary>
@@ -59,7 +59,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_document_reversal_of_a_receipt_refused_row6()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>StockAdjustment.cs:449 receipt-back refused -> stock_reserved; whole reversal rolls back</summary>
@@ -67,7 +67,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_adjustment_reversal_of_a_receipt_type_refused()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>L-4: reversal of an adjustment whose receipt-back would dip below the sum is refused even if the following issue-back would restore it (accepted conservative behaviour; receipt-back is written first)</summary>
@@ -75,15 +75,15 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_adjustment_reversal_order_L4_conservative_refusal()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
-    /// <summary>boundary: expires_at == transaction instant is expired (not holding); released status 2 never holds; issue succeeds</summary>
+    /// <summary>boundary: expires_at == transaction instant is expired (not holding); released status 1 never holds; issue succeeds</summary>
     [Fact]
     public async Task T2_expired_or_released_reservation_does_not_block()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>tracked (serial/batch) items cannot be reserved (Q-R3): issue of a tracked item is not blocked and no reservation read changes the result</summary>
@@ -91,7 +91,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_tracked_items_unaffected()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>receipt, transfer in leg, reversal of an issue (inflow) succeed with active reservations present</summary>
@@ -99,7 +99,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T2_inflows_never_guarded()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>posting approved under the negative-stock exception: the covered part (StockPosting.cs:375) is guarded against the reservation</summary>
@@ -107,7 +107,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T3_negative_stock_exception_covered_part_is_guarded()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>the uncovered remainder never consumes reserved quantity</summary>
@@ -115,7 +115,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T3_negative_stock_exception_uncovered_remainder_never_overrides_a_reservation()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>D-662: no resolution workflow; refusal detail lists the reservation ids; positions, entries and audit unchanged</summary>
@@ -123,7 +123,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T4_conflicting_reversal_is_refused_naming_the_reservations_and_changes_nothing()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>explicit audited release (company.reservations.release) then the retry succeeds and R1 holds at commit</summary>
@@ -131,7 +131,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T4_after_the_ordinary_release_the_reversal_retried_succeeds()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>two sessions: reservation create and issue on one position: serialized by the engine position-row lock (READ COMMITTED sees the committed reservation after the lock wait); never both succeed (store port must use LockPositionsInWorkAsync, L-5)</summary>
@@ -139,7 +139,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T5_create_racing_issue_never_both_succeed()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>reservations API gate OFF: an issue leaving reserved quantity uncovered is still stock_reserved (independent of the gate); with the table absent (T6) nothing changes (existing suite)</summary>
@@ -147,7 +147,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task T7_table_exists_and_api_gate_off_issue_still_refused()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>CompensationPlanExecutor: back-dated RECEIPT on a position with active reservations: the storno dips below the sum mid-plan, per-entry guard skipped, end-of-plan check passes, plan executed</summary>
@@ -155,7 +155,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task M2_back_dated_receipt_with_reservations_succeeds()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
     /// <summary>end-of-plan EnsureReservationsCoveredAsync (after VerifyAsync, before Executed) refuses stock_reserved; whole plan rolls back (no storno, event, rebook, execution or status change)</summary>
@@ -163,7 +163,7 @@ public sealed class ReservationPostingGuardFacts : IClassFixture<CompanyPgFixtur
     public async Task M2_back_dated_issue_leaving_reserved_stock_uncovered_is_refused_and_rolls_back_the_plan()
     {
         // ARRANGE: position with on-hand and an active reservation as described; ACT: the path named above; ASSERT: CostingException code stock_reserved (or success where stated), quantity/entry counts unchanged on refusal.
-        await Task.CompletedTask; // TODO(0079 merged): implement against the harness
+        throw new NotImplementedException("DRAFT STUB, not a test: implement against the harness when 0079 is merged");
     }
 
 }

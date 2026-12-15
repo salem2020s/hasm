@@ -1,4 +1,5 @@
 using Hasm.Infrastructure.CompanyDatabase;
+using Hasm.Infrastructure.Inventory.Reservations;
 using Npgsql;
 
 namespace Hasm.Infrastructure.Costing;
@@ -20,6 +21,7 @@ public interface IReservedStockReader
 internal static class ReservationPostingRule
 {
     public const string RefusalCode = "stock_reserved";
+    public const string UnavailableCode = "reservation_check_unavailable";
     public const int DetailIdLimit = 20;
 
     /// <summary>True when the quantity left on the position after an outflow no longer covers the active reservations.</summary>
@@ -31,7 +33,13 @@ internal static class ReservationPostingRule
     /// <summary>The single check used by the per-entry path and the end-of-plan path: refuses <c>stock_reserved</c> (naming the reservations) when the position would not cover its active sum; a no-op while the table is absent.</summary>
     public static async Task EnsureCoveredAsync(IReservedStockReader reader, CompanyAuditedWork work, Guid item, Guid warehouse, decimal quantityAfter, CancellationToken ct)
     {
-        var sum = await reader.ActiveSumAsync(work, item, warehouse, ct);
+        decimal? sum;
+        try { sum = await reader.ActiveSumAsync(work, item, warehouse, ct); }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            // to_regclass succeeds without privilege: the table exists but the runtime role cannot read it. Fail closed inside the costing error domain; never skip the check.
+            throw new CostingException(UnavailableCode, $"{item}/{warehouse} sqlstate={e.SqlState}");
+        }
         if (!Violates(quantityAfter, sum)) return;
         var ids = await reader.ActiveIdsAsync(work, item, warehouse, DetailIdLimit, ct);
         throw new CostingException(RefusalCode, Detail(item, warehouse, quantityAfter, sum!.Value, ids));
@@ -40,13 +48,14 @@ internal static class ReservationPostingRule
 
 /// <summary>
 /// Production reader. The physical names are those of the FINAL CANDIDATE company 0079 (opaque, deterministic from the logical tokens, so a reworked 0079 keeps them); they move to <c>CompanySchema.StockReservation</c> when the
-/// migration is merged (the generated class does not exist yet: nothing here compiles against it). Status 1 = active (candidate assumption A1; the store maps the service enum explicitly, review L-1). The expiry test uses
+/// migration is merged (the generated class does not exist yet: nothing here compiles against it). The active status literal is derived from <see cref="ReservationStatus.Active"/> (the reworked 0079 stores the numbers of the code: 0 active, 1 released, 2 expired, 3 consumed), so code and SQL cannot drift. The expiry test uses
 /// <c>transaction_timestamp()</c>, the ONE shared expression of the reservations backend.
 /// </summary>
 internal sealed class SqlReservedStockReader : IReservedStockReader
 {
     internal const string Table = "t_b28f67a5", Item = "c_81d57a41", Warehouse = "c_01c066fb", Quantity = "c_dc933a56", Status = "c_0ecd553e", Expires = "c_283c196a", Id = "c_ca5ef27b";
-    internal const string ActivePredicate = $"{Status} = 1 AND {Expires} > transaction_timestamp()";
+    internal const int ActiveLiteral = (int)ReservationStatus.Active;
+    internal static readonly string ActivePredicate = $"{Status} = {ActiveLiteral} AND {Expires} > transaction_timestamp()";
 
     private static async Task<bool> TableExistsAsync(CompanyAuditedWork work, CancellationToken ct)
     {
