@@ -1,17 +1,28 @@
 using Hasm.Infrastructure.Ledger;
+using Hasm.Infrastructure.Ledger.Fx;
 
 namespace Hasm.Infrastructure.Ledger.FxRates;
 
-/// <summary>Rate kind (PHASE-3.18 slice c). Inert: nothing selects or invents a rate automatically.</summary>
-/// <summary>Mirrors the 0082 kind table codes: 1 spot, 2 closing, 3 estimated.</summary>
+/// <summary>
+/// INPUT-ONLY legacy kind (PHASE-3.18 slice c), kept solely so the existing input contract and its tests (Lw19/ClosingRateConfirmationTests.cs, outside the admitted paths) compile unchanged.
+/// D-666 adoption: the stored record <see cref="SourcedRate"/> and every rule in this folder use <see cref="FxRateKind"/> (the single enum, numbering 1 spot / 2 closing / 3 estimated, the 0081 kind table codes); <see cref="FxRateKindMap"/> converts.
+/// Removing this enum needs that test migrated (REQUEST in docs/evidence/lb-next/n4/REQUEST-cloud.md).
+/// </summary>
 public enum RateKind { Spot = 1, Closing = 2, Estimated = 3 }
+
+/// <summary>The one-to-one map between the input kind and <see cref="FxRateKind"/> (numbers 1/2/3 unchanged); an undefined value stays undefined (never defaulted).</summary>
+public static class FxRateKindMap
+{
+    public static FxRateKind ToFx(this RateKind k) => (FxRateKind)(int)k;
+    public static RateKind ToInput(this FxRateKind k) => (RateKind)(int)k;
+}
 
 /// <summary>Mirrors the 0082 candidate status codes: 1 proposed, 2 confirmed, 3 superseded, 4 rejected. Superseding and rejecting are NOT implemented (0082 names no permission code for them): fail-closed gap, see FX-CLOSING-RATE-RECONCILIATION-2026-12-15.md.</summary>
 public enum RateRecordStatus { Proposed = 1, Confirmed = 2, Superseded = 3, Rejected = 4 }
 
 /// <summary>A rate record with its source id/reference and evidence, scoped to one company. Closing rates are immutable once confirmed.</summary>
 public sealed record SourcedRate(
-    Guid Id, Guid CompanyId, string CurrencyCode, RateKind Kind, decimal Rate, DateOnly AsOf,
+    Guid Id, Guid CompanyId, string CurrencyCode, FxRateKind Kind, decimal Rate, DateOnly AsOf,
     Guid? SourceId, string? SourceReference, string EvidenceReference, string? EstimateNote,
     Guid EnteredBy, DateTimeOffset EnteredAtUtc,
     RateRecordStatus Status, Guid? ConfirmedBy, DateTimeOffset? ConfirmedAtUtc);
@@ -101,7 +112,7 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
         if (evidence.Length > MaxEvidence) return RateWorkflowResult.Fail("evidence_too_long");
         var note = input.EstimateNote?.Trim();
         if (note is { Length: > MaxNote }) return RateWorkflowResult.Fail("estimate_note_too_long");
-        if (input.Kind == RateKind.Estimated)
+        if (input.Kind.ToFx() == FxRateKind.Estimated)
         {
             if (string.IsNullOrEmpty(note)) return RateWorkflowResult.Fail("estimate_note_required");
         }
@@ -112,7 +123,7 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
             note = null;
         }
 
-        var row = new SourcedRate(Guid.NewGuid(), companyId, cur, input.Kind, ExchangeRateValidator.Normalize(input.Rate!.Value), input.AsOf.Value,
+        var row = new SourcedRate(Guid.NewGuid(), companyId, cur, input.Kind.ToFx(), ExchangeRateValidator.Normalize(input.Rate!.Value), input.AsOf.Value,
             input.SourceId, string.IsNullOrEmpty(reference) ? null : reference, evidence, note, actor, now, RateRecordStatus.Proposed, null, null);
         await store.AddAsync(row, ct);
         return RateWorkflowResult.Success(row);
@@ -124,9 +135,9 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
         if (row is null) return RateWorkflowResult.Fail("rate_not_found");
         if (row.Status == RateRecordStatus.Confirmed) return RateWorkflowResult.Fail("rate_already_confirmed");
         if (row.EnteredBy == confirmer) return RateWorkflowResult.Fail("independent_confirmation_required");
-        if (row.Kind == RateKind.Estimated) return RateWorkflowResult.Fail("estimated_rate_not_confirmable");
-        if (row.Kind == RateKind.Spot) return RateWorkflowResult.Fail("spot_rate_confirmation_not_supported");
-        if (row.Kind != RateKind.Closing) return RateWorkflowResult.Fail("rate_kind_not_confirmable"); // only Closing is confirmable; an undefined kind never reaches here (refused at proposal)
+        if (row.Kind == FxRateKind.Estimated) return RateWorkflowResult.Fail("estimated_rate_not_confirmable");
+        if (row.Kind == FxRateKind.Spot) return RateWorkflowResult.Fail("spot_rate_confirmation_not_supported");
+        if (row.Kind != FxRateKind.Closing) return RateWorkflowResult.Fail("rate_kind_not_confirmable"); // only Closing is confirmable; an undefined kind never reaches here (refused at proposal)
         return await store.TryConfirmAsync(companyId, rateId, confirmer, clock.GetUtcNow(), ct);
     }
 
@@ -136,7 +147,7 @@ public sealed class ClosingRateConfirmationService(ISourcedRateStore store, Time
         var row = await store.GetAsync(companyId, rateId, ct);
         if (row is null) return RateWorkflowResult.Fail("rate_not_found");
         if (row.Status != RateRecordStatus.Confirmed) return RateWorkflowResult.Fail("rate_not_confirmed");
-        if (row.Kind != RateKind.Closing) return RateWorkflowResult.Fail("rate_kind_not_closing");
+        if (row.Kind != FxRateKind.Closing) return RateWorkflowResult.Fail("rate_kind_not_closing");
         return RateWorkflowResult.Success(row);
     }
 }
