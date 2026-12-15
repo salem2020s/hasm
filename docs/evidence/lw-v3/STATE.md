@@ -29,7 +29,8 @@ Temporary Cloud reservation: tests/integration/Hasm.Api.Tests/Lw21/AllocationEnd
 | T-MIG-001, 002, 005..009 | NOT-STARTED | |
 | T-ADM-004..006 | NOT-STARTED | |
 | T-RPT-001, 002, 005, 006, 007 | NOT-STARTED | |
-| T-PRT-001, T-PRT-003 | NOT-STARTED | |
+| T-PRT-001 | IN-PROGRESS | child: print label resolver fail-closed tests (V3PrintLabelResolverFailClosedTests 9/9); permitted-name paths are PG facts (CommercialPrintSourceTests); P20 review/Cloud wiring pending |
+| T-PRT-003 | NOT-STARTED | |
 | T-PRT-002 | IN-PROGRESS | I02 slice delivered earlier |
 | T-QA-001..003, 005, 006, 008 | NOT-STARTED | |
 | T-QA-007 | IN-PROGRESS | I05 drafts exist |
