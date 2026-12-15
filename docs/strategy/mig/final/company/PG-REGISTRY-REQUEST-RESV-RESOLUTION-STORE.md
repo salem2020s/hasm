@@ -1,21 +1,21 @@
 # PostgreSQL expected-count registry request for the reservation-resolution SQL store facts (DP-02 bookkeeping; NOT applied)
 
-`.github/workflows/backend.yml` is protected and is NOT edited here. Date 2026-12-15. Nothing was executed (PG NOT RUN: the authoring VM must not run PostgreSQL facts); the count comes from source discovery and equals `dotnet test --list-tests` of the built integration project in a throwaway patched tree (9 discovered, 0 build errors).
+`.github/workflows/backend.yml` is protected and is NOT edited here. Date 2026-12-15. Nothing was executed (PG NOT RUN: the authoring VM must not run PostgreSQL facts); the count comes from source discovery and equals `dotnet test --list-tests` of the built integration project in a throwaway patched tree (11 discovered, 0 build errors).
 
 ## 1. Patch
-`patches/pg-tests-resv-resolution-store.patch`, sha256 `6eded886e4eb89e07d87f7efa0b0640edd6646ba9a52169108626162932baf70`: ONE new file `tests/integration/Hasm.Database.IntegrationTests/ReservationResolutionStoreFacts.cs` (tests only, no SQL, no migration, no protected file). It needs the tree that carries, in order: the S6 patch, placeholders 0077/0083/0084/0085, the six chain patches 0078..0086 (0079 REQUIRED: the facts read and write the reservation, request, approval and selection tables) and `integration-pins-0077-0086.patch`; it is independent of `pg-tests-qr7-guard.patch` and of `pg-tests-0078-0086.patch` (the throwaway tree used here carried the latter; the new file uses only the base harness `NegativeStockTestBase`). It also needs the store source `src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationResolutionStore.cs` (branch `claude/resv-resolution-sqlstore`).
+`patches/pg-tests-resv-resolution-store.patch`, sha256 `d16e1857e5cf5c53fb4d236ed8548f63704f39963acf0e56246e0ac7855980c1`: ONE new file `tests/integration/Hasm.Database.IntegrationTests/ReservationResolutionStoreFacts.cs` (tests only, no SQL, no migration, no protected file). It needs the tree that carries, in order: the S6 patch, placeholders 0077/0083/0084/0085, the six chain patches 0078..0086 (0079 REQUIRED: the facts read and write the reservation, request, approval and selection tables) and `integration-pins-0077-0086.patch`; it is independent of `pg-tests-qr7-guard.patch` and of `pg-tests-0078-0086.patch` (the throwaway tree used here carried the latter; the new file uses only the base harness `NegativeStockTestBase`). It also needs the store source `src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationResolutionStore.cs` (branch `claude/resv-resolution-sqlstore`).
 
 ## 2. New class and count (source discovery of `[PostgresFact]`, no theories)
 | Class | Facts | Kind | Harness |
 |---|---|---|---|
-| ReservationResolutionStoreFacts | 9 | PostgresFact | NegativeStockTestBase (owner connection writes the reservation rows; the service and the store run through the audited transactions) |
+| ReservationResolutionStoreFacts | 11 | PostgresFact | NegativeStockTestBase (owner connection writes the reservation rows; the service and the store run through the audited transactions) |
 
 ## 3. Proposed registry line (NOT applied; raise-only)
 ```
                 # reservation-resolution SQL store facts (patch pg-tests-resv-resolution-store.patch; company chain 0079 required); count by source discovery, NOT YET EXECUTED, the lead verifies with cloud-validate.sh and corrects the line if discovery or execution differs
-                "ReservationResolutionStoreFacts": 9,
+                "ReservationResolutionStoreFacts": 11,
 ```
-Header total: raise by 9 on top of the value at apply time (3800 after the S6, 0078-0086 and Q-R7 guard requests gives 3809; recompute from the actual base when applying).
+Header total: raise by 11 on top of the value at apply time (3800 after the S6, 0078-0086 and Q-R7 guard requests gives 3811; recompute from the actual base when applying).
 
 ## 4. What each fact proves
 1. Request: request row, frozen selection row with revision, shortfall, requester from the caller, request time equal to the transaction instant the service saw, one audit event 1136, the reservation untouched, `FindResolutionAsync` reads it back.
@@ -27,8 +27,10 @@ Header total: raise by 9 on top of the value at apply time (3800 after the S6, 0
 7. A selected reservation released meanwhile gives `resolution_stale` (application check) and nothing is written.
 8. Two concurrent approvals: exactly one executes (position lock), the other is `resolution_not_pending`.
 9. The request blocks while another transaction holds the engine's position row `FOR UPDATE` and completes after it commits.
+10. A new request for the same reversal after the first was approved is accepted (review L-3).
+11. An expired reservation never counts toward the shortfall (same predicate as the Q-R8 posting guard, review M-2).
 
 ## 5. Not covered (honest list)
 - The 0079 database-level refusals (maker-checker trigger, same-transaction approval refusal, selected set frozen in the request transaction) are the 0079 migration's own facts; here they are only reachable through the store, which never attempts them.
 - The reversal source is a test double (report gaps G-1, G-2); no real mandatory-reversal path is exercised.
-- Runtime role privileges (0079 grants none; report gap G-3): the facts write as the owner of the disposable database, not as the runtime role, so a missing grant is NOT detected here.
+- Runtime role (review L-1): the 0079 protected patch (D4-M1) grants the needed privileges, but the facts write as the owner of the disposable database, so a missing grant is NOT detected here; a PostgresRoleFact is required before activation (TODO in the facts class).

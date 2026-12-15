@@ -45,7 +45,7 @@ internal static class ResolutionSqlErrors
         PostgresErrorCodes.InsufficientPrivilege => ResolutionStoreFailure.Privilege,
         PostgresErrorCodes.UndefinedTable => ResolutionStoreFailure.SchemaAbsent,
         // RAISE EXCEPTION of the 0079 guard functions: the stale check is named in the message (resolution_stale); every other guard refusal is a guard refusal
-        PostgresErrorCodes.RaiseException => message is not null && message.Contains("(resolution_stale)", StringComparison.Ordinal) ? ResolutionStoreFailure.Stale : ResolutionStoreFailure.GuardRefused,
+        PostgresErrorCodes.RaiseException => message is not null && message.Contains("(resolution_stale", StringComparison.Ordinal) ? ResolutionStoreFailure.Stale : ResolutionStoreFailure.GuardRefused,
         _ => ResolutionStoreFailure.Unknown,
     };
 }
@@ -76,7 +76,7 @@ internal static class ReservationResolutionSql
         $"SELECT {SqlReservedStockReader.Id}, {SqlReservedStockReader.Item}, {SqlReservedStockReader.Warehouse}, {SqlReservedStockReader.Quantity}, {SqlReservedStockReader.Status}, {RsPurpose}, {RsReason}, {RsCreatedBy}, {RsCreatedAt}, {SqlReservedStockReader.Expires}, " +
         $"{RsReleasedBy}, {RsReleasedAt}, {RsReleaseReason}, {RsKey}, {RsFingerprint}, {RsRevision} FROM {R} WHERE {SqlReservedStockReader.Item} = @i AND {SqlReservedStockReader.Warehouse} = @w AND {SqlReservedStockReader.Id} = ANY(@ids) ORDER BY {SqlReservedStockReader.Id} FOR UPDATE";
 
-    internal static readonly string ActiveSum = $"SELECT coalesce(sum({SqlReservedStockReader.Quantity}), 0) FROM {R} WHERE {SqlReservedStockReader.Item} = @i AND {SqlReservedStockReader.Warehouse} = @w AND {SqlReservedStockReader.Status} = {Active} AND {SqlReservedStockReader.Expires} > transaction_timestamp()";
+    internal static readonly string ActiveSum = $"SELECT coalesce(sum({SqlReservedStockReader.Quantity}), 0) FROM {R} WHERE {SqlReservedStockReader.Item} = @i AND {SqlReservedStockReader.Warehouse} = @w AND {SqlReservedStockReader.ActivePredicate}";   // the ONE shared active predicate of the reservations backend (also used by the Q-R8 posting guard)
 
     internal static readonly string PendingExists = $"SELECT EXISTS (SELECT 1 FROM {RqTable} r WHERE r.{RqRef} = @ref AND NOT EXISTS (SELECT 1 FROM {ApTable} a WHERE a.{ApRequest} = r.{RqId}))";
 
@@ -109,6 +109,9 @@ internal static class ReservationResolutionSql
 /// </summary>
 public sealed class SqlReservationResolutionStore(Guid companyId, CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, InventoryCostingService costing, IMandatoryReversalSource? source = null) : IReservationResolutionStore
 {
+    /// <summary>The company this store is bound to. WIRING REQUIREMENT (review L-4): the factory builds the store from the SAME authenticated company id the service receives as its <c>company</c> argument; the service's access check and this binding are not cross-checked otherwise.</summary>
+    public Guid CompanyId => companyId;
+
     private readonly IMandatoryReversalSource _source = source ?? new UnavailableMandatoryReversalSource();
 
     private sealed class NothingWritten<T>(T result) : Exception { public T Result { get; } = result; }
@@ -137,7 +140,6 @@ public sealed class SqlReservationResolutionStore(Guid companyId, CompanyDatabas
                 var result = await work(unit);
                 if (unit.Audits.Count == 0)
                 {
-                    if (unit.Wrote) throw new InvalidOperationException("a resolution write without an audit event");
                     throw new NothingWritten<T>(result);                                           // a refusal: roll back (nothing to commit, the audited transaction needs an event)
                 }
                 foreach (var a in unit.Audits) await w.AppendAuditAsync(ToEvent(a), ct);        // the audit stream lock is the LAST lock
@@ -177,7 +179,6 @@ public sealed class SqlReservationResolutionStore(Guid companyId, CompanyDatabas
     private sealed class Unit(CompanyAuditedWork w, Guid item, Guid warehouse, IMandatoryReversalSource source) : IReservationResolutionUnit
     {
         public List<ReservationAuditEntry> Audits { get; } = [];
-        public bool Wrote { get; private set; }
         public DateTimeOffset NowUtc { get; private set; }
 
         public async Task StartAsync(CancellationToken ct)
@@ -244,7 +245,7 @@ public sealed class SqlReservationResolutionStore(Guid companyId, CompanyDatabas
                 }
                 return true;
             });
-            Wrote = true; Audits.Add(audit);
+            Audits.Add(audit);
         }
 
         public async Task<bool> InsertApprovalAsync(Guid requestId, Guid approvalId, Guid approver, ReservationAuditEntry audit, CancellationToken ct)
@@ -257,7 +258,7 @@ public sealed class SqlReservationResolutionStore(Guid companyId, CompanyDatabas
                 return await q.ExecuteNonQueryAsync(ct);
             }, duplicate: 0);
             if (rows == 0) return false;
-            Wrote = true; Audits.Add(audit);
+            Audits.Add(audit);
             return true;
         }
 
@@ -271,7 +272,7 @@ public sealed class SqlReservationResolutionStore(Guid companyId, CompanyDatabas
                 return await q.ExecuteNonQueryAsync(ct);
             }, duplicate: 0, stale: 0);
             if (rows == 0) return false;
-            Wrote = true; Audits.Add(audit);
+            Audits.Add(audit);
             return true;
         }
 
