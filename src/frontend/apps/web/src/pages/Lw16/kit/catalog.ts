@@ -4,6 +4,7 @@ import { allocAr, allocEn } from "../../../messages.lwb1.alloc";
 import { bankAr, bankEn } from "../../../messages.lwb1.bank";
 import { commonAr, commonEn } from "../../../messages.lwb1.common";
 import { dailyAr, dailyEn } from "../../../messages.lwb1.daily";
+import { designsAr, designsEn } from "../../../messages.lwb1.designs";
 import { flowAr, flowEn } from "../../../messages.lwb1.flow";
 import { movementAr, movementEn } from "../../../messages.lwb1.movement";
 import { numregAr, numregEn } from "../../../messages.lwb1.numreg";
@@ -13,5 +14,5 @@ import { recurringAr, recurringEn } from "../../../messages.lwb1.recurring";
 import { reportsAr, reportsEn } from "../../../messages.lwb1.reports";
 import { trkAr, trkEn } from "../../../messages.lwb1.tracking";
 
-export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr, ...trkAr, ...opAr, ...bankAr, ...alertAr, ...allocAr, ...movementAr, ...printlibAr, ...recurringAr };
-export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn, ...trkEn, ...opEn, ...bankEn, ...alertEn, ...allocEn, ...movementEn, ...printlibEn, ...recurringEn };
+export const lwb1Ar: Record<string, string> = { ...commonAr, ...numregAr, ...reportsAr, ...dailyAr, ...flowAr, ...trkAr, ...opAr, ...bankAr, ...alertAr, ...allocAr, ...movementAr, ...printlibAr, ...recurringAr, ...designsAr };
+export const lwb1En: Record<string, string> = { ...commonEn, ...numregEn, ...reportsEn, ...dailyEn, ...flowEn, ...trkEn, ...opEn, ...bankEn, ...alertEn, ...allocEn, ...movementEn, ...printlibEn, ...recurringEn, ...designsEn };
