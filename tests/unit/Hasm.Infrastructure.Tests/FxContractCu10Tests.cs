@@ -1,0 +1,79 @@
+using Hasm.Infrastructure.Ledger;
+using Hasm.Infrastructure.Ledger.Fx;
+
+namespace Hasm.Infrastructure.Tests;
+
+/// <summary>CU-10 (D-649): inert FX contract behaviour. Pure unit tests; no database.</summary>
+public class FxContractCu10Tests
+{
+    private static readonly Guid Maker = Guid.NewGuid(), Checker = Guid.NewGuid(), Acct = Guid.NewGuid();
+    private static FxSourcedRate R(FxRateKind k = FxRateKind.Closing, FxRateStatus s = FxRateStatus.Proposed, decimal rate = 1.2m, long id = 1, string? ev = null, string? note = null)
+        => new(id, "USD", k, rate, new DateOnly(2026, 12, 31), Maker, s, null, ev, note);
+
+    private sealed class Rates(FxSourcedRate? r) : IFxClosingRateSource { public FxSourcedRate? FindConfirmedClosing(string c, DateOnly d) => r; }
+    private sealed class Cls(FxClassificationConfig? c) : IFxClassificationStore { public FxClassificationConfig? LoadApproved() => c; }
+    private static FxClassificationConfig Cfg(FxAccountClass c) => new(new Dictionary<Guid, FxAccountClass> { [Acct] = c });
+    private static FxOpenBalance Bal(decimal foreign = 100m, decimal carrying = 100m) => new(Acct, "USD", FxItemSide.Asset, foreign, carrying);
+
+    [Fact] public void Maker_cannot_confirm_own_rate() => Assert.Equal(FxRateIssue.SelfConfirmation, FxRateControl.CheckConfirmation(R(), Maker, true));
+    [Fact] public void Independent_confirmer_with_permission_is_accepted() => Assert.Equal(FxRateIssue.None, FxRateControl.CheckConfirmation(R(), Checker, true));
+    [Fact] public void Confirmer_without_permission_is_refused() => Assert.Equal(FxRateIssue.NotPermitted, FxRateControl.CheckConfirmation(R(), Checker, false));
+    [Fact] public void Already_confirmed_rate_cannot_be_confirmed_again() => Assert.Equal(FxRateIssue.NotProposed, FxRateControl.CheckConfirmation(R(s: FxRateStatus.Confirmed), Checker, true));
+
+    [Fact] public void Duplicate_active_rate_is_refused() => Assert.Equal(FxRateIssue.DuplicateActive, FxRateControl.CheckEntry(R(id: 2), [R(id: 1)]));
+    [Fact] public void Superseded_rate_does_not_block_a_new_one() => Assert.Equal(FxRateIssue.None, FxRateControl.CheckEntry(R(id: 2), [R(id: 1, s: FxRateStatus.Superseded)]));
+    [Fact] public void Different_kind_same_day_is_not_a_duplicate() => Assert.Equal(FxRateIssue.None, FxRateControl.CheckEntry(R(FxRateKind.Spot, id: 2), [R(id: 1)]));
+    [Fact] public void Invalid_rate_is_refused() => Assert.Equal(FxRateIssue.InvalidRate, FxRateControl.CheckEntry(R(rate: 0m), []));
+    [Fact] public void Estimated_rate_needs_evidence_and_method() { Assert.Equal(FxRateIssue.EstimatedNeedsEvidence, FxRateControl.CheckEntry(R(FxRateKind.Estimated), [])); Assert.Equal(FxRateIssue.None, FxRateControl.CheckEntry(R(FxRateKind.Estimated, ev: "doc-1", note: "method"), [])); }
+    [Fact] public void Only_confirmed_closing_rates_drive_revaluation()
+    {
+        Assert.True(FxRateControl.UsableForRevaluation(R(s: FxRateStatus.Confirmed)));
+        Assert.False(FxRateControl.UsableForRevaluation(R()));
+        Assert.False(FxRateControl.UsableForRevaluation(R(FxRateKind.Estimated, FxRateStatus.Confirmed, ev: "e", note: "n")));
+        Assert.False(FxRateControl.UsableForRevaluation(R(FxRateKind.Spot, FxRateStatus.Confirmed)));
+    }
+
+    [Fact] public void Gate_default_is_off() => Assert.False(new FxRevaluationGate().Enabled);
+    [Fact] public void Gate_off_blocks_without_reading_ports()
+        => Assert.Equal(FxRevaluationBlock.GateOff, new FxRevaluationService(new(), new Cls(null), new Rates(null)).Plan([Bal()], new(2026, 12, 31), 2).Block);
+    [Fact] public void Missing_approved_classification_fails_closed()
+        => Assert.Equal(FxRevaluationBlock.NoApprovedClassification, new FxRevaluationService(new() { Enabled = true }, new Cls(null), new Rates(R(s: FxRateStatus.Confirmed))).Plan([Bal()], new(2026, 12, 31), 2).Block);
+    [Fact] public void Unclassified_account_fails_closed_and_names_the_account()
+    {
+        var p = new FxRevaluationService(new() { Enabled = true }, new Cls(new(new Dictionary<Guid, FxAccountClass>())), new Rates(R(s: FxRateStatus.Confirmed))).Plan([Bal()], new(2026, 12, 31), 2);
+        Assert.Equal(FxRevaluationBlock.UnclassifiedAccount, p.Block); Assert.Equal(Acct, p.BlockedAccount); Assert.Empty(p.Lines);
+    }
+    [Fact] public void Unconfirmed_closing_rate_fails_closed()
+        => Assert.Equal(FxRevaluationBlock.MissingConfirmedClosingRate, new FxRevaluationService(new() { Enabled = true }, new Cls(Cfg(FxAccountClass.Monetary)), new Rates(R())).Plan([Bal()], new(2026, 12, 31), 2).Block);
+    [Fact] public void Delta_is_closing_value_minus_current_carrying()
+    {
+        var p = new FxRevaluationService(new() { Enabled = true }, new Cls(Cfg(FxAccountClass.Monetary)), new Rates(R(s: FxRateStatus.Confirmed, rate: 1.25m))).Plan([Bal(100m, 120m)], new(2026, 12, 31), 2);
+        Assert.Equal(FxRevaluationBlock.None, p.Block); Assert.Equal(5m, Assert.Single(p.Lines).Delta); Assert.Equal(5m, p.NetGain);
+    }
+    [Fact] public void Rerun_after_applying_delta_yields_no_further_line()
+    {
+        var svc = new FxRevaluationService(new() { Enabled = true }, new Cls(Cfg(FxAccountClass.Monetary)), new Rates(R(s: FxRateStatus.Confirmed, rate: 1.25m)));
+        Assert.Empty(svc.Plan([Bal(100m, 125m)], new(2026, 12, 31), 2).Lines);
+    }
+    [Fact] public void Liability_loss_sign_is_reversed()
+    {
+        var b = new FxOpenBalance(Acct, "USD", FxItemSide.Liability, 100m, 120m);
+        var p = new FxRevaluationService(new() { Enabled = true }, new Cls(Cfg(FxAccountClass.Monetary)), new Rates(R(s: FxRateStatus.Confirmed, rate: 1.25m))).Plan([b], new(2026, 12, 31), 2);
+        Assert.Equal(-5m, p.Lines[0].Delta);
+    }
+    [Theory] [InlineData(FxAccountClass.NonMonetary)] [InlineData(FxAccountClass.Excluded)]
+    public void Non_monetary_and_excluded_are_never_remeasured(FxAccountClass c)
+        => Assert.Empty(new FxRevaluationService(new() { Enabled = true }, new Cls(Cfg(c)), new Rates(R(s: FxRateStatus.Confirmed, rate: 2m))).Plan([Bal()], new(2026, 12, 31), 2).Lines);
+
+    [Fact] public void Residual_release_sums_exactly_to_carrying()
+    {
+        var rel = FxResidual.ReleaseSchedule(3m, 100m, [1m, 1m, 1m], 2);
+        Assert.Equal(100m, rel.Sum()); Assert.Equal(33.33m, rel[0]); Assert.Equal(33.34m, rel[1]); Assert.Equal(33.33m, rel[2]);
+    }
+    [Fact] public void Presentation_translation_rounds_half_away_from_zero_and_rejects_bad_rate()
+    {
+        Assert.Equal(0.01m, FxPresentationTranslation.Translate(0.5m, 0.01m, 2));
+        Assert.Equal(-0.01m, FxPresentationTranslation.Translate(-0.5m, 0.01m, 2));
+        Assert.Throws<InvalidExchangeRateException>(() => FxPresentationTranslation.Translate(1m, 0m, 2));
+    }
+}
