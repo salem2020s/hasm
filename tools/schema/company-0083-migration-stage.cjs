@@ -13,6 +13,7 @@ const Z = "'00000000-0000-0000-0000-000000000000'::uuid";
 const ne = (a, b) => `(${a} IS NULL OR ${b} IS NULL OR ${a} <> ${b})`;
 const hex = (c) => `(${c} IS NULL OR ${c} ~ '^[0-9a-f]{64}$')`;
 run({
+  referencedBy: [/_company_migration_evidence\.sql$|CompanySchema\.MigrationEvidence\.cs$/],   // a later migration (Phase 3.27 M8, 0084) that REFERENCES the names of this one
   defaultNumber: "0083", slug: "migration_stage", csName: "MigrationStage", mapName: "MigrationStageMap", seed: "hasm.company.migration-stage.v1:",
   title: "migration stage persistence (Phase 3.27 slice M4b)",
   template: (MIGRATION) => `-- Migration ${MIGRATION}: migration stage persistence (Phase 3.27 slice M4b). Forward-only and ADDITIVE: FOUR new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded;

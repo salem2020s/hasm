@@ -269,6 +269,9 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.MigrationStageEvent.Table, ["SELECT", "INSERT"]),   // append-only transition log (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
         (CompanySchema.MigrationDutyProfileRequest.Table, ["SELECT", "INSERT"]),   // decided once; UPDATE only of the decision columns (ColumnUpdates below)
         (CompanySchema.MigrationDutyProfileVersion.Table, ["SELECT", "INSERT"]),   // append-only duty profile versions
+        // Phase 3.27 M8 (company 0084): migration evidence retention. Append-only evidence items (references to encrypted attachments) and the append-only legal hold flag events; no purge path; inert until the wiring slice.
+        (CompanySchema.MigrationEvidenceItem.Table, ["SELECT", "INSERT"]),   // append-only; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
+        (CompanySchema.MigrationEvidenceHold.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
     ];
 
     /// <summary>
