@@ -14,7 +14,7 @@
     {
       "id": "P-REC",
       "title": "Recurring templates and retry",
-      "gate": "0080 authorized schema + approved scheduler policy",
+      "gate": "0079 authorized schema + approved scheduler policy",
       "status": "BLOCKED_UNTIL_ADMISSION",
       "existing_candidate_paths": [
         "src/backend/Hasm.Infrastructure/Recurring/RecurringRunEngine.cs",
@@ -43,7 +43,7 @@
     {
       "id": "P-RPT",
       "title": "Report designer persistence",
-      "gate": "0078 authorized schema",
+      "gate": "0077 authorized schema",
       "status": "BLOCKED_UNTIL_ADMISSION",
       "existing_candidate_paths": [
         "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs",
@@ -63,7 +63,7 @@
     {
       "id": "P-RES",
       "title": "Reservation store and atomicity",
-      "gate": "0079 authorized schema; D-667; R-CAT-1 if needed",
+      "gate": "0078 authorized schema; D-667; R-CAT-1 if needed",
       "status": "BLOCKED_UNTIL_ADMISSION",
       "existing_candidate_paths": [
         "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationModel.cs",
@@ -85,7 +85,7 @@
     {
       "id": "P-FXS",
       "title": "FX rate source and classification",
-      "gate": "0082 authorized schema + final accounting review and FXQ-6",
+      "gate": "0081 authorized schema + final accounting review and FXQ-6",
       "status": "BLOCKED_UNTIL_ADMISSION",
       "existing_candidate_paths": [
         "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs"
@@ -183,5 +183,6 @@
         "docs/RELEASE1-ACCEPTANCE.md"
       ]
     }
-  ]
+  ],
+  "numbering_update": "Numbering update (Cloud D-668 proposal, integration evidence acf491e09250b84b47e0a44cca5d2a220d8344b2): 0077 report designer, 0078 reservations, 0079 recurring templates, 0080 PA-3, 0081 FX rates, 0082 audit index. The former numbers in historical source document filenames may remain; identify migrations by semantic identity and final reviewed hashes. Renumbering and header cleanup are not migration authorization. Await regenerated r5, independent equivalence review, required validation and exact owner approvals. No old hashes carry forward."
 }
