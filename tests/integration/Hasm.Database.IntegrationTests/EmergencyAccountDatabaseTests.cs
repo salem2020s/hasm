@@ -112,7 +112,11 @@ public class EmergencyAccountDatabaseTests : ApprovalToolTestBase
         Assert.Equal("already_active", (await s.ActivateAsync(10, "again", EmergencyAuthorization.Token("OK"), Ex)).Cause);
         Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {N.Table} WHERE {N.Code} = @c", ("c", SecurityNoticeCatalog.EmergencyActivated)));
         await using var pub = new EmergencyAccountService(Owner, Clock, AuditTrail.FromOptions(Opts("k1"), Clock), TestIdentityKeys.Instance, new TotpSecretProtector(new InMemoryKekRing("k1", TestIdentityKeys.Master)), Passwords, FileApprovals);
-        Assert.Equal("not_disabled", (await pub.ActivateAsync(10, "x", EmergencyAuthorization.Token("OK"), Ex)).Cause);
+        // the row is Active here: the state check of ActivateAsync (already_active for Active, not_disabled for any other non-Disabled state) runs BEFORE authorization, so the verifier-less public constructor reaches the same refusal and never touches the row
+        var activeBefore = (await Row(login))!;
+        Assert.Equal("already_active", (await pub.ActivateAsync(10, "x", EmergencyAuthorization.Token("OK"), Ex)).Cause);
+        var activeAfter = (await Row(login))!;
+        Assert.Equal((activeBefore.State, activeBefore.Revision, activeBefore.PasswordHash), (activeAfter.State, activeAfter.Revision, activeAfter.PasswordHash));
     }
 
     [PostgresFact]
