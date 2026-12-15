@@ -38,6 +38,16 @@ Delete allowed only when the high-water row shows the clock reached expiry + 25 
 
 No row is seeded by the migration: the installation admin command (owner account, admin time only) inserts the single row (initial value the installation `created_at`) in the same transaction as the installation row. Runtime grants are companion code (`SystemRuntimePrivileges`, security review): SELECT and UPDATE of `hw` only, NO INSERT on this table (review L-9); the guard above also bounds an UPDATE by the database clock and by stored nonce expiries (review M-4); the purge updates the mark BEFORE deleting so the guard still sees the rows. Honest residual: the database cannot know real time, so a subverted runtime role on a host with a jumped clock could set the mark to the jumped database clock (lock-out, never replay); see the resolution document, Q3.
 
+## Change 4 (review M-5): nonce expiry upper bound
+
+Extend the nonce guard (or add a BEFORE INSERT trigger on `t_83041ff6`) so that an INSERT is refused when the expiry is later than `now() + interval '24 hours 1 minute'` (24 h token maximum + 60 s skew):
+
+    IF TG_OP = 'INSERT' AND NEW.c_c9148926 > now() + interval '24 hours 1 minute' THEN
+        RAISE EXCEPTION 'dr_nonce_expiry_too_far';
+    END IF;
+
+This keeps the high-water cap term (max stored expiry + 25 h) bounded by the real clock plus about 49 h, so a runtime insert cannot lock DR out. Not SECURITY DEFINER, no dynamic SQL; syntax NOT VERIFIED; the bytes and hash change (as for all changes here).
+
 ## Change 3: header text (review L-7)
 
 The header must say: signature algorithm decided by D-557; restore-epoch link decided as code (existing restore marker, mandatory on every restore); the high-water mark is decided as a DATABASE-ENFORCED single-row monotonic store (this file), skew is code (60 s); and replace "(PROPOSED number, lead allocates)" with the allocated number text once recorded in `docs/INTEGRATION-STATUS.md`. The old header sentence "NOT DECIDED HERE ... the monotonic high-water mark of purged nonces" must be removed (it is decided here). Also update "THREE new tables" to FOUR.
