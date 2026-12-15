@@ -123,7 +123,45 @@ public class D214TestCompositionIsolationTests
     {
         Assert.False(typeof(D214Gate).IsDefined(typeof(FlagsAttribute), false));
         Assert.DoesNotContain(Enum.GetNames<D214Gate>(), n => n.Contains("All", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(["CashPosting", "CommercialCogsClearing"], Enum.GetNames<D214Gate>());
+        Assert.Equal(["CashPosting", "CommercialCogsClearing", "InvoiceRoundingTolerance"], Enum.GetNames<D214Gate>());
         Assert.NotEmpty(D214TestComposition.GatesWithoutTestOpening);
+    }
+
+    private static readonly Guid Sup = Guid.NewGuid(), Rcpt = Guid.NewGuid(), Grni = Guid.NewGuid(), Ctl = Guid.NewGuid();
+
+    private static SupplierInvoiceMatchResult Match(decimal net, InvoiceRoundingToleranceOptions? rounding)
+    {
+        var receipt = new ReceiptLineFacts(Rcpt, 1, Sup, "USD", null, 10m, 100m, 0m, null, 0m, 0m, 0m);
+        var invoice = new SupplierInvoiceInput(Sup, "USD", null, 2, [new(Rcpt, 1, 10m, net, 0m)]);
+        return SupplierInvoiceMatcher.Match(invoice, [receipt], new Dictionary<Guid, TaxDeclaration>(), Grni, new ValidatedSupplierLiabilityAccount(Ctl, Sup, Guid.NewGuid()), "USD", rounding);
+    }
+
+    [Fact]
+    public void Rounding_tolerance_is_closed_by_default_and_in_the_production_call()
+    {
+        Assert.False(InvoiceRoundingToleranceOptions.Closed.Enabled);
+        Assert.False(new InvoiceRoundingToleranceOptions().Enabled);
+        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, Match(100.01m, null).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, Match(100.01m, InvoiceRoundingToleranceOptions.Closed).RefusalCode);
+        var production = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Purchasing", "SupplierInvoiceClearingService.cs"));
+        Assert.Contains("q.BaseCurrency);", production, StringComparison.Ordinal);   // the only production call passes no rounding options
+        foreach (var f in Files("src", "*.cs"))
+            Assert.DoesNotContain("new InvoiceRoundingToleranceOptions(true", File.ReadAllText(f), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Opened_rounding_tolerance_accepts_at_most_one_minor_unit_and_leaves_the_constant_closed()
+    {
+        var open = D214TestComposition.OpenRoundingTolerance();
+        Assert.True(open.Enabled);
+        var near = Match(100.01m, open);
+        Assert.True(near.Accepted);
+        Assert.Equal(100m, near.Clearing!.Journal.Single(l => l.AccountId == Grni).Debit);   // the retained valuation is cleared, no difference posted
+        Assert.Equal(near.Clearing.Journal.Sum(l => l.Debit), near.Clearing.Journal.Sum(l => l.Credit));
+        Assert.True(Match(99.99m, open).Accepted);
+        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, Match(100.02m, open).RefusalCode);
+        Assert.False(InvoiceRoundingTolerance.Enabled);
+        Assert.False(InvoiceRoundingTolerance.Accepts(100.01m, 100m, 2));
+        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, Match(100.01m, null).RefusalCode);   // opening one value never opens the default
     }
 }
