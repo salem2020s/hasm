@@ -2,7 +2,7 @@
 
 `.github/workflows/backend.yml` is protected and is NOT edited here. Date 2026-12-15. Counts below come from source discovery (`grep -c '\[PostgresFact\|\[PostgresRoleFact'` per class on the patched throwaway tree: S6 + chain + pins); nothing was executed (PG NOT RUN).
 
-## 1. New PostgreSQL classes (patch `patches/pg-tests-0078-0086.patch`, sha256 4d4d4b64093ac18b5e101f729bdaa7d53cfc3651dedb1c5f00e94e1869f7a026)
+## 1. New PostgreSQL classes (patch `patches/pg-tests-0078-0086.patch`, sha256 750dea6c0df82147a243665ec66ca1c603e5abf039bee4aa7ebb658bbd3cf22e)
 
 The patch (tests only, applies after S6, the six chain patches and the pins patch; `git apply --check` verified) adds 7 files under `tests/integration/Hasm.Database.IntegrationTests`: the shared base `ChainPgTestBase` (no facts) and six files with 11 classes. Counts are by source discovery of `[PostgresFact]` and `[PostgresRoleFact]` (no theories) and equal the `dotnet test --list-tests` output of the built integration project (34 tests listed). NOTHING WAS EXECUTED (PG NOT RUN): the counts are source counts, the lead verifies them with `scripts/test-pg/cloud-validate.sh` and corrects a line if discovery or execution differs.
 
@@ -42,3 +42,14 @@ NOT RUN anywhere: expected SQLSTATEs and messages are derived from the generator
 ## 4. Pin-count arithmetic the lead needs for the owner request
 
 Pins patch sha256 `f6b089430235b1535b767b2da2aa4ba906080b462a90eae6541d91bb7b0567b6`. Final top version 86 (0077 and 0083-0085 real): every journal count 75/76 becomes 86, the scratch `Extra` migration is `0087_extra` so it stays above the top, `[77]` becomes `[87]`, 77L becomes 87L and 76L 'bad' counts 86L.
+
+## 5. Review Lows closed (company-pgtests-review-2026-12-15.md)
+
+- L-1: A86_01 now asserts that an EXPLAIN for event type 1601 (sequential scan off) does NOT name the index; the tautology and the unproven append-only sentence are gone.
+- L-2: every TRUNCATE ... CASCADE refusal asserts the message of the NAMED table (TRUNCATE fires the named table's trigger first, cascaded tables after), so removing one table's guard flips its fact.
+- L-3: kept as documented: a mutant switches off a whole row trigger, which proves that the guard function is the enforcer of the refused statement, not which of its rules; each mutated statement was traced to pass every CHECK and foreign key of its table.
+- L-4: R79_01 adds the three tracked item kinds (lot, serial, expiry), a future creation time, an inactive item and an inactive warehouse (owner UPDATE of the active flag).
+- L-5: the four role facts call FindViolationsAsync and HasRequiredAccessAsync (helper AssertGrants).
+- Local V2 intake M-1: a separate patch `patches/pg-tests-local-v2-m1.patch` (sha256 b6a5d8b5c3b734fbcda7472b8eae6b5eb82cdeb2be44184af7c065e80965235f, applies to Lw21/AllocationOpenGateTests.cs of the integration head) adds ONE fact to AllocationOpenGateTests (count 1 to 2): a source voucher at a branch the holder cannot see is answered like an unknown source id (same status, field error sourceId / allocation_source_not_found) and nothing is recorded. It uses only the documented M-1 behaviour; exact status code is compared to the unknown-id answer, not hard-coded.
+
+New counts: the 0078-0086 request is now 34 + 0 new facts in its 11 classes (R79_01 grew inside its fact; the count stays 8) = 34; with the Local V2 fact the registry rises by 35 in total: the proposed AllocationOpenGateTests row is 2 (local-v2-pg-registry-request.md says 1, +1), and the header total after S6 (3747) + 34 + the 13 of the Local V2 request + 1 = **3795** (recompute from the actual base).
