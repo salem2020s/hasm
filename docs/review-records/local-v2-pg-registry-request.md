@@ -28,3 +28,7 @@ Check before applying: `dotnet test tests/integration/Hasm.Database.IntegrationT
 ## Follow-up for the PostgreSQL classes (not part of this request)
 
 Opus intake M-1 asked for a PostgreSQL case with a hidden SOURCE voucher in `AllocationWriteSeamTests` or `AllocationOpenGateTests`. This integration adds only unit tests (`Lw21/AllocationSourceScopeTests.cs`), because no PostgreSQL test may be run by the integrating agent. The PostgreSQL case remains a follow-up for Local V3 (+1 fact would then raise the AllocationOpenGateTests or AllocationWriteSeamTests count; recount from source at that time).
+
+## Optional +1 (design stub only, not written, not run)
+
+One PostgresFact in `AllocationOpenGateTests`: open test gate, holder of `company.allocations.allocate` at branch A, cash voucher at branch B, valid target at branch A; expect `sourceId/allocation_source_not_found`, no allocation row and no audit event, and the identical answer for a random unknown voucher id. If written, the class count is 2 (registry line `"AllocationOpenGateTests": 2`, header total +1 more); recount from source then. The unit-level behaviour is covered by `Lw21/AllocationSourceScopeTests.cs` (mutation-checked).
