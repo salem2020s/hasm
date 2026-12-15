@@ -17,3 +17,18 @@ Base `/api/v1/company/bank-reconciliation`. Company and actor come only from the
 | POST `/flags/{id}/acknowledge` `{note}` | acknowledge | note 1..500 chars |
 
 Errors: manager codes one to one (`principal_required`/`permission_denied` surface as 403 `forbidden`; `session_not_found`/`match_not_found` 404; `session_reviewed`, `session_closed`, `reviewer_not_independent` 409; revision mismatch 412 `revision_conflict`; other engine codes in `error`).
+
+## PROPOSED-INERT: close and reopen (D-648, `docs/strategy/RECONCILIATION-CLOSE-REOPEN-DESIGN.md`)
+
+NOT implemented as routes, not wired, gate OFF (`501 reopen_not_enabled`), permission codes not in the catalogue; needs a migration request (design section 10). Shape for review only; same session-derived company and actor rules as above.
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| POST `/sessions/{id}/close` | close | `If-Match` revision; reviewer cannot close (existing rule); stores the evidence seal; 200 session |
+| POST `/sessions/{id}/reopen-requests` `{reason}` | reopen | reason 20..500 chars; 201 request bound to the seal; `session_not_closed`, `period_final_closed`, `reopen_already_requested`, `evidence_seal_mismatch` |
+| POST `/reopen-requests/{id}/decision` `{approve, note}` | approve | approver must differ from requester (409 `approver_not_independent`); note 1..500 |
+| POST `/reopen-requests/{id}/execute` | reopen | creates a SUCCESSOR open session; the closed session is never changed; never reopens a fiscal period |
+| POST `/reopen-requests/{id}/cancel` `{note}` | reopen | cancels a Pending or Approved request; 409 `request_not_cancellable`|
+| GET `/sessions/{id}/reopen-requests` | view | history, immutable |
+
+Errors: `request_not_found` 404; `request_not_pending`, `request_not_approved`, `request_expired` 409; `reason_invalid`, `note_invalid` 400.
