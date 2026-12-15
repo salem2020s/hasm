@@ -51,4 +51,19 @@ public sealed class AllocationEndpointsInertTests
         Assert.Equal(4, routes.Count);
         Assert.All(routes, l => Assert.Contains(".WithMetadata(Hasm.Api.Hosting.RequestLimits.Action)", l));
     }
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("{6f9619ff-8b86-d011-b42d-00c04fc964ff}")]
+    [InlineData("6f9619ff8b86d011b42d00c04fc964ff")]
+    public async Task The_canonical_id_filter_rejects_a_non_canonical_id_and_the_action_limit_is_16_KiB(string id)
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Request.RouteValues["id"] = id;
+        var called = false;
+        var result = await Hasm.Api.Company.StrictJson.CanonicalIdFilter(new Microsoft.AspNetCore.Http.DefaultEndpointFilterInvocationContext(http), _ => { called = true; return ValueTask.FromResult<object?>(null); });   // Opus L-1r: runtime check without mapping the routes
+        Assert.False(called);
+        Assert.NotNull(result);
+        Assert.Equal(16 * 1024, Hasm.Api.Hosting.RequestLimits.Action.MaxRequestBodySize);
+    }
 }

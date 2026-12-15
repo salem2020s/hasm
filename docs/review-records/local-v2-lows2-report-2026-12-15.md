@@ -8,3 +8,8 @@
 * **L-8:** `CashPostingD214QaTests`: replay asserts `(200, replayed=true)`; back-dated refusal asserts `(409, no_fiscal_period)`, derived from `CashVoucherPostingService` and `FiscalPeriodGate`; counts kept. NOT VERIFIED by execution: PostgreSQL tests were not run (Cloud policy); it compiles.
 * **Mutation proof (unit):** removing the L-3 check, the L-c mapping, the L-4 empty-account refusal or the L-4 total check each fails exactly the new tests (1, 4, 1, 1 failures); source restored. L-1 and L-8 not mutated (source pin; PostgreSQL).
 * **Tests run:** Lw21+Lw23 filter 43 passed; `Hasm.Api.Tests` AllocationEndpointsInert 4 passed; whole `Hasm.Infrastructure.Tests` 6322 passed, 0 failed, 0 skipped (run under nice). Hosted CI: not run (no PR).
+
+## Opus review follow-up (M-1, L-1r, L-2r, L-3r)
+* **M-1 fixed:** on the two un-allocation routes a hidden TARGET now answers exactly like an unknown id (404, the route's own not-found code, no fields); new test `Unallocation_routes_answer_a_hidden_target_exactly_like_an_unknown_id` compares status, code and fields for both routes and asserts the audited service is not called. Mutation (target refusal back to `not_found`): 1 failure; restored.
+* **L-1r:** runtime test of `CanonicalIdFilter` (3 non-canonical ids rejected, next not called) and the 16 KiB `RequestLimits.Action` value, without mapping routes. **L-2r:** unused `code` theory parameters dropped. **L-3r:** residual timing difference (hidden path does more lookups) documented in the code comment, not measured; for the route-activation review.
+* Tests: Lw21 27 passed; AllocationEndpointsInert 7 passed; whole `Hasm.Infrastructure.Tests` 6347 passed, 0 failed, 0 skipped (nice).
