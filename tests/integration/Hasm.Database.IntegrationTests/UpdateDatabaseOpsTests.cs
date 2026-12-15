@@ -121,6 +121,12 @@ public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
         }
     }
 
+    private sealed class NoLocks : IUpdateWindowLocks
+    {
+        private sealed class L(UpdateWindowLockKind k) : IUpdateWindowLock { public UpdateWindowLockKind Kind => k; public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
+        public Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct) => Task.FromResult<IUpdateWindowLock?>(new L(kind));
+    }
+
     private sealed class Gate : IUpdateApprovalGate { public Task<string?> ClaimAsync(UpdateApprovalContext context, CancellationToken ct) => Task.FromResult<string?>(null); }
     private sealed class Backup : IUpdatePreUpdateBackup { public Task<string> RunAsync(CancellationToken ct) => Task.FromResult("run-1"); }
     private sealed class Healthy(bool ok) : IUpdateHealthCheck { public Task<bool> CheckAsync(UpdateRunContext c, CancellationToken ct) => Task.FromResult(ok); }
@@ -133,7 +139,7 @@ public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
         Track(id, f);
         var state = Path.Combine(Path.GetTempPath(), "hasm-ct1-" + id);
         var audit = new SystemStreamUpdateAuditWriter(f.Ops.BuildSystemConnectionString(admin: true), Audit);
-        var ports = await UpdateDatabasePorts.CreateAsync(f.Db, migrator, new Backup(), audit, new Gate());
+        var ports = await UpdateDatabasePorts.CreateAsync(f.Db, migrator, new Backup(), audit, new Gate(), new UpdateWindowLockHolder(new NoLocks()));
         // the database part of the plan (no package is staged here: the file steps have their own tests)
         IReadOnlyList<IUpdateStep> plan = [.. ports.Quiesce, .. ports.Copies, .. ports.Migrate, UpdateFileSteps.HealthCheck(new Healthy(healthy)), UpdateFileSteps.PointOfNoReturn(ports.OnApplied), .. ports.Reopen!];
         var journal = new UpdateApplyJournal(state);

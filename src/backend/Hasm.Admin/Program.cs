@@ -1372,6 +1372,8 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
         var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
         var systemConnection = options.BuildSystemConnectionString(admin: true);
         await using var ops = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(systemConnection), new PgBackupTool(options));
+        // CLOUD-OPS-1 C03/C04: ONE holder per apply or rollback; disposed in the finally below (after a ForwardFailed the locks stay held until then, by design)
+        await using var windowLocks = new UpdateWindowLockHolder(new NpgsqlUpdateWindowLocks(options));
         IUpdateApprovalGate gate = new RefusingUpdateApprovalGate("approval_required");
         IUpdatePreUpdateBackup backup = new DelegateUpdatePreUpdateBackup(_ => Task.FromResult<string?>(null));
         if (args[0] == "update-apply")
@@ -1400,11 +1402,14 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
             backup = new DelegateUpdatePreUpdateBackup(async ct =>
             {
                 var material = BackupGuard.Resolve(backupOptions) == BackupProtection.Encrypted ? BackupMaterialLoader.Load(backupOptions) : null;
-                var (report, _) = await new BackupRunService(options, AttachmentOptions.FromConfiguration(configuration), EncryptionOptions.FromConfiguration(configuration), protectedDirectories: protectedDirs).RunAsync(backupRoot, material, ct);
+                // C04: the window already holds the backup run lock on its own session; the backup runs ON that session (a second lock from another session would be refused run_in_progress)
+                var heldRun = windowLocks.Held(UpdateWindowLockKind.BackupRun) as UpdateWindowSessionLock ?? throw new UpdateApplyException("window_locks_unavailable");
+                var service = new BackupRunService(options, AttachmentOptions.FromConfiguration(configuration), EncryptionOptions.FromConfiguration(configuration), protectedDirectories: protectedDirs);
+                var (report, _) = await heldRun.WithConnectionAsync(conn => service.RunOnHeldLockAsync(backupRoot, conn, material, ct));
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null);
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null);
         return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
