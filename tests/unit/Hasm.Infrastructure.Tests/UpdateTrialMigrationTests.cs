@@ -49,7 +49,7 @@ public sealed class UpdateTrialMigrationTests
         {
             if (FailFor == live.Tag) throw new UpdateApplyException(UpdateDbCodes.CopyFailed);
             ops.Dbs[trial] = null; Copied.Add(live.Tag);
-            if (FailAfterCreate) throw new UpdateApplyException(UpdateDbCodes.CopyFailed);
+            if (FailAfterCreate) { ops.Dbs.Remove(trial); throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }     // the copier contract: it removes its own half copy
             return Task.CompletedTask;
         }
     }
