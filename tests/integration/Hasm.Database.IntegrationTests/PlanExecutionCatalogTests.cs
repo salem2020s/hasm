@@ -124,7 +124,12 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
             // below (review L4); every other entry (functions, triggers with their enabled state, keys, foreign keys, indexes, columns) and every CHECK of migration 0035 is compared byte for byte, and for the pinned
             // CHECKs the validity and deferrability must be identical.
             var differing = source.Where(kv => kv.Value != copy[kv.Key]).Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
-            Assert.Equal(CosmeticCheckDifferences.Order(StringComparer.Ordinal), differing);
+            // the full difference is in the failure message (the collection assertion truncates long lists): each unexpected key with its source and restored text
+            var expectedDiff = CosmeticCheckDifferences.Order(StringComparer.Ordinal).ToList();
+            var unexpected = differing.Except(expectedDiff).Select(k => $"{k}: source [{source[k]}] copy [{copy[k]}]").ToList();
+            var missingDiff = expectedDiff.Except(differing).ToList();
+            Assert.True(unexpected.Count == 0 && missingDiff.Count == 0, "unexpected differences: " + string.Join(" ;; ", unexpected) + " | pinned but identical: " + string.Join(", ", missingDiff));
+            Assert.Equal(expectedDiff, differing);
             foreach (var key in differing)
             {
                 Assert.StartsWith("CHECK ", source[key]);

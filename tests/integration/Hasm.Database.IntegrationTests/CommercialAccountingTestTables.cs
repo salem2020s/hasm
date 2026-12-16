@@ -56,5 +56,11 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateKind.Table,   // company 0081
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxSourcedRate.Table,   // company 0081
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxAccountClassification.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileRequest.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileVersion.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceItem.Table,   // company 0084
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold.Table,   // company 0084
     ];
 }
