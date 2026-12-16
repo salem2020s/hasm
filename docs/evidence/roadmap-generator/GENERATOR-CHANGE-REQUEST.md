@@ -9,7 +9,7 @@ Why: `docs/ROADMAP.md` is generated; its progress readings are text inside `tool
 |---|---|
 | Base (origin/feature/batch-1-2-cloud) | `254605d7153f8bf6576504584d61b08849e2de5f` |
 | `tools/roadmap/generate.js` before | sha256 `0e93b25f451ba069b0afc7cce00528803d096a3eaf6b81769e47e48701976636` |
-| `tools/roadmap/generate.js` after | sha256 `c56bde01715ee3d46cbdefc6d776db7d3a2cee81781eae11e6f4dcb96d9cf67b` (+41 lines, 0 removed; 43-line unified diff `generate.js.patch`, sha256 `1de429cb78131dd7d4e71c93d05a527de2af6e589b63e06f9437c968985fbe92`; applying it to the before bytes was verified to give the after sha256) |
+| `tools/roadmap/generate.js` after | sha256 `c56bde01715ee3d46cbdefc6d776db7d3a2cee81781eae11e6f4dcb96d9cf67b` (329 to 354 lines: 26 lines added, 1 line replaced, net +25; 43-line unified diff `generate.js.patch`, sha256 `1de429cb78131dd7d4e71c93d05a527de2af6e589b63e06f9437c968985fbe92`; applying it to the before bytes was verified to give the after sha256) |
 | `docs/ROADMAP.md` before | sha256 `5256057c817349ce531fea39e9f9fd21e9332656c12dbff1044b53be9a3fa5c2` |
 | `docs/ROADMAP.md` after (regenerated) | sha256 `4296904c7ed4743d4732ec28afc612d08483aabee1288b6cdbdcd4f4308e13f3` (+34 lines inserted after the "Status words" paragraph, before the 2026-12-13 refresh reading; copy: `ROADMAP.md.regenerated`) |
 | `docs/roadmap-evidence.json` before / after | `9867c869094e6a1fa21eaef10307fec257ea996e372d4fd5fb80d92e633c9a10` / `75780d304c444d3aa7c3baf87f7ba528ea5b902cbb5d78547b91b16077d3b1aa` (one new top-level key `progressReading`, additive; 153-line diff `roadmap-evidence.json.patch`, sha256 `8ac958b81eaa50a7de7934b2804cad4533859159a3f579a0c4c641394880fe38`) |
