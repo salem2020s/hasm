@@ -41,7 +41,7 @@ public sealed class SqlReportDesignStore(CompanyDatabaseResolver resolver) : IRe
         await ins.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct)
+    public async Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct, bool createDisabled = false)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -52,10 +52,15 @@ public sealed class SqlReportDesignStore(CompanyDatabaseResolver resolver) : IRe
                 ("id", id), ("o", owner), ("na", body.NameAr), ("ne", body.NameEn), ("base", body.BaseDefinitionId), ("now", now)))
                 await ins.ExecuteNonQueryAsync(ct);
             await InsertVersionAsync(conn, tx, id, 1, body, canonicalJson, sha256, owner, now, ct);
+            // Disabled-on-create (N-9/F6) with NO schema change: the version trigger of 0077 accepts a version only for an ENABLED header, so the header is inserted enabled, the version follows, and the SAME transaction
+            // disables it (the header trigger needs the revision to advance by one: 1 -> 2). The commit is the only point at which another session can see the design, and it sees it disabled; any failure rolls everything back.
+            if (createDisabled)
+                await using (var off = Cmd($"UPDATE {D.Table} SET {D.IsDisabled} = true, {D.Revision} = {D.Revision} + 1, {D.UpdatedAtUtc} = @now WHERE {D.Id} = @id", conn, tx, ("now", now), ("id", id)))
+                    await off.ExecuteNonQueryAsync(ct);
             await tx.CommitAsync(ct);   // the deferred consistency triggers run here
         }
         catch (PostgresException ex) when (IsRule(ex)) { throw Rule(ex); }
-        return (new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, false, 1, 1),
+        return (new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, createDisabled, 1, createDisabled ? 2 : 1),
                 new ReportDesignVersion(id, 1, body.SchemaVersion, canonicalJson, sha256, owner, now));
     }
 

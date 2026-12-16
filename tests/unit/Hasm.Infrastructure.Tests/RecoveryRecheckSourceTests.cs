@@ -35,7 +35,7 @@ public class RecoveryRecheckSourceTests
     }
 
     [Fact]
-    public void TheSealedQuoteReaderIsReadOnlyAndNothingCallsItYet()
+    public void TheSealedQuoteReaderIsReadOnlyAndOnlyTheSalesReturnAdaptersUseIt()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
@@ -45,6 +45,7 @@ public class RecoveryRecheckSourceTests
         var text = File.ReadAllText(own);
         foreach (var banned in new[] { "INSERT ", "UPDATE ", "DELETE ", "FOR UPDATE", "Commit", "AppendAudit", "QuoteInWorkAsync", "ResolveInWorkAsync" }) Assert.DoesNotContain(banned, text, StringComparison.Ordinal);
         Assert.Contains("TaxSnapshots.Verify", text, StringComparison.Ordinal); Assert.Contains("PricingSnapshots.Verify", text, StringComparison.Ordinal);
-        foreach (var f in files.Where(f => f != own)) Assert.DoesNotContain("SealedQuoteReader", File.ReadAllText(f), StringComparison.Ordinal);
+        // N-8: the ONLY allowed users are the read-only sales return adapters (loader and pure mapper) (it only reads and verifies the sealed snapshots)
+        foreach (var f in files.Where(f => f != own && !f.EndsWith("SalesReturnFactsSource.cs", StringComparison.Ordinal) && !f.EndsWith("SalesReturnSnapshotMapper.cs", StringComparison.Ordinal))) Assert.DoesNotContain("SealedQuoteReader", File.ReadAllText(f), StringComparison.Ordinal);
     }
 }

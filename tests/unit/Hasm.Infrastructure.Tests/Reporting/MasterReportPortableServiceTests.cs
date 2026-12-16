@@ -98,7 +98,7 @@ public class MasterReportPortableServiceTests
     private sealed class DisableFails(IReportDesignStore inner, int failures) : IReportDesignStore
     {
         public int Attempts;
-        public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid c, Guid o, ReportDesignBody b, string j, string h, DateTimeOffset n, CancellationToken ct) => inner.CreateAsync(c, o, b, j, h, n, ct);
+        public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid c, Guid o, ReportDesignBody b, string j, string h, DateTimeOffset n, CancellationToken ct, bool createDisabled = false) => inner.CreateAsync(c, o, b, j, h, n, ct, createDisabled);
         public Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> AddVersionAsync(Guid c, Guid d, int r, ReportDesignBody b, string j, string h, Guid a, DateTimeOffset n, CancellationToken ct) => inner.AddVersionAsync(c, d, r, b, j, h, a, n, ct);
         public Task<ConfigResult<ReportDesignHeader>> SetVisibilityAsync(Guid c, Guid d, int r, ReportDesignVisibility v, CancellationToken ct) => inner.SetVisibilityAsync(c, d, r, v, ct);
         public Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid c, Guid d, int r, bool x, CancellationToken ct) => ++Attempts <= failures ? Task.FromResult(ConfigResult<ReportDesignHeader>.Fail(ConfigStatus.Conflict, "store_unavailable")) : inner.SetDisabledAsync(c, d, r, x, ct);
