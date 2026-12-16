@@ -21,3 +21,8 @@ SQL stores unimplemented (Local); PG facts for Local to add are listed in the sp
 ## Tests (after merging origin/local/lb-next 053becf)
 Recurring namespace: 249 passed, 0 failed, 0 skipped. Whole Hasm.Infrastructure.Tests: 7666 passed, 1 failed, 0 skipped: `ReportDesignerFormulaTests.No_floating_point_and_no_io_surface_in_the_designer_sources` ("SqlReportDesignStore.cs contains Npgsql"), caused by Local's file arriving with the merge of 053becf, not by this branch (no file of it touched); Local/lead to resolve.
 Mutation (round 1) not re-run on the changed code: the GapStore test still guards the same path (store-level replace after the lock is never called by the company overload).
+
+## Delta review round 2 (c6f55c3c) - fixes
+- H-2: Claim-mode SQL unit takes FOR SHARE on the template row as its first statement (port doc and SPEC updated, lock-queue reasoning and PG facts 4a-4c added; UNVERIFIED-ON-PG). New in-memory model test `An_edit_cannot_commit_while_a_claim_unit_that_already_read_the_template_is_open` (edit may not reach its ledger read while a claim unit that read the template is open).
+- M-2: `A_claim_that_arrives_between_the_boundary_check_and_the_replace_waits_for_the_edit_and_is_not_lost` and HookRunStore restored; the 300 ms window is replaced by an ordering assertion (the template revision the claim sees when it reaches the ledger must be 2), no timing window. GapStore test kept.
+- L-5: the guarded retry path is covered in the mode-per-operation test.

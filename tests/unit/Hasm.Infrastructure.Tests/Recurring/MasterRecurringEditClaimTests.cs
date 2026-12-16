@@ -162,12 +162,15 @@ public class MasterRecurringEditClaimTests
         var t = (await svc.CreateAsync(_actor, RecurringTemplateServiceTests.Req(new DateOnly(2026, 10, 1)))).Value!;
         op = "claim"; var c = (await svc.ClaimAsync(_actor, _company, t.Id, 0, Today)).Value!;
         op = "retry"; await _runs.FailAsync(_actor, _company, c.Run.Id, c.Run.Revision, "x", default); await svc.RetryAsync(_actor, _company, t.Id, 0);
+        op = "guarded-retry";
+        var failedAgain = (await _runs.ListAsync(_company, t.Id, default)).Single(); var fr = (await _runs.FailAsync(_actor, _company, failedAgain.Id, failedAgain.Revision, "y", default)).Value!;
+        await svc.GuardedRunStore.ListAsync(_company, t.Id, default); await svc.GuardedRunStore.RetryAsync(_actor, _company, fr.Id, fr.Revision, default);
         op = "skip"; await svc.SkipAsync(_actor, _company, t.Id, 3, "holiday");
         op = "edit"; await svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(new DateOnly(2030, 1, 1), null));
         op = "plan"; await svc.PlanEditAsync(_company, t.Id, new RecurringTemplateChange(null, "p"));
-        Assert.All(modes.Where(x => x.Item1 is "claim" or "retry"), x => Assert.Equal(RecurringTemplateLockMode.Claim, x.Item2));
+        Assert.All(modes.Where(x => x.Item1 is "claim" or "retry" or "guarded-retry"), x => Assert.Equal(RecurringTemplateLockMode.Claim, x.Item2));
         Assert.All(modes.Where(x => x.Item1 is "skip" or "edit" or "plan"), x => Assert.Equal(RecurringTemplateLockMode.Edit, x.Item2));
-        Assert.Equal(5, modes.Select(x => x.Item1).Distinct().Count());
+        Assert.Equal(6, modes.Select(x => x.Item1).Distinct().Count());
     }
 
     [Fact] public async Task A_stale_revision_is_a_precondition_failure_even_when_the_change_would_be_invalid_or_blocked()
@@ -185,5 +188,57 @@ public class MasterRecurringEditClaimTests
         public Task<T> WithTemplateLockAsync<T>(Guid id, RecurringTemplateLockMode m, Func<IRecurringTemplateUnit, Task<T>> w, CancellationToken ct) { seen(m); return inner.WithTemplateLockAsync(id, m, w, ct); }
         public Task<IReadOnlyList<RecurringSkip>> ListSkipsAsync(Guid id, CancellationToken ct) => inner.ListSkipsAsync(id, ct);
         public Task DeleteAsync(Guid id, CancellationToken ct) => inner.DeleteAsync(id, ct);
+    }
+
+    // ---- M-2: deterministic (no time window) lock-holding test ----
+    private sealed class HookRunStore(IRecurringRunStore inner, Func<Task> afterList, Action onClaim) : IRecurringRunStore
+    {
+        public async Task<IReadOnlyList<RecurringRunView>> ListAsync(Guid c, Guid t, CancellationToken ct) { var r = await inner.ListAsync(c, t, ct); await afterList(); return r; }
+        public Task<ConfigResult<RecurringRunClaim>> ClaimAsync(Guid a, Guid c, Guid t, RecurrenceRule rule, int i, DateOnly d, CancellationToken ct) { onClaim(); return inner.ClaimAsync(a, c, t, rule, i, d, ct); }
+        public Task<ConfigResult<RecurringRunView>> CompleteAsync(Guid a, Guid c, Guid r, long v, string dt, Guid di, CancellationToken ct) => inner.CompleteAsync(a, c, r, v, dt, di, ct);
+        public Task<ConfigResult<RecurringRunView>> FailAsync(Guid a, Guid c, Guid r, long v, string reason, CancellationToken ct) => inner.FailAsync(a, c, r, v, reason, ct);
+        public Task<ConfigResult<RecurringRunView>> RetryAsync(Guid a, Guid c, Guid r, long v, CancellationToken ct) => inner.RetryAsync(a, c, r, v, ct);
+    }
+
+    [Fact] public async Task A_claim_that_arrives_between_the_boundary_check_and_the_replace_waits_for_the_edit_and_is_not_lost()
+    {
+        var store = new InMemoryRecurringTemplateStore(_clock); var runs = new TplRunStore(_clock);
+        RecurringTemplateService? svc = null; Task<ConfigResult<RecurringRunClaim>>? racing = null; Guid tid = Guid.Empty; long revisionSeenByClaim = -1;
+        var hooked = new HookRunStore(runs, () => { if (racing is null && tid != Guid.Empty) racing = Task.Run(() => svc!.ClaimAsync(_actor, _company, tid, 0, Today)); return Task.CompletedTask; },
+            () => revisionSeenByClaim = store.GetAsync(tid, default).Result!.Revision);
+        svc = new RecurringTemplateService(store, hooked, new RecurringTemplateGate(true), _clock);
+        var t = (await svc.CreateAsync(_actor, RecurringTemplateServiceTests.Req(new DateOnly(2026, 10, 1)))).Value!; tid = t.Id;
+
+        // the edit's ledger read (inside its lock, after the boundary check) starts a claim on another thread; whatever the scheduling, the claim may only reach the ledger after the edit committed
+        var edit = await svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(null, "payload-2"));
+        Assert.True(edit.IsOk);
+        var claim = await racing!;
+        Assert.True(claim.IsOk && claim.Value!.Created);
+        Assert.Equal(2, revisionSeenByClaim);   // the claim reached the ledger strictly after the replace committed (no timing window involved)
+        Assert.Equal(RecurringTemplateService.EditBlockedByClaimedCycle, (await svc.UpdateAsync(_actor, _company, t.Id, 2, new RecurringTemplateChange(null, "payload-3"))).Code);
+    }
+
+    [Fact] public async Task An_edit_cannot_commit_while_a_claim_unit_that_already_read_the_template_is_open()
+    {
+        // H-2 model: a claim unit has read the template (and its end date); an edit started meanwhile must not reach its ledger read or commit until the claim unit is finished
+        var store = new InMemoryRecurringTemplateStore(_clock); var runs = new TplRunStore(_clock);
+        var editReachedLedger = new TaskCompletionSource(); var tid = Guid.Empty;
+        var hooked = new HookRunStore(runs, () => { editReachedLedger.TrySetResult(); return Task.CompletedTask; }, () => { });
+        var svc = new RecurringTemplateService(store, hooked, new RecurringTemplateGate(true), _clock);
+        var t = (await svc.CreateAsync(_actor, RecurringTemplateServiceTests.Req(new DateOnly(2026, 10, 1)))).Value!; tid = t.Id;
+        var claimHasRead = new TaskCompletionSource(); var releaseClaim = new TaskCompletionSource(); bool editReachedLedgerWhileClaimOpen = false;
+        var claimUnit = store.WithTemplateLockAsync(tid, RecurringTemplateLockMode.Claim, async u =>
+        {
+            Assert.NotNull(await u.GetAsync(default)); claimHasRead.SetResult();
+            await releaseClaim.Task;
+            editReachedLedgerWhileClaimOpen = editReachedLedger.Task.IsCompleted;
+            return 0;
+        }, default);
+        await claimHasRead.Task;
+        var edit = svc.UpdateAsync(_actor, _company, tid, 1, new RecurringTemplateChange(new DateOnly(2026, 10, 15), null));
+        for (var i = 0; i < 50; i++) await Task.Yield();   // give a broken (non-excluding) implementation every chance to run ahead; the assertion below is the invariant, not a timeout
+        releaseClaim.SetResult(); await claimUnit;
+        Assert.False(editReachedLedgerWhileClaimOpen);
+        Assert.True((await edit).IsOk);
     }
 }

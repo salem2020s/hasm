@@ -5,7 +5,7 @@ namespace Hasm.Infrastructure.Recurring.Template;
 /// <summary>
 /// Lock mode of a template unit (explicit because the SQL run ledger takes its OWN transaction, in which the 0079 claim trigger takes the template row FOR SHARE).
 /// <see cref="Edit"/>: edit, skip and boundary planning. The SQL unit takes <c>SELECT ... FOR NO KEY UPDATE</c> on the template row as its FIRST statement, before any ledger read; it conflicts with an in-flight claim (so the edit waits and then sees it) and with other edits (so two edits queue, no 40P01).
-/// <see cref="Claim"/>: claim and retry. The SQL unit takes NO row lock of its own (a lock that conflicts with the ledger's FOR SHARE would deadlock the unit against its own ledger call); the claim is serialised against edits by the ledger's FOR SHARE in the ledger's transaction.
+/// <see cref="Claim"/>: claim and retry. The SQL unit's FIRST statement is <c>SELECT ... FOR SHARE</c> on the template row: it is compatible with the ledger's own FOR SHARE (no self-deadlock), conflicts with an edit's FOR NO KEY UPDATE, so the claim reads the COMMITTED template (including the editable end date) and holds off edits until the claim unit ends (review H-2). A lock that conflicts with FOR SHARE would deadlock the unit against its own ledger call.
 /// The in-memory reference serialises both modes with one semaphore (stricter, still sound).
 /// </summary>
 public enum RecurringTemplateLockMode { Edit, Claim }
