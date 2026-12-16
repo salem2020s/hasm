@@ -568,18 +568,8 @@ def _cmd_rule(s, a):
         if any(o not in ('-n', '-E', '-r') for o in opts): return 'sed: only -n/-E (never -i)'
         return None if scripts and re.fullmatch(r's/[^/]*/[^/]*/[gI0-9]*|[0-9]+(,[0-9]+)?p', scripts[0]) else 'sed: only s/a/b/[g] or N,Mp scripts'
     if c == 'node': return _node_rule(a)
-    if c == 'npm':
-        return 'npm is not admitted for this backend/docs package profile'
-        sub = a[1] if len(a) > 1 else ''
-        if sub == '--prefix':   # the frontend lives in src/frontend: exactly this prefix and fixed offline-safe forms (no network: ci only with --offline; scripts are those of the repository's package.json)
-            rest = a[3:] if a[2:3] == ['src/frontend'] else None
-            if rest in (['test'], ['run', 'typecheck'], ['run', 'build'], ['run', 'test'], ['ci', '--offline']): return None
-            if rest in (['run', 'qa:screens'], ['run', 'test:geometry']) and 'frontend-browser' in s.get('phase_manifest', {}).get('capabilities', []): return None
-            return 'npm --prefix src/frontend: only test, run typecheck|build|test, ci --offline (ask the owner for /run otherwise)'
-        if sub in ('test', 't', 'run', 'run-script'): return None
-        if sub in ('ci', 'install', 'i') and '--offline' in a and not any(x.startswith(('--prefer-', '--registry', '--userconfig', '--globalconfig')) for x in a): return None   # review M1: precedence fixed
-        return 'npm: only test, run <script>, ci/install --offline (ask the owner for /run otherwise)'
-    if c == 'npx': return 'npx is not allowed (it can fetch and run packages); use npm test / npm run <script>'
+    if c == 'npm': return 'npm is not admitted for this backend/docs package profile'
+    if c == 'npx': return 'npx is not admitted for this backend/docs package profile'
     if c == 'dotnet': return _dotnet_rule(s, a)
     if c in ('python3', 'python'):
         if len(a) > 2 and a[1] == '-m' and a[2] in ('pytest', 'unittest'): return None
@@ -791,6 +781,10 @@ def print_readiness(s):
 
 
 def supervised_finish(s):
+    try:
+        why=package_delivery_error(s)
+        if why: return False, 'REFUSED: '+why
+    except Exception as exc: return False, 'REFUSED: delivery validation failed ('+type(exc).__name__+')'
     try: base, allowed = kit_scope(s['cwd'], s['task'])
     except RuntimeError as exc: return False, str(exc)
     if (base, allowed) != (s['base'], s['allowed']): return False, 'REFUSED: the kit scope changed during the session'
@@ -809,7 +803,7 @@ def supervised_prompt_text(s):
     brief = s['brief']
     if not brief.strip(): raise RuntimeError('REFUSED: .local-worker/TASK.md is empty')
     return ('Supervised HASM Local worker (the owner watches this session). Tool restrictions are application guards, not a sandbox. You can read inside the workdir and '
-            'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, npm --prefix src/frontend run typecheck|build|test, dotnet build/test --no-restore, '
+            'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, dotnet build/test --no-restore, '
             'python3 -m pytest, git status/diff/log/show/add/commit, git rev-parse HEAD, ls, cat, grep, find, ...) in the workdir, ONE command per call (no &&, ;, pipes into other tools, command substitution or newlines: issue separate calls; use the Grep tool for complex patterns); '
             'record exact commit SHAs with `git rev-parse HEAD` or `git log -1 --format=%H`; give a multi-line commit message as several -m options (`git commit -m "subject" -m "body line"`); '
             'PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
@@ -925,6 +919,8 @@ def manifest_error(m, task):
     paths=set(scope)-{evidence+'**'}
     if any(not package_path_ok(p) for p in paths): return 'unsafe or non-exact path'
     if len({p.casefold() for p in paths})!=len(paths): return 'case-colliding paths'
+    folded={p.casefold() for p in paths}
+    if any('/'.join(p.split('/')[:i]) in folded for p in folded for i in range(1,len(p.split('/')))): return 'file/ancestor collision'
     if not isinstance(m['phases'],list) or not 1<=len(m['phases'])<=100: return 'invalid admitted phases'
     ids=set(); seen=set()
     for p in m['phases']:
@@ -1001,8 +997,26 @@ def phase_state_decision(expected, state_text, needs_text, final_text, metrics_t
     return 'COMPLETE','all authorized phases positively terminal; independent review still required'
 
 
+def package_delivery_error(s):
+    if kit_scope(s['cwd'],s['task']) != (s['base'],s['allowed']): return 'owner scope changed'
+    if load_phase_manifest(s) != s['phase_manifest']: return 'pinned admission changed'
+    rc,push=run_argv(s,git_argv('remote','get-url','--push','origin'),60,clean=True)
+    if rc or push.strip()!='no-push://disabled-for-local-worker': return 'push guard mismatch'
+    rc,out=run_argv(s,git_argv('diff','--name-status','-z','--no-renames',s['base'],'HEAD'),120,clean=True)
+    if rc: return 'cannot verify committed diff'
+    if not out: return 'no committed delivery'
+    if not out.endswith('\0'): return 'invalid diff record'
+    fields=out[:-1].split('\0')
+    if len(fields)%2: return 'invalid diff record'
+    for status,p in zip(fields[::2],fields[1::2]):
+        if status!='A' or not allowed_write(s,p): return 'non-new or unauthorized committed path: '+p
+    return None
+
+
 def completion_state(s):
     try:
+        why=package_delivery_error(s)
+        if why: return 'INVALID',why
         if kit_scope(s['cwd'],s['task']) != (s['base'],s['allowed']):
             return 'INVALID','owner scope changed; restart required'
         manifest=load_phase_manifest(s)
@@ -1700,7 +1714,8 @@ async def pilot(args):
 def main(argv=None):
     a = parse_args(argv)
     if a.check: return preflight()
-    if not a.supervised: raise RuntimeError('package console supports only supervised workspaces')
+    if not a.supervised:
+        print('ERROR: package console supports only supervised workspaces',file=sys.stderr); return 1
     if a.phase_check:
         try:
             s=supervised_setup(a)
@@ -1713,7 +1728,8 @@ def main(argv=None):
         if a.supervised:
             import fcntl
             s=supervised_setup(a)
-            lock=Path(s['cwd']).parent/'kit'/'tasks'/'lb-next.session.lock'
+            lock=Path(s['cwd']).parent/'kit'/'tasks'/'lb-next.session.lock'  # shared with original LB-NEXT; not one lock per package
+            if lock.is_symlink(): raise RuntimeError('session lock is a symlink')
             with lock.open('a') as fd:
                 try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 except BlockingIOError: raise RuntimeError('Local package session already running; refusing duplicate launch')
