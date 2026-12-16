@@ -14,6 +14,11 @@ public interface IRecurringTemplateUnit
     Task<bool> IsSkippedAsync(int cycleIndex, CancellationToken ct);
     /// <summary>Insert-only; false when the cycle is already skipped (primary key (template, cycle)).</summary>
     Task<bool> AddSkipAsync(RecurringSkip skip, CancellationToken ct);
+    /// <summary>
+    /// N-3: the same compare-and-set as <see cref="IRecurringTemplateStore.ReplaceAsync"/> but INSIDE the held template lock (same transaction), so a boundary check made through this unit and the replace are atomic.
+    /// Same failures and same <see cref="RecurringTemplateRuleViolationException"/> rules; rolled back with the unit when the work throws.
+    /// </summary>
+    Task<ConfigResult<RecurringTemplate>> ReplaceAsync(RecurringTemplate next, long expectedRevision, CancellationToken ct);
 }
 
 /// <summary>

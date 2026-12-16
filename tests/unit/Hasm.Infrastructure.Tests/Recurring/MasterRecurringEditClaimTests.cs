@@ -90,4 +90,62 @@ public class MasterRecurringEditClaimTests
         Assert.True(edit.Result.IsOk ? stored is { Revision: 2, PayloadRef: "payload-2" } : stored is { Revision: 1, PayloadRef: "payload-1" });
         Assert.Single(_runs.All);
     }
+
+    // ---- N-3: boundary check and replace are atomic under the template lock ----
+
+    private sealed class HookRunStore(IRecurringRunStore inner, Func<Task> afterList) : IRecurringRunStore
+    {
+        public async Task<IReadOnlyList<RecurringRunView>> ListAsync(Guid c, Guid t, CancellationToken ct) { var r = await inner.ListAsync(c, t, ct); await afterList(); return r; }
+        public Task<ConfigResult<RecurringRunClaim>> ClaimAsync(Guid a, Guid c, Guid t, RecurrenceRule rule, int i, DateOnly d, CancellationToken ct) => inner.ClaimAsync(a, c, t, rule, i, d, ct);
+        public Task<ConfigResult<RecurringRunView>> CompleteAsync(Guid a, Guid c, Guid r, long v, string dt, Guid di, CancellationToken ct) => inner.CompleteAsync(a, c, r, v, dt, di, ct);
+        public Task<ConfigResult<RecurringRunView>> FailAsync(Guid a, Guid c, Guid r, long v, string reason, CancellationToken ct) => inner.FailAsync(a, c, r, v, reason, ct);
+        public Task<ConfigResult<RecurringRunView>> RetryAsync(Guid a, Guid c, Guid r, long v, CancellationToken ct) => inner.RetryAsync(a, c, r, v, ct);
+    }
+
+    [Fact] public async Task A_claim_that_arrives_between_the_boundary_check_and_the_replace_waits_for_the_edit_and_is_not_lost()
+    {
+        var store = new InMemoryRecurringTemplateStore(_clock); var runs = new TplRunStore(_clock);
+        RecurringTemplateService? svc = null; Task<ConfigResult<RecurringRunClaim>>? racing = null; bool racingFinishedInsideCheck = false; Guid tid = Guid.Empty;
+        // the hook fires right after the boundary check read the ledger (the check/replace gap of the old code)
+        var hooked = new HookRunStore(runs, async () =>
+        {
+            if (racing is not null || tid == Guid.Empty) return;
+            racing = svc!.ClaimAsync(_actor, _company, tid, 0, Today);
+            racingFinishedInsideCheck = await Task.WhenAny(racing, Task.Delay(300)) == racing;
+        });
+        svc = new RecurringTemplateService(store, hooked, new RecurringTemplateGate(true), _clock);
+        var t = (await svc.CreateAsync(_actor, RecurringTemplateServiceTests.Req(new DateOnly(2026, 10, 1)))).Value!; tid = t.Id;
+
+        var edit = await svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(null, "payload-2"));
+
+        Assert.False(racingFinishedInsideCheck, "a claim must not complete between the boundary check and the replace");
+        Assert.True(edit.IsOk);
+        var claim = await racing!;
+        Assert.True(claim.IsOk && claim.Value!.Created);
+        var stored = (await store.GetAsync(t.Id, default))!; Assert.Equal(2, stored.Revision); Assert.Equal("payload-2", stored.PayloadRef);
+        // the claim ran strictly after the replace: its template read saw the new content, and now the edit boundary is closed
+        Assert.Equal(RecurringTemplateService.EditBlockedByClaimedCycle, (await svc.UpdateAsync(_actor, _company, t.Id, 2, new RecurringTemplateChange(null, "payload-3"))).Code);
+    }
+
+    [Fact] public async Task Unit_replace_runs_under_the_held_lock_checks_revision_and_is_undone_when_the_work_throws()
+    {
+        var t = await Make();
+        var next = t with { PayloadRef = "payload-9", Revision = 2, UpdatedBy = _actor, UpdatedAtUtc = T0 };
+        // revision mismatch is reported, nothing written
+        var stale = await _store.WithTemplateLockAsync(t.Id, u => u.ReplaceAsync(next, 7, default), default);
+        Assert.Equal(ConfigStatus.PreconditionFailed, stale.Status); Assert.Equal("payload-1", (await _store.GetAsync(t.Id, default))!.PayloadRef);
+        // a unit that replaces and then throws leaves the template unchanged
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.WithTemplateLockAsync<int>(t.Id, async u => { Assert.True((await u.ReplaceAsync(next, 1, default)).IsOk); throw new InvalidOperationException("boom"); }, default));
+        var after = (await _store.GetAsync(t.Id, default))!; Assert.Equal(1, after.Revision); Assert.Equal("payload-1", after.PayloadRef);
+        // committed unit replace is visible; the 0079 frozen-column rule still applies inside the unit
+        Assert.True((await _store.WithTemplateLockAsync(t.Id, u => u.ReplaceAsync(next, 1, default), default)).IsOk);
+        await Assert.ThrowsAsync<RecurringTemplateRuleViolationException>(() => _store.WithTemplateLockAsync(t.Id, u => u.ReplaceAsync(next with { DocumentType = "x", Revision = 3 }, 2, default), default));
+    }
+
+    [Fact] public async Task Company_overload_reports_revision_mismatch_and_not_found_from_inside_the_lock()
+    {
+        var t = await Make();
+        Assert.Equal(ConfigStatus.PreconditionFailed, (await Edit(t.Id, 9, new RecurringTemplateChange(null, "payload-2"))).Status);
+        Assert.Equal(ConfigStatus.NotFound, (await Edit(Guid.NewGuid(), 1, new RecurringTemplateChange(null, "payload-2"))).Status);
+    }
 }

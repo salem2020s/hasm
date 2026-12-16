@@ -67,7 +67,7 @@ public sealed class RecurringTemplateService
 
     /// <summary>
     /// M-REC-05: the update path that enforces the claimed-cycle boundary. The run ledger is company-scoped, so the company is required; the overload without a company cannot read the ledger and does NOT enforce the boundary
-    /// (it is kept for the callers that existed before; the Cloud call site must use this one, NEEDS N-3).
+    /// (it is kept for the callers that existed before; call sites must use this one).
     /// </summary>
     public Task<ConfigResult<RecurringTemplate>> UpdateAsync(Guid actor, Guid companyId, Guid id, long expectedRevision, RecurringTemplateChange? change, CancellationToken ct = default) =>
         companyId == Guid.Empty ? Task.FromResult(ConfigResult<RecurringTemplate>.Fail(ConfigStatus.Forbidden, "forbidden")) : UpdateCoreAsync(actor, companyId, id, expectedRevision, change, ct);
@@ -75,24 +75,37 @@ public sealed class RecurringTemplateService
     private async Task<ConfigResult<RecurringTemplate>> UpdateCoreAsync(Guid actor, Guid? companyId, Guid id, long expectedRevision, RecurringTemplateChange? change, CancellationToken ct)
     {
         if (Off<RecurringTemplate>() is { } off) return off;
-        var cur = await _templates.GetAsync(id, ct);
-        if (cur is null) return NotFound<RecurringTemplate>(RecurringTemplateCodes.NotFound);
-        var errors = RecurringTemplateValidator.ValidateChange(cur, change);
-        if (errors.Count > 0) return ConfigResult<RecurringTemplate>.Invalid(errors);
-        if (companyId is { } company)
+        if (companyId is not { } company)
         {
-            var boundary = await PlanEditAsync(company, id, change!, ct);
-            if (!boundary.IsOk) return ConfigResult<RecurringTemplate>.Fail(boundary.Status, boundary.Code ?? EditBlockedByClaimedCycle);
+            // legacy overload: no company, so the ledger cannot be read and the boundary is not enforced
+            var cur = await _templates.GetAsync(id, ct);
+            if (cur is null) return NotFound<RecurringTemplate>(RecurringTemplateCodes.NotFound);
+            var errors = RecurringTemplateValidator.ValidateChange(cur, change);
+            if (errors.Count > 0) return ConfigResult<RecurringTemplate>.Invalid(errors);
+            return await _templates.ReplaceAsync(Apply(cur, actor, change!), expectedRevision, ct);
         }
-        return await _templates.ReplaceAsync(cur with { End = change!.ClearEnd ? null : change.End ?? cur.End, PayloadRef = change.PayloadRef ?? cur.PayloadRef, Revision = cur.Revision + 1, UpdatedBy = actor, UpdatedAtUtc = _clock.GetUtcNow() }, expectedRevision, ct);
+        // N-3: the boundary check and the replace run under ONE template lock (same transaction in SQL), so a claim cannot land in between
+        return await _templates.WithTemplateLockAsync(id, async unit =>
+        {
+            var cur = await unit.GetAsync(ct);
+            if (cur is null) return NotFound<RecurringTemplate>(RecurringTemplateCodes.NotFound);
+            var errors = RecurringTemplateValidator.ValidateChange(cur, change);
+            if (errors.Count > 0) return ConfigResult<RecurringTemplate>.Invalid(errors);
+            var boundary = await PlanLockedAsync(cur, company, id, change!, ct);
+            if (!boundary.IsOk) return ConfigResult<RecurringTemplate>.Fail(boundary.Status, boundary.Code ?? EditBlockedByClaimedCycle);
+            return await unit.ReplaceAsync(Apply(cur, actor, change!), expectedRevision, ct);
+        }, ct);
     }
+
+    private RecurringTemplate Apply(RecurringTemplate cur, Guid actor, RecurringTemplateChange change) =>
+        cur with { End = change.ClearEnd ? null : change.End ?? cur.End, PayloadRef = change.PayloadRef ?? cur.PayloadRef, Revision = cur.Revision + 1, UpdatedBy = actor, UpdatedAtUtc = _clock.GetUtcNow() };
 
     /// <summary>
     /// M-REC-05: plans a mutable edit with the B2 <see cref="RecurringTemplateChangePlanner"/> while holding the template lock. Claimed cycles are immutable:
     /// (1) a payload change is refused while any cycle of the template is Claimed or Failed (it would be retried from the edited content: a later snapshot), (2) an end date earlier than the date of the highest claimed cycle is refused.
     /// An accepted plan applies from the next unclaimed cycle (<see cref="RecurringTemplateChangePlan.AppliesFromCycle"/>).
-    /// RESIDUAL (needs Cloud, NEEDS N-3): <see cref="IRecurringTemplateUnit"/> has no replace, so the replace itself runs after this lock is released; a claim that wins in between is not seen here.
-    /// It is still never produced from a changed snapshot silently, because the draft factory compares the cycle snapshot hash with the first one (see EligibleRecurringDocumentFactory) and fails closed.
+    /// N-3 closed: the company-scoped <c>UpdateAsync</c> checks the boundary and replaces through <see cref="IRecurringTemplateUnit.ReplaceAsync"/> under this same lock, so a claim cannot land in between.
+    /// The draft factory's snapshot-hash comparison remains as defence in depth.
     /// </summary>
     public async Task<ConfigResult<RecurringTemplateChangePlan>> PlanEditAsync(Guid companyId, Guid id, RecurringTemplateChange change, CancellationToken ct = default)
     {
@@ -103,16 +116,21 @@ public sealed class RecurringTemplateService
         {
             var t = await unit.GetAsync(ct);
             if (t is null) return NotFound<RecurringTemplateChangePlan>(RecurringTemplateCodes.NotFound);
-            var runs = await _runs.ListAsync(companyId, id, ct);
-            int? highest = runs.Count == 0 ? null : runs.Max(r => r.CycleIndex);
-            var plan = RecurringTemplateChangePlanner.Plan(highest, new RecurringTemplateEditProposal(End: change.End, EditsEnd: change.ClearEnd || change.End is not null, PayloadRef: change.PayloadRef));
-            if (!plan.Allowed) return Conflict<RecurringTemplateChangePlan>(RecurringTemplateCodes.FrozenColumn);
-            if (change.PayloadRef is not null && change.PayloadRef != t.PayloadRef && runs.Any(r => r.Status != RecurringRunStatus.Produced))
-                return Conflict<RecurringTemplateChangePlan>(EditBlockedByClaimedCycle);
-            if (change.End is { } end && highest is { } h && RecurrenceSchedule.CycleDate(t.Rule, h) is { } last && end < last)
-                return Conflict<RecurringTemplateChangePlan>(EditBlockedByClaimedCycle);
-            return ConfigResult<RecurringTemplateChangePlan>.Ok(plan);
+            return await PlanLockedAsync(t, companyId, id, change, ct);
         }, ct);
+    }
+
+    private async Task<ConfigResult<RecurringTemplateChangePlan>> PlanLockedAsync(RecurringTemplate t, Guid companyId, Guid id, RecurringTemplateChange change, CancellationToken ct)
+    {
+        var runs = await _runs.ListAsync(companyId, id, ct);
+        int? highest = runs.Count == 0 ? null : runs.Max(r => r.CycleIndex);
+        var plan = RecurringTemplateChangePlanner.Plan(highest, new RecurringTemplateEditProposal(End: change.End, EditsEnd: change.ClearEnd || change.End is not null, PayloadRef: change.PayloadRef));
+        if (!plan.Allowed) return Conflict<RecurringTemplateChangePlan>(RecurringTemplateCodes.FrozenColumn);
+        if (change.PayloadRef is not null && change.PayloadRef != t.PayloadRef && runs.Any(r => r.Status != RecurringRunStatus.Produced))
+            return Conflict<RecurringTemplateChangePlan>(EditBlockedByClaimedCycle);
+        if (change.End is { } end && highest is { } h && RecurrenceSchedule.CycleDate(t.Rule, h) is { } last && end < last)
+            return Conflict<RecurringTemplateChangePlan>(EditBlockedByClaimedCycle);
+        return ConfigResult<RecurringTemplateChangePlan>.Ok(plan);
     }
 
     public Task<ConfigResult<RecurringTemplate>> PauseAsync(Guid actor, Guid id, long expectedRevision, CancellationToken ct = default) => SetPausedAsync(actor, id, expectedRevision, true, ct);
