@@ -25,7 +25,7 @@ public static partial class InstallSettingsBuilder
 {
     public const string LocalhostName = "localhost";
 
-    [GeneratedRegex(@"^(?:\*\.)?[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*$", RegexOptions.CultureInvariant)]
     private static partial Regex HostNamePattern();
 
     [GeneratedRegex(@"^[A-Za-z0-9.\-+*]{1,253}$", RegexOptions.CultureInvariant)]
@@ -123,7 +123,13 @@ public static class InstallConfigurator
         if (files.Exists(path)) return new(false, "settings_exists", null);          // never overwritten
 
         try { files.CreateNew(path, built.Bytes!); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, "settings_write_failed", null); }      // nothing was created by this run
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // L1: the file was absent before this call (checked above); if it exists now, THIS run created it (partial write, disk full) and it is removed again
+            var partial = false;
+            try { partial = files.Exists(path); } catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { partial = true; }
+            return partial ? Rollback(layout, files, path, "settings_write_failed") : new(false, "settings_write_failed", null);
+        }
 
         try
         {
@@ -134,7 +140,7 @@ public static class InstallConfigurator
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Rollback(layout, files, path, "settings_verify_failed"); }
     }
 
-    private static InstallConfigResult Rollback(InstallLayout layout, IInstallConfigFiles files, string path, string code)
+    internal static InstallConfigResult Rollback(InstallLayout layout, IInstallConfigFiles files, string path, string code)
     {
         var d = PreservationRules.Decide(layout, InstallOperation.FailedInstallRollback, PathAction.Remove, path, new PathFacts(IsDirectory: false, IsReparsePoint: false, CreatedByThisRun: true, IsEmptyDirectory: false, AncestorReparsePoint: false));
         if (d.Allowed)
@@ -142,6 +148,7 @@ public static class InstallConfigurator
             try { files.Delete(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, code + "_rollback_failed", path); }
         }
+        else return new(false, code + "_rollback_failed", path);          // L2: a denied removal leaves the file: it is reported, never hidden
         return new(false, code, null);
     }
 }

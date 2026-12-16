@@ -189,6 +189,19 @@ public sealed class UpdateReviewFixTests : IDisposable
         Assert.All(audit.Events, e => { Assert.Equal(UpdateAuditEvents.UpdateRefused, e.Type); Assert.StartsWith("command=update-commit;by=admin;code=", e.Detail); Assert.DoesNotContain(dir, e.Detail); });
     }
 
+    [Fact]
+    public async Task L4_an_unreadable_installed_trust_file_is_the_same_audited_fixed_code_refusal()
+    {
+        var state = Path.Combine(dir, "l4"); Directory.CreateDirectory(state);
+        var journal = new UpdateApplyJournal(state);
+        journal.Append("begin", UpdateJournalPhase.Begin, $"id={Id};from=1.0.0");
+        var tfDir = Path.Combine(dir, "l4-trust-is-a-directory"); Directory.CreateDirectory(tfDir);       // reading it throws UnauthorizedAccessException / IOException
+        var audit = new RecordingAudit();
+        var (ports, code) = await UpdateCommitWiring.TryBuildAsync(state, tfDir, audit, "admin");
+        Assert.Null(ports); Assert.Equal("trust_file_unreadable", code);
+        var ev = Assert.Single(audit.Events); Assert.Contains("code=trust_file_unreadable", ev.Detail); Assert.DoesNotContain(dir, ev.Detail);
+    }
+
     private sealed class RecordingAudit : IUpdateAuditWriter
     {
         public List<(short Type, string Detail)> Events { get; } = [];

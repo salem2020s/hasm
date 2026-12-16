@@ -13,7 +13,7 @@ public sealed record UpdateHealthProof(string? Code)
 /// </summary>
 public interface IUpdateHealthProofs
 {
-    /// <summary>Catalog privilege proof: after the migration the runtime roles hold exactly the grants the new schema defines (no table without grant, no extra privilege, roles still NOLOGIN until reopen).</summary>
+    /// <summary>Catalog privilege proof: after the migration the runtime roles hold exactly the grants the new schema defines (no table without grant, no extra privilege). The NOLOGIN state of the roles is NOT read by this proof (the update's own role snapshot comparison covers it).</summary>
     Task<UpdateHealthProof> CatalogPrivilegesAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct);
     /// <summary>Audit-verify heads: every audit stream of every target verifies and its head equals the anchored head.</summary>
     Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct);

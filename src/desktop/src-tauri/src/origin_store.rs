@@ -7,26 +7,47 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-/// Writes `bytes` to `target` atomically. The temporary file is created new (never overwrites a stranger's file) and removed again on any failure.
+/// A random suffix per attempt (a stale temporary file of a crashed process can never block saving): the process id, a nanosecond clock and a per-process counter.
+fn temp_suffix(attempt: u32) -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    format!("{}.{:08x}.{}.{}", std::process::id(), nanos, COUNTER.fetch_add(1, Ordering::Relaxed), attempt)
+}
+
+/// Writes `bytes` to `target` atomically. The temporary file is created new (never overwrites a stranger's file; a name collision retries with a new suffix) and removed again on any failure.
+/// Where portable (Unix) the parent directory is flushed after the rename so the rename itself survives a power loss; on Windows the rename is durable through the file system journal.
 pub fn write_atomic(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let dir = target.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "no parent"))?;
     let name = target.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "no file name"))?;
-    let mut tmp_name = name.to_os_string();
-    tmp_name.push(format!(".{}.tmp", std::process::id()));
-    let tmp = dir.join(tmp_name);
-    let mut created = false;
-    let result = (|| {
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-        created = true;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
-        fs::rename(&tmp, target)
-    })();
-    if result.is_err() && created {
-        let _ = fs::remove_file(&tmp);                       // only a file THIS call created is ever removed
+    for attempt in 0..8u32 {
+        let mut tmp_name = name.to_os_string();
+        tmp_name.push(format!(".{}.tmp", temp_suffix(attempt)));
+        let tmp = dir.join(tmp_name);
+        let mut f = match fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,      // someone else's file: never touched, try another name
+            Err(e) => return Err(e),
+        };
+        let result = (|| {
+            f.write_all(bytes)?;
+            f.sync_all()?;
+            drop(f);
+            fs::rename(&tmp, target)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);                       // only a file THIS call created is ever removed
+            return result;
+        }
+        #[cfg(unix)]
+        {
+            if let Ok(d) = fs::File::open(dir) {
+                let _ = d.sync_all();
+            }
+        }
+        return Ok(());
     }
-    result
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "no free temporary name"))
 }
 
 #[cfg(test)]
@@ -75,14 +96,19 @@ mod tests {
     }
 
     #[test]
-    fn never_overwrites_a_stranger_temporary_file() {
-        let d = scratch("stranger");
+    fn a_stale_temporary_file_neither_blocks_the_save_nor_is_touched() {
+        let d = scratch("stale");
         let f = d.join("backend-origin.txt");
-        let tmp = d.join(format!("backend-origin.txt.{}.tmp", std::process::id()));
-        fs::write(&tmp, b"stranger").unwrap();
-        assert!(write_atomic(&f, b"https://one.example.com").is_err());
-        assert_eq!(fs::read(&tmp).unwrap(), b"stranger");
-        assert!(!f.exists());
+        let stale = d.join(format!("backend-origin.txt.{}.tmp", std::process::id()));
+        fs::write(&stale, b"stranger").unwrap();
+        write_atomic(&f, b"https://one.example.com").unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"https://one.example.com");
+        assert_eq!(fs::read(&stale).unwrap(), b"stranger");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn suffixes_differ_per_call() {
+        assert_ne!(temp_suffix(0), temp_suffix(0));
     }
 }

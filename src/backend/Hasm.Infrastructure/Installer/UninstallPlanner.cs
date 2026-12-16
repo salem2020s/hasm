@@ -58,6 +58,8 @@ public interface IUninstallOps
     void UnregisterService();
     void DeleteFile(string path);
     void DeleteEmptyDirectory(string path);
+    /// <summary>L3: probes the CURRENT reparse facts of the path (leaf, any ancestor) just before it is removed; null means unknown and refuses.</summary>
+    (bool? IsReparsePoint, bool? AncestorReparsePoint) ProbeReparse(string path);
 }
 
 public sealed record UninstallResult(bool Ok, string Code, int Done);
@@ -82,7 +84,9 @@ public static class UninstallExecutor
                     case UninstallActionKind.RemoveProgramDirectory:
                     {
                         var isDir = a.Kind == UninstallActionKind.RemoveProgramDirectory;
-                        if (a.Path is null || !UninstallPlanner.DecideRemove(layout, new ProgramEntry(a.Path, isDir, false, false)).Allowed) return new(false, "uninstall_recheck_refused", done);
+                        if (a.Path is null) return new(false, "uninstall_recheck_refused", done);
+                        var (reparse, ancestor) = ops.ProbeReparse(a.Path);        // re-probed now: a junction introduced after planning is refused
+                        if (!UninstallPlanner.DecideRemove(layout, new ProgramEntry(a.Path, isDir, reparse, ancestor)).Allowed) return new(false, "uninstall_recheck_refused", done);
                         if (isDir) ops.DeleteEmptyDirectory(a.Path); else ops.DeleteFile(a.Path);
                         break;
                     }

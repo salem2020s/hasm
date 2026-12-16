@@ -23,10 +23,10 @@ public sealed class InstallerOps1CTests
     private sealed class Files : IInstallConfigFiles
     {
         public readonly Dictionary<string, byte[]> Store = new(StringComparer.OrdinalIgnoreCase);
-        public bool FailRead, CorruptWrite, FailDelete;
+        public bool FailRead, CorruptWrite, FailDelete, ThrowAfterCreate;
         public readonly List<string> Log = [];
         public bool Exists(string p) => Store.ContainsKey(p);
-        public void CreateNew(string p, byte[] b) { if (Store.ContainsKey(p)) throw new IOException("exists"); Store[p] = CorruptWrite ? [.. b.Take(b.Length - 3)] : b; Log.Add("create"); }
+        public void CreateNew(string p, byte[] b) { if (Store.ContainsKey(p)) throw new IOException("exists"); Store[p] = CorruptWrite ? [.. b.Take(b.Length - 3)] : b; Log.Add("create"); if (ThrowAfterCreate) throw new IOException("disk full"); }
         public byte[]? ReadAll(string p) => FailRead ? throw new IOException("read") : Store.GetValueOrDefault(p);
         public void Delete(string p) { if (FailDelete) throw new IOException("delete"); Store.Remove(p); Log.Add("delete"); }
     }
@@ -114,12 +114,46 @@ public sealed class InstallerOps1CTests
         Assert.Equal("settings_exists", InstallConfigurator.Apply(Layout, Req(), Passing(), foreign).Code); Assert.Equal([(byte)1, 2, 3], foreign.Store.Values.Single());
     }
 
+    [Fact]
+    public void L1_an_exception_after_the_file_was_created_removes_it_and_one_without_creation_removes_nothing()
+    {
+        var f = new Files { ThrowAfterCreate = true };
+        var r = InstallConfigurator.Apply(Layout, Req(), Passing(), f);
+        Assert.Equal("settings_write_failed", r.Code); Assert.Empty(f.Store); Assert.Equal(["create", "delete"], f.Log);
+        var stuck = new Files { ThrowAfterCreate = true, FailDelete = true };
+        Assert.Equal("settings_write_failed_rollback_failed", InstallConfigurator.Apply(Layout, Req(), Passing(), stuck).Code);
+    }
+
+    [Fact]
+    public void L2_a_denied_rollback_removal_reports_the_left_over_file()
+    {
+        var f = new Files(); f.Store[@"C:\elsewhere\x.json"] = [1];
+        var r = InstallConfigurator.Rollback(Layout, f, @"C:\elsewhere\x.json", "settings_verify_failed");
+        Assert.Equal("settings_verify_failed_rollback_failed", r.Code); Assert.Equal(@"C:\elsewhere\x.json", r.CreatedPath); Assert.Single(f.Store);
+    }
+
+    [Theory]
+    [InlineData("*.example.com")]
+    [InlineData("*.")]
+    public void L5_a_subdomain_wildcard_is_refused_too(string host) => Assert.Equal("server_host_invalid", InstallSettingsBuilder.Build(Layout, Req(r => r with { ServerHostNames = [host] })).Code);
+
+    [Fact]
+    public void L3_the_executor_re_probes_reparse_facts_and_refuses_a_junction_introduced_after_planning()
+    {
+        var (fs, entries) = ProgramTreeWithSentinels();
+        var plan = UninstallPlanner.Build(Layout, entries, false);
+        fs.ReparseAt = Layout.ProgramRoot + @"\backend\lib\a.dll";
+        var res = UninstallExecutor.Run(Layout, plan, fs);
+        Assert.Equal("uninstall_recheck_refused", res.Code); Assert.Contains(Layout.ProgramRoot + @"\backend\lib\a.dll", fs.Files);
+    }
+
     // ---- C25
     private sealed class Fs : IUninstallOps
     {
         public readonly HashSet<string> Files = new(StringComparer.OrdinalIgnoreCase), Dirs = new(StringComparer.OrdinalIgnoreCase);
         public readonly List<string> Log = [];
-        public string? FailOn;
+        public string? FailOn, ReparseAt;
+        public (bool?, bool?) ProbeReparse(string p) => (p == ReparseAt, false);
         public void StopService() => Log.Add("stop");
         public void UnregisterService() => Log.Add("unregister");
         public void DeleteFile(string p) { if (p == FailOn) throw new IOException("locked"); Files.Remove(p); Log.Add("f:" + p); }

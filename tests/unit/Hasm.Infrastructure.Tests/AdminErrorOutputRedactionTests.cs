@@ -7,7 +7,15 @@ namespace Hasm.Infrastructure.Tests;
 /// <summary>CLOUD-OPS-1 C15: every Hasm.Admin line that writes an exception message to standard error passes it through the S1 redactor (a configuration or database exception can carry a connection string).</summary>
 public sealed class AdminErrorOutputRedactionTests
 {
+    /// <summary>L7: every Admin source file (Program.cs and Commands), not only Program.cs.</summary>
     private static string AdminProgram()
+    {
+        var r = AppContext.BaseDirectory; while (r is not null && !Directory.Exists(Path.Combine(r, "src", "backend"))) r = Path.GetDirectoryName(r);
+        Assert.NotNull(r);
+        return string.Join("\n", Directory.EnumerateFiles(Path.Combine(r!, "src", "backend", "Hasm.Admin"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).Order(StringComparer.Ordinal).Select(File.ReadAllText));
+    }
+
+    private static string AdminProgramOld()
     {
         var root = AppContext.BaseDirectory; while (root is not null && !Directory.Exists(Path.Combine(root, "src", "backend"))) root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
@@ -28,13 +36,13 @@ public sealed class AdminErrorOutputRedactionTests
     [Fact]
     public void Every_exception_detail_on_an_admin_standard_error_line_follows_a_RedactText_call()
     {
-        var detail = new Regex(@"\b(?:ex|e|exception|\w+Ex|\w+Exception)\.(?:Message|ToString\(\)|InnerException|StackTrace)\b");
+        var detail = new Regex(@"\b\w+\.(?:Message|InnerException|StackTrace)\b|\b(?:ex|e|err|error|exception|\w+Ex|\w+Exception)\.ToString\(\)");
         var offenders = new List<int>();
         var lines = AdminProgram().Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
             var l = lines[i];
-            if (!l.Contains("Console.Error.Write") && !l.Contains("Console.Error.Write", StringComparison.Ordinal)) continue;
+            if (!l.Contains("Console.Error.Write", StringComparison.Ordinal)) continue;
             foreach (Match m in detail.Matches(l))
             {
                 var before = l[..m.Index];
