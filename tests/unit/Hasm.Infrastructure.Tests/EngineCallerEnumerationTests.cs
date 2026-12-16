@@ -57,7 +57,7 @@ public class EngineCallerEnumerationTests
         if (Any(@"(?i)trackedItemsAccepted|trackedAccepted")) p.Add("tracked-item opt-in");
         if (Any(@"\bJournal\w*(Service|Entry|Posting)\w*\b|\bLedgerPosting|IReservationReversalPoster")) p.Add("journal api");
         if (GuardScan.Views(text).Any(v => GuardScan.CopyApi.IsMatch(v))) p.Add("copy api");
-        if (lexed.Code.Contains("\\u", StringComparison.Ordinal) || lexed.Code.Contains("\\U", StringComparison.Ordinal)) p.Add("unicode escape");
+        if (lexed.IdentifierEscapes > 0 || lexed.FormatChars > 0) p.Add("unicode escape or invisible format character in an identifier");
         if (Any(@"\bpartial\b")) p.Add("partial class");
         if (rel.EndsWith("SqlReservationResolutionStore.cs", StringComparison.Ordinal) && Regex.Matches(code, @"private const string R = SqlReservedStockReader\.Table;").Count != 1) p.Add("table constant R is not the pinned reservation table");
         p.AddRange(GuardScan.ForeignWrites(text, targets).Select(w => "write " + w));
@@ -111,6 +111,10 @@ public class EngineCallerEnumerationTests
                 ["region quote hides issue"] = text + "\n#region \"\nawait costing.IssueAsync(w, a, new(i), ct);\n#endregion \"",
                 ["verbatim quote desync"] = text + "\nvar a = @\"\"\"\"; await costing.IssueAsync(w, a, new(i), ct); var b = \"x\";",
                 ["generic lock call"] = text.Replace("costing.LockPositionsInWorkAsync(w,", "costing.LockPositionsInWorkAsync<int>(w,"),
+                ["soft hyphen in a costing entry name"] = text + "\nawait costing.Issue\u00ADAsync(w, a, r, ct);",
+                ["escaped soft hyphen"] = text + "\nawait costing.Issue\\u00ADAsync(w, a, r, ct);",
+                ["word joiner in the opt-in"] = text + "\nvar tracked\u2060Accepted = true;",
+                ["escaped identifier"] = text + "\nvar j = new Journal\\u0053ervice();",
                 ["merge"] = text + "\nvar q = $\"MERGE INTO {JE.Table} USING x ON true\";",
                 ["truncate"] = text + "\nvar q = $\"TRUNCATE {JE.Table}\";",
                 ["alias redirect"] = text.Replace("using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;", "using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;") + (rel.EndsWith("ResolutionStore.cs", StringComparison.Ordinal) ? "\nusing R = X.Y;" : ""),
@@ -123,6 +127,7 @@ public class EngineCallerEnumerationTests
     internal static bool IsEntryCaller(string text)
     {
         var lexed = GuardScan.Lex(text);
+        if (lexed.IdentifierEscapes > 0 || lexed.FormatChars > 0) return true;                       // fail closed: an escaped or invisibly padded identifier is how a name check is bypassed
         if (lexed.Directives.Any(d => d.Contains('"') || d.Contains('\''))) return true;           // fail closed: a quote in a directive is how a lexer is desynchronised
         return new[] { lexed.Bare, lexed.Code }.Any(code => Regex.IsMatch(code, EntryPattern) || (Regex.IsMatch(code, @"\bInventoryCostingService\b") && Regex.IsMatch(code, @"\b(ReceiveAsync|IssueAsync|TransferAsync|ReverseAsync)\b")));
     }
@@ -133,6 +138,9 @@ public class EngineCallerEnumerationTests
         Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { async Task M(W w) => await costing.IssueAsync(w, a, new(i, wh, q), ct); }"));
         Assert.True(IsEntryCaller("class A(InventoryCostingService c) { object M() => c.ReceiveAsync; }"));
         Assert.False(IsEntryCaller("class A { async Task M() => await other.IssueAsync(1); }"));
+        Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { async Task M() => await costing.Issue\u00ADAsync(w, a, new(i), ct); }"));
+        Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { async Task M() => await costing.Issue\\u00ADAsync(w, a, new(i), ct); }"));
+        Assert.True(IsEntryCaller("class A(Inventory\u200DCostingService costing) { async Task M() => await costing.IssueAsync(w, a, new(i), ct); }"));
         Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { async Task M() => await costing.\\u0049ssueAsync(w, a, new(i), ct); }"));
         Assert.True(IsEntryCaller("class A(\\u0049nventoryCostingService costing) { async Task M() => await costing.IssueAsync(w, a, new(i), ct); }"));
         Assert.False(IsEntryCaller("class A(InventoryCostingService costing) { /* costing.IssueAsync */ }"));
@@ -176,18 +184,28 @@ public class EngineCallerEnumerationTests
     }
 
     /// <summary>S2c/S2d (D-478, D-479): the stock POSTING (receipt, issue, transfer) is the only setter of the opt-in, and only from the set of tracked items of the document it writes complete tracking for (S2e adds its own entry here, reviewed).</summary>
+    /// <summary>N-6 (review M-17): the setter scan runs over the lexer's DECODED code (comments removed, identifier escapes decoded, invisible format characters dropped), never over the raw file text.</summary>
+    internal static bool SetsTrackedOptIn(string source) => Regex.IsMatch(GuardScan.CodeOnly(source), @"[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])");
+
     [Fact]
     public void Only_the_receipt_posting_opts_in_to_tracked_items_and_only_for_the_tracked_items_it_tracks_so_every_other_caller_keeps_the_refusal()
     {
         var files = Sources(Backend())
             .Where(f => !f.EndsWith("CostingModel.cs", StringComparison.Ordinal))
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])", RegexOptions.None)).ToArray();
+            .Where(f => SetsTrackedOptIn(File.ReadAllText(f))).ToArray();
         Assert.Equal(["StockPosting.Reversal.cs", "StockPosting.cs"], files.Select(f => Path.GetFileName(f)).OrderBy(n => n, StringComparer.Ordinal).ToArray());   // S2e (D-480): the reversal of a posting is the second, and only other, setter
-        var reversal = File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.Reversal.cs", StringComparison.Ordinal)));
+        Assert.True(SetsTrackedOptIn("var r = new CostingIssueRequest(a, b, TrackedItemsAccepted: true);"));
+        Assert.True(SetsTrackedOptIn("var r = new CostingIssueRequest(a, b, TrackedItemsAccepted : x);"));
+        Assert.False(SetsTrackedOptIn("var r = new CostingIssueRequest(a, b, TrackedItemsAccepted: false); // TrackedItemsAccepted: true"));
+        Assert.True(SetsTrackedOptIn("var r = new CostingIssueRequest(a, b, Tracked\u00ADItemsAccepted: true);"));
+        Assert.True(SetsTrackedOptIn("var r = new CostingIssueRequest(a, b, Tracked\\u00ADItemsAccepted: true);"));
+        Assert.True(SetsTrackedOptIn("var r = new CostingIssueRequest(a, b, \\u0054rackedItemsAccepted: true);"));
+        Assert.True(SetsTrackedOptIn("var r = new CostingReceiptRequest(a, b, TrackedItemsAccepted:\n true);"));
+        var reversal = GuardScan.CodeOnly(File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.Reversal.cs", StringComparison.Ordinal))));
         Assert.Equal(1, Regex.Matches(reversal, @"TrackedItemsAccepted:\s*").Count);
         Assert.Contains("TrackedItemsAccepted: tracked)", reversal);                                              // only from the currently tracked items of the posting, with the gate checked just before
         Assert.Contains("TrackingGateOnAsync", reversal);
-        var text = File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.cs", StringComparison.Ordinal)));
+        var text = GuardScan.CodeOnly(File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.cs", StringComparison.Ordinal))));
         Assert.Equal(3, Regex.Matches(text, @"TrackedItemsAccepted:\s*").Count);                                  // receipt, issue and transfer request, each from the same set
         Assert.Equal(3, Regex.Matches(text, @"TrackedItemsAccepted: trackedItems\.Count > 0\)").Count);
         Assert.Contains("PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0)", text);
@@ -291,6 +309,9 @@ public class EngineCallerEnumerationTests
             "void M2(){ List<int> trackedItems = [1]; PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0); }",
             "void M2(){ trackedAccepted |= true; }", "void M2(){ (trackedAccepted, _) = (true, 0); }", "void M2(){ trackedItemsAccepted ??= true; }", "void M2(){ var trackedAccepted = true; }", "void M2(){ M3(out trackedAccepted); }",
             "void M2(){ var g = NegativeStockPlanner.PlanAsync; }",
+            "async Task M2(){ await NegativeStockPlanner.Plan\u00ADAsync(w, c, d, null, true, ct, true); }", "async Task M2(){ await Prepare\u200DNegativeIssueAsync(work, actor, doc, ct, true); }",
+            "void M2(){ tracked\u2060Accepted = true; }", "async Task M2(){ await NegativeStockPlanner.Plan\\u00ADAsync(w, c, d, null, true, ct, true); }",
+            "\nusing static Hasm.Infrastructure.Inventory.Negative\u00ADStockPlanner;",
             "async Task M2(){ await \\u0050repareNegativeIssueAsync(work, actor, doc, ct, true); }",
             "async Task M2(){ await NegativeStockPlanner.\\u0050lanAsync(w, c, d, null, true, ct, true); }",
             "void M2(){ \\u0074rackedAccepted = true; }", "void M2(){ var \\u0074rackedItemsAccepted = true; }",
@@ -318,7 +339,7 @@ public class EngineCallerEnumerationTests
         var infra = Path.Combine(Backend(), "Hasm.Infrastructure");
         foreach (var rel in LockOnlyCallers.Concat(Purchasing.PurchasingNoPostingScanTests.NarrowAdapters.Select(n => "Purchasing/" + n)))
             Assert.Empty(GuardedShadows(rel, File.ReadAllText(Path.Combine(infra, rel))));
-        foreach (var form in new[] { "namespace Hasm.Infrastructure.Purchasing; internal static class SIC { }", "class @R { }", "struct PO { }", "enum NG { A }", "record CD(int X);", "record struct CL(int X);", "interface RV { }", "namespace Hasm.R { }", "internal static class \\u0053IC { }", "class \\u0052 { }", "class @\\u0050O { }", "\n#region \"\nclass A { }\n#endregion \"", "#if DEBUG\nclass A { }\n#endif" })
+        foreach (var form in new[] { "internal static class S\u00ADIC { }", "internal static class S\\u00ADIC { }", "internal static class S\u200DIC { }", "namespace Hasm.Infrastructure.Purchasing; internal static class SIC { }", "class @R { }", "struct PO { }", "enum NG { A }", "record CD(int X);", "record struct CL(int X);", "interface RV { }", "namespace Hasm.R { }", "internal static class \\u0053IC { }", "class \\u0052 { }", "class @\\u0050O { }", "\n#region \"\nclass A { }\n#endregion \"", "#if DEBUG\nclass A { }\n#endif" })
             Assert.NotEmpty(AliasShadows(form));
         foreach (var form in new[] { "class A { int \\u0053IC; }", "class A { void M<SIC>() where SIC : IHasTable { } }", "class A { void M() { var (SIC, _) = (new Shim(), 1); } }", "class A { void M() { var q = from SIC in shims select SIC.Table; } }", "class A { void M<T>() where SIC : class { } }", "class A { int R; }", "class A { void M() { var PO = 1; } }", "class A { void M(int NG) { } }", "class A { void M() { foreach (var CD in x) { } } }", "class A { void M() { x.Select(CL => 1); } }", "delegate void SIC();" })
             Assert.NotEmpty(AliasShadows(form, members: true));
@@ -345,6 +366,21 @@ public class EngineCallerEnumerationTests
         return AliasShadows(text, members: true);
     }
 
+    internal static int TypeDeclarations(string source, string name) =>
+        Regex.Matches(GuardScan.CodeOnly(source), @"\b(class|struct|enum|interface|record(\s+(class|struct))?|delegate\s+[\w<>\[\],.?]+)\s+@?" + Regex.Escape(name) + @"\b").Count;
+
+    /// <summary>N-6 (review L-12): the pinned <c>R</c> constant reads <c>SqlReservedStockReader.Table</c>; a second type of that name (nested, or in an enclosing namespace) would redirect it. Exactly one declaration may exist in the backend.</summary>
+    [Fact]
+    public void The_type_behind_the_pinned_R_constant_is_declared_exactly_once_in_the_backend()
+    {
+        var total = Sources(Backend()).Sum(f => TypeDeclarations(File.ReadAllText(f), "SqlReservedStockReader"));
+        Assert.Equal(1, total);
+        Assert.Equal(1, TypeDeclarations("public static class SqlReservedStockReader { }", "SqlReservedStockReader"));
+        Assert.Equal(2, TypeDeclarations("public static class SqlReservedStockReader { } class A { private static class SqlReservedStockReader { const string Table = \"x\"; } }", "SqlReservedStockReader"));
+        Assert.Equal(1, TypeDeclarations("namespace Hasm { internal sealed class @SqlReservedStockReader { } }", "SqlReservedStockReader"));
+        Assert.Equal(1, TypeDeclarations("internal record struct SqlReservedStockReader(int X);", "SqlReservedStockReader"));
+    }
+
     internal static readonly string[] PinnedAliases = ["SIC", "R", "PO", "NG", "CD", "CL", "RV"];
 
     internal static IReadOnlyList<string> AliasShadows(string source, bool members = false)
@@ -353,6 +389,7 @@ public class EngineCallerEnumerationTests
         // identifiers may be written with unicode escapes (class \u0053IC): decode them before scanning (review M-14); the token names are code, never literal text
         bare = Regex.Replace(bare, @"\\u([0-9A-Fa-f]{4})", m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
         bare = Regex.Replace(bare, @"\\U([0-9A-Fa-f]{8})", m => { var v = Convert.ToInt32(m.Groups[1].Value, 16); return v is >= 0 and <= 0x10FFFF ? char.ConvertFromUtf32(v) : "?"; });
+        if (GuardScan.Lex(source) is var lxa && (lxa.IdentifierEscapes > 0 || lxa.FormatChars > 0)) found.Add("identifier escape or invisible format character in code");
         if (GuardScan.Lex(source).Directives.Any(d => d.Contains('"') || d.Contains('\'') || Regex.IsMatch(d, @"^\s*#\s*(if|elif|else|endif|region|endregion)\b"))) found.Add("preprocessor directive with a quote, conditional or region (the lexer treats directive lines as opaque)");
         bare = Regex.Replace(bare, @"(?m)^[ \t]*(global\s+)?using\s[^;]*;", "");                                  // the pinned alias directives themselves are checked by the using-line pins
         foreach (Match m in Regex.Matches(bare, @"\b(class|struct|enum|interface|record(\s+(class|struct))?|namespace)\s+(?:[\w.]*\.)?@?(" + names + @")\b")) found.Add("type or namespace " + m.Groups[4].Value);
