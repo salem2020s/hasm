@@ -28,3 +28,6 @@ Review L-4 fixed: `preview_roll_too_long` is returned when a continuous page plu
 
 ## 5. N-1 licence snapshot
 `LicenceStatusProjection.ToAlertSnapshot(LicenceStatusView)` added inside the already allow-listed `Licensing/Gate/LicenceStatusProjection.cs` (pure mapping, codes only, no parameters). `CountedActionGateTests`, `EntitlementVerifierTests` and the LogRedactor scan pass unchanged before (reviewed head) and after (this branch; 250 licence-related tests green). Because the scans forbid any name of the gate layer outside Licensing, the CALLER of the adapter must also live in Licensing (or the scans must be extended in a separately reviewed change); that caller is the status-endpoint slice, not done here.
+
+## Review note L-4 (information)
+Registering the cheque dictionary means template Check, Preview and Publish now accept templates of type `cheque` (before: `document_type_not_registered`). They still need the existing Design/Publish permissions; printing stops at `print_document_not_final` before any seal or audit.

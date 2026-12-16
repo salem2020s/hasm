@@ -18,7 +18,7 @@ public sealed class LicenceAlertAdapterTests
     }
 
     [Fact]
-    public void The_unavailable_state_maps_to_an_unknown_read_only_snapshot_and_feeds_the_evaluator_critical_alert()
+    public void The_unavailable_state_maps_to_an_unknown_read_only_snapshot_with_the_unavailable_notice_code()
     {
         var s = LicenceStatusProjection.ToAlertSnapshot(LicenceStatusProjection.Build(null, null));
         Assert.Equal(("unknown", true, false), (s.State, s.ReadOnly, s.PostingAllowed));

@@ -52,7 +52,9 @@ Exit codes in the tables: a code that the usage comment names for the command is
 | `approval-approve` | `approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>]` | 0, 1, 2 | shows the request first and requires the approver to re-type its payload hash (or give a prefix of at least 16 hex characters); approves as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person (`:30`) |
 | `grant-first-approver` | `grant-first-approver <login> <company-id> --token <file>` | 1 | the custodian-quorum first grant; REFUSES in every case until its verifier exists; audited (`:31`) |
 | `identity-audit-report` | `identity-audit-report [--out <file> [--overwrite]]` | 0, 1 | identity audit report; no further description in the usage text (`:142`, `:208`) |
-| `identity-tag` | `identity-tag` | 1, 2 | refused until its reviewed-report binding exists (`:208`) |
+| `identity-tag` | `identity-tag --report-hash <64-hex> --dispositions <file> ...` | 1, 2 | tags only the users of a reviewed reconciliation report; refused without a reviewed report (`:539`) |
+| `identity-verify` | `identity-verify` | 0, 1 | READ-ONLY identity integrity verification; prints no key material (`:1059`) |
+| `identity-retag` | `identity-retag --operator <administrator-login>` | 0, 1, 2 | re-signs user rows from a previously accepted key to the active key; audited (`:1067`) |
 
 ## Company role delegation (offline)
 | Command | Synopsis | Exit codes | Notes |
