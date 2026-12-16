@@ -43,7 +43,7 @@ public sealed record MigrationStageResult(bool IsOk, MigrationStageRecord? Stage
 /// the machine says (Prepare freezes plan hash and evidence digest; Withdraw clears approval and both; Approve/Apply/Accept record the actor). <c>ApplyAuthorized</c> stays false in the default policy (D-214): an apply is refused, never executed here.
 /// </summary>
 /// <summary>Wraps the stage commit: the executor receives the compare-and-set and must run it inside the unit that also writes the business effect (DATA-15); false = nothing committed.</summary>
-public delegate Task<bool> StageCommitExecutor(Func<CancellationToken, Task<bool>> commit, CancellationToken ct);
+public delegate Task<bool> StageCommitRunner(Func<CancellationToken, Task<bool>> commit, CancellationToken ct);
 
 public sealed class MigrationStageService(IMigrationStageStore store, IMigrationPermissionSource permissions, IMigrationDutyProfileSource profiles, TimeProvider clock, MigrationPolicy? policy = null)
 {
@@ -63,7 +63,7 @@ public sealed class MigrationStageService(IMigrationStageStore store, IMigration
         return await store.TryCreateAsync(stage, created, ct) ? MigrationStageResult.Ok(stage) : MigrationStageResult.Refused("opening_already_applied");
     }
 
-    public async Task<MigrationStageResult> TransitionAsync(Guid companyId, Guid stageId, Guid actor, MigrationAction action, long expectedRevision, MigrationTransitionEvidence? evidence = null, StageCommitExecutor? executor = null, CancellationToken ct = default)
+    public async Task<MigrationStageResult> TransitionAsync(Guid companyId, Guid stageId, Guid actor, MigrationAction action, long expectedRevision, MigrationTransitionEvidence? evidence = null, StageCommitRunner? executor = null, CancellationToken ct = default)
     {
         evidence ??= new MigrationTransitionEvidence();
         var stage = await store.GetAsync(companyId, stageId, ct);
