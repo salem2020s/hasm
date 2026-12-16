@@ -1,0 +1,73 @@
+using Hasm.Infrastructure.Sales;
+using Hasm.Infrastructure.Sales.Returns;
+
+namespace Hasm.Infrastructure.Tests.Sales;
+
+/// <summary>M-SAL-04 LOCAL EVIDENCE: fake facts source (company-scoped adapter is Cloud wiring); non-posting.</summary>
+public class MasterSalesReturnApplicationTests
+{
+    private static readonly Guid Co = Guid.NewGuid(), Doc = Guid.NewGuid(), Cust = Guid.NewGuid(), Item = Guid.NewGuid();
+
+    private sealed class Facts : ISalesReturnFactsSource
+    {
+        public SalesReturnOriginal? Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, false);
+        public SalesReturnAmounts? Snapshot = new(1000m, 150m, 50m);
+        public SalesReturnAmounts Returned = new(0m, 0m, 0m);
+        public IReadOnlyList<SalesDeliveredIdentity> Delivered = [];
+        public IReadOnlyList<SalesSerialFact> Serials = [];
+        public int BaseMinorUnits => 2;
+        public SalesReturnOriginal? ReadOriginal(Guid c, Guid d, int n) => c == Co ? Original : null;
+        public SalesReturnAmounts? ReadOriginalSnapshot(Guid c, Guid d, int n) => Snapshot;
+        public SalesReturnAmounts ReadAlreadyReturned(Guid c, Guid d, int n) => Returned;
+        public Guid ReadItemId(Guid c, Guid d, int n) => Item;
+        public IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid c, Guid d, int n) => Delivered;
+        public IReadOnlyList<SalesSerialFact> ReadSerials(Guid c, Guid i) => Serials;
+    }
+    private static SalesReturnApplicationRequest Q(decimal qty, params SalesTrackingRow[] rows) => new(Co, Doc, 1, new(Cust, "USD", true, qty), rows);
+
+    [Fact]
+    public void Partial_return_is_proportional_from_the_sealed_snapshot()
+    {
+        var r = new MasterSalesReturnApplication(new Facts()).Plan(Q(3m));
+        Assert.True(r.Accepted); Assert.Equal(new SalesReturnAmounts(300m, 45m, 15m), r.Plan!.Amounts); Assert.False(r.Plan.IsFinalReturn); Assert.Empty(r.Plan.TrackingMovements);
+    }
+
+    [Fact]
+    public void Final_return_takes_the_exact_residual_so_returns_sum_to_the_original()
+    {
+        var f = new Facts { Original = new(Doc, 1, Cust, "USD", true, 3m, 2m, false), Snapshot = new(100m, 0m, 0m), Returned = new(66.67m, 0m, 0m) };
+        var r = new MasterSalesReturnApplication(f).Plan(Q(1m));
+        Assert.True(r.Plan!.IsFinalReturn); Assert.Equal(33.33m, r.Plan.Amounts.Net);
+    }
+
+    [Fact]
+    public void Missing_original_cross_document_lineage_and_missing_snapshot_are_refused()
+    {
+        Assert.Equal(SalesReturnRefusal.OriginalRequired, new MasterSalesReturnApplication(new Facts { Original = null }).Plan(Q(1m)).RefusalCode);
+        Assert.Equal(SalesReturnRefusal.OriginalRequired, new MasterSalesReturnApplication(new Facts()).Plan(Q(1m) with { CompanyId = Guid.NewGuid() }).RefusalCode);
+        Assert.Equal(MasterSalesReturnApplication.LineageMismatch, new MasterSalesReturnApplication(new Facts { Original = new(Guid.NewGuid(), 1, Cust, "USD", true, 10m, 0m, false) }).Plan(Q(1m)).RefusalCode);
+        Assert.Equal(SalesReturnProportionalPlan.CostNotProvable, new MasterSalesReturnApplication(new Facts { Snapshot = null }).Plan(Q(1m)).RefusalCode);
+    }
+
+    [Fact]
+    public void Eligibility_refusals_pass_through_unchanged()
+    {
+        var app = new MasterSalesReturnApplication(new Facts());
+        Assert.Equal(SalesReturnRefusal.QuantityExceedsReturnable, app.Plan(Q(11m)).RefusalCode);
+        Assert.Equal(SalesReturnRefusal.PartyDiffers, app.Plan(Q(1m) with { Return = new(Guid.NewGuid(), "USD", true, 1m) }).RefusalCode);
+        Assert.Equal(SalesReturnRefusal.PeriodNotOpen, app.Plan(Q(1m) with { Return = new(Cust, "USD", false, 1m) }).RefusalCode);
+        Assert.Equal(SalesReturnLineageRefusal.RowsOnUntrackedOriginal, app.Plan(Q(1m, new SalesTrackingRow("L", null, 1m))).RefusalCode);
+    }
+
+    [Fact]
+    public void Tracked_return_needs_original_identities_and_yields_inflow_movements()
+    {
+        var f = new Facts { Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, true), Delivered = [new("L1", null, 10m, 0m)] };
+        var app = new MasterSalesReturnApplication(f);
+        var ok = app.Plan(Q(2m, new SalesTrackingRow("L1", null, 2m)));
+        Assert.True(ok.Accepted); var m = Assert.Single(ok.Plan!.TrackingMovements); Assert.Equal((short)1, m.Direction); Assert.Equal(200m, ok.Plan.Amounts.Net);
+        Assert.Equal(SalesReturnLineageRefusal.RowNotDelivered, app.Plan(Q(2m, new SalesTrackingRow("LX", null, 2m))).RefusalCode);
+        Assert.Equal(SalesReturnLineageRefusal.ExceedsDelivered, new MasterSalesReturnApplication(new Facts { Original = f.Original, Delivered = [new("L1", null, 10m, 9m)] }).Plan(Q(2m, new SalesTrackingRow("L1", null, 2m))).RefusalCode);
+        Assert.Equal(SalesTrackedRefusal.TrackingRowsRequired, app.Plan(Q(2m)).RefusalCode);
+    }
+}
