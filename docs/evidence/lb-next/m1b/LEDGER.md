@@ -7,8 +7,8 @@ The live records STATE.md, NEEDS.md, FINAL.md, METRICS.md, PROGRESS.md cannot be
 |---|---|---|
 | P-REC | BLOCKED-PARTIAL | A1, A7, A9 DONE (m1b/A1.md, A7.md, A8-A9.md; PG 11/11, 7/7, 4/4); remaining only: N-2 (snapshot persistence, replay refused), N-10 (durable alert sink, interim D-673), N-11 |
 | P-RPT | DELIVERED-VALIDATED | A8 DONE, F6 closed (m1b/A8-A9.md); N-6 cleared (guards pass in the full run) |
-| P-RES | DELIVERED-VALIDATED (Phase A) | M2-RES-01/03 wait for the S1 go (Part B) |
-| P-FXS | DELIVERED-VALIDATED (Phase A) | M2-FXS-03 waits for the S1 go (Part B) |
+| P-RES | BLOCKED-PARTIAL | Phase A delivered-validated; M2-RES-01/03 not started, waiting for owner budget approval: N-13 |
+| P-FXS | BLOCKED-PARTIAL | Phase A delivered-validated; M2-FXS-03 not started, waiting for owner budget approval: N-13 |
 | P-PUR | BLOCKED-PARTIAL | A4, A5 source+tests done; record text only: N-11 |
 | P-SAL | BLOCKED-PARTIAL | A2, A3, A6 done; mutation proof of A2/A3 needs a path: N-12 (optional); record text N-11 |
 | P-QA | DELIVERED-VALIDATED | M-QA-01 DONE (m1b/A7.md) |
@@ -17,4 +17,5 @@ The live records STATE.md, NEEDS.md, FINAL.md, METRICS.md, PROGRESS.md cannot be
 | id | exact blocker | evidence path | owner | next action |
 |---|---|---|---|---|
 | N-11 | the runtime refuses edits to the pre-existing records STATE/NEEDS/PLAN/PROGRESS/FINAL/METRICS.md and n1..n7/* (not in edit_existing) although docs/evidence/lb-next/** is admitted | docs/evidence/lb-next/m1b/TEXT-CORRECTIONS.md | Owner | allow those paths for edit, or apply TEXT-CORRECTIONS.md and this ledger |
+| N-13 | MANDATORY BUDGET CHECKPOINT S1: owner budget approval (console cost reading) is required before any Part B work (M2-RES-01, M2-RES-03, M2-FXS-03); Part B is not started | docs/evidence/lb-next/m1b/S1-HANDOVER.md | Owner | give the explicit go from the console reading; Local then implements the three slices |
 | N-12 | mutation proofs of A2/A3 need an edit of Sales/MasterSalesDraftWorkflow.cs (outside the admitted write scope) | docs/evidence/lb-next/m1b/A2-A6.md | Owner | optional: add the path; pins are in place and green |
