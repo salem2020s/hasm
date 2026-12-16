@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Hasm.Infrastructure.CompanyConfiguration;
+using Hasm.Infrastructure.Recurring.Policy;
 
 namespace Hasm.Infrastructure.Recurring.Template;
 
@@ -18,8 +19,12 @@ public sealed class RecurringTemplateService
     private readonly RecurringTemplateGate _gate;
     private readonly TimeProvider _clock;
 
-    public RecurringTemplateService(IRecurringTemplateStore templates, IRecurringRunStore runs, RecurringTemplateGate gate, TimeProvider? clock = null)
+    private readonly RecurringDraftPolicy? _draftPolicy;
+
+    /// <param name="draftPolicy">M-REC-03: when given, a template whose document type the policy refuses (unregistered, payment/transfer) is not created. Null keeps the earlier behaviour (type shape check only).</param>
+    public RecurringTemplateService(IRecurringTemplateStore templates, IRecurringRunStore runs, RecurringTemplateGate gate, TimeProvider? clock = null, RecurringDraftPolicy? draftPolicy = null)
     {
+        _draftPolicy = draftPolicy;
         _templates = templates ?? throw new ArgumentNullException(nameof(templates));
         _runs = runs ?? throw new ArgumentNullException(nameof(runs));
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
@@ -40,6 +45,8 @@ public sealed class RecurringTemplateService
         if (actor == Guid.Empty) return ConfigResult<RecurringTemplate>.Fail(ConfigStatus.Forbidden, "forbidden");
         var errors = RecurringTemplateValidator.Validate(req);
         if (errors.Count > 0) return ConfigResult<RecurringTemplate>.Invalid(errors);
+        if (_draftPolicy is not null && _draftPolicy.Evaluate(req!.DocumentType) is { Allowed: false } refused)
+            return ConfigResult<RecurringTemplate>.Fail(ConfigStatus.Conflict, refused.Code ?? RecurringDocumentEligibility.TypeNotRegistered);
         var now = _clock.GetUtcNow();
         var t = new RecurringTemplate(Guid.NewGuid(), req!.DocumentType!, req.PayloadRef!, req.Unit, req.Every, req.Start, req.End, req.TimeZoneId!, false, null, null, 1, actor, now, actor, now);
         return await _templates.InsertAsync(t, ct) ? ConfigResult<RecurringTemplate>.Ok(t) : Conflict<RecurringTemplate>(RecurringTemplateCodes.DuplicateTemplate);
