@@ -42,9 +42,10 @@ public class EngineCallerEnumerationTests
     {
         var (usings, targets, physical, _) = LockOnly[rel];
         var p = new List<string>();
-        var code = GuardScan.CodeOnly(text);
+        var code = GuardScan.CodeNoStrings(text); var lexed = GuardScan.Lex(text);
+        if (lexed.Literals.Any(l => l.RawString)) p.Add("raw string literal (not analysed)");
         if (!GuardScan.UsingLines(text).SequenceEqual(usings)) p.Add("using lines differ");
-        var calls = GuardScan.Calls(code, "LockPositionsInWorkAsync");
+        var calls = GuardScan.Calls(text, "LockPositionsInWorkAsync");
         if (calls.Count != 1 || calls[0] is null || !calls[0]!.SequenceEqual(["w", "[(itemId, warehouseId)]", "ct"])) p.Add("lock call shape");
         if (Regex.Matches(code, @"\bcosting\b").Count != 2 || !Regex.IsMatch(code, @"InventoryCostingService costing\b") || !Regex.IsMatch(code, @"costing\.LockPositionsInWorkAsync\(")) p.Add("costing referenced outside the one lock call");
         if (Regex.Matches(code, @"\bInventoryCostingService\b").Count != 1) p.Add("costing service type referenced more than once");
@@ -97,6 +98,12 @@ public class EngineCallerEnumerationTests
                 ["copy"] = text + "\nvar q = \"COPY {PO.Table} FROM STDIN\"; var w = conn.BeginBinaryImport(q);",
                 ["unicode escape"] = text + "\nvar j = new Jour\\u006EalService();",
                 ["partial"] = text.Replace("public sealed class", "public sealed partial class"),
+                ["nested hole then issue"] = text + "\nvar s = $\"{\"//\"}\"; await costing.IssueAsync(w, a, new(i), ct);",
+                ["nested hole block comment around write"] = text + "\nvar s = $\"{\"/*\"}\"; var q = \"insert into {JE.Table} (a)\"; var t = $\"{\"*/\"}\";",
+                ["nested hole then 4th arg"] = text.Replace("[(itemId, warehouseId)], ct", "[(itemId, warehouseId)], ct, trackedItemsAccepted: true") + "\nvar s = $@\"{\"//\"}\";",
+                ["decrement then comment-split write"] = text + "\nx--; var q = $\"INSERT/**/INTO {PO.Table} (a)\";",
+                ["verbatim identifier alias"] = text.Replace("using Npgsql;", "using Npgsql;\nusing @R = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;"),
+                ["char quote then issue"] = text + "\nvar c = '\"'; await costing.IssueAsync(w, a, r, ct);",
                 ["merge"] = text + "\nvar q = $\"MERGE INTO {JE.Table} USING x ON true\";",
                 ["truncate"] = text + "\nvar q = $\"TRUNCATE {JE.Table}\";",
                 ["alias redirect"] = text.Replace("using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;", "using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;") + (rel.EndsWith("ResolutionStore.cs", StringComparison.Ordinal) ? "\nusing R = X.Y;" : ""),
@@ -108,7 +115,7 @@ public class EngineCallerEnumerationTests
     /// <summary>N-6 (review M-6a): a caller is also a file that names <c>InventoryCostingService</c> and uses an entry method name (receipt, issue, transfer, reversal), whatever the request expression is (target-typed <c>new(...)</c> names no request type).</summary>
     internal static bool IsEntryCaller(string text)
     {
-        var code = GuardScan.CodeOnly(text);
+        var code = GuardScan.CodeNoStrings(text);
         return Regex.IsMatch(code, EntryPattern) || (Regex.IsMatch(code, @"\bInventoryCostingService\b") && Regex.IsMatch(code, @"\b(ReceiveAsync|IssueAsync|TransferAsync|ReverseAsync)\b"));
     }
 
@@ -119,6 +126,8 @@ public class EngineCallerEnumerationTests
         Assert.True(IsEntryCaller("class A(InventoryCostingService c) { object M() => c.ReceiveAsync; }"));
         Assert.False(IsEntryCaller("class A { async Task M() => await other.IssueAsync(1); }"));
         Assert.False(IsEntryCaller("class A(InventoryCostingService costing) { /* costing.IssueAsync */ }"));
+        Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { var s = $\"{\"/*\"}\"; await costing.IssueAsync(w, a, new(i), ct); var t = $\"{\"*/\"}\"; }"));
+        Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { var c = '\"'; await costing.ReceiveAsync(w, a, new(i), ct); }"));
     }
 
     private const string EntryPattern = @"\bLockPositionsInWorkAsync\b|\bCosting(Receipt|Issue|Transfer|Reversal)Request\b";
@@ -203,6 +212,35 @@ public class EngineCallerEnumerationTests
     /// N-6 (review M-6b): the forwarding wrappers carry the opt-in from the posting to the engine. Their complete set of call sites is pinned with the exact opt-in argument text: the posting passes <c>trackedItems.Count > 0</c> (or nothing, which defaults to
     /// false), the only forwarding call of the planner is the one inside <c>PrepareNegativeIssueAsync</c> passing its own parameter, and nothing anywhere assigns the opt-in names.
     /// </summary>
+    internal static readonly string[] PinnedWrapperSites = ["Inventory/StockPosting.Negative.cs|PlanAsync|trackedAccepted", "Inventory/StockPosting.cs|PrepareNegativeIssueAsync|trackedItems.Count > 0", "Inventory/StockPosting.cs|PrepareSettlementAsync|trackedItems.Count > 0"];
+
+    private const string OptInNames = @"(trackedAccepted|trackedItemsAccepted)";
+
+    /// <summary>(sites observed with their opt-in argument text, problems) for one source file: calls are told from declarations by the type token before the name, and compound, deconstruction, out/ref and plain assignments of the opt-in names are refused.</summary>
+    internal static (List<string> Sites, List<string> Problems) WrapperObservations(string rel, string source)
+    {
+        var sites = new List<string>(); var problems = new List<string>();
+        var bare = GuardScan.CodeNoStrings(source);
+        foreach (var (name, positional) in new[] { ("PrepareNegativeIssueAsync", 4), ("PrepareSettlementAsync", 6), ("PlanAsync", 6) })
+        {
+            if (name == "PlanAsync" && rel != "Inventory/NegativeStock.cs" && !bare.Contains("NegativeStockPlanner", StringComparison.Ordinal)) continue;   // another class's PlanAsync
+            foreach (var c in GuardScan.CallSites(source, name))
+            {
+                if (c.Args is null) { problems.Add($"{name} used as a method group"); continue; }
+                if (c.IsDeclaration) { var j = string.Join(",", c.Args); if (j.Contains("Accepted") && !Regex.IsMatch(j, @"bool tracked\w*Accepted = false")) problems.Add($"{name} declaration without a defaulted bool opt-in"); }
+                else if (c.Args.Count > positional) sites.Add($"{rel}|{name}|{c.Args[positional]}");
+            }
+        }
+        if (Regex.IsMatch(bare, @"(?<!\bbool\s)\b" + OptInNames + @"\b\s*(\?\?|[|&^+\-*/%]|<<|>>)?=(?![=>])")) problems.Add("assignment of the opt-in");
+        if (Regex.IsMatch(bare, @"\([^()]*\b" + OptInNames + @"\b[^()]*\)\s*=(?![=>])")) problems.Add("deconstruction assignment of the opt-in");
+        if (Regex.IsMatch(bare, @"\b(out|ref)\s+(var\s+|bool\s+)?" + OptInNames + @"\b")) problems.Add("out/ref of the opt-in");
+        return (sites, problems);
+    }
+
+    /// <summary>
+    /// N-6 (review M-6b, M-11): the forwarding wrappers carry the opt-in from the posting to the engine. Their complete set of call sites is pinned with the exact opt-in argument text: the posting passes <c>trackedItems.Count > 0</c> (or nothing,
+    /// which defaults to false), the only forwarding call of the planner is the one inside <c>PrepareNegativeIssueAsync</c> passing its own parameter, and nothing anywhere assigns the opt-in names (plain, compound, deconstruction, out/ref).
+    /// </summary>
     [Fact]
     public void The_wrapper_call_sites_and_their_opt_in_arguments_are_pinned_and_nothing_assigns_the_opt_in()
     {
@@ -211,24 +249,68 @@ public class EngineCallerEnumerationTests
         foreach (var f in Sources(infra))
         {
             var rel = Path.GetRelativePath(infra, f).Replace('\\', '/');
-            var code = GuardScan.CodeOnly(File.ReadAllText(f));
-            foreach (var (name, positional) in new[] { ("PrepareNegativeIssueAsync", 4), ("PrepareSettlementAsync", 6), ("PlanAsync", 6) })
-            {
-                if (name == "PlanAsync" && rel != "Inventory/NegativeStock.cs" && !code.Contains("NegativeStockPlanner", StringComparison.Ordinal)) continue;   // another class's PlanAsync
-                foreach (var c in GuardScan.Calls(code, name))
-                {
-                    Assert.NotNull(c);
-                    if (c!.Count > positional && !c[0].Contains(' ')) seen.Add($"{rel}|{name}|{c[positional]}");        // calls (declarations have typed parameters with a space)
-                    if (c[0].Contains(' ') && string.Join(",", c).Contains("Accepted")) Assert.Matches(@"bool tracked\w*Accepted = false", string.Join(",", c));   // a declaration: the opt-in is a bool parameter defaulting to false
-                }
-            }
-            if (rel is "Inventory/NegativeStock.cs" or "Inventory/StockPosting.Negative.cs" or "Inventory/StockPosting.cs")
-                Assert.DoesNotMatch(@"(?<!bool )\b(trackedAccepted|trackedItemsAccepted)\s*=(?!=)", code);
-            else Assert.DoesNotMatch(@"(?i)(?<!bool )\btracked(Items)?Accepted\s*=(?!=)", code.Replace("TrackedItemsAccepted", "x"));
+            var (sites, problems) = WrapperObservations(rel, File.ReadAllText(f));
+            Assert.Empty(problems);
+            foreach (var x in sites) seen.Add(x);
         }
-        Assert.Equal(["Inventory/StockPosting.Negative.cs|PlanAsync|trackedAccepted", "Inventory/StockPosting.cs|PrepareNegativeIssueAsync|trackedItems.Count > 0", "Inventory/StockPosting.cs|PrepareSettlementAsync|trackedItems.Count > 0"], seen.ToArray());
-        // mutation: a hard-coded opt-in through a wrapper, in any form, changes the observed set
-        Assert.Equal("true", GuardScan.Calls("NegativeStockPlanner.PlanAsync(w, c, d, null, true, ct, true)", "PlanAsync")[0]![6]);
+        Assert.Equal(PinnedWrapperSites, seen.ToArray());
+    }
+
+    [Fact]
+    public void Wrapper_evasion_forms_change_the_observed_sites_or_raise_a_problem()
+    {
+        // each compiled-string form must either add a site that is not pinned or raise a problem
+        var forms = new[]
+        {
+            "async Task M(){ await NegativeStockPlanner.PlanAsync(w, c, d, null, true, ct, true); }",
+            "async Task M(){ var x = await NegativeStockPlanner.PlanAsync(work as CompanyAuditedWork, costing, doc, null, true, ct, true); }",
+            "async Task M(){ await PrepareNegativeIssueAsync(Wrap(work, 1), actor, doc, ct, true); }",
+            "async Task M(){ return await PrepareSettlementAsync(work, doc, wh, date, amounts, ct, true); }",
+            "void M(){ trackedAccepted |= true; }", "void M(){ (trackedAccepted, _) = (true, 0); }", "void M(){ trackedItemsAccepted ??= true; }", "void M(){ var trackedAccepted = true; }", "void M(){ M2(out trackedAccepted); }",
+            "void M(){ var g = NegativeStockPlanner.PlanAsync; }",
+        };
+        foreach (var f in forms)
+        {
+            var (sites, problems) = WrapperObservations("Inventory/Zz.cs", "class Zz { " + f + " }");
+            Assert.True(problems.Count > 0 || sites.Except(PinnedWrapperSites).Any(), f);
+        }
+        // the real declarations and the pinned call shapes are clean
+        var (s2, p2) = WrapperObservations("Inventory/StockPosting.cs", "class A { async Task M(){ var r = await PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0); } private async Task<X?> PrepareNegativeIssueAsync(W work, Guid actor, D doc, CancellationToken ct, bool trackedAccepted = false) { return null; } }");
+        Assert.Empty(p2); Assert.Equal(["Inventory/StockPosting.cs|PrepareNegativeIssueAsync|trackedItems.Count > 0"], s2);
+    }
+
+    /// <summary>
+    /// N-6 (review M-10b): a TYPE or namespace named like a pinned alias, declared anywhere in the backend, takes precedence over the compilation-unit alias and would silently redirect <c>SIC.Table</c> / <c>R.Table</c>. None may exist, and the guarded
+    /// files declare no member, local, parameter or type with those names.
+    /// </summary>
+    [Fact]
+    public void No_type_or_member_shadows_a_pinned_alias_name_anywhere_in_the_backend()
+    {
+        foreach (var f in Sources(Backend()))
+            Assert.Empty(AliasShadows(File.ReadAllText(f)).Select(x => $"{Path.GetFileName(f)}: {x}"));
+        var infra = Path.Combine(Backend(), "Hasm.Infrastructure");
+        foreach (var rel in LockOnlyCallers.Concat(Purchasing.PurchasingNoPostingScanTests.NarrowAdapters.Select(n => "Purchasing/" + n)))
+            Assert.Empty(AliasShadows(File.ReadAllText(Path.Combine(infra, rel)), members: true).Where(x => !(rel.EndsWith("SqlReservationResolutionStore.cs", StringComparison.Ordinal) && x == "declaration string R =")));   // the resolution store's own reviewed table-name constant R
+        foreach (var form in new[] { "namespace Hasm.Infrastructure.Purchasing; internal static class SIC { }", "class @R { }", "struct PO { }", "enum NG { A }", "record CD(int X);", "record struct CL(int X);", "interface RV { }", "namespace Hasm.R { }" })
+            Assert.NotEmpty(AliasShadows(form));
+        foreach (var form in new[] { "class A { int R; }", "class A { void M() { var PO = 1; } }", "class A { void M(int NG) { } }", "class A { void M() { foreach (var CD in x) { } } }", "class A { void M() { x.Select(CL => 1); } }", "delegate void SIC();" })
+            Assert.NotEmpty(AliasShadows(form, members: true));
+        Assert.Empty(AliasShadows("using R = A.B; class A { void M() { var q = R.Table + \"R\" + SIC.Table; } }", members: true));
+    }
+
+    internal static readonly string[] PinnedAliases = ["SIC", "R", "PO", "NG", "CD", "CL", "RV"];
+
+    internal static IReadOnlyList<string> AliasShadows(string source, bool members = false)
+    {
+        var bare = GuardScan.CodeNoStrings(source); var names = string.Join("|", PinnedAliases); var found = new List<string>();
+        bare = Regex.Replace(bare, @"(?m)^[ \t]*(global\s+)?using\s[^;]*;", "");                                  // the pinned alias directives themselves are checked by the using-line pins
+        foreach (Match m in Regex.Matches(bare, @"\b(class|struct|enum|interface|record(\s+(class|struct))?|namespace)\s+(?:[\w.]*\.)?@?(" + names + @")\b")) found.Add("type or namespace " + m.Groups[4].Value);
+        if (!members) return found.Distinct().ToList();                                                         // the whole backend: types and namespaces only (a local or member in another file cannot shadow in a guarded file)
+        foreach (Match m in Regex.Matches(bare, @"\bdelegate\b[^;(]*?\s@?(" + names + @")\s*\(")) found.Add("delegate " + m.Groups[1].Value);
+        foreach (Match m in Regex.Matches(bare, @"(?<![\w.@])(?:[A-Za-z_][\w<>\[\],.?]*)\s+@?(" + names + @")\s*(=(?!=)|;|,|\)|\{|\()")) if (!Regex.IsMatch(m.Value, @"^(return|await|new|in|is|as|else|case|throw|yield)\b")) found.Add("declaration " + m.Value);
+        foreach (Match m in Regex.Matches(bare, @"(?<![\w.@])@?(" + names + @")\s*=>")) found.Add("lambda parameter " + m.Groups[1].Value);
+        foreach (Match m in Regex.Matches(bare, @"\bforeach\s*\(\s*\w+\s+@?(" + names + @")\s+in\b")) found.Add("foreach variable " + m.Groups[1].Value);
+        return found.Distinct().ToList();
     }
 
     [Fact]

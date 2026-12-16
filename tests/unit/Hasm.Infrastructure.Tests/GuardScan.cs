@@ -1,72 +1,206 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Hasm.Infrastructure.Tests;
 
-/// <summary>N-6 (review M-1/M-2): shared helpers of the source-text guards. Text scans are evadable by case, SQL comments, string concatenation and alias redirects, so the guards normalise first and pin the exact shapes they accept.</summary>
+/// <summary>One string literal found by the lexer (also those nested in interpolation holes).</summary>
+internal sealed record Lit(string Text, IReadOnlyList<string> Holes, bool Verbatim, bool Interpolated, bool RawString, bool InHole, int Start, int End);
+
+/// <summary>Result of <see cref="GuardScan.Lex"/>: comment-free code, a parallel in-literal mask, the code with literal text blanked (holes kept), and every literal.</summary>
+internal sealed class Lexed
+{
+    public string Code = "";
+    public bool[] InText = [];
+    public string Bare = "";
+    public List<Lit> Literals = [];
+}
+
+/// <summary>
+/// N-6 shared lexical helpers of the source-text guards (reviews M-1 to M-11). ONE small C# lexer (regular, verbatim, interpolated with nested holes and nested literals in holes, raw strings, char literals including '"', line and block comments,
+/// @identifiers, unicode escapes in literals) feeds every guard. SQL text is analysed SEPARATELY from C# syntax: SQL comments are removed only inside the text of a literal (never across C# code), adjacent literals joined by + are one SQL text, and
+/// every detection is the UNION over several views, so a normalisation can only ADD detections. HONEST LIMIT: lexical scanning is a defence in depth against accidents and obvious evasion; it does NOT prove accounting isolation (database triggers,
+/// runtime grants, independent review and the PostgreSQL tests do). Limits are listed in docs/evidence/lbm-n6/N6-REPORT.md.
+/// </summary>
 internal static class GuardScan
 {
-    /// <summary>
-    /// String-literal-aware removal of C# comments (line, block, doc), keeping every string, verbatim string, interpolated string and char literal byte for byte. A comment marker inside a string ("//", "/*", "--") is NOT a comment, so
-    /// nothing real can be hidden behind one (review M-4). Line comments keep their newline; block comments become one space.
-    /// </summary>
-    public static string CodeOnly(string text)
+    // ------------------------------------------------------------------------------------------------------------------ lexer
+
+    private sealed class Ctx(string t)
     {
-        var o = new System.Text.StringBuilder(text.Length);
-        for (var i = 0; i < text.Length;)
+        public readonly string T = t; public int I;
+        public readonly StringBuilder Code = new(), Bare = new();
+        public readonly List<bool> Mask = [];
+        public readonly List<Lit> Lits = [];
+        public void Emit(char c, bool text, bool bare = true) { Code.Append(c); Mask.Add(text); if (bare) Bare.Append(c); }
+    }
+
+    public static Lexed Lex(string text)
+    {
+        var c = new Ctx(text);
+        ScanCode(c, inHole: false, nested: false);
+        return new Lexed { Code = c.Code.ToString(), InText = [.. c.Mask], Bare = c.Bare.ToString(), Literals = c.Lits };
+    }
+
+    /// <summary>Comment-free code; every string, verbatim, interpolated, raw and char literal is kept byte for byte (a comment marker inside a literal is not a comment).</summary>
+    public static string CodeOnly(string text) => Lex(text).Code;
+
+    /// <summary>Comment-free code with the TEXT of every literal blanked ("" and ''), while interpolation holes (code) are kept.</summary>
+    public static string CodeNoStrings(string text) => Lex(text).Bare;
+
+    private static void ScanCode(Ctx c, bool inHole, bool nested)
+    {
+        var t = c.T; var depth = 0; var paren = 0;
+        while (c.I < t.Length)
         {
-            var c = text[i];
-            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/') { while (i < text.Length && text[i] != '\n') i++; continue; }
-            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*') { var e = text.IndexOf("*/", i + 2, StringComparison.Ordinal); i = e < 0 ? text.Length : e + 2; o.Append(' '); continue; }
-            if (c == '\'')   // char literal ('"', '\'', '\\')
+            var ch = t[c.I];
+            if (ch == '/' && c.I + 1 < t.Length && t[c.I + 1] == '/') { while (c.I < t.Length && t[c.I] != '\n') c.I++; continue; }
+            if (ch == '/' && c.I + 1 < t.Length && t[c.I + 1] == '*') { var e = t.IndexOf("*/", c.I + 2, StringComparison.Ordinal); c.I = e < 0 ? t.Length : e + 2; c.Emit(' ', false); continue; }
+            if (ch == '\'')
             {
-                var j = i + 1; if (j < text.Length && text[j] == '\\') j++; j++;
-                while (j < text.Length && text[j] != '\'' && text[j] != '\n') j++;
-                var end = Math.Min(j + 1, text.Length); o.Append(text, i, end - i); i = end; continue;
+                var j = c.I + 1; if (j < t.Length && t[j] == '\\') j++; j++;
+                while (j < t.Length && t[j] != '\'' && t[j] != '\n') j++;
+                var end = Math.Min(j + 1, t.Length);
+                for (var k = c.I; k < end; k++) c.Emit(t[k], true, bare: false);
+                c.Bare.Append("''"); c.I = end; continue;
             }
-            if (c == '"' || ((c == '$' || c == '@') && StartsString(text, i)))
+            if ((ch == '"' || ch == '$' || ch == '@') && StartsString(t, c.I) && TryString(c, inHole || nested)) continue;
+            if (inHole)
             {
-                var j = i; var verbatim = false; var raw = 0;
-                while (j < text.Length && (text[j] == '$' || text[j] == '@')) { if (text[j] == '@') verbatim = true; j++; }
-                while (j + raw < text.Length && text[j + raw] == '"') raw++;
-                if (raw >= 3) { var close = new string('"', raw); var e = text.IndexOf(close, j + raw, StringComparison.Ordinal); var end = e < 0 ? text.Length : e + raw; o.Append(text, i, end - i); i = end; continue; }
-                j++;   // opening quote
-                while (j < text.Length)
-                {
-                    if (!verbatim && text[j] == '\\') { j += 2; continue; }
-                    if (text[j] == '"') { if (verbatim && j + 1 < text.Length && text[j + 1] == '"') { j += 2; continue; } break; }
-                    j++;
-                }
-                var stop = Math.Min(j + 1, text.Length); o.Append(text, i, stop - i); i = stop; continue;
+                if (ch == '{') depth++;
+                else if (ch == '}') { if (depth == 0) return; depth--; }
+                else if (ch is '(' or '[') paren++;
+                else if (ch is ')' or ']') paren--;
+                else if (ch == ':' && depth == 0 && paren <= 0 && c.I + 1 < t.Length && t[c.I + 1] != ':' && (c.I == 0 || t[c.I - 1] != ':'))
+                { while (c.I < t.Length && t[c.I] != '}') { c.Emit(t[c.I], true, bare: false); c.I++; } return; }   // format specifier text
             }
-            o.Append(c); i++;
+            c.Emit(ch, false); c.I++;
         }
-        return o.ToString();
     }
 
     private static bool StartsString(string t, int i) { var j = i; while (j < t.Length && (t[j] == '$' || t[j] == '@')) j++; return j < t.Length && t[j] == '"'; }
 
-    private static string Join(string t) => Regex.Replace(t, "\"\\s*\\+\\s*\\$?@?\"", "");
-
-    /// <summary>SQL view: escapes of the C# literal turned into the real characters, then SQL block and line comments removed.</summary>
-    private static string SqlView(string t)
+    private static bool TryString(Ctx c, bool inHole)
     {
-        t = t.Replace("\\r", "\r").Replace("\\n", "\n").Replace("\\t", "\t").Replace("\\\"", "\"");
-        t = Regex.Replace(t, @"/\*.*?\*/", " ", RegexOptions.Singleline);
-        return Regex.Replace(t, @"--[^\r\n]*", "");
+        var t = c.T; var start = c.Code.Length;
+        var j = c.I; var dollars = 0; var verbatim = false;
+        while (j < t.Length && (t[j] == '$' || t[j] == '@')) { if (t[j] == '$') dollars++; else verbatim = true; j++; }
+        if (j >= t.Length || t[j] != '"') return false;
+        var quotes = 0; while (j + quotes < t.Length && t[j + quotes] == '"') quotes++;
+        var raw = quotes >= 3;
+        var holes = new List<string>();
+        for (var k = c.I; k < j; k++) c.Emit(t[k], true, bare: false);
+        c.Bare.Append("\"\"");
+        int contentStart, contentEnd;
+        if (raw)
+        {
+            for (var k = 0; k < quotes; k++) c.Emit('"', true, bare: false);
+            j += quotes; contentStart = c.Code.Length; c.I = j; contentEnd = -1;
+            while (c.I < t.Length && contentEnd < 0)
+            {
+                if (t[c.I] == '"')
+                {
+                    var run = 0; while (c.I + run < t.Length && t[c.I + run] == '"') run++;
+                    if (run >= quotes) { contentEnd = c.Code.Length; for (var k = 0; k < quotes; k++) { c.Emit('"', true, bare: false); c.I++; } }
+                    else for (var k = 0; k < run; k++) { c.Emit('"', true, bare: false); c.I++; }
+                    continue;
+                }
+                if (dollars > 0 && t[c.I] == '{')
+                {
+                    var run = 0; while (c.I + run < t.Length && t[c.I + run] == '{') run++;
+                    if (run >= dollars) { for (var k = 0; k < run - dollars; k++) { c.Emit('{', true, bare: false); c.I++; } Hole(c, dollars, holes); }
+                    else for (var k = 0; k < run; k++) { c.Emit('{', true, bare: false); c.I++; }
+                    continue;
+                }
+                c.Emit(t[c.I], true, bare: false); c.I++;
+            }
+            if (contentEnd < 0) contentEnd = c.Code.Length;
+        }
+        else
+        {
+            c.Emit('"', true, bare: false); j++; c.I = j; contentStart = c.Code.Length;
+            while (c.I < t.Length)
+            {
+                var ch = t[c.I];
+                if (!verbatim && ch == '\\' && c.I + 1 < t.Length) { c.Emit(ch, true, bare: false); c.Emit(t[c.I + 1], true, bare: false); c.I += 2; continue; }
+                if (ch == '"') { if (verbatim && c.I + 1 < t.Length && t[c.I + 1] == '"') { c.Emit('"', true, bare: false); c.Emit('"', true, bare: false); c.I += 2; continue; } break; }
+                if (dollars > 0 && ch == '{') { if (c.I + 1 < t.Length && t[c.I + 1] == '{') { c.Emit('{', true, bare: false); c.Emit('{', true, bare: false); c.I += 2; continue; } Hole(c, 1, holes); continue; }
+                c.Emit(ch, true, bare: false); c.I++;
+            }
+            contentEnd = c.Code.Length;
+            if (c.I < t.Length) { c.Emit('"', true, bare: false); c.I++; }
+        }
+        var content = c.Code.ToString(contentStart, contentEnd - contentStart);
+        c.Lits.Add(new Lit(Unescape(content, verbatim || raw), holes, verbatim, dollars > 0, raw, inHole, start, c.Code.Length));
+        return true;
     }
 
+    /// <summary>Scans one interpolation hole (code) and returns after its closing braces; nested literals are lexed recursively.</summary>
+    private static void Hole(Ctx c, int braces, List<string> holes)
+    {
+        for (var k = 0; k < braces; k++) { c.Emit('{', true, bare: false); c.I++; }
+        var s = c.Code.Length; c.Bare.Append(' ');
+        ScanCode(c, inHole: true, nested: true);
+        var e = c.Code.Length; c.Bare.Append(' ');
+        holes.Add("{" + c.Code.ToString(s, e - s) + "}");
+        for (var k = 0; k < braces && c.I < c.T.Length && c.T[c.I] == '}'; k++) { c.Emit('}', true, bare: false); c.I++; }
+    }
+
+    private static string Unescape(string s, bool verbatim)
+    {
+        if (verbatim) return s.Replace("\"\"", "\"");
+        var o = new StringBuilder();
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (s[i] != '\\' || i + 1 >= s.Length) { o.Append(s[i]); continue; }
+            var n = s[++i];
+            switch (n)
+            {
+                case 'n': o.Append('\n'); break;
+                case 'r': o.Append('\r'); break;
+                case 't': o.Append('\t'); break;
+                case '0': o.Append('\0'); break;
+                case 'u' when i + 4 < s.Length && int.TryParse(s.AsSpan(i + 1, 4), System.Globalization.NumberStyles.HexNumber, null, out var u): o.Append((char)u); i += 4; break;
+                case 'x' when i + 2 < s.Length && int.TryParse(s.AsSpan(i + 1, 2), System.Globalization.NumberStyles.HexNumber, null, out var x): o.Append((char)x); i += 2; break;
+                default: o.Append(n); break;
+            }
+        }
+        return o.ToString();
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ SQL text (per literal, never across C# code)
+
+    private static string StripSql(string s) => Regex.Replace(Regex.Replace(s, @"/\*.*?\*/", " ", RegexOptions.Singleline), @"--[^\r\n]*", "");
+
+    /// <summary>Top-level literals joined where only <c>+</c> separates them: one SQL text each (unescaped; holes kept as written).</summary>
+    public static IReadOnlyList<string> SqlTexts(Lexed x)
+    {
+        var res = new List<string>(); StringBuilder? cur = null; var lastEnd = -1;
+        foreach (var l in x.Literals.Where(l => !l.InHole).OrderBy(l => l.Start))
+        {
+            if (cur is not null && Regex.IsMatch(x.Code[lastEnd..l.Start], @"^\s*\+\s*$")) cur.Append(l.Text);
+            else { if (cur is not null) res.Add(cur.ToString()); cur = new StringBuilder(l.Text); }
+            lastEnd = l.End;
+        }
+        if (cur is not null) res.Add(cur.ToString());
+        return res;
+    }
+
+    private static string Join(string t) => Regex.Replace(t, "\"\\s*\\+\\s*\\$?@?\"", "");
+
     /// <summary>
-    /// Every view a scan must examine: the comment-free code (strings intact), the same with adjacent literals joined, and the SQL view of the joined text. Detections are UNIONED over the views, so normalisation can only ADD detections
-    /// (a view that hides text can never hide it from the others).
+    /// Every view a scan must examine: the comment-free code, the same with adjacent literals joined, and for each SQL text (a literal or a + chain) the unescaped text and the same with SQL comments removed INSIDE the literal text only.
+    /// Detections are unioned over the views.
     /// </summary>
     public static IReadOnlyList<string> Views(string text)
     {
-        var code = CodeOnly(text); var joined = Join(code);
-        return [code, joined, SqlView(joined)];
+        var x = Lex(text);
+        var v = new List<string> { x.Code, Join(x.Code) };
+        foreach (var s in SqlTexts(x)) { v.Add(s); v.Add(StripSql(s)); }
+        return v;
     }
 
-    /// <summary>Kept for callers that want one comment-free, joined, SQL-normalised text.</summary>
-    public static string NormalizeSql(string text) => SqlView(Join(CodeOnly(text)));
+    /// <summary>All views of the source as one text (every SQL text with comments removed inside literals only).</summary>
+    public static string NormalizeSql(string text) => string.Join("\n", Views(text));
 
     private static readonly Regex Verb = new(@"(?<!KEY\s)(?<!FOR\s)(?<!SHARE\s)\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE(?:\s+TABLE)?|COPY)\s+(?:ONLY\s+)?(\{[^}]*\}|[\w.""\\]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -83,61 +217,93 @@ internal static class GuardScan
         Views(text).SelectMany(v => Regex.Matches(v, @"(?i)(?<![\w])t_[0-9a-f]{6,}").Select(m => m.Value)).Where(v => !allowed.Contains(v)).Distinct().ToList();
 
     /// <summary>
-    /// ALL using directives and aliases anywhere in the (comment-free) code: line-leading <c>using</c>/<c>global using</c> with any target syntax (including <c>global::</c>, generics, spaces) and every alias form <c>using X = ...;</c> even after the
-    /// namespace line or on the same line (review M-5). An alias that shadows a pinned alias therefore shows up as an extra entry.
+    /// ALL using directives and aliases anywhere in the code (literal text blanked, comments removed): <c>using</c>/<c>global using</c> with any target syntax (global::, generics, spaces), every alias form including the verbatim identifier
+    /// <c>using @SIC = ...;</c> and aliases after the namespace line (reviews M-5, M-10). The pins are exact, so a shadowing alias is an extra or different entry.
     /// </summary>
     public static IReadOnlyList<string> UsingLines(string text)
     {
-        var code = CodeOnly(text);
+        var code = CodeNoStrings(text);
         var all = new List<(int Pos, string Text)>();
-        foreach (Match m in Regex.Matches(code, @"(?m)^[ \t]*(?:global\s+)?using\s+(?!var\b)(?:static\s+)?[A-Za-z_][^;=\r\n(]*;")) all.Add((m.Index, Regex.Replace(m.Value.Trim(), @"\s+", " ")));
-        foreach (Match m in Regex.Matches(code, @"(?:\bglobal\s+)?\busing\s+(?:static\s+)?\w+\s*=\s*[^;]*;")) all.Add((m.Index, Regex.Replace(m.Value.Trim(), @"\s+", " ")));
+        foreach (Match m in Regex.Matches(code, @"(?m)^[ \t]*(?:global\s+)?using\s+(?!var\b)(?:static\s+)?@?[A-Za-z_][^;=\r\n(]*;")) all.Add((m.Index, Regex.Replace(m.Value.Trim(), @"\s+", " ")));
+        foreach (Match m in Regex.Matches(code, @"(?:\bglobal\s+)?\busing\s+(?:static\s+)?@?\w+\s*=\s*[^;]*;")) all.Add((m.Index, Regex.Replace(m.Value.Trim(), @"\s+", " ")));
         return all.OrderBy(a => a.Pos).Select(a => a.Text).Distinct().ToList();
     }
 
-    private static readonly Regex Literal = new("\\$?@?\"(?:[^\"\\\\]|\\\\.|\"\")*\"", RegexOptions.Compiled);
     private static readonly Regex Fn = new(@"(\{[^}]+\}|""[^""\s]+""|\\""[^""\s\\]+\\""|[A-Za-z_][\w.]*)\s*\(", RegexOptions.Compiled);
-    private static readonly Regex Hole = new(@"\{[^}]*\}", RegexOptions.Compiled);
 
     /// <summary>
-    /// Function-like calls and interpolation holes inside EVERY string literal (a SQL function that writes may sit in a literal without a SQL keyword, or be interpolated from another literal). A call must be in <paramref name="allowedFunctions"/>
-    /// (case-insensitive; a quoted name never is) and every <c>{hole}</c> must match <paramref name="allowedHoles"/>; <c>CALL</c>/<c>PERFORM</c> in any case is a violation.
+    /// Function-like calls, interpolation holes and transaction/procedure words in EVERY SQL text (a SQL function that writes may sit in a literal without a SQL keyword, be interpolated from another literal, or be split from its parenthesis by a SQL
+    /// comment). A call must be in <paramref name="allowedFunctions"/> (case-insensitive; a quoted name never is); every hole of a top-level literal must match <paramref name="allowedHoles"/>; a string literal INSIDE a hole fails closed;
+    /// <c>CALL</c>/<c>PERFORM</c>/<c>COMMIT</c> in any case is a violation.
     /// </summary>
     public static IReadOnlyList<string> UnlistedSqlCalls(string text, IReadOnlyCollection<string> allowedFunctions, Regex? allowedHoles = null)
     {
         var ok = new HashSet<string>(allowedFunctions, StringComparer.OrdinalIgnoreCase);
-        var found = new List<string>();
-        foreach (var view in Views(text).Take(2))
-            foreach (Match lit in Literal.Matches(view))
+        var found = new List<string>(); var x = Lex(text);
+        foreach (var s in SqlTexts(x))
+            foreach (var view in new[] { s, StripSql(s) })
             {
-                foreach (Match f in Fn.Matches(lit.Value)) if (!ok.Contains(f.Groups[1].Value)) found.Add(f.Groups[1].Value);
-                if (allowedHoles is not null) foreach (Match h in Hole.Matches(lit.Value)) if (!allowedHoles.IsMatch(h.Value)) found.Add("hole " + h.Value);
-                if (Regex.IsMatch(lit.Value, @"(?i)\b(CALL|PERFORM)\b")) found.Add("CALL/PERFORM");
+                foreach (Match f in Fn.Matches(view)) if (!ok.Contains(f.Groups[1].Value)) found.Add(f.Groups[1].Value);
+                if (Regex.IsMatch(view, @"(?i)\b(CALL|PERFORM|COMMIT|ROLLBACK|START\s+TRANSACTION)\b")) found.Add("CALL/PERFORM/COMMIT");
+            }
+        if (allowedHoles is not null)
+            foreach (var l in x.Literals)
+            {
+                if (l.InHole) found.Add("string literal inside an interpolation hole");
+                else foreach (var h in l.Holes) if (!allowedHoles.IsMatch(h)) found.Add("hole " + h);
+                if (l.RawString) found.Add("raw string literal");
             }
         return found.Distinct().ToList();
     }
 
-    /// <summary>The top-level arguments of every call of <paramref name="name"/> in <paramref name="code"/> (comments already removed); a reference that is not an immediate call (method group, delegate) yields null.</summary>
-    public static IReadOnlyList<IReadOnlyList<string>?> Calls(string code, string name)
+    // ------------------------------------------------------------------------------------------------------------------ calls
+
+    /// <summary>One occurrence of a method name in code: its position, top-level arguments (null for a method group or delegate use) and whether it is a declaration (a type token precedes the name).</summary>
+    public sealed record CallSite(int Index, IReadOnlyList<string>? Args, bool IsDeclaration);
+
+    public static IReadOnlyList<CallSite> CallSites(string source, string name)
     {
-        var res = new List<IReadOnlyList<string>?>();
-        foreach (Match m in Regex.Matches(code, @"\b" + Regex.Escape(name) + @"\b"))
+        var x = Lex(source); var code = x.Code; var res = new List<CallSite>();
+        foreach (Match m in Regex.Matches(code, @"(?<![\w@])" + Regex.Escape(name) + @"\b"))
         {
+            if (x.InText[m.Index]) continue;                        // inside a literal: not code
+            var decl = IsDeclaration(code, m.Index);
             var i = m.Index + m.Length;
             while (i < code.Length && char.IsWhiteSpace(code[i])) i++;
-            if (i >= code.Length || code[i] != '(') { res.Add(null); continue; }
-            var args = new List<string>(); var depth = 0; var start = i + 1; var inStr = false;
+            if (i >= code.Length || code[i] != '(') { res.Add(new CallSite(m.Index, null, decl)); continue; }
+            var args = new List<string>(); var depth = 0; var start = i + 1;
             for (var j = i; j < code.Length; j++)
             {
+                if (x.InText[j]) continue;
                 var c = code[j];
-                if (inStr) { if (c == '\\') j++; else if (c == '"') inStr = false; continue; }
-                if (c == '"') inStr = true;
-                else if (c is '(' or '[' or '{') depth++;
+                if (c is '(' or '[' or '{') depth++;
                 else if (c is ')' or ']' or '}') { depth--; if (depth == 0) { args.Add(code[start..j].Trim()); break; } }
                 else if (c == ',' && depth == 1) { args.Add(code[start..j].Trim()); start = j + 1; }
             }
-            res.Add(args);
+            res.Add(new CallSite(m.Index, args, decl));
         }
         return res;
     }
+
+    private static readonly HashSet<string> NotATypeWord = ["await", "return", "new", "is", "as", "in", "not", "and", "or", "yield", "throw", "case", "when", "ref", "out", "else", "do", "var"];
+
+    private static bool IsDeclaration(string code, int idx)
+    {
+        var i = idx - 1; while (i >= 0 && char.IsWhiteSpace(code[i])) i--;
+        if (i < 0) return false;
+        var p = code[i];
+        if (p == '.') return false;
+        if (p == '>') return i > 0 && (char.IsLetterOrDigit(code[i - 1]) || code[i - 1] is '>' or ']' or '?' or '_');
+        if (p == ']') return true;
+        if (p == '?') return i > 0 && (char.IsLetterOrDigit(code[i - 1]) || code[i - 1] is '>' or ']' or '_');
+        if (char.IsLetterOrDigit(p) || p == '_')
+        {
+            var e = i; while (i >= 0 && (char.IsLetterOrDigit(code[i]) || code[i] == '_')) i--;
+            return !NotATypeWord.Contains(code[(i + 1)..(e + 1)]);
+        }
+        return false;
+    }
+
+    /// <summary>The top-level arguments of every call of <paramref name="name"/> in the source; a reference that is not an immediate call (method group, delegate) yields null.</summary>
+    public static IReadOnlyList<IReadOnlyList<string>?> Calls(string code, string name) => CallSites(code, name).Select(c => c.Args).ToList();
 }

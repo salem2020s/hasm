@@ -21,6 +21,7 @@ public class SalesTaxFailClosedTests
         public Guid ReadItemId(Guid c, Guid d, int n) => Guid.NewGuid();
         public IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid c, Guid d, int n) => [];
         public IReadOnlyList<SalesSerialFact> ReadSerials(Guid c, Guid i) => [];
+        public IReadOnlyList<SalesLotFact>? ReadLots(Guid c, Guid i) => [];   // added on the newer base (3a741ace); an extra public member compiles on the older base too
         public int BaseMinorUnits => 2;
     }
 

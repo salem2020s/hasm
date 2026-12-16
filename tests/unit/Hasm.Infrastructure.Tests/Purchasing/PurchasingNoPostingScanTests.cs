@@ -83,6 +83,10 @@ public class PurchasingNoPostingScanTests
                 "var q = \"insert into t_deadbeef (a) values (1)\";", "var q = \"SELECT post_everything(1)\";", "var q = \"SELECT nextval('s')\";",
                 "var a = \"/*\"; var q = $\"INSERT INTO {JE.Table} SELECT 1\"; var b = \"*/\";", "var u = \"http://x\"; work.Connection.BeginTransaction();", "var q = \"SELECT 1 --\\ninsert into {JE.Table} (a)\";", "var q = \"SELECT 1 --\\nUPDATE {JE.Table} SET a = 1\";",
                 "using SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace X; using SIC = global :: A.B;", "var q = \"SELECT \\\"f_post_entry\\\"(1)\";", "var fn = \"f_post_entry(@x)\"; var q = $\"SELECT {fn}\";", "var q = \"call f_post()\";", "var q = \"Perform f_post()\";",
+                "var s = $\"{\"/*\"}\"; var q = \"insert into {JE.Table} (a)\"; var t = $\"{\"*/\"}\";", "var s = $\"{\"//\"}\"; work.Connection.BeginTransaction();", "var s = $@\"{\"//\"}\"; var q = \"SELECT f_post_entry(1)\";", "var s = $\"{\"//\"}\"; call f_post();",
+                "x--; var q = \"insert/**/into {JE.Table} (a)\";", "x--; var q = $\"INSERT/**/INTO {JE.Table} (a)\";", "var q = \"SELECT f_post_entry/**/(1)\";", "var c = '\"'; var q = \"SELECT f_post_entry(1)\";", "var q = \"COMMIT\";", "var q = \"commit\";",
+                "using @SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace Q; using @SIC = global::A.B;", "var q = $\"SELECT {fn}\";", "var q = $\"{\"SELECT\"} 1\";",
+                "var s = $\"\"\"{(\"/*\")}\"\"\"; var q = \"insert into {JE.Table} (a)\";",
                 "var q = \"COPY {JE.Table} FROM STDIN (FORMAT BINARY)\";", "var w = conn.BeginBinaryImport(\"x\");", "var j = new Jour\\u006EalService();", "partial class Z { }", "var q = \"SELECT lower(a) FROM {SIC.Table}\";", "var q = \"select journalservice\";",
             })
                 Assert.True(NarrowViolations([(name, src.Item2 + "\n" + bad)]).Contains(name), $"{name} + {bad}");
@@ -113,6 +117,8 @@ public class PurchasingNoPostingScanTests
         Assert.Empty(Violations([planner]));
         foreach (var token in ForbiddenTokens) Assert.Equal(["GrniCloseProbe.cs"], Violations([(planner.Item1, planner.Item2 + "\n// " + token)]));
         foreach (var form in new[] { "var q = \"insert into x (a) values (1)\";", "var q = \"INSERT/**/INTO x (a)\";", "var q = \"INSERT \" + \"INTO x\";", "var q = \"update {T} set a = 1\";", "var q = \"Delete From x\";", "var q = \"MERGE INTO x USING y\";" })
+            Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
+        foreach (var form in new[] { "x--; var q = \"insert/**/into x (a)\";", "var s = $\"{\"/*\"}\"; var q = \"insert into x (a)\"; var t = $\"{\"*/\"}\";", "var s = $\"{\"//\"}\"; var q = \"INSERT INTO x\";", "var q = \"COPY x FROM STDIN\";", "var c = '\"'; var q = \"insert into x\";" })
             Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
         Assert.Equal(["PartialNew.cs"], Violations([("PartialNew.cs", "public partial class PurchaseDocumentService { string q = \"insert into t_1 (a) values (1)\"; }")]));
     }
