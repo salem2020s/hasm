@@ -13,6 +13,8 @@ internal sealed class Lexed
     public bool[] InText = [];
     public string Bare = "";
     public List<Lit> Literals = [];
+    /// <summary>Preprocessor directive lines (opaque to the lexer; free text such as <c>#region "</c> must not open a string).</summary>
+    public List<string> Directives = [];
 }
 
 /// <summary>
@@ -31,6 +33,7 @@ internal static class GuardScan
         public readonly StringBuilder Code = new(), Bare = new();
         public readonly List<bool> Mask = [];
         public readonly List<Lit> Lits = [];
+        public readonly List<string> Directives = [];
         public void Emit(char c, bool text, bool bare = true) { Code.Append(c); Mask.Add(text); if (bare) Bare.Append(c); }
     }
 
@@ -38,7 +41,7 @@ internal static class GuardScan
     {
         var c = new Ctx(text);
         ScanCode(c, inHole: false, nested: false);
-        return new Lexed { Code = c.Code.ToString(), InText = [.. c.Mask], Bare = c.Bare.ToString(), Literals = c.Lits };
+        return new Lexed { Code = c.Code.ToString(), InText = [.. c.Mask], Bare = c.Bare.ToString(), Literals = c.Lits, Directives = c.Directives };
     }
 
     /// <summary>Comment-free code; every string, verbatim, interpolated, raw and char literal is kept byte for byte (a comment marker inside a literal is not a comment).</summary>
@@ -55,6 +58,13 @@ internal static class GuardScan
             var ch = t[c.I];
             if (ch == '/' && c.I + 1 < t.Length && t[c.I + 1] == '/') { while (c.I < t.Length && t[c.I] != '\n') c.I++; continue; }
             if (ch == '/' && c.I + 1 < t.Length && t[c.I + 1] == '*') { var e = t.IndexOf("*/", c.I + 2, StringComparison.Ordinal); c.I = e < 0 ? t.Length : e + 2; c.Emit(' ', false); continue; }
+            if (ch == '#' && !inHole && AtLineStart(t, c.I))
+            {
+                var e = c.I; while (e < t.Length && t[e] != '\n') e++;
+                c.Directives.Add(t[c.I..e].TrimEnd('\r'));
+                for (var k = c.I; k < e; k++) c.Emit(t[k], true, bare: false);
+                c.I = e; continue;
+            }
             if (ch == '\'')
             {
                 var j = c.I + 1; if (j < t.Length && t[j] == '\\') j++; j++;
@@ -77,6 +87,8 @@ internal static class GuardScan
         }
     }
 
+    private static bool AtLineStart(string t, int i) { for (var k = i - 1; k >= 0; k--) { if (t[k] == '\n') return true; if (t[k] != ' ' && t[k] != '\t' && t[k] != '\r') return false; } return true; }
+
     private static bool StartsString(string t, int i) { var j = i; while (j < t.Length && (t[j] == '$' || t[j] == '@')) j++; return j < t.Length && t[j] == '"'; }
 
     private static bool TryString(Ctx c, bool inHole)
@@ -86,7 +98,7 @@ internal static class GuardScan
         while (j < t.Length && (t[j] == '$' || t[j] == '@')) { if (t[j] == '$') dollars++; else verbatim = true; j++; }
         if (j >= t.Length || t[j] != '"') return false;
         var quotes = 0; while (j + quotes < t.Length && t[j + quotes] == '"') quotes++;
-        var raw = quotes >= 3;
+        var raw = quotes >= 3 && !verbatim;   // an @ before the quotes is a verbatim string whose first characters are escaped quotes, never a raw string
         var holes = new List<string>();
         for (var k = c.I; k < j; k++) c.Emit(t[k], true, bare: false);
         c.Bare.Append("\"\"");
@@ -159,8 +171,18 @@ internal static class GuardScan
                 case 'r': o.Append('\r'); break;
                 case 't': o.Append('\t'); break;
                 case '0': o.Append('\0'); break;
+                case 'f': o.Append('\f'); break;
+                case 'v': o.Append('\v'); break;
+                case 'a': o.Append('\a'); break;
+                case 'b': o.Append('\b'); break;
                 case 'u' when i + 4 < s.Length && int.TryParse(s.AsSpan(i + 1, 4), System.Globalization.NumberStyles.HexNumber, null, out var u): o.Append((char)u); i += 4; break;
-                case 'x' when i + 2 < s.Length && int.TryParse(s.AsSpan(i + 1, 2), System.Globalization.NumberStyles.HexNumber, null, out var x): o.Append((char)x); i += 2; break;
+                case 'U' when i + 8 < s.Length && int.TryParse(s.AsSpan(i + 1, 8), System.Globalization.NumberStyles.HexNumber, null, out var big) && big is >= 0 and <= 0x10FFFF: o.Append(char.ConvertFromUtf32(big)); i += 8; break;
+                case 'x':
+                {
+                    var n2 = 0; while (n2 < 4 && i + 1 + n2 < s.Length && Uri.IsHexDigit(s[i + 1 + n2])) n2++;     // \x takes 1 to 4 hex digits
+                    if (n2 > 0) { o.Append((char)Convert.ToInt32(s.Substring(i + 1, n2), 16)); i += n2; } else o.Append('x');
+                    break;
+                }
                 default: o.Append(n); break;
             }
         }
@@ -169,7 +191,19 @@ internal static class GuardScan
 
     // ------------------------------------------------------------------------------------------------------------------ SQL text (per literal, never across C# code)
 
-    private static string StripSql(string s) => Regex.Replace(Regex.Replace(s, @"/\*.*?\*/", " ", RegexOptions.Singleline), @"--[^\r\n]*", "");
+    /// <summary>Removes PostgreSQL block comments (they NEST) and line comments from the text of ONE literal.</summary>
+    private static string StripSql(string s)
+    {
+        var o = new StringBuilder(); var depth = 0;
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (i + 1 < s.Length && s[i] == '/' && s[i + 1] == '*') { depth++; i++; if (depth == 1) o.Append(' '); continue; }
+            if (depth > 0) { if (i + 1 < s.Length && s[i] == '*' && s[i + 1] == '/') { depth--; i++; } continue; }
+            if (i + 1 < s.Length && s[i] == '-' && s[i + 1] == '-') { while (i < s.Length && s[i] != '\n') i++; if (i < s.Length) o.Append('\n'); continue; }
+            o.Append(s[i]);
+        }
+        return o.ToString();
+    }
 
     /// <summary>Top-level literals joined where only <c>+</c> separates them: one SQL text each (unescaped; holes kept as written).</summary>
     public static IReadOnlyList<string> SqlTexts(Lexed x)
@@ -202,7 +236,7 @@ internal static class GuardScan
     /// <summary>All views of the source as one text (every SQL text with comments removed inside literals only).</summary>
     public static string NormalizeSql(string text) => string.Join("\n", Views(text));
 
-    private static readonly Regex Verb = new(@"(?<!KEY\s)(?<!FOR\s)(?<!SHARE\s)\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE(?:\s+TABLE)?|COPY)\s+(?:ONLY\s+)?(\{[^}]*\}|[\w.""\\]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Verb = new(@"(?<!KEY\s)(?<!FOR\s)(?<!SHARE\s)\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE(?:\s+TABLE)?|COPY|ALTER\s+(?:TABLE|FUNCTION|SCHEMA|INDEX|VIEW|ROLE)|DROP\s+(?:TABLE|TRIGGER|FUNCTION|SCHEMA|INDEX|VIEW)|CREATE\s+(?:OR\s+REPLACE\s+)?(?:TABLE|TRIGGER|FUNCTION|VIEW|INDEX|SCHEMA))\s+(?:ONLY\s+|IF\s+(?:NOT\s+)?EXISTS\s+)?(\{[^}]*\}|""?\{[^}]*\}""?|[\w.""\\]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Binary/text import and raw copy writers of Npgsql: a COPY ... FROM STDIN needs no SQL write verb in the C# source (review L-5).</summary>
     public static readonly Regex CopyApi = new(@"\bBegin(Binary|Text|RawBinary)(Import|Copy)\b|\bFROM\s+STDIN\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -264,30 +298,39 @@ internal static class GuardScan
     public static IReadOnlyList<CallSite> CallSites(string source, string name)
     {
         var x = Lex(source); var code = x.Code; var res = new List<CallSite>();
-        foreach (Match m in Regex.Matches(code, @"(?<![\w@])" + Regex.Escape(name) + @"\b"))
+        foreach (Match m in Regex.Matches(code, @"(?<![\w])@?" + Regex.Escape(name) + @"\b"))
         {
             if (x.InText[m.Index]) continue;                        // inside a literal: not code
-            var decl = IsDeclaration(code, m.Index);
+            var typeBefore = TypeTokenBefore(code, m.Index);
             var i = m.Index + m.Length;
             while (i < code.Length && char.IsWhiteSpace(code[i])) i++;
-            if (i >= code.Length || code[i] != '(') { res.Add(new CallSite(m.Index, null, decl)); continue; }
-            var args = new List<string>(); var depth = 0; var start = i + 1;
+            if (i < code.Length && code[i] == '<')                       // explicit generic arguments: Name<T>(...)
+            {
+                var gd = 0; var g = i;
+                for (; g < code.Length; g++) { if (code[g] == '<') gd++; else if (code[g] == '>') { gd--; if (gd == 0) break; } else if (code[g] is ';' or '{' or '}' or '(') { g = code.Length; break; } }
+                if (g < code.Length) { i = g + 1; while (i < code.Length && char.IsWhiteSpace(code[i])) i++; }
+            }
+            if (i >= code.Length || code[i] != '(') { res.Add(new CallSite(m.Index, null, false)); continue; }
+            var args = new List<string>(); var depth = 0; var start = i + 1; var close = -1;
             for (var j = i; j < code.Length; j++)
             {
                 if (x.InText[j]) continue;
                 var c = code[j];
                 if (c is '(' or '[' or '{') depth++;
-                else if (c is ')' or ']' or '}') { depth--; if (depth == 0) { args.Add(code[start..j].Trim()); break; } }
+                else if (c is ')' or ']' or '}') { depth--; if (depth == 0) { args.Add(code[start..j].Trim()); close = j; break; } }
                 else if (c == ',' && depth == 1) { args.Add(code[start..j].Trim()); start = j + 1; }
             }
-            res.Add(new CallSite(m.Index, args, decl));
+            // a DECLARATION only by its full shape: a type token before the name AND a body or constraint after the parameter list; every other occurrence is a CALL (fail closed)
+            var k = close + 1; while (close >= 0 && k < code.Length && char.IsWhiteSpace(code[k])) k++;
+            var bodyAfter = close >= 0 && k < code.Length && (code[k] == '{' || (code[k] == '=' && k + 1 < code.Length && code[k + 1] == '>') || string.CompareOrdinal(code, k, "where", 0, 5) == 0);
+            res.Add(new CallSite(m.Index, args, typeBefore && bodyAfter));
         }
         return res;
     }
 
-    private static readonly HashSet<string> NotATypeWord = ["await", "return", "new", "is", "as", "in", "not", "and", "or", "yield", "throw", "case", "when", "ref", "out", "else", "do", "var"];
+    private static readonly HashSet<string> NotATypeWord = ["await", "return", "new", "is", "as", "in", "not", "and", "or", "yield", "throw", "case", "when", "ref", "out", "else", "do", "var", "select", "group", "by", "from", "into", "let", "where", "orderby", "join", "on", "equals", "if", "while", "switch", "using", "lock"];
 
-    private static bool IsDeclaration(string code, int idx)
+    private static bool TypeTokenBefore(string code, int idx)
     {
         var i = idx - 1; while (i >= 0 && char.IsWhiteSpace(code[i])) i--;
         if (i < 0) return false;

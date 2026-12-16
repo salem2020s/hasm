@@ -61,6 +61,7 @@ public class PurchasingNoPostingScanTests
             if (GuardScan.CopyApi.IsMatch(v)) p.Add("copy api");
         }
         var code = GuardScan.CodeOnly(text);
+        if (GuardScan.Lex(text).Directives.Count > 0) p.Add("preprocessor directive");
         if (code.Contains("\\u", StringComparison.Ordinal) || code.Contains("\\U", StringComparison.Ordinal)) p.Add("unicode escape");
         if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\bpartial\b")) p.Add("partial class (a part elsewhere is invisible to a folder scan)");
         return p.Distinct().ToList();
@@ -84,7 +85,7 @@ public class PurchasingNoPostingScanTests
                 "var a = \"/*\"; var q = $\"INSERT INTO {JE.Table} SELECT 1\"; var b = \"*/\";", "var u = \"http://x\"; work.Connection.BeginTransaction();", "var q = \"SELECT 1 --\\ninsert into {JE.Table} (a)\";", "var q = \"SELECT 1 --\\nUPDATE {JE.Table} SET a = 1\";",
                 "using SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace X; using SIC = global :: A.B;", "var q = \"SELECT \\\"f_post_entry\\\"(1)\";", "var fn = \"f_post_entry(@x)\"; var q = $\"SELECT {fn}\";", "var q = \"call f_post()\";", "var q = \"Perform f_post()\";",
                 "var s = $\"{\"/*\"}\"; var q = \"insert into {JE.Table} (a)\"; var t = $\"{\"*/\"}\";", "var s = $\"{\"//\"}\"; work.Connection.BeginTransaction();", "var s = $@\"{\"//\"}\"; var q = \"SELECT f_post_entry(1)\";", "var s = $\"{\"//\"}\"; call f_post();",
-                "x--; var q = \"insert/**/into {JE.Table} (a)\";", "x--; var q = $\"INSERT/**/INTO {JE.Table} (a)\";", "var q = \"SELECT f_post_entry/**/(1)\";", "var c = '\"'; var q = \"SELECT f_post_entry(1)\";", "var q = \"COMMIT\";", "var q = \"commit\";",
+                "x--; var q = \"insert/**/into {JE.Table} (a)\";", "x--; var q = $\"INSERT/**/INTO {JE.Table} (a)\";", "var q = \"SELECT f_post_entry/**/(1)\";", "var c = '\"'; var q = \"SELECT f_post_entry(1)\";", "var q = \"COMMIT\";", "var q = \"commit\";", "#region \"\nvar q = \"insert into {JE.Table} (a)\";\n#endregion \"", "var a = @\"\"\"\"; var q = \"insert into {JE.Table} (a)\"; var b = \"x\";", "var q = \"\\x0069nsert into {JE.Table} (a)\";", "var q = \"/* a /* b */ c */insert into {JE.Table} (a)\";", "var q = \"DROP TABLE {JE.Table}\";", "var q = $@\"update \"\"{T}\"\" set a = 1\";",
                 "using @SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace Q; using @SIC = global::A.B;", "var q = $\"SELECT {fn}\";", "var q = $\"{\"SELECT\"} 1\";",
                 "var s = $\"\"\"{(\"/*\")}\"\"\"; var q = \"insert into {JE.Table} (a)\";",
                 "var q = \"COPY {JE.Table} FROM STDIN (FORMAT BINARY)\";", "var w = conn.BeginBinaryImport(\"x\");", "var j = new Jour\\u006EalService();", "partial class Z { }", "var q = \"SELECT lower(a) FROM {SIC.Table}\";", "var q = \"select journalservice\";",
@@ -101,7 +102,7 @@ public class PurchasingNoPostingScanTests
 
     /// <summary>N-6 (review M-1): the token list is case-sensitive; a SQL write in any case, split by a comment or by string concatenation (also in a new partial-class file) is a violation too.</summary>
     internal static bool SqlWriteForm(string text) =>
-        GuardScan.Views(text).Any(v => System.Text.RegularExpressions.Regex.IsMatch(v, @"(?i)\b(insert\s+into|delete\s+from|merge\s+into|truncate\s+table)\b|\bupdate\s+(\{[^}]*\}|[\w.""]+)\s+set\b")) || GuardScan.Views(text).Any(v => GuardScan.CopyApi.IsMatch(v));
+        GuardScan.Views(text).Any(v => System.Text.RegularExpressions.Regex.IsMatch(v, @"(?i)\b(insert\s+into|delete\s+from|merge\s+into|truncate\s+table)\b|\bupdate\s+(?:only\s+)?(""?\{[^}]*\}""?|[\w.""]+)\s+set\b|\b(alter|drop|create)\s+(or\s+replace\s+)?(table|trigger|function|schema|index|view)\b")) || GuardScan.Views(text).Any(v => GuardScan.CopyApi.IsMatch(v));
 
     private static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "src", "backend"))) d = d.Parent; return d!.FullName; }
     private static IEnumerable<(string, string)> Sources() => Directory.EnumerateFiles(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Purchasing"), "*.cs", SearchOption.AllDirectories).Select(p => (Path.GetFileName(p), File.ReadAllText(p)));

@@ -23,7 +23,7 @@ public class ReportDesignerSqlFolderGuardTests
     private static string StripComments(string text) => string.Join('\n', text.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     private static bool InSql(string rel) => rel.StartsWith("Sql/", StringComparison.Ordinal);
     /// <summary>Floating point: type keywords and names, the f/d suffixes, exponent forms, UNSUFFIXED real literals (0.1 is a double; decimals need m), and the conversion/maths names that return double, single or half.</summary>
-    private static readonly Regex FloatForm = new(@"\b(double|float|Double|Single|Half|MathF)\b|(?<![\w.])\d+(\.\d+)?([eE][+-]?\d+)?[fFdD]\b|(?<![\w.])\d+(\.\d+)?[eE][+-]?\d+\b|(?<![\w.])\d*\.\d+(?![\w.])|\b(Convert|decimal|Decimal)\.To(Double|Single)\b|\.To(Double|Single)\(|\bMath\.(Sqrt|Sin|Cos|Tan|Atan\w*|Asin|Acos|Log\w*|Exp|Cbrt|Pow)\b", RegexOptions.Compiled);
+    private static readonly Regex FloatForm = new(@"\b(double|float|Double|Single|Half|MathF)\b|(?<![\w.])\d+(\.\d+)?([eE][+-]?\d+)?[fFdD]\b|(?<![\w.])\d+(\.\d+)?[eE][+-]?\d+\b|(?<![\w.])\d*\.\d+(?![\w.])|(?<![\w.])\d[\d_]*\.[\d_]+(?![\w.])|\b(BitConverter\.Int64BitsToDouble|NextDouble|TotalSeconds|TotalMilliseconds|TotalMinutes|TotalHours|TotalDays|Math\.PI|Math\.E)\b|\b(Convert|decimal|Decimal)\.To(Double|Single)\b|\.To(Double|Single)\(|\bMath\.(Sqrt|Sin|Cos|Tan|Atan\w*|Asin|Acos|Log\w*|Exp|Cbrt|Pow)\b", RegexOptions.Compiled);
     /// <summary>Names are compared with whitespace around dots removed (System . IO).</summary>
     private static string Squash(string t) => Regex.Replace(t, @"\s*\.\s*", ".");
 
@@ -34,6 +34,7 @@ public class ReportDesignerSqlFolderGuardTests
         {
             if (!InSql(rel) && text.Contains("Npgsql", StringComparison.Ordinal)) bad.Add($"{rel}: Npgsql outside Designer/Sql");
             var squashed = Squash(text);
+            if (GuardScan.Lex(text).Directives.Count > 0) bad.Add($"{rel}: preprocessor directive");
             foreach (var t in Original.Concat(Stricter)) if (text.Contains(t, StringComparison.Ordinal) || squashed.Contains(t, StringComparison.Ordinal)) bad.Add($"{rel}: {t}");
             if (!InSql(rel) && squashed.Contains("Npgsql", StringComparison.Ordinal) && !bad.Contains($"{rel}: Npgsql outside Designer/Sql")) bad.Add($"{rel}: Npgsql outside Designer/Sql");
             if (FloatForm.IsMatch(GuardScan.CodeNoStrings(text))) bad.Add($"{rel}: floating point");
@@ -66,8 +67,10 @@ public class ReportDesignerSqlFolderGuardTests
         }
         Assert.NotEmpty(Violations([("Sub/New.cs", "class A { void M() => System . IO . File . Delete(\"x\"); }")]));
         // review M-9: holes are code, char literals and nested/raw strings must not blank the code after them
-        foreach (var f in new[] { "var s = $\"{(double)x}\";", "var s = $\"\"\"{(float)x}\"\"\";", "char q = '\"'; double d = 1; string s = \"x\";", "var s = $\"{x * 0.1}\";", "var s = $\"{\"a\" + (double)x}\";", "var s = $@\"{(Half)x}\";", "var d = decimal.ToDouble(m);" })
+        foreach (var f in new[] { "var s = $\"{(double)x}\";", "var s = $\"\"\"{(float)x}\"\"\";", "char q = '\"'; double d = 1; string s = \"x\";", "var s = $\"{x * 0.1}\";", "var s = $\"{\"a\" + (double)x}\";", "var s = $@\"{(Half)x}\";", "var d = decimal.ToDouble(m);", "var x = 1_000.5;", "var x = 1.0_1;", "var x = BitConverter.Int64BitsToDouble(1L);", "var x = new Random().NextDouble();", "var x = t.TotalSeconds;", "var x = Math.PI;" })
             Assert.Contains(Violations([("Sql/New.cs", "class A { " + f + " }")]), v => v.EndsWith("floating point"));
+        Assert.NotEmpty(Violations([("Sql/New.cs", "\n#region \"\nclass A { }\n#endregion \"")]));
+        Assert.NotEmpty(Violations([("Sql/New.cs", "var a = @\"\"\"\"; double d = 1; var b = \"x\";")]));
         Assert.Empty(Violations([("Sql/New.cs", "class A { string s = $\"{x:0.00} 1.5 {y}\"; char c = '\"'; string t = \"0.1\"; }")]));
         foreach (var f in new[] { "double d;", "float f;", "var x = 1.5f;", "var x = 2d;", "var x = 1e3;", "var x = 3.0D;", "Single s;", "var x = 0.1;", "var x = .5;", "var x = Convert.ToDouble(d);", "var x = Math.Sqrt(2m);", "Half h;", "var x = MathF.PI;" })
             Assert.Contains(Violations([("Sql/New.cs", "class A { " + f + " }")]), v => v.EndsWith("floating point"));

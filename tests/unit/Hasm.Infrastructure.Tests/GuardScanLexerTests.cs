@@ -25,6 +25,51 @@ public class GuardScanLexerTests
         Assert.Single(GuardScan.CallSites(source, "X"), c => !c.IsDeclaration);
     }
 
+    [Theory]
+    [InlineData("var a = @\"\"\"\"; X(); var b = \"y\";")]
+    [InlineData("var a = @\"\"\"x\"\"\"; X();")]
+    [InlineData("\n#region \"\nX();\n#endregion \"\n")]
+    [InlineData("\n  #pragma warning disable CS1591 \" \nX();")]
+    [InlineData("\n#region it's\nX();")]
+    public void Verbatim_quotes_and_directive_text_never_desynchronise_the_lexer(string source)
+    {
+        Assert.Contains("X();", GuardScan.CodeNoStrings(source));
+        Assert.Single(GuardScan.CallSites(source, "X"), c => !c.IsDeclaration);
+    }
+
+    [Fact]
+    public void Directives_are_collected_and_opaque()
+    {
+        Assert.Equal(["#region \"", "#endregion \""], GuardScan.Lex("\n#region \"\nvar a = 1;\n#endregion \"\n").Directives);
+    }
+
+    [Fact]
+    public void Verbatim_identifier_calls_and_non_declaration_shapes_are_calls_and_only_a_full_shape_is_a_declaration()
+    {
+        Assert.False(GuardScan.CallSites("x.@M(a, true);", "M").Single().IsDeclaration);
+        Assert.False(GuardScan.CallSites("var q = from d in docs select M(a, d, true);", "M").Single().IsDeclaration);
+        Assert.False(GuardScan.CallSites("var q = from d in docs group M(a, true) by d;", "M").Single().IsDeclaration);
+        Assert.False(GuardScan.CallSites("var q = flag?M(a, true):null;", "M").Single().IsDeclaration);
+        Assert.False(GuardScan.CallSites("var q = flag ? M(a, true) : null;", "M").Single().IsDeclaration);
+        Assert.True(GuardScan.CallSites("private async Task<int?> M(Guid a, bool t = false) { return 1; }", "M").Single().IsDeclaration);
+        Assert.True(GuardScan.CallSites("int M(int a) => a;", "M").Single().IsDeclaration);
+        Assert.True(GuardScan.CallSites("void M<T>(T a) where T : class { }", "M").Single().IsDeclaration);
+        Assert.False(GuardScan.CallSites("int M(int a);", "M").Single().IsDeclaration);          // no body: fail closed, a call
+    }
+
+    [Theory]
+    [InlineData("var q = \"\\x0069nsert into {JE.Table} (a)\";")]
+    [InlineData("var q = \"\\U00000069nsert into {JE.Table} (a)\";")]
+    [InlineData("var q = \"insert\\finto {JE.Table} (a)\";")]
+    [InlineData("var q = \"insert\\vinto {JE.Table} (a)\";")]
+    [InlineData("var q = \"insert/*/* x */*/ into {JE.Table} (a)\";")]
+    [InlineData("var q = \"/* a /* b */ c */insert into {JE.Table} (a)\";")]
+    [InlineData("var q = \"ALTER TABLE {JE.Table} DISABLE TRIGGER ALL\";")]
+    [InlineData("var q = \"DROP TABLE {JE.Table}\";")]
+    [InlineData("var q = \"create or replace function f() returns void\";")]
+    [InlineData("var q = $@\"update \"\"{T}\"\" set a = 1\";")]
+    public void Sql_escapes_nested_comments_ddl_and_quoted_targets_are_seen(string source) => Assert.NotEmpty(GuardScan.ForeignWrites(source, []));
+
     [Fact]
     public void Real_comments_are_removed_and_text_inside_literals_is_blanked_in_the_bare_view()
     {
