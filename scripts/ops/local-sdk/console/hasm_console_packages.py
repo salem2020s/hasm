@@ -21,7 +21,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.12-package-backend-candidate'
+VERSION = '0.12-package-backend-r2-candidate'
 ROOT = Path(r'C:\HASM\AgentSDK')
 PROFILE = ROOT / 'HASM-LOCAL-DEVELOPMENT-PROFILE.md'
 POLICY = ROOT / 'hasm_resource_policy.json'
@@ -875,13 +875,12 @@ PACKAGE_CS_PREFIXES = (
     'src/backend/Hasm.Infrastructure/Sales/',
     'src/backend/Hasm.Infrastructure/PrintTemplates/',
     'src/backend/Hasm.Infrastructure/Alerts/',
-    'src/backend/Hasm.Infrastructure/Inbox/',
     'tests/unit/Hasm.Infrastructure.Tests/',
     'tests/integration/Hasm.Database.IntegrationTests/',
     'tests/integration/Hasm.Api.Tests/',
 )
-PACKAGE_DOC_PREFIXES = ('docs/user-guide/', 'docs/admin-guide/', 'docs/runbooks/linux/', 'docs/api-reference/')
-PACKAGE_SENSITIVE = re.compile(r'(?:^|/)(?:Program|PermissionCatalog|PrivilegedAccess|CompanyRuntimePrivileges|SystemRuntimePrivileges|[A-Za-z0-9_]*(?:Setup|Registration|Gate|Foundation|Endpoints|Migration|Permissions))\.cs$', re.I)
+PACKAGE_DOC_PREFIXES = ('docs/user-guide/', 'docs/admin-guide/', 'docs/api-reference/')
+PACKAGE_SENSITIVE = re.compile(r'(?:^|/)(?:Program|PermissionCatalog[A-Za-z0-9_]*|PrivilegedAccess|CompanyRuntimePrivileges|SystemRuntimePrivileges|DependencyInjection|AssemblyInfo|[A-Za-z0-9_]*(?:Setup|Registration|Gate|Foundation|Endpoints|Migration|Permissions|Module|DependencyInjection|AssemblyInfo))\.cs$', re.I)
 
 def package_paths(task):
     if not isinstance(task,str) or not PACKAGE_TASK_RE.fullmatch(task):
@@ -891,7 +890,7 @@ def package_paths(task):
 
 def exact_path(p):
     if not isinstance(p,str) or '..' in p or not SAFE_REL.fullmatch(p) or PROTECTED_RE.search(p): return False
-    return all(c not in ('','.','..') and not c.startswith('.') and not c.endswith('.') and not re.fullmatch(r'(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?',c,re.I) for c in p.split('/'))
+    return all(c not in ('','.','..') and not c.startswith('.') and not c.endswith('.') and not re.fullmatch(r'(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?',c,re.I) for c in p.split('/'))
 
 def package_path_ok(p):
     if not exact_path(p): return False
@@ -998,6 +997,55 @@ def phase_state_decision(expected, state_text, needs_text, final_text, metrics_t
     return 'COMPLETE','all authorized phases positively terminal; independent review still required'
 
 
+def package_content_error(path, source):
+    """Conservative source tripwire, NOT a C# parser or semantic security proof.
+    Independent intake must inspect all commits for permission/DI/activation,
+    namespace/type changes, obfuscation, generated code and secrets."""
+    if not path.endswith('.cs'): return None
+    if not isinstance(source,str) or '\ufffd' in source or '\0' in source:
+        return 'unreadable C# content'
+    if re.search(r'\b(?:partial|ModuleInitializer(?:Attribute)?)\b|\[\s*(?:assembly|module)\s*:|\\[uU][0-9a-fA-F]',source):
+        return 'forbidden C# declaration or escape'
+    prefix=next((x for x in PACKAGE_CS_PREFIXES if path.startswith(x)),None)
+    if prefix is None: return 'C# module outside profile'
+    root=prefix.rstrip('/').split('/')
+    expected='.'.join(root[2:])
+    # src/backend/Hasm.Infrastructure/Reporting -> Hasm.Infrastructure.Reporting;
+    # tests/unit/Hasm.Infrastructure.Tests -> Hasm.Infrastructure.Tests.
+    namespaces=re.findall(r'\bnamespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*[;{]',source)
+    if not namespaces or any(n!=expected and not n.startswith(expected+'.') for n in namespaces):
+        return 'namespace outside reserved module or missing explicit namespace'
+    return None
+
+def package_history_error(s):
+    rc,history=run_argv(s,git_argv('rev-list','--reverse',s['base']+'..HEAD'),120,clean=True)
+    commits=history.splitlines()
+    if rc or not commits or any(not re.fullmatch(r'[0-9a-f]{40}',h) for h in commits):
+        return 'invalid delivery history'
+    prior={}
+    for head in commits:
+        rc,identity=run_argv(s,git_argv('show','-s','--format=%an <%ae>%n%cn <%ce>',head),60,clean=True)
+        if rc or identity.splitlines()!=['Claude Local <claude-local@hasm.invalid>']*2:
+            return 'invalid delivery identity'
+        rc,out=run_argv(s,git_argv('diff-tree','--no-commit-id','--raw','--no-renames','-r','-z',head),120,clean=True)
+        if rc or not out.endswith('\0'): return 'invalid per-commit diff'
+        fields=out[:-1].split('\0')
+        if len(fields)%2: return 'invalid per-commit diff'
+        for meta,p in zip(fields[::2],fields[1::2]):
+            m=re.fullmatch(r':(000000|100644) 100644 [0-9a-f]+ [0-9a-f]+ ([AM])',meta)
+            if not m or not allowed_write(s,p): return 'unauthorized historical path: '+p
+            old,status=m.groups()
+            key=p.casefold()
+            if key in prior and prior[key]!=p: return 'case-colliding historical path: '+p
+            if (status=='A' and (old!='000000' or key in prior)) or (status=='M' and (old!='100644' or key not in prior)):
+                return 'non-new or invalid historical change: '+p
+            prior[key]=p
+            if p.endswith('.cs'):
+                rc,source=run_argv(s,git_argv('show',head+':'+p),60,clean=True)
+                why=package_content_error(p,source)
+                if rc or why: return 'C# history rejected: '+p+' ('+(why or 'unreadable')+')'
+    return None
+
 def package_delivery_error(s):
     if kit_scope(s['cwd'],s['task']) != (s['base'],s['allowed']): return 'owner scope changed'
     if load_phase_manifest(s) != s['phase_manifest']: return 'pinned admission changed'
@@ -1016,7 +1064,7 @@ def package_delivery_error(s):
         seen.add(p.casefold())
     rc,merges=run_argv(s,git_argv('rev-list','--merges',s['base']+'..HEAD'),60,clean=True)
     if rc or merges.strip(): return 'nonlinear or unverifiable delivery'
-    return None
+    return package_history_error(s)
 
 
 def completion_state(s):
