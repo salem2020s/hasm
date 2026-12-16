@@ -1,0 +1,2015 @@
+diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+index 99529b7b0..4387ec5bd 100644
+--- a/.github/workflows/backend.yml
++++ b/.github/workflows/backend.yml
+@@ -127,6 +127,8 @@ jobs:
+         run: node tools/schema/system-0047-security-notice.cjs --check
+       - name: Verify the system 0048 (emergency flag, Phase 4.1 S6) generated schema is current
+         run: node tools/schema/system-0048-emergency-flag.cjs --check
++      - name: Verify the system 0049 (Migration Analyst preset, Phase 3.27 M2b) generated schema is current
++        run: node tools/schema/system-0049-migration-analyst-preset.cjs --check
+       - name: Verify the company 0067 (receipt valuation, Phase 3.15 S5) generated schema is current
+         run: node tools/schema/company-0067-receipt-valuation.cjs --check
+       - name: Verify the company 0068 (sales foundation, Phase 3.16 S1) generated schema is current
+@@ -163,6 +165,8 @@ jobs:
+         run: node tools/schema/company-0083-migration-stage.cjs --check
+       - name: Verify the company 0084 (migration evidence retention, Phase 3.27 M8) generated schema is current
+         run: node tools/schema/company-0084-migration-evidence.cjs --check
++      - name: Verify the company 0085 (cheque re-presentation and outgoing Returned/Stopped, forward fix B) generated schema is current
++        run: node tools/schema/company-0085-cheque-represent-outgoing-states.cjs --check
+       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
+         run: node --test tools/loadtest/tests/smoke.test.js
+       - run: dotnet restore src/backend/Hasm.slnx
+@@ -348,7 +352,7 @@ jobs:
+ 
+ 
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+-        name: Registry of the expected PostgreSQL test counts (3896 tests, checked per class by the gates above)
++        name: Registry of the expected PostgreSQL test counts (3920 tests, checked per class by the gates above)
+         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
+         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
+         env:
+@@ -682,6 +686,8 @@ jobs:
+                 # Company 0083 migration stage persistence (DP-02 raise-only; counts by source discovery of [PostgresFact]/[PostgresRoleFact], no theories: 17 + 1 = 18; NOT YET EXECUTED, the lead verifies them with cloud-validate.sh and corrects a line if discovery differs)
+                 "MigrationStagePersistenceTests": 18,
+                 # Company 0084 migration evidence retention (DP-02 raise-only; source discovery: 12 [PostgresFact] + 2 [PostgresRoleFact] = 14; NOT YET EXECUTED)
+-                "MigrationEvidenceTests": 14
++                "MigrationEvidenceTests": 14,
++                # Company 0085 cheque forward fix B (DP-02 raise-only; source discovery: 23 [PostgresFact] + 1 [PostgresRoleFact] = 24; NOT YET EXECUTED)
++                "ChequeRepresentOutgoingTests": 24
+             }
+         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
+diff --git a/docs/api-reference/permissions.md b/docs/api-reference/permissions.md
+index 4fe2ade60..f01372c2d 100644
+--- a/docs/api-reference/permissions.md
++++ b/docs/api-reference/permissions.md
+@@ -306,7 +306,7 @@ One row per permission code of the catalog. Columns:
+ | `company.allocations.allocate` | no | none | none documented |
+ | `company.allocations.unallocate.request` | no | none | none documented |
+ | `company.allocations.unallocate.approve` | yes | none | none documented |
+-| `company.migration.analyze` | yes | none | none documented |
++| `company.migration.analyze` | yes | migration-analyst | none documented |
+ | `company.migration.prepare` | yes | none | none documented |
+ | `company.migration.approve` | yes | none | none documented |
+ | `company.migration.apply` | yes | none | none documented |
+diff --git a/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs b/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs
+index bec0379aa..6bd667502 100644
+--- a/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs
++++ b/src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs
+@@ -480,6 +480,8 @@ public static class PresetRoles
+     public static readonly Guid CommercialDocumentCloserId = new("5c1b0f6e-0000-4a00-8000-00000000000c");
+     /// <summary>X4-PRESET-ROLE (D-254 Option A, ODP-03 C; Phase 3.14 follow-up PA-7; system migration 0046, owner-authorized 2026-12-11): approve and reverse of cash vouchers and cash transfers with the view of both. PRIVILEGED. Company Administrator is not widened. Inert: the approval itself stays behind the D-214 gate.</summary>
+     public static readonly Guid CashApproverId = new("5c1b0f6e-0000-4a00-8000-00000000000d");
++    /// <summary>M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659; system migration 0049): the read-only migration analysis role, one permission (company.migration.analyze). PRIVILEGED (the resource is privileged). Granted to nobody; Company Administrator is not widened.</summary>
++    public static readonly Guid MigrationAnalystId = new("5c1b0f6e-0000-4a00-8000-00000000000e");
+ 
+     public const string CompanyAdministratorKey = "company-administrator";
+ 
+@@ -570,6 +572,8 @@ public static class PresetRoles
+                 PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse,
+                 PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse,
+             }),
++            // M2b (system migration 0049): the migration analyst. Exactly the analyze code; assigned offline only; not in Company Administrator.
++            [MigrationAnalystId] = ("migration-analyst", new HashSet<string> { "company.migration.analyze" }),
+             [AccessAuditorId] = ("access-auditor", new HashSet<string>
+             {
+                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.RolesView,
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
+index 2cbdb8f4d..86b25ea09 100644
+--- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
+@@ -272,6 +272,10 @@ public static class CompanyRuntimePrivileges
+         // Phase 3.27 M8 (company 0084): migration evidence retention. Append-only evidence items (references to encrypted attachments) and the append-only legal hold flag events; no purge path; inert until the wiring slice.
+         (CompanySchema.MigrationEvidenceItem.Table, ["SELECT", "INSERT"]),   // append-only; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
+         (CompanySchema.MigrationEvidenceHold.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
++        // Phase 3.19 forward fix B (company 0085): cheque re-presentation setting (versioned, empty means disabled), cycle transition log and stop mark. INERT: nothing writes these tables in production until the legal validation (RP-04) and the posting slice.
++        (CompanySchema.ChequeRepresentSetting.Table, ["SELECT"]),   // READ ONLY for the runtime role (review L-3): nothing writes a setting today; the INSERT grant (and the Q-CASH-007 maker-checker around it) belongs to the service slice that enables re-presentation; PostgreSQL also refuses UPDATE, DELETE and TRUNCATE
++        (CompanySchema.ChequeCycleTransition.Table, ["SELECT", "INSERT"]),   // append-only transitions from the first re-presentation on; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
++        (CompanySchema.ChequeStopMark.Table, ["SELECT", "INSERT"]),   // append-only stop annotation of an outgoing cancellation
+     ];
+ 
+     /// <summary>
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ChequeRepresentOutgoing.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ChequeRepresentOutgoing.cs
+new file mode 100644
+index 000000000..02ca2766c
+--- /dev/null
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ChequeRepresentOutgoing.cs
+@@ -0,0 +1,140 @@
++namespace Hasm.Infrastructure.CompanyDatabase;
++
++// GENERATED by tools/schema/company-0085-cheque-represent-outgoing-states.cjs for the company migration of cheque re-presentation and outgoing Returned/Stopped (Phase 3.19 forward fix B). Do not edit: re-run the generator.
++// Physical names are opaque (D-029), derived deterministically from the logical token, and fixed: changing one requires a new migration.
++public static partial class CompanySchema
++{
++    public static class ChequeRepresentSetting
++    {
++        public const string Table = "t_286be629";
++        public const string Version = "c_50291aa6";
++        public const string Enabled = "c_ca25aad1";
++        public const string LegalValidationReference = "c_c6cf68f5";
++        public const string MaxRepresentCount = "c_72e7c753";
++        public const string RecordedBy = "c_97907845";
++        public const string ApprovedBy = "c_8add759a";
++        public const string IdempotencyKey = "c_2fcbbeca";
++        public const string PayloadHash = "c_12bda5e7";
++        public const string CreatedAtUtc = "c_5bdac0b8";
++        public const string Pk = "k_7571d337";
++        public const string CkValues = "k_b3b52e8f";
++        public const string CkActors = "k_7523fb2f";
++        public const string UqIdempotency = "k_168d437a";
++        public const string FnGuard = "f_d2584b24";
++        public const string TrRow = "r_1fb7753f";
++        public const string TrTruncate = "r_e162deaf";
++    }
++
++    public static class ChequeCycleTransition
++    {
++        public const string Table = "t_3306153c";
++        public const string Id = "c_0458d2f9";
++        public const string ChequeId = "c_da4e4d7d";
++        public const string SeqNo = "c_64c66169";
++        public const string CycleNo = "c_d56d43f5";
++        public const string FromState = "c_6f380635";
++        public const string ToState = "c_ba1dc865";
++        public const string IdempotencyKey = "c_799aa355";
++        public const string PayloadHash = "c_ae26b473";
++        public const string ActorId = "c_e7c1c6f2";
++        public const string OccurredAtUtc = "c_44560777";
++        public const string Reason = "c_5c89f698";
++        public const string SettingVersion = "c_12b59252";
++        public const string TxId = "c_269dce2c";
++        public const string Pk = "k_4b9653a5";
++        public const string FkCheque = "k_6f84bc27";
++        public const string FkSetting = "k_1a7b2bdf";
++        public const string CkValues = "k_085240f3";
++        public const string UqSeq = "k_70b78c23";
++        public const string UqCycleFrom = "k_78a1fb31";
++        public const string UqIdempotency = "k_a2129610";
++        public const string IxCheque = "k_7c473306";
++        public const string FnGuard = "f_1f597df0";
++        public const string TrRow = "r_18778a50";
++        public const string TrTruncate = "r_d29615df";
++        public const string FnOldLogFreeze = "f_43824b64";
++        public const string TrOldLogFreeze = "r_917a3109";
++        public const string FnCommit = "f_a74ab808";
++        public const string TrCommit = "r_6eafc9a6";
++    }
++
++    public static class ChequeStopMark
++    {
++        public const string Table = "t_a49f6089";
++        public const string ChequeId = "c_9272761b";
++        public const string Reason = "c_3fafd68b";
++        public const string ActorId = "c_985c336d";
++        public const string OccurredAtUtc = "c_dacf61b8";
++        public const string Pk = "k_c1b5a500";
++        public const string FkCheque = "k_faa008c7";
++        public const string CkValues = "k_7d852246";
++        public const string FnGuard = "f_035d678b";
++        public const string TrRow = "r_8b8414af";
++        public const string TrTruncate = "r_716a385b";
++        public const string FnCommit = "f_e1c8c8a0";
++        public const string TrCommit = "r_5f4706a0";
++    }
++
++    private static IReadOnlyDictionary<string, string> ChequeRepresentOutgoingMap { get; } = new Dictionary<string, string>
++    {
++        ["ChequeRepresentSetting"] = ChequeRepresentSetting.Table,
++        ["ChequeRepresentSetting.Version"] = ChequeRepresentSetting.Version,
++        ["ChequeRepresentSetting.Enabled"] = ChequeRepresentSetting.Enabled,
++        ["ChequeRepresentSetting.LegalValidationReference"] = ChequeRepresentSetting.LegalValidationReference,
++        ["ChequeRepresentSetting.MaxRepresentCount"] = ChequeRepresentSetting.MaxRepresentCount,
++        ["ChequeRepresentSetting.RecordedBy"] = ChequeRepresentSetting.RecordedBy,
++        ["ChequeRepresentSetting.ApprovedBy"] = ChequeRepresentSetting.ApprovedBy,
++        ["ChequeRepresentSetting.IdempotencyKey"] = ChequeRepresentSetting.IdempotencyKey,
++        ["ChequeRepresentSetting.PayloadHash"] = ChequeRepresentSetting.PayloadHash,
++        ["ChequeRepresentSetting.CreatedAtUtc"] = ChequeRepresentSetting.CreatedAtUtc,
++        ["ChequeRepresentSetting.Pk"] = ChequeRepresentSetting.Pk,
++        ["ChequeRepresentSetting.CkValues"] = ChequeRepresentSetting.CkValues,
++        ["ChequeRepresentSetting.CkActors"] = ChequeRepresentSetting.CkActors,
++        ["ChequeRepresentSetting.UqIdempotency"] = ChequeRepresentSetting.UqIdempotency,
++        ["ChequeRepresentSetting.FnGuard"] = ChequeRepresentSetting.FnGuard,
++        ["ChequeRepresentSetting.TrRow"] = ChequeRepresentSetting.TrRow,
++        ["ChequeRepresentSetting.TrTruncate"] = ChequeRepresentSetting.TrTruncate,
++        ["ChequeCycleTransition"] = ChequeCycleTransition.Table,
++        ["ChequeCycleTransition.Id"] = ChequeCycleTransition.Id,
++        ["ChequeCycleTransition.ChequeId"] = ChequeCycleTransition.ChequeId,
++        ["ChequeCycleTransition.SeqNo"] = ChequeCycleTransition.SeqNo,
++        ["ChequeCycleTransition.CycleNo"] = ChequeCycleTransition.CycleNo,
++        ["ChequeCycleTransition.FromState"] = ChequeCycleTransition.FromState,
++        ["ChequeCycleTransition.ToState"] = ChequeCycleTransition.ToState,
++        ["ChequeCycleTransition.IdempotencyKey"] = ChequeCycleTransition.IdempotencyKey,
++        ["ChequeCycleTransition.PayloadHash"] = ChequeCycleTransition.PayloadHash,
++        ["ChequeCycleTransition.ActorId"] = ChequeCycleTransition.ActorId,
++        ["ChequeCycleTransition.OccurredAtUtc"] = ChequeCycleTransition.OccurredAtUtc,
++        ["ChequeCycleTransition.Reason"] = ChequeCycleTransition.Reason,
++        ["ChequeCycleTransition.SettingVersion"] = ChequeCycleTransition.SettingVersion,
++        ["ChequeCycleTransition.TxId"] = ChequeCycleTransition.TxId,
++        ["ChequeCycleTransition.Pk"] = ChequeCycleTransition.Pk,
++        ["ChequeCycleTransition.FkCheque"] = ChequeCycleTransition.FkCheque,
++        ["ChequeCycleTransition.FkSetting"] = ChequeCycleTransition.FkSetting,
++        ["ChequeCycleTransition.CkValues"] = ChequeCycleTransition.CkValues,
++        ["ChequeCycleTransition.UqSeq"] = ChequeCycleTransition.UqSeq,
++        ["ChequeCycleTransition.UqCycleFrom"] = ChequeCycleTransition.UqCycleFrom,
++        ["ChequeCycleTransition.UqIdempotency"] = ChequeCycleTransition.UqIdempotency,
++        ["ChequeCycleTransition.IxCheque"] = ChequeCycleTransition.IxCheque,
++        ["ChequeCycleTransition.FnGuard"] = ChequeCycleTransition.FnGuard,
++        ["ChequeCycleTransition.TrRow"] = ChequeCycleTransition.TrRow,
++        ["ChequeCycleTransition.TrTruncate"] = ChequeCycleTransition.TrTruncate,
++        ["ChequeCycleTransition.FnOldLogFreeze"] = ChequeCycleTransition.FnOldLogFreeze,
++        ["ChequeCycleTransition.TrOldLogFreeze"] = ChequeCycleTransition.TrOldLogFreeze,
++        ["ChequeCycleTransition.FnCommit"] = ChequeCycleTransition.FnCommit,
++        ["ChequeCycleTransition.TrCommit"] = ChequeCycleTransition.TrCommit,
++        ["ChequeStopMark"] = ChequeStopMark.Table,
++        ["ChequeStopMark.ChequeId"] = ChequeStopMark.ChequeId,
++        ["ChequeStopMark.Reason"] = ChequeStopMark.Reason,
++        ["ChequeStopMark.ActorId"] = ChequeStopMark.ActorId,
++        ["ChequeStopMark.OccurredAtUtc"] = ChequeStopMark.OccurredAtUtc,
++        ["ChequeStopMark.Pk"] = ChequeStopMark.Pk,
++        ["ChequeStopMark.FkCheque"] = ChequeStopMark.FkCheque,
++        ["ChequeStopMark.CkValues"] = ChequeStopMark.CkValues,
++        ["ChequeStopMark.FnGuard"] = ChequeStopMark.FnGuard,
++        ["ChequeStopMark.TrRow"] = ChequeStopMark.TrRow,
++        ["ChequeStopMark.TrTruncate"] = ChequeStopMark.TrTruncate,
++        ["ChequeStopMark.FnCommit"] = ChequeStopMark.FnCommit,
++        ["ChequeStopMark.TrCommit"] = ChequeStopMark.TrCommit,
++    };
++}
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
+index 23eeb3896..107506e96 100644
+--- a/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
+@@ -55,7 +55,7 @@ public static partial class CompanySchema
+     public static IReadOnlyDictionary<string, string> Map => map.Value;
+ 
+     private static readonly Lazy<IReadOnlyDictionary<string, string>> map = new(() =>
+-        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).Concat(ReversalDimensionGuardMap).Concat(FxRateSourcesMap).Concat(AuditUploadEvidenceMap).Concat(MigrationStageMap).Concat(MigrationEvidenceMap).ToDictionary(kv => kv.Key, kv => kv.Value));
++        Phase1Map!.Concat(ConfigurationMap).Concat(BranchMap).Concat(WarehouseMap).Concat(FiscalMap).Concat(AccountMap).Concat(NumberingMap).Concat(RatesMap).Concat(CostCenterMap).Concat(ApprovalMap).Concat(JournalMap).Concat(PolicyMap).Concat(ImportMap).Concat(StatementMap).Concat(InventoryMap).Concat(StockDocumentMap).Concat(CostingMap).Concat(InventoryAccountingMap).Concat(StockPostingMap).Concat(StockReversalMap).Concat(StocktakeMap).Concat(StockAdjustmentMap).Concat(NegativeStockMap).Concat(PartyMap).Concat(TaxMap).Concat(PartyRoleMap).Concat(AttachmentMap).Concat(ImportTemplateMap).Concat(PricingMap).Concat(CustomerGroupMap).Concat(CommercialMap).Concat(CommercialApprovalMap).Concat(DocumentLinkMap).Concat(AttachmentRetentionMap).Concat(CommercialPolicyMap).Concat(ApprovalPolicyIdentityMap).Concat(StockPeriodGuardMap).Concat(CashBankMap).Concat(CompensationPlanMap).Concat(ReplayAuthorizationMap).Concat(ReplayGrantMap).Concat(ReplayEpochMap).Concat(ShortCloseMap).Concat(CashVoucherMap).Concat(CashTransferMap).Concat(AuditHeadLinkMap).Concat(PhysicalEventMap).Concat(ExecutionIntegrityMap).Concat(PurchaseFoundationMap).Concat(MinStockMap).Concat(FlowModeMap).Concat(CommercialAccountingMap).Concat(CommercialIssueCounterMap).Concat(IssueLineRecordMap).Concat(AccountingEventRecordMap).Concat(RevenueRecognitionRecordMap).Concat(LotSerialRegistersMap).Concat(ReversalDateGuardMap).Concat(TrackingLedgerMap).Concat(TrackingReconciliationMap).Concat(ReversalBeforeOriginalGuardMap).Concat(ExpiryCorrectionMap).Concat(TrackingSettingsMap).Concat(TrackingReassignmentMap).Concat(TrackingAckMap).Concat(StocktakeTrackingCountMap).Concat(CashVoucherApprovalMap).Concat(CashTransferApprovalMap).Concat(PurchaseAccountingMap).Concat(ReceiptValuationMap).Concat(SalesFoundationMap).Concat(DueDateSealMap).Concat(AllocationRecordMap).Concat(ChequeRegisterMap).Concat(AttachmentScanQuotaMap).Concat(RecurringRunMap).Concat(BankReconciliationMap).Concat(PrintTemplatesMap).Concat(SupplierInvoiceClearingMap).Concat(ReportDesignerMap).Concat(StockReservationMap).Concat(RecurringTemplateMap).Concat(ReversalDimensionGuardMap).Concat(FxRateSourcesMap).Concat(AuditUploadEvidenceMap).Concat(MigrationStageMap).Concat(MigrationEvidenceMap).Concat(ChequeRepresentOutgoingMap).ToDictionary(kv => kv.Key, kv => kv.Value));
+ 
+     private static IReadOnlyDictionary<string, string> Phase1Map { get; } = new Dictionary<string, string>
+     {
+diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0085_company_cheque_represent_outgoing_states.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0085_company_cheque_represent_outgoing_states.sql
+new file mode 100644
+index 000000000..1bc1ce99a
+--- /dev/null
++++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0085_company_cheque_represent_outgoing_states.sql
+@@ -0,0 +1,231 @@
++-- Migration 0085: cheque forward fix B (Phase 3.19; Q-CASH-005 re-presentation of a returned incoming cheque, Q-CASH-006 outgoing Returned and Stopped). Forward-only. THREE new tables, new guard functions and triggers, and the CREATE OR REPLACE of EXACTLY THREE
++-- functions of company 0071 (the allowlist entries of MigrationSafety/ApprovedFunctionReplacements.cs, each bound to the checksum of this file): the rule function f_de1c4b3e, the cheque row guard f_35a92cd5 and the commit-time consistency function f_a2f1151a.
++-- NO constraint, index, column or trigger of 0071 is removed or changed (the migration guard has no allow path for that): the register state CHECK (0..5), the log CHECK (from 0..4, to 1..5) and the log unique index (cheque, from state) are left as they are, so
++--   * outgoing Returned reuses the existing state 4 (outgoing 0 to 4, bank refused; a reason is mandatory, enforced by an ADDITIVE trigger on the 0071 log);
++--   * Stopped (outgoing reversal before presentation) is the existing state 5 Cancelled PLUS a mandatory, append-only stop mark with a reason, written in the transaction of the cancellation (owner question U1: a separate numeric state would need an allow path for removing a constraint);
++--   * a re-presented cheque (incoming 4 to 0) leaves Portfolio again, which the 0071 log cannot record (unique cheque + from state): from the first re-presentation on, EVERY transition of that cheque is recorded in the new cycle transition log (sequence number, cycle number), and the 0071 log is frozen for it by an additive trigger.
++-- DEFAULT OFF, FAIL CLOSED: a transition into Portfolio is accepted only while the NEWEST row of the per-company re-presentation setting says enabled; the setting table starts EMPTY (empty means disabled), an ENABLED version needs a legal validation reference (RP-04), an approver other than
++-- the recorder AND a cap of 1 to 100 re-presentations (no 'unlimited': the cycle number is bounded at 101 by the log CHECK, so an uncapped cheque could be stranded; owner question O4 fixes the value), and the guard stamps the setting version it relied on. Nothing is seeded and nothing writes these tables in production (INERT).
++-- RACE (accepted, documented): the setting is read at READ COMMITTED after the cheque row lock; a disabling version committed while a re-presentation is in flight does not stop that one transaction, which stamps the older (enabled) version it relied on (auditable). Disabling is prospective.
++-- NOTHING POSTS: no journal entry, no stock effect, no receivable, payable or bank movement is written or read by anything here; "reversing the return entries per policy" is NOT implemented (posting is closed, D-214, D-618; owner question U4).
++-- Runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT and INSERT on the three new tables; never UPDATE, DELETE or TRUNCATE).
++-- Cheque identity (company 0083) is NOT touched: no identity column, the unique index of 0071 and the immutable-column list are copied word for word into the replaced row guard. If 0083 replaces that guard first, this file must be regenerated on top of the 0083 body (DESIGN section 5).
++-- Opaque physical names (D-029) generated deterministically by tools/schema/company-0085-cheque-represent-outgoing-states.cjs (logical dictionary: CompanySchema.ChequeRepresentOutgoing.cs). Do not edit by hand: re-run the generator.
++
++-- RULE FUNCTION (replaces 0071, structural graph only, the SQL twin of C# ChequeStateMachine with re-presentation allowed): 0071 plus incoming 4 to 0 and outgoing 0 to 4. Whether 4 to 0 is ALLOWED is not decidable in an IMMUTABLE function: the setting is read by the cycle log guard below.
++CREATE OR REPLACE FUNCTION f_de1c4b3e(dir smallint, from_state smallint, to_state smallint) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
++    SELECT CASE dir
++        WHEN 1 THEN (from_state = 0 AND to_state IN (1, 5)) OR (from_state = 1 AND to_state IN (2, 3, 4)) OR (from_state = 2 AND to_state IN (3, 4)) OR (from_state = 4 AND to_state = 0)
++        WHEN 2 THEN from_state = 0 AND to_state IN (3, 4, 5)
++        ELSE false END
++$$;
++
++-- RE-PRESENTATION SETTING (versioned, append-only, contiguous from 1; the newest version is in force; no row means disabled).
++CREATE TABLE t_286be629 (
++    c_50291aa6 bigint NOT NULL,
++    c_ca25aad1 boolean NOT NULL,
++    c_c6cf68f5 varchar(500) NULL,
++    c_72e7c753 smallint NULL,
++    c_97907845 uuid NOT NULL,
++    c_8add759a uuid NULL,
++    c_2fcbbeca varchar(64) NOT NULL,
++    c_12bda5e7 char(64) NOT NULL,
++    c_5bdac0b8 timestamptz NOT NULL,
++    CONSTRAINT k_7571d337 PRIMARY KEY (c_50291aa6),
++    CONSTRAINT k_b3b52e8f CHECK (c_50291aa6 >= 1 AND char_length(c_2fcbbeca) BETWEEN 8 AND 64 AND c_12bda5e7 ~ '^[0-9a-f]{64}$'
++        AND (c_c6cf68f5 IS NULL OR (char_length(btrim(c_c6cf68f5)) BETWEEN 1 AND 500 AND c_c6cf68f5 !~ '[[:cntrl:]]' AND c_c6cf68f5 = btrim(c_c6cf68f5)))
++        AND (c_72e7c753 IS NULL OR c_72e7c753 BETWEEN 1 AND 100)
++        AND (NOT c_ca25aad1 OR (c_c6cf68f5 IS NOT NULL AND c_8add759a IS NOT NULL AND c_8add759a <> c_97907845 AND c_72e7c753 IS NOT NULL))),
++    CONSTRAINT k_7523fb2f CHECK (c_97907845 <> '00000000-0000-0000-0000-000000000000'::uuid AND (c_8add759a IS NULL OR c_8add759a <> '00000000-0000-0000-0000-000000000000'::uuid))
++);
++CREATE UNIQUE INDEX k_168d437a ON t_286be629 (c_97907845, c_2fcbbeca);
++
++CREATE FUNCTION f_d2584b24() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    last_version bigint;
++BEGIN
++    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'cheque re-presentation setting versions are append-only'; END IF;
++    SELECT COALESCE(max(v.c_50291aa6), 0) INTO last_version FROM t_286be629 v;
++    IF NEW.c_50291aa6 <> last_version + 1 THEN RAISE EXCEPTION 'cheque re-presentation setting versions are contiguous'; END IF;
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER r_1fb7753f BEFORE INSERT OR UPDATE OR DELETE ON t_286be629 FOR EACH ROW EXECUTE FUNCTION f_d2584b24();
++CREATE TRIGGER r_e162deaf BEFORE TRUNCATE ON t_286be629 FOR EACH STATEMENT EXECUTE FUNCTION f_d2584b24();
++REVOKE ALL ON TABLE t_286be629 FROM PUBLIC;
++
++-- CYCLE TRANSITION LOG (append-only): every transition of a cheque from its first re-presentation on (the row leaving Returned for Portfolio is the first). seq_no is the gapless per-cheque order; cycle_no is 1 plus the number of EARLIER re-presentations
++-- (the row 4 to 0 of cycle k is the last row of cycle k); a state is left at most once per cycle. A re-presentation row needs a reason and records the setting version the guard relied on.
++CREATE TABLE t_3306153c (
++    c_0458d2f9 uuid NOT NULL,
++    c_da4e4d7d uuid NOT NULL,
++    c_64c66169 bigint NOT NULL,
++    c_d56d43f5 smallint NOT NULL,
++    c_6f380635 smallint NOT NULL,
++    c_ba1dc865 smallint NOT NULL,
++    c_799aa355 varchar(64) NOT NULL,
++    c_ae26b473 char(64) NOT NULL,
++    c_e7c1c6f2 uuid NOT NULL,
++    c_44560777 timestamptz NOT NULL,
++    c_5c89f698 varchar(500) NULL,
++    c_12b59252 bigint NULL,
++    c_269dce2c bigint NOT NULL,
++    CONSTRAINT k_4b9653a5 PRIMARY KEY (c_0458d2f9),
++    CONSTRAINT k_6f84bc27 FOREIGN KEY (c_da4e4d7d) REFERENCES t_8fa91771 (c_292e2f1b),
++    CONSTRAINT k_1a7b2bdf FOREIGN KEY (c_12b59252) REFERENCES t_286be629 (c_50291aa6),
++    CONSTRAINT k_085240f3 CHECK (c_64c66169 >= 1 AND c_d56d43f5 BETWEEN 1 AND 101 AND c_6f380635 BETWEEN 0 AND 4 AND c_ba1dc865 BETWEEN 0 AND 5 AND c_6f380635 <> c_ba1dc865
++        AND ((c_6f380635 = 4 AND c_ba1dc865 = 0) OR (c_6f380635 BETWEEN 0 AND 2 AND c_ba1dc865 BETWEEN 1 AND 5))
++        AND char_length(c_799aa355) BETWEEN 8 AND 64 AND c_ae26b473 ~ '^[0-9a-f]{64}$'
++        AND (c_5c89f698 IS NULL OR (char_length(btrim(c_5c89f698)) BETWEEN 1 AND 500 AND c_5c89f698 !~ '[[:cntrl:]]' AND c_5c89f698 = btrim(c_5c89f698)))
++        AND ((c_ba1dc865 = 0 AND c_5c89f698 IS NOT NULL AND c_12b59252 IS NOT NULL) OR (c_ba1dc865 <> 0 AND c_12b59252 IS NULL))),
++    CONSTRAINT k_70b78c23 UNIQUE (c_da4e4d7d, c_64c66169),
++    CONSTRAINT k_78a1fb31 UNIQUE (c_da4e4d7d, c_d56d43f5, c_6f380635),
++    CONSTRAINT k_a2129610 UNIQUE (c_da4e4d7d, c_799aa355)
++);
++CREATE INDEX k_7c473306 ON t_3306153c (c_da4e4d7d);
++
++CREATE FUNCTION f_1f597df0() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    dir smallint; cur smallint; cnt bigint; reps bigint; ver bigint; en boolean; maxrep smallint;
++BEGIN
++    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'cheque cycle transition records are append-only'; END IF;
++    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'cheque transitions are written at READ COMMITTED only'; END IF;
++    SELECT c.c_32d7db02, c.c_54a66c5d INTO dir, cur FROM t_8fa91771 c WHERE c.c_292e2f1b = NEW.c_da4e4d7d FOR UPDATE;
++    IF NOT FOUND THEN RAISE EXCEPTION 'the cheque does not exist'; END IF;
++    IF cur <> NEW.c_6f380635 THEN RAISE EXCEPTION 'the transition does not leave the current state of the cheque'; END IF;
++    IF NOT f_de1c4b3e(dir, NEW.c_6f380635, NEW.c_ba1dc865) THEN RAISE EXCEPTION 'illegal cheque state transition'; END IF;
++    IF EXISTS (SELECT 1 FROM t_97a73d15 o WHERE o.c_b899aa0c = NEW.c_da4e4d7d AND o.c_d74ce89d = NEW.c_799aa355) THEN RAISE EXCEPTION 'the idempotency key was already used by a transition of this cheque in the original log'; END IF;
++    SELECT count(*), count(*) FILTER (WHERE t.c_ba1dc865 = 0) INTO cnt, reps FROM t_3306153c t WHERE t.c_da4e4d7d = NEW.c_da4e4d7d;
++    IF NEW.c_64c66169 <> cnt + 1 THEN RAISE EXCEPTION 'cheque cycle transition numbers are gapless'; END IF;
++    IF NEW.c_d56d43f5 <> reps + 1 THEN RAISE EXCEPTION 'the cycle number is one plus the number of earlier re-presentations'; END IF;
++    IF NEW.c_ba1dc865 = 0 THEN
++        SELECT v.c_50291aa6, v.c_ca25aad1, v.c_72e7c753 INTO ver, en, maxrep FROM t_286be629 v ORDER BY v.c_50291aa6 DESC LIMIT 1;
++        IF NOT FOUND OR NOT en THEN RAISE EXCEPTION 're-presentation of returned cheques is not enabled for this company'; END IF;
++        IF maxrep IS NULL OR reps + 1 > maxrep THEN RAISE EXCEPTION 'the maximum number of re-presentations of a cheque is reached'; END IF;
++        NEW.c_12b59252 := ver;
++    ELSE
++        IF reps = 0 THEN RAISE EXCEPTION 'a first-cycle transition is recorded in the original cheque transition log'; END IF;
++    END IF;
++    NEW.c_269dce2c := txid_current();
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER r_18778a50 BEFORE INSERT OR UPDATE OR DELETE ON t_3306153c FOR EACH ROW EXECUTE FUNCTION f_1f597df0();
++CREATE TRIGGER r_d29615df BEFORE TRUNCATE ON t_3306153c FOR EACH STATEMENT EXECUTE FUNCTION f_1f597df0();
++REVOKE ALL ON TABLE t_3306153c FROM PUBLIC;
++
++-- ADDITIVE trigger on the 0071 log (no function of 0071 is replaced for this): after the first re-presentation the 0071 log takes no more rows for that cheque (its unique index would let some slip through; they would escape the cycle numbering), and an
++-- OUTGOING Returned (0 to 4) needs a reason (the note). The cheque row is locked first, like every guard of the register.
++CREATE FUNCTION f_43824b64() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    dir smallint;
++BEGIN
++    SELECT c.c_32d7db02 INTO dir FROM t_8fa91771 c WHERE c.c_292e2f1b = NEW.c_b899aa0c FOR UPDATE;
++    IF NOT FOUND THEN RETURN NEW; END IF;
++    IF EXISTS (SELECT 1 FROM t_3306153c t WHERE t.c_da4e4d7d = NEW.c_b899aa0c) THEN RAISE EXCEPTION 'after a re-presentation every transition is recorded in the cheque cycle transition log'; END IF;
++    IF dir = 2 AND NEW.c_83ec307d = 4 AND NEW.c_7a3cd79d IS NULL THEN RAISE EXCEPTION 'an outgoing returned transition needs a reason'; END IF;
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER r_917a3109 BEFORE INSERT ON t_97a73d15 FOR EACH ROW EXECUTE FUNCTION f_43824b64();
++
++-- CHEQUE row guard (replaces 0071, the same body word for word except the last check): a state change needs a transition record of THIS transaction in the 0071 log OR the NEWEST row of the cycle log (it must be the newest, review N-H1: in a transaction that spans several cycles any earlier row with the same
++-- from and to would otherwise license a register change that has no row of its own; each transition is therefore the row first and the register change immediately after it).
++CREATE OR REPLACE FUNCTION f_35a92cd5() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    IF TG_OP = 'INSERT' THEN
++        IF NEW.c_54a66c5d <> 0 OR NEW.c_2a4b1592 <> 1 THEN RAISE EXCEPTION 'a new cheque starts in the portfolio state at revision 1'; END IF;
++        RETURN NEW;
++    END IF;
++    IF TG_OP <> 'UPDATE' THEN RAISE EXCEPTION 'cheque register rows are never removed'; END IF;
++    IF NEW.c_292e2f1b IS DISTINCT FROM OLD.c_292e2f1b OR NEW.c_32d7db02 IS DISTINCT FROM OLD.c_32d7db02 OR NEW.c_4f6c039c IS DISTINCT FROM OLD.c_4f6c039c
++       OR NEW.c_a35528ca IS DISTINCT FROM OLD.c_a35528ca OR NEW.c_6a2ad908 IS DISTINCT FROM OLD.c_6a2ad908 OR NEW.c_60ac223c IS DISTINCT FROM OLD.c_60ac223c
++       OR NEW.c_0512c1f7 IS DISTINCT FROM OLD.c_0512c1f7 OR NEW.c_a9cc72be IS DISTINCT FROM OLD.c_a9cc72be OR NEW.c_09fe5624 IS DISTINCT FROM OLD.c_09fe5624
++       OR NEW.c_74b750ce IS DISTINCT FROM OLD.c_74b750ce OR NEW.c_042a1ebc IS DISTINCT FROM OLD.c_042a1ebc OR NEW.c_52570620 IS DISTINCT FROM OLD.c_52570620
++       OR NEW.c_1ee94bf6 IS DISTINCT FROM OLD.c_1ee94bf6 OR NEW.c_8bd3a48b IS DISTINCT FROM OLD.c_8bd3a48b THEN
++        RAISE EXCEPTION 'only the state of a registered cheque changes';
++    END IF;
++    IF NEW.c_2a4b1592 <> OLD.c_2a4b1592 + 1 THEN RAISE EXCEPTION 'a cheque state change advances the revision by exactly one'; END IF;
++    IF NOT f_de1c4b3e(OLD.c_32d7db02, OLD.c_54a66c5d, NEW.c_54a66c5d) THEN RAISE EXCEPTION 'illegal cheque state transition'; END IF;
++    IF NOT (EXISTS (SELECT 1 FROM t_97a73d15 t WHERE t.c_b899aa0c = OLD.c_292e2f1b AND t.c_63e99253 = OLD.c_54a66c5d AND t.c_83ec307d = NEW.c_54a66c5d AND t.c_e5b0ee14 = txid_current())
++         OR EXISTS (SELECT 1 FROM t_3306153c t WHERE t.c_da4e4d7d = OLD.c_292e2f1b AND t.c_6f380635 = OLD.c_54a66c5d AND t.c_ba1dc865 = NEW.c_54a66c5d AND t.c_269dce2c = txid_current()
++               AND t.c_64c66169 = (SELECT max(u.c_64c66169) FROM t_3306153c u WHERE u.c_da4e4d7d = OLD.c_292e2f1b))) THEN
++        RAISE EXCEPTION 'a cheque state changes only together with its transition record';
++    END IF;
++    RETURN NEW;
++END;
++$$;
++
++-- COMMIT-TIME CONSISTENCY (replaces 0071; the first-cycle branch is the old body unchanged): the revision equals the number of rows of BOTH logs plus one; without cycle rows the state is the target of the newest 0071 row (or Portfolio without any row);
++-- with cycle rows the first cycle ended in Returned, the cycle sequence has no gap, it is a CONTINUOUS CHAIN (the first row leaves Returned, every row leaves the state the previous row entered; review N-H1) and the state is the target of the newest cycle row.
++CREATE OR REPLACE FUNCTION f_a2f1151a(cid uuid) RETURNS void LANGUAGE plpgsql AS $$
++DECLARE
++    cur smallint; rev bigint; n bigint; k bigint; newest smallint; lastold smallint; maxseq bigint;
++BEGIN
++    SELECT c.c_54a66c5d, c.c_2a4b1592 INTO cur, rev FROM t_8fa91771 c WHERE c.c_292e2f1b = cid;
++    IF NOT FOUND THEN RAISE EXCEPTION 'a cheque transition names no cheque'; END IF;
++    SELECT count(*) INTO n FROM t_97a73d15 t WHERE t.c_b899aa0c = cid;
++    SELECT count(*), COALESCE(max(t.c_64c66169), 0) INTO k, maxseq FROM t_3306153c t WHERE t.c_da4e4d7d = cid;
++    IF rev <> n + k + 1 THEN RAISE EXCEPTION 'the cheque revision does not match its transition log'; END IF;
++    IF k = 0 THEN
++        IF n = 0 THEN
++            IF cur <> 0 THEN RAISE EXCEPTION 'a cheque without a transition record is in the portfolio state'; END IF;
++        ELSE
++            SELECT t.c_83ec307d INTO newest FROM t_97a73d15 t WHERE t.c_b899aa0c = cid ORDER BY t.c_63e99253 DESC LIMIT 1;
++            IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
++        END IF;
++    ELSE
++        SELECT t.c_83ec307d INTO lastold FROM t_97a73d15 t WHERE t.c_b899aa0c = cid ORDER BY t.c_63e99253 DESC LIMIT 1;
++        IF lastold IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'a re-presented cheque did not leave its first cycle in the returned state'; END IF;
++        IF maxseq <> k THEN RAISE EXCEPTION 'the cheque cycle transition log has a gap'; END IF;
++        IF NOT EXISTS (SELECT 1 FROM t_3306153c t WHERE t.c_da4e4d7d = cid AND t.c_64c66169 = 1 AND t.c_6f380635 = 4) THEN RAISE EXCEPTION 'the cheque cycle transition log does not start at the returned state'; END IF;
++        IF EXISTS (SELECT 1 FROM t_3306153c t JOIN t_3306153c p ON p.c_da4e4d7d = t.c_da4e4d7d AND p.c_64c66169 = t.c_64c66169 - 1 WHERE t.c_da4e4d7d = cid AND t.c_6f380635 <> p.c_ba1dc865) THEN RAISE EXCEPTION 'the cheque cycle transition log is not a continuous chain'; END IF;
++        SELECT t.c_ba1dc865 INTO newest FROM t_3306153c t WHERE t.c_da4e4d7d = cid ORDER BY t.c_64c66169 DESC LIMIT 1;
++        IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
++    END IF;
++END;
++$$;
++CREATE FUNCTION f_a74ab808() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    PERFORM f_a2f1151a(NEW.c_da4e4d7d);
++    RETURN NULL;
++END;
++$$;
++CREATE CONSTRAINT TRIGGER r_6eafc9a6 AFTER INSERT ON t_3306153c DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_a74ab808();
++
++-- STOP MARK (append-only, one per cheque): the annotation that makes an OUTGOING cancellation a Stopped one (reversal before presentation). The state stays 5; the mark needs a reason and the cancellation (0 to 5) in the SAME transaction.
++-- No legal condition of a stop payment is encoded (owner question U5).
++CREATE TABLE t_a49f6089 (
++    c_9272761b uuid NOT NULL,
++    c_3fafd68b varchar(500) NOT NULL,
++    c_985c336d uuid NOT NULL,
++    c_dacf61b8 timestamptz NOT NULL,
++    CONSTRAINT k_c1b5a500 PRIMARY KEY (c_9272761b),
++    CONSTRAINT k_faa008c7 FOREIGN KEY (c_9272761b) REFERENCES t_8fa91771 (c_292e2f1b),
++    CONSTRAINT k_7d852246 CHECK (char_length(btrim(c_3fafd68b)) BETWEEN 1 AND 500 AND c_3fafd68b !~ '[[:cntrl:]]' AND c_3fafd68b = btrim(c_3fafd68b))
++);
++CREATE FUNCTION f_035d678b() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    dir smallint; cur smallint;
++BEGIN
++    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'cheque stop marks are append-only'; END IF;
++    SELECT c.c_32d7db02, c.c_54a66c5d INTO dir, cur FROM t_8fa91771 c WHERE c.c_292e2f1b = NEW.c_9272761b FOR UPDATE;
++    IF NOT FOUND THEN RAISE EXCEPTION 'the cheque does not exist'; END IF;
++    IF dir <> 2 OR cur <> 5 THEN RAISE EXCEPTION 'a stop mark belongs to a cancelled outgoing cheque'; END IF;
++    IF NOT EXISTS (SELECT 1 FROM t_97a73d15 t WHERE t.c_b899aa0c = NEW.c_9272761b AND t.c_63e99253 = 0 AND t.c_83ec307d = 5 AND t.c_e5b0ee14 = txid_current()) THEN
++        RAISE EXCEPTION 'a stop mark is written in the transaction of the cancellation';
++    END IF;
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER r_8b8414af BEFORE INSERT OR UPDATE OR DELETE ON t_a49f6089 FOR EACH ROW EXECUTE FUNCTION f_035d678b();
++CREATE TRIGGER r_716a385b BEFORE TRUNCATE ON t_a49f6089 FOR EACH STATEMENT EXECUTE FUNCTION f_035d678b();
++-- a stop mark kept after a rollback to a savepoint of the cancellation would leave a mark on a cheque that is not cancelled: checked at COMMIT
++CREATE FUNCTION f_e1c8c8a0() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    IF NOT EXISTS (SELECT 1 FROM t_8fa91771 c WHERE c.c_292e2f1b = NEW.c_9272761b AND c.c_54a66c5d = 5 AND c.c_32d7db02 = 2) THEN RAISE EXCEPTION 'a stop mark belongs to a cancelled outgoing cheque'; END IF;
++    RETURN NULL;
++END;
++$$;
++CREATE CONSTRAINT TRIGGER r_5f4706a0 AFTER INSERT ON t_a49f6089 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_e1c8c8a0();
++REVOKE ALL ON TABLE t_a49f6089 FROM PUBLIC;
+diff --git a/src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs b/src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs
+index 123ed1d1a..818407062 100644
+--- a/src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs
++++ b/src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs
+@@ -26,6 +26,19 @@ public static class ChequeStateMachine
+     public static bool CanTransition(ChequeDirection direction, ChequeState from, ChequeState to) =>
+         to != ChequeState.Endorsed && Allowed(direction, from).Contains(to);
+ 
++    // company 0085 (cheque forward fix B), the C# twin of the SQL rule function. `Extended` is declared AFTER `Table` on purpose: static field initialisers run in textual order.
++    private static readonly Dictionary<(ChequeDirection, ChequeState), ChequeState[]> Extended = new(Table)
++    {
++        [(ChequeDirection.Outgoing, ChequeState.Portfolio)] = [ChequeState.Collected, ChequeState.Returned, ChequeState.Cancelled],   // outgoing Returned (bank refused)
++    };
++
++    /// <summary>The one backward edge, Returned to Portfolio of an INCOMING cheque (Q-CASH-005), allowed only when the company setting is on.</summary>
++    public static bool IsRepresentation(ChequeDirection d, ChequeState from, ChequeState to) => d == ChequeDirection.Incoming && from == ChequeState.Returned && to == ChequeState.Portfolio;
++
++    /// <summary>Twin of the SQL rule function of company 0085. No default value: the 3-argument overload above keeps today's meaning (no outgoing Returned, no re-presentation).</summary>
++    public static bool CanTransition(ChequeDirection direction, ChequeState from, ChequeState to, bool representationEnabled) =>
++        to != ChequeState.Endorsed && ((Extended.TryGetValue((direction, from), out var t) && t.Contains(to)) || (representationEnabled && IsRepresentation(direction, from, to)));
++
+     /// <summary>Returns the new state or throws <see cref="InvalidOperationException"/> for an illegal transition.</summary>
+     public static ChequeState Transition(ChequeDirection direction, ChequeState from, ChequeState to) =>
+         CanTransition(direction, from, to)
+diff --git a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedFunctionReplacements.cs b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedFunctionReplacements.cs
+index ccea7bdf0..b84eb7848 100644
+--- a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedFunctionReplacements.cs
++++ b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedFunctionReplacements.cs
+@@ -30,5 +30,12 @@ public static partial class MigrationGuard
+         // Company 0061 (tracking reassignment, owner decision D-485, OQ-7 option (a)) replaces EXACTLY ONE function of company 0056: the guard function of the tracking entry table. For a stock posting parent the body is the old one; a second parent (a reassignment line) is added.
+         new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", "f_b19bfe10",
+             "Owner decision D-485 (OQ-7 option (a)), independent security and database-integrity review required: the entry guard of 0056 keeps its posting-parent rules word for word and additionally validates the reassignment parent (document submitted, line exists, item, warehouse, date and quantity taken from the line, direction and lot bound to the line, no expired source lot by its effective expiry, no serial, exactly one parent)."),
++        // Company 0085 (cheque forward fix B: re-presentation and outgoing Returned/Stopped, DEFAULT OFF) replaces EXACTLY THREE functions of company 0071 (the cheque register): the transition rule function, the register row guard and the revision consistency function. Owner approval of the exact hash and an independent security review of the three bodies are required (docs/strategy/mig/final/company-tail/cheque-b-design/DESIGN.md).
++        new("0085_company_cheque_represent_outgoing_states.sql", "ab9a394ed3570293923b2d9c2c3be94128d167ea4849cef07d33a4266d45adc6", "f_de1c4b3e",
++            "Cheque forward fix B: the 0071 transition rule function additionally admits the incoming Returned to Portfolio edge (re-presentation, guarded by the per-company setting in the register guard) and the outgoing Portfolio to Returned edge."),
++        new("0085_company_cheque_represent_outgoing_states.sql", "ab9a394ed3570293923b2d9c2c3be94128d167ea4849cef07d33a4266d45adc6", "f_35a92cd5",
++            "Cheque forward fix B: the 0071 register guard is the same body except the final check, which accepts a cycle transition row of this transaction (re-presentation) as the licence of a state change, with the setting, the cap and the reason checked."),
++        new("0085_company_cheque_represent_outgoing_states.sql", "ab9a394ed3570293923b2d9c2c3be94128d167ea4849cef07d33a4266d45adc6", "f_a2f1151a",
++            "Cheque forward fix B: the 0071 revision consistency function counts the rows of both logs (the 0071 log and the cycle log) so a re-presented cheque keeps a contiguous revision."),
+     ];
+ }
+diff --git a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs
+index 5be2b0224..065c4ab6e 100644
+--- a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs
++++ b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs
+@@ -12,7 +12,7 @@ public static partial class MigrationGuard
+ {
+     /// <summary>
+     /// SAFEGUARD-CHANGE ALLOWLIST (frozen). A migration may contain a matched "ALTER TABLE t DISABLE TRIGGER x ... ALTER TABLE t ENABLE TRIGGER x"
+-    /// pair ONLY when it is listed here. The first 26 entries are exactly the migrations on <c>main</c> that already used the pattern when the rule was introduced (the 27th and the 28th are the approved NEW uses of X4: the cash account presets and the short-close preset); they
++    /// pair ONLY when it is listed here. The first 26 entries are exactly the migrations on <c>main</c> that already used the pattern when the rule was introduced (the 27th and the 28th are the approved NEW uses of X4: the cash account presets and the short-close preset); they (the 29th is PA-7, the Cash Approver preset, system 0046; the 30th is M2b, the Migration Analyst preset, system 0049, D-640/D-659.)
+     /// are all SYSTEM migrations (no company migration uses it). Each pauses the permission-immutability trigger (and, in some, the role-permission trigger) of the
+     /// system database for exactly one versioned insert of permission rows into a preset role, inside the migration's own transaction, and re-enables it before the
+     /// transaction ends (the runner verifies this after every script). Applied migrations are immutable, so they are listed, never rewritten. Adding an entry is a
+@@ -84,5 +84,9 @@ public static partial class MigrationGuard
+         // bound to that exact checksum and applies only with the owner's authorization of this protected change. Checksum = sha256 of the generated file (tools/schema/system-0046-cash-approver-preset.cjs).
+         new(MigrationSet.System, 46, "0046_cash_approver_preset.sql", "a92baf0b0f7c271afe555cf9c35d2f9d8eca425152fa88fe4f74e0f93c2d8a6b",
+             ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
++        // M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659): the Migration Analyst preset (dedicated privileged role, one permission company.migration.analyze, no grant to anybody). Checksum = sha256 of the generated file
++        // (tools/schema/system-0049-migration-analyst-preset.cjs). Applies only with the owner's authorization of this exact protected change.
++        new(MigrationSet.System, 49, "0049_migration_analyst_preset.sql", "0b288b1ebbe1ea33a98082f72be0e6d348c2231714c88c947cbb73a491316a43",
++            ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
+     ];
+ }
+diff --git a/src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/0049_migration_analyst_preset.sql b/src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/0049_migration_analyst_preset.sql
+new file mode 100644
+index 000000000..f10491b29
+--- /dev/null
++++ b/src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/0049_migration_analyst_preset.sql
+@@ -0,0 +1,17 @@
++-- Migration 0049 (CANDIDATE, final number per D-659 docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, NOT authorized, NOT applied; any renumbering changes this text and therefore its hash): the Migration Analyst preset (Phase 3.27 slice M2b).
++-- Migration Analyst: the ONE permission company.migration.analyze (run the READ-ONLY migration analysis: file validation, reference checks, control-account classification report, reconciliation report). It holds no other code.
++-- PRIVILEGED by the fail-closed reading of D-096 (the owner may decide otherwise), so mandatory MFA applies. NOT part of Company Administrator (which stays unwidened, D-254 Option A) and NOT assigned to anybody by this migration: no existing role and no existing user gains a permission.
++-- INERT: holding the code activates nothing but the read-only analysis; it posts nothing, creates no journal, no inventory movement and no balance (D-214 gate untouched). The prepare/approve/apply/accept and profile permissions of slice M4 are NOT part of this migration.
++-- Preset roles and their permissions are immutable through the application, so BOTH immutability triggers are paused for exactly this versioned change (a role row and its permission row are inserted), inside this transaction, and re-enabled before it ends
++-- (an entry of MigrationGuard.ApprovedTriggerSwitches binds this exact file by number, name and checksum). Forward-only: the loader refuses DROP. Generated by tools/schema/system-0049-migration-analyst-preset.cjs; do not edit by hand.
++ALTER TABLE t_359332ac DISABLE TRIGGER r_d3408f58;
++ALTER TABLE t_3e3d4119 DISABLE TRIGGER r_2601e368;
++
++INSERT INTO t_359332ac (c_59b19fa5, c_0f3f541d, c_65735af7, c_bb4f89f0, c_64bdf264, c_9f7e535b, c_c093e1d1, c_1dd9dad5) VALUES
++    ('5c1b0f6e-0000-4a00-8000-00000000000e', NULL, 'migration-analyst', 'Migration Analyst', true, now(), NULL, now());
++
++INSERT INTO t_3e3d4119 (c_0258a1a8, c_27be2f9e) VALUES
++    ('5c1b0f6e-0000-4a00-8000-00000000000e', 'company.migration.analyze');
++
++ALTER TABLE t_359332ac ENABLE TRIGGER r_d3408f58;
++ALTER TABLE t_3e3d4119 ENABLE TRIGGER r_2601e368;
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/BranchTests.cs b/tests/integration/Hasm.Database.IntegrationTests/BranchTests.cs
+index 0590b88c3..d8089f513 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/BranchTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/BranchTests.cs
+@@ -76,7 +76,7 @@ public class BranchMigrationTests : BranchTestBase
+     public async Task A_freshly_provisioned_company_has_exactly_one_active_main_branch_with_recorded_provenance()
+     {
+         await Prepare();
+-        Assert.Equal(84L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(85L, await Count(Company, SystemSchema.MigrationJournalTable));
+         var main = Assert.Single(await Branches().ListAsync(Company.Id));
+         Assert.Equal("MAIN", main.Data.Code);
+         Assert.Equal(MainArabic, main.Data.NameAr);                      // logical Unicode order
+@@ -102,7 +102,7 @@ public class BranchMigrationTests : BranchTestBase
+ 
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
++        Assert.Equal([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
+         Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
+         Assert.Equal(1L, await Count(legacy, Br.Table));
+         Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
+@@ -122,9 +122,9 @@ public class BranchMigrationTests : BranchTestBase
+         await StartCompanies();
+         var legacy = await ReadyCompany([.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 2)]);
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+-        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
++        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
+         Assert.Equal(1L, await Count(legacy, Br.Table));
+-        Assert.Equal(84L, await Count(legacy, SystemSchema.MigrationJournalTable));
++        Assert.Equal(85L, await Count(legacy, SystemSchema.MigrationJournalTable));
+     }
+ 
+     [PostgresFact]
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/ChartTests.cs b/tests/integration/Hasm.Database.IntegrationTests/ChartTests.cs
+index 2a09c3f11..538878f9b 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/ChartTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/ChartTests.cs
+@@ -62,7 +62,7 @@ public class ChartMigrationTests : ChartTestBase
+     public async Task A_freshly_provisioned_company_has_an_empty_chart_with_defaults_and_no_fabricated_audit_event()
+     {
+         await Prepare();
+-        Assert.Equal(84L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(85L, await Count(Company, SystemSchema.MigrationJournalTable));
+         Assert.Empty(await Chart().ListAsync(Company.Id));
+         Assert.Equal(ChartSettingsView.Defaults, await Chart().GetSettingsAsync(Company.Id));          // a read never creates the settings row
+         Assert.Equal(0L, await Count(Company, Ac.Table));
+@@ -79,7 +79,7 @@ public class ChartMigrationTests : ChartTestBase
+         await Sql("CREATE TABLE zz_existing (a int); INSERT INTO zz_existing VALUES (7)", legacy);
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
++        Assert.Equal([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
+         Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
+         Assert.Equal(0L, await Count(legacy, Ac.Table));                          // nothing is seeded
+         Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/ChequeRegisterTests.cs b/tests/integration/Hasm.Database.IntegrationTests/ChequeRegisterTests.cs
+index 62a97c9f8..ef5947238 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/ChequeRegisterTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/ChequeRegisterTests.cs
+@@ -171,7 +171,7 @@ public class ChequeRegisterTests : CommercialTestBase
+         foreach (var dir in Enum.GetValues<ChequeDirection>())
+             foreach (var from in Enum.GetValues<ChequeState>())
+                 foreach (var to in Enum.GetValues<ChequeState>())
+-                    Assert.Equal(ChequeStateMachine.CanTransition(dir, from, to), await Sql<bool>($"SELECT {R.FnCanTransition}({(int)dir + 1}::smallint, {(int)from}::smallint, {(int)to}::smallint)"));
++                    Assert.Equal(ChequeStateMachine.CanTransition(dir, from, to, true), await Sql<bool>($"SELECT {R.FnCanTransition}({(int)dir + 1}::smallint, {(int)from}::smallint, {(int)to}::smallint)"));
+         Assert.False(await Sql<bool>($"SELECT {R.FnCanTransition}(3::smallint, 0::smallint, 1::smallint)"));
+     }
+ 
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs b/tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs
+new file mode 100644
+index 000000000..0c05a9588
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs
+@@ -0,0 +1,361 @@
++// CANDIDATE PostgreSQL facts for company migration 0085 (cheque re-presentation, outgoing Returned, Stopped). Destination once authorized:
++// tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs, on B6TestBase (B6DraftMigrationTests.cs; JournalTestBase): PrepareB6, Sql, Sql<T>, Options, Company, FailMessage(IsolationLevel, params string[]) (statements of ONE transaction at the given isolation level; returns the refusal MESSAGE, null = committed),
++// AsRuntime() (returns an open connection of the REAL runtime role) and TryRt(conn, sql) (refusal message, null = succeeded), all verified by reading B6DraftMigrationTests.cs. The branch is created by raw SQL (the NewBranchId statement of CommercialTestBase). NO Skip. NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED.
++// Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh. Expected counts to register (DP-02, from source discovery): 23 [PostgresFact] + 1 [PostgresRoleFact] = 24.
++// Conventions: raw SQL only (the guards are the unit under test, no service is involved); a transition is ONE transaction: the log row FIRST, then the cheque UPDATE (revision + 1); the cheque row guard compares the transaction id the log guard stamps.
++//
++// MUTATION LIST (each must fail at least the named fact; the unit draft ChequeRepresentOutgoingSchemaTests covers the text-level mutations):
++//  P1  cycle guard ignores the setting or treats "no row" as enabled                      -> Representation_is_refused_without_setting_and_with_a_disabled_newest_version
++//  P2  cycle guard reads the OLDEST setting version instead of the newest                 -> A_later_disabling_version_closes_representation_again
++//  P3  the setting CHECK lets an enabled version without legal reference or same approver -> The_setting_table_is_versioned_append_only_and_an_enabled_version_needs_reference_and_a_second_person
++//  P4  cycle number or sequence number not enforced                                       -> Cycle_and_sequence_numbers_are_enforced_and_an_idempotency_key_cannot_repeat
++//  P5  the old log keeps accepting rows after a re-presentation                           -> After_a_representation_the_original_log_is_frozen_for_that_cheque_and_a_deposit_cannot_repeat_within_a_cycle
++//  P6  register guard accepts a state change with no record, or a record of another transaction -> A_cheque_state_change_needs_its_record_of_the_same_transaction_in_either_log
++//  P7  consistency function misses a log row kept after a rollback to a savepoint         -> A_cycle_row_kept_after_a_savepoint_rollback_fails_at_commit
++//  P8  max count not enforced                                                              -> The_maximum_number_of_representations_is_enforced
++//  P9  outgoing 4 to 0 or incoming 0 to 4 becomes legal                                    -> Outgoing_returned_needs_a_reason_and_no_other_new_edge_exists
++//  P10 stop mark allowed for an incoming cheque, outside the cancelling transaction, twice, or with a blank reason -> The_stop_mark_* (two facts)
++//  P11 the replaced row guard stops freezing a column (for example a 0083 identity column reverted by this replacement) -> The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time
++//  P12 legacy edge broken by the replacement (0071 consistency branch)                    -> Legacy_first_cycle_transitions_behave_exactly_as_before
++//  P13 runtime role may UPDATE, DELETE or TRUNCATE a new table, or INSERT the setting                -> The_runtime_role_can_only_select_the_setting_and_select_and_insert_the_other_new_tables_and_the_guard_still_freezes_the_register
++//  P15 the cycle guard accepts a key already used in the 0071 log                         -> A_key_already_used_in_the_original_log_cannot_be_replayed_as_a_new_cycle_transition
++//  P16 the cycle guard stops refusing RR/SERIALIZABLE, or the consistency check is lost when forced early -> A_cycle_row_is_refused_at_repeatable_read_and_serializable_and_a_constraint_check_forced_early_fails_closed
++//  P17 cap not required or the 101 bound reachable without the cap                         -> The_cap_bounds_the_cycles_so_the_cycle_check_never_strands_a_cheque and the setting fact (cap defects)
++//  P18 the licensing cycle row need not be the newest (N-H1)                               -> A_register_change_without_its_own_row_cannot_ride_on_an_earlier_cycle_row_of_the_same_transaction (reviewer sequence s1..s7)
++//  P19 the commit-time chain check or first-row check is lost (register guard disabled by the owner role in a rolled-back transaction) -> The_commit_time_chain_check_refuses_a_broken_cycle_chain_even_when_the_row_guard_is_out_of_play
++//  P20 SQL rule function and the 4-argument machine differ on any (direction, from, to) triple  -> The_SQL_rule_function_equals_the_four_argument_machine_for_every_triple
++//  P14 a writer other than the cheque + cycle log + setting tables is touched by a re-presentation (any ledger or stock table) -> A_representation_writes_only_the_register_and_the_cycle_log
++using System.Data;
++using Hasm.Infrastructure.Ledger;
++using Npgsql;
++using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRule;
++using Br = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
++using Ch = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Cheque;
++using Tr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeTransition;
++using Cy = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeCycleTransition;
++using Sm = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeStopMark;
++using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRepresentSetting;
++
++namespace Hasm.Database.IntegrationTests;
++
++public class ChequeRepresentOutgoingTests : B6TestBase
++{
++    private const IsolationLevel RC = IsolationLevel.ReadCommitted;
++    private static readonly Guid U1 = Guid.NewGuid(), U2 = Guid.NewGuid();
++    private Guid branch; private int n;
++    private static string M(string? m) => m ?? "(committed)";
++    // AsRuntime(statement) is the B6TestBase helper that runs a statement as the runtime role and returns the refusal text (null = succeeded); signature to be confirmed when wiring.
++    private async Task<Dictionary<string, long>> Footprint()
++    {
++        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)); await conn.OpenAsync();
++        await using var cmd = new NpgsqlCommand("SELECT c.relname, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', c.relname), false, true, '')))[1]::text::bigint FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE s.nspname = 'public' AND c.relkind = 'r' ORDER BY 1", conn);
++        var map = new Dictionary<string, long>(); await using var r = await cmd.ExecuteReaderAsync(); while (await r.ReadAsync()) map[r.GetString(0)] = r.GetInt64(1); return map;
++    }
++    private async Task<List<string>> Rows(string query)
++    {
++        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)); await conn.OpenAsync();
++        await using var cmd = new NpgsqlCommand(query, conn); var list = new List<string>(); await using var r = await cmd.ExecuteReaderAsync(); while (await r.ReadAsync()) list.Add(r.GetString(0)); return list;
++    }
++    private string Key() => $"key-{++n:000000}xx";
++    private static readonly string Hash = new('a', 64);
++
++    private async Task Setup()
++    {
++        await PrepareB6(); branch = Guid.NewGuid();
++        await Sql($"INSERT INTO {Br.Table} ({Br.Id}, {Br.Code}, {Br.NameEn}, {Br.IsActive}, {Br.IsMain}, {Br.ActivationEpoch}, {Br.Revision}, {Br.CreatedAtUtc}, {Br.UpdatedAtUtc}) VALUES ('{branch}', 'CQ84', 'CQ84', true, false, 1, 1, now(), now())");
++    }
++
++    /// <summary>A registered cheque (direction 1 incoming, 2 outgoing) in Portfolio at revision 1; returns its id.</summary>
++    private async Task<Guid> NewCheque(int dir = 1)
++    {
++        var id = Guid.NewGuid();
++        await Sql($"INSERT INTO {Ch.Table} ({Ch.Id},{Ch.Direction},{Ch.State},{Ch.BranchId},{Ch.BankName},{Ch.ChequeNumber},{Ch.PartyId},{Ch.CurrencyCode},{Ch.Amount},{Ch.IssueDate},{Ch.DueDate},{Ch.Revision},{Ch.IdempotencyKey},{Ch.PayloadHash},{Ch.CreatedBy},{Ch.CreatedAtUtc},{Ch.UpdatedAtUtc}) " +
++            $"VALUES ('{id}',{dir},0,'{branch}','Bank 84','N-{++n:000000}',NULL,'JOD',100,'2026-03-01','2026-04-01',1,'{Key()}','{Hash}','{U1}',now(),now())");
++        return id;
++    }
++    /// <summary>Statements of one transition recorded in the ORIGINAL log: the log row, then the register change.</summary>
++    private string[] Old(Guid id, long rev, int from, int to, string? note = null, string? key = null) =>
++        [$"INSERT INTO {Tr.Table} ({Tr.Id},{Tr.ChequeId},{Tr.FromState},{Tr.ToState},{Tr.IdempotencyKey},{Tr.PayloadHash},{Tr.ActorId},{Tr.OccurredAtUtc},{Tr.Note},{Tr.TxId}) VALUES ('{Guid.NewGuid()}','{id}',{from},{to},'{key ?? Key()}','{Hash}','{U1}',now(),{(note is null ? "NULL" : $"'{note}'")},0)",
++         $"UPDATE {Ch.Table} SET {Ch.State}={to},{Ch.Revision}={rev},{Ch.UpdatedAtUtc}=now() WHERE {Ch.Id}='{id}'"];
++    private string CycRow(Guid id, long seq, int cycle, int from, int to, string? reason = null, string? key = null, string setting = "NULL") =>
++        $"INSERT INTO {Cy.Table} ({Cy.Id},{Cy.ChequeId},{Cy.SeqNo},{Cy.CycleNo},{Cy.FromState},{Cy.ToState},{Cy.IdempotencyKey},{Cy.PayloadHash},{Cy.ActorId},{Cy.OccurredAtUtc},{Cy.Reason},{Cy.SettingVersion},{Cy.TxId}) VALUES ('{Guid.NewGuid()}','{id}',{seq},{cycle},{from},{to},'{key ?? Key()}','{Hash}','{U1}',now(),{(reason is null ? "NULL" : $"'{reason}'")},{setting},0)";
++    private static string Reg(Guid id, long rev, int to) => $"UPDATE {Ch.Table} SET {Ch.State}={to},{Ch.Revision}={rev},{Ch.UpdatedAtUtc}=now() WHERE {Ch.Id}='{id}'";
++    /// <summary>A transition recorded in the CYCLE log (log row first, then the register change); setting version is stamped by the database for a re-presentation.</summary>
++    private string[] Cyc(Guid id, long rev, long seq, int cycle, int from, int to, string? reason = null) => [CycRow(id, seq, cycle, from, to, reason), Reg(id, rev, to)];
++    private async Task Run(params string[][] transitions) { foreach (var t in transitions) Assert.Null(await FailMessage(RC, t)); }
++    private Task AddSetting(long version, bool enabled, short? max = null) => Sql($"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.MaxRepresentCount},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) " +
++        $"VALUES ({version},{(enabled ? "true" : "false")},{(enabled ? "'legal review LV-1'" : "NULL")},{(enabled ? (max ?? 3).ToString() : "NULL")},'{U1}',{(enabled ? $"'{U2}'" : "NULL")},'{Key()}','{Hash}',now())");
++    /// <summary>An incoming cheque returned in its first cycle (0 to 1 to 4), revision 3, state 4.</summary>
++    private async Task<Guid> Returned()
++    {
++        var id = await NewCheque(); await Run(Old(id, 2, 0, 1), Old(id, 3, 1, 4)); return id;
++    }
++
++    [PostgresFact] public async Task Representation_is_refused_without_setting_and_with_a_disabled_newest_version()
++    {
++        await Setup(); var id = await Returned();
++        Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "customer re-presents"))));
++        await AddSetting(1, false);
++        Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "customer re-presents"))));
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal((short)4, await Sql<short>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
++    }
++
++    [PostgresFact] public async Task The_setting_table_is_versioned_append_only_and_an_enabled_version_needs_reference_and_a_second_person()
++    {
++        await Setup();
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {St.Table}"));   // nothing seeded: empty means disabled
++        Assert.Contains("contiguous", M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.RecordedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (2,false,'{U1}','{Key()}','{Hash}',now())")));
++        // an enabled version with exactly ONE defect each: no legal reference, no approver, approver = recorder, no cap, cap 0, cap 101 (L-1: every enabled version carries a cap of 1 to 100)
++        foreach (var (legal, approver, cap) in new[] { ("NULL", $"'{U2}'", "3"), ("'LV'", "NULL", "3"), ("'LV'", $"'{U1}'", "3"), ("'LV'", $"'{U2}'", "NULL"), ("'LV'", $"'{U2}'", "0"), ("'LV'", $"'{U2}'", "101") })
++            Assert.Contains(St.CkValues, M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.MaxRepresentCount},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (1,true,{legal},{cap},'{U1}',{approver},'{Key()}','{Hash}',now())")));
++        await AddSetting(1, true, 3);
++        foreach (var stmt in new[] { $"UPDATE {St.Table} SET {St.Enabled}=false", $"DELETE FROM {St.Table}", $"TRUNCATE {St.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
++    }
++
++    [PostgresFact] public async Task A_later_disabling_version_closes_representation_again()
++    {
++        await Setup(); var id = await Returned(); await AddSetting(1, true); await AddSetting(2, false);
++        Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r"))));
++        await AddSetting(3, true);
++        Assert.Null(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r")));
++        Assert.Equal(3L, await Sql<long>($"SELECT {Cy.SettingVersion} FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));   // the database stamped the version it relied on
++    }
++
++    [PostgresFact] public async Task A_representation_moves_a_returned_incoming_cheque_to_portfolio_and_a_second_cycle_completes_with_a_gapless_log()
++    {
++        await Setup(); var id = await Returned(); await AddSetting(1, true);
++        await Run(Cyc(id, 4, 1, 1, 4, 0, "customer paid the fee"), Cyc(id, 5, 2, 2, 0, 1), Cyc(id, 6, 3, 2, 1, 3));
++        Assert.Equal((short)3, await Sql<short>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'")); Assert.Equal(6L, await Sql<long>($"SELECT {Ch.Revision} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
++        Assert.Equal(3L, await Sql<long>($"SELECT count(*) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
++        // Collected is terminal in the second cycle as in the first
++        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(id, 7, 4, 2, 3, 1))));
++    }
++
++    [PostgresFact] public async Task Representation_needs_a_reason_the_returned_state_and_an_incoming_cheque()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        Assert.Contains(Cy.CkValues, M(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, null))));   // no reason
++        var deposited = await NewCheque(); await Run(Old(deposited, 2, 0, 1));
++        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(deposited, 3, 1, 1, 1, 0, "r"))));   // not Returned
++        var outgoing = await NewCheque(2); await Run(Old(outgoing, 2, 0, 4, "bank refused"));
++        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(outgoing, 3, 1, 1, 4, 0, "r"))));   // outgoing Returned is terminal
++        Assert.Contains("illegal", M(await FailMessage(RC, Cyc(await Returned(), 4, 1, 1, 4, 5, "r"))));
++    }
++
++    [PostgresFact] public async Task Cycle_and_sequence_numbers_are_enforced_and_an_idempotency_key_cannot_repeat()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        Assert.Contains("gapless", M(await FailMessage(RC, Cyc(id, 4, 2, 1, 4, 0, "r"))));
++        Assert.Contains("cycle number", M(await FailMessage(RC, Cyc(id, 4, 1, 2, 4, 0, "r"))));
++        Assert.Null(await FailMessage(RC, CycRow(id, 1, 1, 4, 0, "r", key: "fixed-key-0001"), Reg(id, 4, 0)));
++        Assert.Contains("cycle number", M(await FailMessage(RC, Cyc(id, 5, 2, 1, 0, 1))));   // after one representation the next row is cycle 2
++        Assert.Contains(Cy.UqIdempotency, M(await FailMessage(RC, CycRow(id, 2, 2, 0, 1, key: "fixed-key-0001"), Reg(id, 5, 1))));   // a repeated bank notification or retried request writes no second row
++    }
++
++    [PostgresFact] public async Task After_a_representation_the_original_log_is_frozen_for_that_cheque_and_a_deposit_cannot_repeat_within_a_cycle()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        await Run(Cyc(id, 4, 1, 1, 4, 0, "r"), Cyc(id, 5, 2, 2, 0, 1));
++        Assert.Contains("cycle transition log", M(await FailMessage(RC, Old(id, 6, 1, 2))));   // the 0071 log takes no more rows (its unused from state 2 would otherwise slip through)
++        Assert.Contains("does not leave the current state", M(await FailMessage(RC, Cyc(id, 6, 3, 2, 0, 1))));   // a second deposit in the cycle: the cheque is no longer in Portfolio
++        Assert.Contains("gapless", M(await FailMessage(RC, Cyc(id, 6, 5, 2, 1, 2))));
++    }
++
++    [PostgresFact] public async Task The_maximum_number_of_representations_is_enforced()
++    {
++        await Setup(); await AddSetting(1, true, 1); var id = await Returned();
++        await Run(Cyc(id, 4, 1, 1, 4, 0, "r"), Cyc(id, 5, 2, 2, 0, 1), Cyc(id, 6, 3, 2, 1, 4));
++        Assert.Contains("maximum", M(await FailMessage(RC, Cyc(id, 7, 4, 2, 4, 0, "r2"))));
++        await AddSetting(2, true, 2);   // a later version raises the limit
++        Assert.Null(await FailMessage(RC, Cyc(id, 7, 4, 2, 4, 0, "r2")));
++    }
++
++    [PostgresFact] public async Task A_cheque_state_change_needs_its_record_of_the_same_transaction_in_either_log()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        Assert.Contains("only together with its transition record", M(await FailMessage(RC, Reg(id, 4, 0))));   // no record at all
++        await Run(Cyc(id, 4, 1, 1, 4, 0, "r"));
++        // a record committed in an EARLIER transaction does not license a later register change (Portfolio to Deposited has no record of THIS transaction), and the revision must advance by one
++        Assert.Contains("only together with its transition record", M(await FailMessage(RC, Reg(id, 5, 1))));
++        Assert.Contains("revision by exactly one", M(await FailMessage(RC, Reg(id, 7, 1))));
++        // original log cannot carry a transition into Portfolio (its CHECK), so the register change has no admissible record there
++        Assert.Contains(Tr.CkValues, M(await FailMessage(RC, Old(await Returned(), 4, 4, 0))));
++    }
++
++    [PostgresFact] public async Task A_cycle_row_kept_after_a_savepoint_rollback_fails_at_commit()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        var message = await FailMessage(RC, CycRow(id, 1, 1, 4, 0, "r"), "SAVEPOINT s1", Reg(id, 4, 0), "ROLLBACK TO SAVEPOINT s1");
++        Assert.Contains("revision does not match", M(message));
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
++    }
++
++    [PostgresFact] public async Task Outgoing_returned_needs_a_reason_and_no_other_new_edge_exists()
++    {
++        await Setup(); var a = await NewCheque(2);
++        Assert.Contains("needs a reason", M(await FailMessage(RC, Old(a, 2, 0, 4))));
++        Assert.Null(await FailMessage(RC, Old(a, 2, 0, 4, "bank refused the cheque")));
++        foreach (var to in new[] { 1, 2, 3, 5 }) Assert.Contains("illegal", M(await FailMessage(RC, Old(a, 3, 4, to))));
++        var i = await NewCheque(1);
++        Assert.Contains("illegal", M(await FailMessage(RC, Old(i, 2, 0, 4, "x"))));   // incoming 0 to 4 stays illegal
++        foreach (var to in new[] { 3 }) Assert.Null(await FailMessage(RC, Old(await NewCheque(2), 2, 0, to)));   // legacy outgoing 0 to 3
++    }
++
++    [PostgresFact] public async Task The_stop_mark_turns_an_outgoing_cancellation_into_a_stop_in_the_same_transaction_only()
++    {
++        await Setup(); var a = await NewCheque(2);
++        var mark = $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{a}','payment stopped before presentation','{U1}',now())";
++        Assert.Contains("belongs to a cancelled outgoing cheque", M(await FailMessage(RC, mark)));   // still in Portfolio
++        Assert.Null(await FailMessage(RC, [.. Old(a, 2, 0, 5), mark]));
++        Assert.Contains("transaction of the cancellation", M(await FailMessage(RC, mark)));   // a second mark in a LATER transaction is refused by the guard
++        // once per cheque really reaches the primary key: two marks inside the cancelling transaction (M-3a)
++        var twice = await NewCheque(2);
++        var mark2 = mark.Replace(a.ToString(), twice.ToString());
++        Assert.Contains(Sm.Pk, M(await FailMessage(RC, [.. Old(twice, 2, 0, 5), mark2, mark2])));
++        foreach (var stmt in new[] { $"UPDATE {Sm.Table} SET {Sm.Reason}='x'", $"DELETE FROM {Sm.Table}", $"TRUNCATE {Sm.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
++        // a cancellation committed earlier cannot be marked later (the mark belongs to the transaction of the cancellation)
++        var b = await NewCheque(2); await Run(Old(b, 2, 0, 5));
++        Assert.Contains("transaction of the cancellation", M(await FailMessage(RC, mark.Replace(a.ToString(), b.ToString()))));
++    }
++
++    [PostgresFact] public async Task The_stop_mark_is_refused_for_incoming_cheques_and_blank_reasons_and_a_rolled_back_cancellation_never_commits()
++    {
++        await Setup(); var inc = await NewCheque(1); await Run(Old(inc, 2, 0, 5));
++        Assert.Contains("belongs to a cancelled outgoing cheque", M(await FailMessage(RC, $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{inc}','r','{U1}',now())")));
++        var a = await NewCheque(2);
++        Assert.Contains(Sm.CkValues, M(await FailMessage(RC, [.. Old(a, 2, 0, 5), $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{a}','  ','{U1}',now())"])));
++        var b = await NewCheque(2); var o = Old(b, 2, 0, 5);
++        var msg = await FailMessage(RC, o[0], "SAVEPOINT s1", o[1], $"INSERT INTO {Sm.Table} ({Sm.ChequeId},{Sm.Reason},{Sm.ActorId},{Sm.OccurredAtUtc}) VALUES ('{b}','r','{U1}',now())", "ROLLBACK TO SAVEPOINT s1");
++        Assert.Contains("revision does not match", M(msg));   // the log row kept after the register change was rolled back never commits (the mark, written after the cancellation, is rolled back with it; its own deferred check is defence in depth)
++    }
++
++    [PostgresFact] public async Task Legacy_first_cycle_transitions_behave_exactly_as_before()
++    {
++        await Setup(); var a = await NewCheque(); await Run(Old(a, 2, 0, 1), Old(a, 3, 1, 2), Old(a, 4, 2, 3));
++        Assert.Contains("illegal", M(await FailMessage(RC, Old(a, 5, 3, 4))));
++        var b = await NewCheque(); Assert.Null(await FailMessage(RC, Old(b, 2, 0, 5)));
++        var c = await NewCheque(2); Assert.Null(await FailMessage(RC, Old(c, 2, 0, 3)));
++        var d = await NewCheque(2); Assert.Contains("illegal", M(await FailMessage(RC, Old(d, 2, 0, 1))));
++        var e = await NewCheque(); Assert.Contains("illegal", M(await FailMessage(RC, Old(e, 2, 0, 0))));   // no transition into Portfolio from Portfolio
++        var f = await Returned(); Assert.Contains("not enabled", M(await FailMessage(RC, Cyc(f, 4, 1, 1, 4, 0, "r"))));
++        Assert.Contains("only together", M(await FailMessage(RC, Reg(f, 4, 0))));   // default OFF: no way around it by writing the register alone
++    }
++
++    [PostgresFact] public async Task The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time()
++    {
++        await Setup(); var id = await NewCheque();
++        var cols = await Rows($"SELECT column_name || '|' || data_type || '|' || COALESCE(character_maximum_length::text, '0') FROM information_schema.columns WHERE table_name = '{Ch.Table}' ORDER BY ordinal_position");
++        Assert.NotEmpty(cols);
++        foreach (var col in cols.Select(c => c.Split('|')).Where(c => c[0] != Ch.State && c[0] != Ch.Revision && c[0] != Ch.UpdatedAtUtc))
++        {
++            var changed = col[1] switch
++            {
++                "uuid" => "gen_random_uuid()", "date" => $"{col[0]} + 1", "numeric" => $"{col[0]} + 1", "smallint" => $"{col[0]} + 1", "bigint" => $"{col[0]} + 1",
++                "timestamp with time zone" => $"{col[0]} + interval '1 second'", "character" => $"repeat('b', {col[2]})", _ => $"{col[0]} || 'x'"   // a value of the column's own length, so the statement reaches the guard (char(3) currency, char(64) hash)
++            };
++            Assert.Contains("only the state of a registered cheque changes", M(await FailMessage(RC, $"UPDATE {Ch.Table} SET {col[0]} = {changed} WHERE {Ch.Id}='{id}'")));   // an UPDATE of a column that has no changed value of its own type would fail here, not pass silently   // a column added by a LATER migration (cheque identity 0083) must appear here too
++        }
++    }
++
++    [PostgresFact] public async Task A_representation_writes_only_the_register_and_the_cycle_log()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        var before = await Footprint(); await Run(Cyc(id, 4, 1, 1, 4, 0, "r")); var after = await Footprint();
++        Assert.Equal(new[] { Ch.Table, Cy.Table }.OrderBy(x => x), after.Where(kv => !before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).OrderBy(x => x));   // no journal, stock, receivable or bank table
++    }
++
++    [PostgresFact] public async Task Two_concurrent_representations_of_one_cheque_serialise_and_exactly_one_commits()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        var results = await Task.WhenAll(FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r")), FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r")));
++        Assert.Equal(1, results.Count(r => r is null)); Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
++    }
++
++    /// <summary>The reviewer's counterexample (N-H1), exactly s1..s7 in ONE transaction on a Returned incoming cheque (rev 3, two 0071 rows).</summary>
++    private string[] ReviewerSequence(Guid id) =>
++    [
++        CycRow(id, 1, 1, 4, 0, "r"), Reg(id, 4, 0),   // s1 4 to 0
++        CycRow(id, 2, 2, 0, 1), Reg(id, 5, 1),        // s2 0 to 1
++        CycRow(id, 3, 2, 1, 4), Reg(id, 6, 4),        // s3 1 to 4
++        CycRow(id, 4, 2, 4, 0, "r"), Reg(id, 7, 0),   // s4 4 to 0 (rev 7)
++        Reg(id, 8, 1),                                // register UPDATE 0 to 1 with NO row of its own, once licensed by the old row s2
++        CycRow(id, 5, 3, 1, 4), Reg(id, 9, 4),        // s5 1 to 4
++        CycRow(id, 6, 3, 4, 0, "r"),                  // s6 4 to 0 with NO register update (the cheque stays in 4)
++        CycRow(id, 7, 4, 4, 0, "r"), Reg(id, 10, 0),  // s7 4 to 0 (cycle 4)
++    ];
++
++    [PostgresFact] public async Task A_register_change_without_its_own_row_cannot_ride_on_an_earlier_cycle_row_of_the_same_transaction()
++    {
++        await Setup(); await AddSetting(1, true, 10); var id = await Returned();
++        // review N-H1: before the fix this whole transaction COMMITTED (revision 10 = 2 + 7 + 1, newest target 0 = state); now the unlicensed register change is refused by the row guard
++        Assert.Contains("only together with its transition record", M(await FailMessage(RC, ReviewerSequence(id))));
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal((short)4, await Sql<short>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));
++        // the honest sequence (row, then its own register change, for every step) still commits
++        Assert.Null(await FailMessage(RC, Cyc(id, 4, 1, 1, 4, 0, "r").Concat(Cyc(id, 5, 2, 2, 0, 1)).Concat(Cyc(id, 6, 3, 2, 1, 4)).Concat(Cyc(id, 7, 4, 2, 4, 0, "r")).ToArray()));
++    }
++
++    [PostgresFact] public async Task The_commit_time_chain_check_refuses_a_broken_cycle_chain_even_when_the_row_guard_is_out_of_play()
++    {
++        await Setup(); await AddSetting(1, true, 10); var id = await Returned();
++        // the owner role switches the register row guard off INSIDE the transaction (rolled back by the refusal): only the commit-time function can still see the chain 4-0, 0-1, 1-4, 4-0, 4-0 (rows s6 and s7 both leave 4)
++        var message = await FailMessage(RC, [$"ALTER TABLE {Ch.Table} DISABLE TRIGGER {Ch.TrRow}", .. ReviewerSequence(id)]);
++        Assert.Contains("not a continuous chain", M(message));
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}")); Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE tgname = '{Ch.TrRow}' AND tgenabled = 'O'"));   // the guard is enabled again after the rolled-back transaction
++    }
++
++    [PostgresFact] public async Task The_SQL_rule_function_equals_the_four_argument_machine_for_every_triple()
++    {
++        await Setup();
++        foreach (var dir in Enum.GetValues<ChequeDirection>()) foreach (var from in Enum.GetValues<ChequeState>()) foreach (var to in Enum.GetValues<ChequeState>())
++            Assert.Equal(ChequeStateMachine.CanTransition(dir, from, to, true), await Sql<bool>($"SELECT {R.FnCanTransition}({(int)dir + 1}::smallint, {(int)from}::smallint, {(int)to}::smallint)"));
++        Assert.False(await Sql<bool>($"SELECT {R.FnCanTransition}(3::smallint, 0::smallint, 1::smallint)"));
++    }
++
++    [PostgresRoleFact] public async Task The_runtime_role_can_only_select_the_setting_and_select_and_insert_the_other_new_tables_and_the_guard_still_freezes_the_register()
++    {
++        await Setup(); var id = await NewCheque(); await using var rt = await AsRuntime();
++        foreach (var table in new[] { St.Table, Cy.Table, Sm.Table })
++        {
++            foreach (var stmt in new[] { $"UPDATE {table} SET {(table == St.Table ? St.Enabled : table == Cy.Table ? Cy.Reason : Sm.Reason)} = {(table == St.Table ? "true" : "'x'")}", $"DELETE FROM {table}", $"TRUNCATE {table}" })
++                Assert.Contains("permission denied", M(await TryRt(rt, stmt)));
++            Assert.Null(await TryRt(rt, $"SELECT count(*) FROM {table}"));
++        }
++        // review L-3: nothing may write a setting through the runtime role until the service slice grants it (the table is created empty and stays disabled)
++        Assert.Contains("permission denied", M(await TryRt(rt, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.RecordedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (1,false,'{U1}','{Key()}','{Hash}',now())")));
++        // 0071 grants UPDATE on the register table (not column-level): what holds for the amount is the GUARD, not a permission
++        Assert.Contains("only the state of a registered cheque changes", M(await TryRt(rt, $"UPDATE {Ch.Table} SET {Ch.Amount} = 1 WHERE {Ch.Id} = '{id}'")));
++    }
++
++    [PostgresFact] public async Task A_key_already_used_in_the_original_log_cannot_be_replayed_as_a_new_cycle_transition()
++    {
++        await Setup(); await AddSetting(1, true); var id = await NewCheque();
++        await Run(Old(id, 2, 0, 1, key: "first-cycle-key-1"), Old(id, 3, 1, 4), Cyc(id, 4, 1, 1, 4, 0, "r"));
++        // the retried deposit request of the FIRST cycle (same cheque, same key) must not write a second deposit in the second cycle (review M-1)
++        Assert.Contains("idempotency key was already used", M(await FailMessage(RC, [CycRow(id, 2, 2, 0, 1, key: "first-cycle-key-1"), Reg(id, 5, 1)])));
++        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
++    }
++
++    [PostgresFact] public async Task A_cycle_row_is_refused_at_repeatable_read_and_serializable_and_a_constraint_check_forced_early_fails_closed()
++    {
++        await Setup(); await AddSetting(1, true); var id = await Returned();
++        foreach (var level in new[] { IsolationLevel.RepeatableRead, IsolationLevel.Serializable }) Assert.Contains("READ COMMITTED", M(await FailMessage(level, Cyc(id, 4, 1, 1, 4, 0, "r"))));
++        // SET CONSTRAINTS ALL IMMEDIATE between the log row and the register change fires the consistency check while the log is ahead: refused (fail closed)
++        Assert.Contains("revision does not match", M(await FailMessage(RC, CycRow(id, 1, 1, 4, 0, "r"), "SET CONSTRAINTS ALL IMMEDIATE", Reg(id, 4, 0))));
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Cy.Table}"));
++    }
++
++    [PostgresFact] public async Task The_cap_bounds_the_cycles_so_the_cycle_check_never_strands_a_cheque()
++    {
++        await Setup(); await AddSetting(1, true, 100); var id = await Returned();
++        // 100 re-presentations (each: 4 to 0, 0 to 1, 1 to 4) in ONE transaction: cycle numbers reach 101, the CHECK bound; the 101st re-presentation is refused by the cap, not by the CHECK
++        var stmts = new List<string>(); long rev = 3, seq = 0; var cycle = 1;
++        for (var k = 1; k <= 100; k++)
++        {
++            foreach (var (from, to) in new[] { (4, 0), (0, 1), (1, 4) })
++            { rev++; seq++; stmts.Add(CycRow(id, seq, cycle, from, to, to == 0 ? "r" : null)); stmts.Add(Reg(id, rev, to)); if (to == 0) cycle++; }
++        }
++        Assert.Null(await FailMessage(RC, [.. stmts]));
++        Assert.Equal((short)101, await Sql<short>($"SELECT max({Cy.CycleNo}) FROM {Cy.Table} WHERE {Cy.ChequeId}='{id}'"));
++        Assert.Contains("maximum number of re-presentations", M(await FailMessage(RC, CycRow(id, 301, 101, 4, 0, "r"), Reg(id, 304, 0))));
++    }
++}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs
+index b662692a2..52b58dd2e 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs
+@@ -96,7 +96,7 @@ public class CompanyConfigurationMigrationTests : ConfigurationTestBase
+     public async Task Fresh_provisioning_creates_the_configuration_schema_empty_with_the_currency_reference_seeded()
+     {
+         await Prepare();
+-        Assert.Equal(84L, await Count(Company, SystemSchema.MigrationJournalTable));   // 0001-0005 (0004 branches 3.1B, 0005 warehouses 3.1C)
++        Assert.Equal(85L, await Count(Company, SystemSchema.MigrationJournalTable));   // 0001-0005 (0004 branches 3.1B, 0005 warehouses 3.1C)
+         foreach (var t in new[] { Cfg.Profile.Table, Cfg.Settings.Table, Cfg.CompanyCurrency.Table, Cfg.ConfigRevision.Table })
+             Assert.Equal(0L, await Count(Company, t));                                         // nothing is seeded or created by a read
+         Assert.True(await Count(Company, Cfg.Currency.Table) >= 150);
+@@ -115,7 +115,7 @@ public class CompanyConfigurationMigrationTests : ConfigurationTestBase
+ 
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
++        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
+         Assert.Equal(7, await InCompany<int>(legacy.PhysicalDatabaseName, "SELECT a FROM zz_existing"));
+         Assert.True(await Count(legacy, Cfg.Currency.Table) >= 150);
+         Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/CompanyProvisioningTests.cs b/tests/integration/Hasm.Database.IntegrationTests/CompanyProvisioningTests.cs
+index f16c523db..f32e6f36d 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/CompanyProvisioningTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/CompanyProvisioningTests.cs
+@@ -32,7 +32,7 @@ public class CompanyProvisioningTests : PostgresTestBase
+         return c;
+     }
+ 
+-    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0085_extra.sql", sql);
++    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0086_extra.sql", sql);
+     private static IReadOnlyList<MigrationScript> WithExtra(string sql) => [.. MigrationScript.LoadEmbeddedCompany(), Extra(sql)];
+ 
+     private async Task<bool> DatabaseExists(string name)
+@@ -73,14 +73,14 @@ public class CompanyProvisioningTests : PostgresTestBase
+ 
+         Assert.Equal(ProvisioningOutcome.Provisioned, result.Outcome);
+         Assert.True(result.DatabaseCreated);
+-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], result.AppliedMigrations);
++        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], result.AppliedMigrations);
+         var after = (await registry.GetAsync(c.Id))!;
+         Assert.Equal(ProvisioningState.Ready, after.State);
+         Assert.Equal(1, after.ProvisioningAttempts);
+         Assert.Null(after.LastErrorCode);
+         Assert.True(await DatabaseExists(c.PhysicalDatabaseName));
+         Assert.Equal(c.Id, await InCompany<Guid>(c.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
+-        Assert.Equal(84L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(85L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+     // ---- repeated provisioning -----------------------------------------------------------
+@@ -213,7 +213,7 @@ public class CompanyProvisioningTests : PostgresTestBase
+ 
+         Assert.Equal(ProvisioningOutcome.Provisioned, retry.Outcome);
+         Assert.False(retry.DatabaseCreated);
+-        Assert.Equal([85], retry.AppliedMigrations); // migrations 1-84 already applied before the failure
++        Assert.Equal([86], retry.AppliedMigrations); // migrations 1-85 already applied before the failure
+         var ready = (await registry.GetAsync(c.Id))!;
+         Assert.Equal(ProvisioningState.Ready, ready.State);
+         Assert.Equal(2, ready.ProvisioningAttempts);
+@@ -266,7 +266,7 @@ public class CompanyProvisioningTests : PostgresTestBase
+         Assert.Equal(ProvisioningState.Ready, ready.State);
+         Assert.Equal(2, ready.ProvisioningAttempts);
+         Assert.Equal(c.Id, await InCompany<Guid>(c.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
+-        Assert.Equal(84L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(85L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+     // ---- consistency and safety ----------------------------------------------------------
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeIsolationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeIsolationTests.cs
+index 30ff058d4..3e13387b4 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeIsolationTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeIsolationTests.cs
+@@ -183,7 +183,7 @@ public class CompanyRuntimeIsolationTests : CompanyRuntimeTestBase
+ 
+         // What it may do.
+         Assert.Equal(c.Id, await Run<Guid>(conn, $"SELECT {I.CompanyId} FROM {I.Table}"));
+-        Assert.Equal(84L, await Run<long>(conn, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(85L, await Run<long>(conn, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+         Assert.Equal(0L, await Run<long>(conn, $"SELECT count(*) FROM {B.Table}"));
+ 
+         // What it must not: modify or truncate audit events (a privilege failure, before any trigger runs).
+@@ -583,7 +583,7 @@ public class CompanyAdminToolTests : CompanyRuntimeTestBase
+ 
+         var first = await AdminTool.Run(Configured(), "migrate-companies");
+         Assert.Equal(0, first.Exit);
+-        Assert.Contains($"Company {legacy.Id}: Migrated (applied 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0037, 0038, 0039, 0040, 0041, 0042, 0043, 0044, 0045, 0046, 0047, 0048, 0049, 0050, 0051, 0052, 0053, 0054, 0055, 0056, 0057, 0058, 0059, 0060, 0061, 0062, 0063, 0064, 0065, 0066, 0067, 0068, 0069, 0070, 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0079, 0080, 0081, 0082, 0083, 0084)", first.Out);
++        Assert.Contains($"Company {legacy.Id}: Migrated (applied 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0037, 0038, 0039, 0040, 0041, 0042, 0043, 0044, 0045, 0046, 0047, 0048, 0049, 0050, 0051, 0052, 0053, 0054, 0055, 0056, 0057, 0058, 0059, 0060, 0061, 0062, 0063, 0064, 0065, 0066, 0067, 0068, 0069, 0070, 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0079, 0080, 0081, 0082, 0083, 0084, 0085)", first.Out);
+         Assert.Contains($"Company {current.Id}: UpToDate", first.Out);
+         Assert.Contains("grant-company-runtime", first.Out);                     // reminder to re-grant after a migration
+ 
+@@ -608,7 +608,7 @@ public class CompanyAdminToolTests : CompanyRuntimeTestBase
+         Assert.Contains($"Company {bad.Id}: Failed [migration]", run.Out);
+         Assert.Contains("1 failed", run.Out);
+         AssertNoLeak([run.All], good, bad);
+-        Assert.Equal(84L, await InCompany<long>(good.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(85L, await InCompany<long>(good.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+     [PostgresFact]
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs b/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs
+index bceceb7c5..04891c538 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs
+@@ -15,7 +15,7 @@ namespace Hasm.Database.IntegrationTests;
+ /// </summary>
+ public class CompanyRuntimeResolutionTests : CompanyRuntimeTestBase
+ {
+-    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0085_extra.sql", sql);
++    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0086_extra.sql", sql);
+     private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
+ 
+     [PostgresFact]
+@@ -225,7 +225,7 @@ public class CompanyRuntimeResolutionTests : CompanyRuntimeTestBase
+ public class CompanyMigrationTests : CompanyRuntimeTestBase
+ {
+     private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
+-    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0085_extra.sql", sql);
++    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0086_extra.sql", sql);
+ 
+     private async Task<long> JournalRows(CompanyRecord c) =>
+         await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}");
+@@ -254,7 +254,7 @@ public class CompanyMigrationTests : CompanyRuntimeTestBase
+         await StartCompanies();
+         var c = await ReadyCompany();
+         Assert.True(await HasAuditTable(c));
+-        Assert.Equal(84L, await JournalRows(c));
++        Assert.Equal(85L, await JournalRows(c));
+         Assert.Equal(0L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {CompanySchema.BusinessAudit.Table}"));
+     }
+ 
+@@ -269,7 +269,7 @@ public class CompanyMigrationTests : CompanyRuntimeTestBase
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+ 
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
++        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
+         Assert.True(await HasAuditTable(legacy));
+         Assert.Equal(7, await InCompany<int>(legacy.PhysicalDatabaseName, "SELECT a FROM zz_existing"));
+         Assert.Equal(legacy.Id, await InCompany<Guid>(legacy.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
+@@ -289,7 +289,7 @@ public class CompanyMigrationTests : CompanyRuntimeTestBase
+ 
+         Assert.Equal(CompanyMigrationStatus.UpToDate, second.Status);
+         Assert.Empty(second.Applied);
+-        Assert.Equal(84L, await JournalRows(legacy));
++        Assert.Equal(85L, await JournalRows(legacy));
+         Assert.Equal(checksums, await InCompany<string>(legacy.PhysicalDatabaseName, $"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+@@ -346,7 +346,7 @@ public class CompanyMigrationTests : CompanyRuntimeTestBase
+         var statuses = runs.Select(r => Assert.Single(r).Status).ToList();
+         Assert.All(statuses, s => Assert.Contains(s, new[] { CompanyMigrationStatus.Migrated, CompanyMigrationStatus.UpToDate, CompanyMigrationStatus.Busy }));
+         Assert.Equal(1, statuses.Count(s => s == CompanyMigrationStatus.Migrated));
+-        Assert.Equal(84L, await JournalRows(legacy));
++        Assert.Equal(85L, await JournalRows(legacy));
+         Assert.True(await HasAuditTable(legacy));
+     }
+ 
+@@ -365,12 +365,12 @@ public class CompanyMigrationTests : CompanyRuntimeTestBase
+         var g = outcomes.Single(o => o.CompanyId == good.Id);
+         var b = outcomes.Single(o => o.CompanyId == bad.Id);
+         Assert.Equal(CompanyMigrationStatus.Migrated, g.Status);
+-        Assert.Equal([85], g.Applied);
++        Assert.Equal([86], g.Applied);
+         Assert.Equal(CompanyMigrationStatus.Failed, b.Status);
+         Assert.Equal("pg_P0001", b.ErrorCode);                  // a classification code only, never a message
+         Assert.Empty(b.Applied);
+-        Assert.Equal(85L, await JournalRows(good));   // 0001-0084 plus the extra 0085
+-        Assert.Equal(84L, await JournalRows(bad));
++        Assert.Equal(86L, await JournalRows(good));   // 0001-0085 plus the extra 0086
++        Assert.Equal(85L, await JournalRows(bad));
+         Assert.Equal(0L, await InCompany<long>(bad.PhysicalDatabaseName, "SELECT count(*) FROM information_schema.tables WHERE table_name = 'zz_added'"));
+         Assert.Equal(ProvisioningState.Ready, (await Registry.GetAsync(bad.Id))!.State);       // never marked Failed or dropped
+         Assert.Equal(1L, await Scalar<long>("SELECT count(*) FROM pg_database WHERE datname = @n", ("n", bad.PhysicalDatabaseName)));
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/ExecutionIntegrityTests.cs b/tests/integration/Hasm.Database.IntegrationTests/ExecutionIntegrityTests.cs
+index b2e360f30..85c390ea0 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/ExecutionIntegrityTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/ExecutionIntegrityTests.cs
+@@ -646,8 +646,8 @@ public class ExecutionIntegrityExistingDataTests : ExecutionTestBase
+         Assert.Equal((null, ""), await Tx([$"DROP TABLE {TR.Table}", $"DROP TABLE {LS.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentHeader.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentLine.Table}", $"DROP TABLE {CompanySchema.ItemMinStock.Table}", .. FlowModeTestTables.All.Concat(CommercialAccountingTestTables.All).Select(t => $"DROP TABLE {t}")]));
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
+-        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82 or 83 or 84));   // the SAME list the resolver holds
++        Assert.Equal([45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
++        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82 or 83 or 84 or 85));   // the SAME list the resolver holds
+ 
+         // everything that existed is unchanged and every document is role 0; nothing is back-filled
+         Assert.Equal(before, await Fingerprint());
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/FiscalTests.cs b/tests/integration/Hasm.Database.IntegrationTests/FiscalTests.cs
+index 3aba9522f..443446af8 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/FiscalTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/FiscalTests.cs
+@@ -77,7 +77,7 @@ public class FiscalMigrationTests : FiscalTestBase
+     public async Task A_freshly_provisioned_company_has_the_calendar_tables_and_no_data_and_no_fabricated_audit_event()
+     {
+         await Prepare();
+-        Assert.Equal(84L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(85L, await Count(Company, SystemSchema.MigrationJournalTable));
+         Assert.Empty(await Calendar().ListAsync(Company.Id));
+         Assert.Equal(0L, await Count(Company, Fy.Table));
+         Assert.Equal(0L, await Count(Company, Fp.Table));
+@@ -93,7 +93,7 @@ public class FiscalMigrationTests : FiscalTestBase
+         await Sql("CREATE TABLE zz_existing (a int); INSERT INTO zz_existing VALUES (7)", legacy);
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
++        Assert.Equal([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
+         Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
+         Assert.Equal(0L, await Count(legacy, Fy.Table));                          // nothing is seeded
+         Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs
+index dca27f18d..0f872231e 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs
+@@ -496,8 +496,8 @@ public class PurchaseFoundationExistingDataTests : PurchaseTestBase
+         Assert.Null(await InTx([$"DROP TABLE {PH.Table}", $"DROP TABLE {PL.Table}", $"DROP TABLE {CompanySchema.ItemMinStock.Table}", .. FlowModeTestTables.All.Concat(CommercialAccountingTestTables.All).Select(t => $"DROP TABLE {t}")]));
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
+-        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82 or 83 or 84));   // the SAME list the resolver holds
++        Assert.Equal([46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
++        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63 or 64 or 65 or 66 or 67 or 68 or 69 or 70 or 71 or 72 or 73 or 74 or 75 or 76 or 77 or 78 or 79 or 80 or 81 or 82 or 83 or 84 or 85));   // the SAME list the resolver holds
+ 
+         Assert.Equal(before, (await Sql<long>($"SELECT count(*) FROM {CD.Table}"), await Sql<long>($"SELECT count(*) FROM {CL.Table}"), await Sql<string>($"SELECT string_agg({CD.Status}::text || ':' || {CD.Revision}::text, ',' ORDER BY {CD.Id}) FROM {CD.Table}")));
+         Assert.Equal((0L, 0L), (await Rows(PH.Table), await Rows(PL.Table)));
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/SystemDatabaseTests.cs b/tests/integration/Hasm.Database.IntegrationTests/SystemDatabaseTests.cs
+index f7f307c60..74b86e1d7 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/SystemDatabaseTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/SystemDatabaseTests.cs
+@@ -14,8 +14,8 @@ public class SystemDatabaseTests : PostgresTestBase
+     {
+         var result = await Init();
+         Assert.True(result.DatabaseCreated);
+-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], result.AppliedMigrations);
+-        Assert.Equal(48L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49], result.AppliedMigrations);
++        Assert.Equal(49L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+     [PostgresFact]
+@@ -28,17 +28,17 @@ public class SystemDatabaseTests : PostgresTestBase
+ 
+         Assert.False(second.DatabaseCreated);
+         Assert.Empty(second.AppliedMigrations);
+-        Assert.Equal(48, second.AlreadyApplied);
++        Assert.Equal(49, second.AlreadyApplied);
+         Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {S.Table}")); // data preserved
+-        Assert.Equal(48L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(49L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+     [PostgresFact]
+     public async Task Concurrent_initializations_apply_each_migration_once()
+     {
+         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Init()));
+-        Assert.Equal(48, results.Sum(r => r.AppliedMigrations.Count)); // each migration applied exactly once overall
+-        Assert.Equal(48L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(49, results.Sum(r => r.AppliedMigrations.Count)); // each migration applied exactly once overall
++        Assert.Equal(49L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+     [PostgresFact]
+@@ -83,7 +83,7 @@ public class SystemDatabaseTests : PostgresTestBase
+         await Assert.ThrowsAsync<PostgresException>(() => runner.ApplyAsync(scripts));
+ 
+         Assert.Equal(0L, await Scalar<long>("SELECT count(*) FROM information_schema.tables WHERE table_name='zz_partial'"));
+-        Assert.Equal(48L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
++        Assert.Equal(49L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+     }
+ 
+     [PostgresFact]
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/WarehouseTests.cs b/tests/integration/Hasm.Database.IntegrationTests/WarehouseTests.cs
+index 459defe91..3997a92aa 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/WarehouseTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/WarehouseTests.cs
+@@ -59,7 +59,7 @@ public class WarehouseMigrationTests : WarehouseTestBase
+     public async Task A_freshly_provisioned_company_has_the_warehouse_tables_and_no_warehouse_and_no_fabricated_audit_event()
+     {
+         await Prepare();
+-        Assert.Equal(84L, await Count(Company, SystemSchema.MigrationJournalTable));
++        Assert.Equal(85L, await Count(Company, SystemSchema.MigrationJournalTable));
+         Assert.Empty(await Warehouses().ListAsync(Company.Id));
+         Assert.Equal(0L, await Count(Company, Wh.Table));
+         Assert.Equal(0L, await Count(Company, Wr.Table));
+@@ -75,7 +75,7 @@ public class WarehouseMigrationTests : WarehouseTestBase
+         var branchRowsBefore = await Count(legacy, Br.Table);
+         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+-        Assert.Equal([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], outcome.Applied);
++        Assert.Equal([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], outcome.Applied);
+         Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
+         Assert.Equal(branchRowsBefore, await Count(legacy, Br.Table));
+         Assert.Equal(0L, await Count(legacy, Wh.Table));                          // nothing is seeded
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs b/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs
+index 55970c8f6..dd480619e 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs
+@@ -84,7 +84,7 @@ public class AccessModelTests
+         Assert.All(noPresetCu1, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
+         Assert.All(noPresetCu1, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+         Assert.All(noPresetPrereq, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
+-        Assert.All(noPresetPrereq, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
++        Assert.All(noPresetPrereq, code => Assert.DoesNotContain(PresetRoles.Definitions.Where(d => d.Key != PresetRoles.MigrationAnalystId), d => d.Value.Permissions.Contains(code)));   // only the Migration Analyst (system migration 0049) holds company.migration.analyze
+         Assert.All(noPresetLwm14, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
+         Assert.All(noPresetLwm14, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+         Assert.All(noPresetChequeReceivables, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+@@ -102,7 +102,7 @@ public class AccessModelTests
+     public void Migration_seed_equals_the_code_defined_preset_roles()
+     {
+         // The preset roles are seeded by migration 0004 and extended by the versioned migrations 0006 (company administration), 0007 (branches) 0008 (warehouses) and 0009 (fiscal calendar), 0010 (chart) and 0011 (general ledger foundation).
+-        var sql = string.Join('\n', MigrationScript.LoadEmbedded().Where(s => s.Version is 4 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27 or 28 or 29 or 30 or 34 or 36 or 41 or 46).Select(s => s.Sql));
++        var sql = string.Join('\n', MigrationScript.LoadEmbedded().Where(s => s.Version is 4 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27 or 28 or 29 or 30 or 34 or 36 or 41 or 46 or 49).Select(s => s.Sql));
+         var seeded = Regex.Matches(sql, @"^\s*\('(?<id>5c1b0f6e-[0-9a-f-]+)', '(?<perm>[a-z.]+)'\)", RegexOptions.Multiline)
+             .GroupBy(m => Guid.Parse(m.Groups["id"].Value))
+             .ToDictionary(g => g.Key, g => g.Select(m => m.Groups["perm"].Value).Order().ToArray());
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/CashPresetRoleTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CashPresetRoleTests.cs
+index 4f0ff8c1f..2451bc1d4 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/CashPresetRoleTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/CashPresetRoleTests.cs
+@@ -66,6 +66,6 @@ public class CashPresetRoleTests
+         Assert.Equal(PresetRoles.Definitions.Count, PresetRoles.Definitions.Keys.Distinct().Count());
+         Assert.Equal("5c1b0f6e-0000-4a00-8000-00000000000a", PresetRoles.CashAccountManagerId.ToString());
+         Assert.Equal("5c1b0f6e-0000-4a00-8000-00000000000b", PresetRoles.CashAccountSensitiveViewerId.ToString());
+-        Assert.Equal(12, PresetRoles.Definitions.Count);   // 10 with the cash presets, 11 with the short-close preset (CommercialDocumentCloserTests), 12 with the Cash Approver (PA-7)
++        Assert.Equal(13, PresetRoles.Definitions.Count);   // 10 with the cash presets, 11 with the short-close preset (CommercialDocumentCloserTests), 12 with the Cash Approver (PA-7), 13 with the Migration Analyst (system 0049)
+     }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/ChequeRepresentOutgoingSchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/ChequeRepresentOutgoingSchemaTests.cs
+new file mode 100644
+index 000000000..374713df0
+--- /dev/null
++++ b/tests/unit/Hasm.Infrastructure.Tests/ChequeRepresentOutgoingSchemaTests.cs
+@@ -0,0 +1,214 @@
++// CANDIDATE unit tests (no PostgreSQL) for company migration 0085, cheque re-presentation and outgoing Returned/Stopped. Destination once authorized:
++// tests/unit/Hasm.Infrastructure.Tests/ChequeRepresentOutgoingSchemaTests.cs. They read the GENERATED migration text (Migrations/0085_company_cheque_represent_outgoing_states.sql) and the merged 0071 text, parse what the SQL says and compare it with the
++// pure ChequeStateMachine (companion change, see ChequeStateMachine.companion.cs.candidate); the machine, not a copy of the SQL, is the oracle. Not compiled, not run: NOT VERIFIED. Expected count to register: 11 facts (no Skip).
++//
++// MUTATION LIST (each mutation of the SQL, or of the companion machine, must make at least one fact below fail):
++//  M1  add or remove one edge of the rule function (for example outgoing 0 to 6 or incoming 4 to 5)               -> Rule_function_edges_equal_the_machine_over_every_direction_from_to_triple
++//  M2  allow outgoing 4 to 0 in the function but not in the machine (or the reverse)                               -> Rule_function_edges_equal_the_machine_over_every_direction_from_to_triple
++//  M3  replace a fourth function of 0071, or drop OR REPLACE for a new function                                  -> Exactly_the_three_approved_functions_are_replaced
++//  M4  a constraint, index, column or trigger of 0071 is removed or altered (any ALTER TABLE, any removal verb)  -> The_migration_contains_no_removal_alteration_seed_dynamic_sql_or_security_definer
++//  M5  the replaced row guard loses or changes a line of the 0071 immutability list                              -> The_replaced_row_guard_is_the_0071_body_except_the_transition_record_check
++//  M6  the replaced row guard accepts a cycle row of ANOTHER transaction or another edge                          -> The_replaced_row_guard_is_the_0071_body_except_the_transition_record_check (ordered: also a deleted duplicate line or swapped checks)
++//  M7  the consistency function drops the gap check, the revision sum or the Returned-first-cycle check          -> The_replaced_consistency_function_keeps_the_old_branch_and_checks_both_logs
++//  M8  the cycle guard stops reading the NEWEST setting (ORDER BY ... DESC LIMIT 1), accepts no row or a disabled one -> The_cycle_guard_is_fail_closed_stamps_the_setting_and_serialises_on_the_cheque_row
++//  M9  the cycle guard trusts the caller's setting version instead of stamping it                                  -> The_cycle_guard_is_fail_closed_stamps_the_setting_and_serialises_on_the_cheque_row
++//  M10 an enabled setting without legal reference or with approver equal to recorder is allowed by the CHECK     -> The_setting_check_requires_legal_reference_and_a_different_approver_for_an_enabled_version
++//  M11 a new table loses its append-only row trigger, its TRUNCATE trigger or its REVOKE, or a deferred trigger     -> Every_new_table_is_append_only_and_the_commit_time_triggers_are_deferred
++//  M12 the old-log freeze trigger is removed, made AFTER, or stops requiring the outgoing reason                  -> The_old_log_freeze_trigger_is_additive_and_requires_the_outgoing_reason
++//  M13 the 3-argument machine changes (outgoing Returned or re-presentation reachable through it), or the 4-argument one allows 4 to 0 without the flag -> The_three_argument_machine_is_unchanged_and_the_new_overload_adds_exactly_the_two_edges
++//  M17 the licensing cycle row need not be the newest (drop the max(seq) conjunct)                                 -> The_replaced_row_guard_is_the_0071_body_except_the_transition_record_check (N-H1)
++//  M18 the chain check or the first-row check dropped from the consistency function                               -> The_replaced_consistency_function_keeps_the_old_branch_and_checks_both_logs (N-H1)
++//  M15 the cycle guard loses the cross-log idempotency check (M-1)                                              -> The_cycle_guard_is_fail_closed_stamps_the_setting_and_serialises_on_the_cheque_row
++//  M16 an enabled version without a cap is allowed (the 101-cycle CHECK can strand a cheque)                      -> The_setting_check_requires_legal_reference_and_a_different_approver_for_an_enabled_version
++//  M14 Endorsed (6) reachable from any state in function or machine                                               -> Rule_function_edges_equal_the_machine_over_every_direction_from_to_triple
++using System.Text.RegularExpressions;
++using Hasm.Infrastructure.CompanyDatabase;
++using Hasm.Infrastructure.Ledger;
++using Cy = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeCycleTransition;
++using Sm = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeStopMark;
++using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRepresentSetting;
++using Ch = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Cheque;
++using Tr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeTransition;
++using Rl = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRule;
++
++namespace Hasm.Infrastructure.Tests;
++
++public sealed class ChequeRepresentOutgoingSchemaTests
++{
++    private static string Dir => Path.Combine(FindRoot(), "src", "backend", "Hasm.Infrastructure", "CompanyDatabase", "Migrations");
++    private static string Raw => File.ReadAllText(Path.Combine(Dir, "0085_company_cheque_represent_outgoing_states.sql"));
++    private static string Old => File.ReadAllText(Path.Combine(Dir, "0071_company_cheque_register.sql"));
++    private static string Strip(string s) => string.Join('\n', s.Split('\n').Where(l => !l.TrimStart().StartsWith("--")));
++    private static string Code => Strip(Raw);
++    private static string FindRoot() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !File.Exists(Path.Combine(d.FullName, "CLAUDE.md"))) d = d.Parent; return d!.FullName; }
++
++    /// <summary>One whole function (CREATE [OR REPLACE] FUNCTION name(...) ... closing $$;) of the given script.</summary>
++    private static string Function(string script, string name) { var m = Regex.Match(script, $@"CREATE (?:OR REPLACE )?FUNCTION {name}\(.*?\n\$\$;", RegexOptions.Singleline); Assert.True(m.Success, name); return m.Value; }
++    private static string Normal(string s) => Regex.Replace(s, @"\s+", " ").Trim();
++
++    private static HashSet<(int Dir, int From, int To)> SqlEdges()
++    {
++        var f = Function(Code, Rl.FnCanTransition); var edges = new HashSet<(int, int, int)>();
++        var parts = Regex.Match(f, @"WHEN 1 THEN(.*?)WHEN 2 THEN(.*?)ELSE false END", RegexOptions.Singleline); Assert.True(parts.Success);
++        for (var d = 1; d <= 2; d++)
++        {
++            var text = parts.Groups[d].Value;
++            foreach (Match c in Regex.Matches(text, @"from_state = (\d) AND to_state (?:IN \(([\d, ]+)\)|= (\d))"))
++                foreach (var to in c.Groups[2].Success ? c.Groups[2].Value.Split(',').Select(x => int.Parse(x.Trim())) : [int.Parse(c.Groups[3].Value)]) edges.Add((d, int.Parse(c.Groups[1].Value), to));
++            // every OR-part must be exactly one parsed shape (an extra part such as "OR true" must not pass unseen)
++            var shapes = Regex.Replace(text, @"\(?from_state = \d AND to_state (?:IN \([\d, ]+\)|= \d)\)?", "").Replace("OR", "").Trim().TrimEnd(';').Trim();
++            Assert.Equal("", Regex.Replace(shapes, @"[()\s]", ""));
++        }
++        return edges;
++    }
++
++    [Fact]
++    public void Rule_function_edges_equal_the_machine_over_every_direction_from_to_triple()
++    {
++        var sql = SqlEdges(); var machine = new HashSet<(int, int, int)>();
++        foreach (var d in Enum.GetValues<ChequeDirection>()) foreach (var f in Enum.GetValues<ChequeState>()) foreach (var t in Enum.GetValues<ChequeState>())
++            if (ChequeStateMachine.CanTransition(d, f, t, representationEnabled: true)) machine.Add(((int)d + 1, (int)f, (int)t));
++        Assert.Equal(machine.OrderBy(x => x).ToList(), sql.OrderBy(x => x).ToList());
++        Assert.DoesNotContain(sql, e => e.To == 6 || e.From == 6);   // Endorsed stays refused (R-01)
++        Assert.Contains((1, 4, 0), sql); Assert.Contains((2, 0, 4), sql); Assert.DoesNotContain((2, 4, 0), sql); Assert.DoesNotContain((1, 5, 0), sql);
++    }
++
++    [Fact]
++    public void Exactly_the_three_approved_functions_are_replaced()
++    {
++        var replaced = Regex.Matches(Code, @"CREATE OR REPLACE FUNCTION (f_[0-9a-f]{8})\(").Select(m => m.Groups[1].Value).OrderBy(x => x).ToList();
++        Assert.Equal(new[] { Rl.FnCanTransition, Ch.FnGuard, Rl.FnCheckConsistent }.OrderBy(x => x).ToList(), replaced);
++        // every function created by 0071 that is not on the list is untouched: no other 0071 function name is created or replaced here
++        foreach (var n in Regex.Matches(Old, @"CREATE FUNCTION (f_[0-9a-f]{8})\(").Select(m => m.Groups[1].Value).Where(n => !replaced.Contains(n)))
++            Assert.DoesNotContain($"FUNCTION {n}(", Code);
++        // the replaced row guard is attached by 0071 and stays attached: this migration creates no second trigger on the register
++        Assert.DoesNotContain($"ON {Ch.Table} ", Code);
++    }
++
++    [Fact]
++    public void The_migration_contains_no_removal_alteration_seed_dynamic_sql_or_security_definer()
++    {
++        Assert.DoesNotMatch(@"(?im)\bDROP\b|\bALTER\b|\bDELETE\s+FROM\b|\bINSERT\s+INTO\b|^\s*UPDATE\b|SECURITY\s+DEFINER|\bEXECUTE\s+'|\bEXECUTE\s+format|search_path|\bGRANT\b|CREATE\s+(?:UNIQUE\s+)?INDEX\s+\w+\s+ON\s+" + Ch.Table, Code);
++        Assert.Empty(Regex.Matches(Code, @"(?<!BEFORE )\bTRUNCATE\b"));
++        Assert.Equal(3, Regex.Matches(Code, @"(?m)^CREATE TABLE ").Count);   // exactly the three new tables
++    }
++
++    [Fact]
++    public void The_replaced_row_guard_is_the_0071_body_except_the_transition_record_check()
++    {
++        // ORDER- and DUPLICATE-sensitive (review L-4): the replaced body equals the 0071 body line for line, except the header (OR REPLACE) and the single EXISTS line, which becomes the two-part check
++        var o = Function(Old, Ch.FnGuard).Split('\n').Select(l => l.Trim()).ToList(); var n = Function(Code, Ch.FnGuard).Split('\n').Select(l => l.Trim()).ToList();
++        var at = o.FindIndex(l => l.StartsWith("IF NOT EXISTS (SELECT 1 FROM " + Tr.Table)); Assert.True(at > 0);
++        Assert.Equal(o.Count + 2, n.Count);   // one old line became three (two alternatives, the second with its newest-row conjunct on its own line)
++        Assert.Equal("CREATE OR REPLACE " + o[0]["CREATE ".Length..], n[0]);
++        Assert.Equal(o.Skip(1).Take(at - 1).ToList(), n.Skip(1).Take(at - 1).ToList());   // everything before the check, in order (INSERT branch, immutable list, revision and rule checks)
++        Assert.Equal(o.Skip(at + 1).ToList(), n.Skip(at + 3).ToList());   // everything after it, in order (the refusal text, RETURN NEW, END, closing)
++        var check = Normal(n[at] + " " + n[at + 1] + " " + n[at + 2]);
++        // both alternatives bind the SAME cheque, the leaving state, the target state and the CURRENT transaction
++        foreach (var (table, c, f, t2, x) in new[] { (Tr.Table, Tr.ChequeId, Tr.FromState, Tr.ToState, Tr.TxId), (Cy.Table, Cy.ChequeId, Cy.FromState, Cy.ToState, Cy.TxId) })
++            Assert.Contains($"FROM {table} t WHERE t.{c} = OLD.{Ch.Id} AND t.{f} = OLD.{Ch.State} AND t.{t2} = NEW.{Ch.State} AND t.{x} = txid_current()", check);
++        // review N-H1: the licensing cycle row must be the NEWEST row of the cheque, so an earlier row of the same transaction with the same edge cannot license a second register change
++        Assert.Contains($"AND t.{Cy.SeqNo} = (SELECT max(u.{Cy.SeqNo}) FROM {Cy.Table} u WHERE u.{Cy.ChequeId} = OLD.{Ch.Id})))", check);
++        Assert.DoesNotContain("max(u.", check[..check.IndexOf(") OR EXISTS", StringComparison.Ordinal)]);   // the 0071-log alternative stays exactly as in 0071
++        Assert.StartsWith("IF NOT (EXISTS", check); Assert.EndsWith("THEN", check); Assert.Equal(1, Regex.Matches(check, @"\) OR EXISTS").Count);
++    }
++
++    [Fact]
++    public void The_replaced_consistency_function_keeps_the_old_branch_and_checks_both_logs()
++    {
++        var f = Normal(Function(Code, Rl.FnCheckConsistent)); var o = Function(Old, Rl.FnCheckConsistent);
++        foreach (Match m in Regex.Matches(o, @"RAISE EXCEPTION '([^']+)'")) Assert.Contains(m.Groups[1].Value, f);   // every old refusal text is kept
++        Assert.Contains("IF rev <> n + k + 1 THEN", f);
++        Assert.Contains("IF lastold IS DISTINCT FROM 4 THEN", f);
++        Assert.Contains("IF maxseq <> k THEN", f);
++        // review N-H1: continuity, checked at commit independently of the row guards
++        Assert.Contains($"t.{Cy.SeqNo} = 1 AND t.{Cy.FromState} = 4", f);
++        Assert.Contains($"JOIN {Cy.Table} p ON p.{Cy.ChequeId} = t.{Cy.ChequeId} AND p.{Cy.SeqNo} = t.{Cy.SeqNo} - 1 WHERE t.{Cy.ChequeId} = cid AND t.{Cy.FromState} <> p.{Cy.ToState}", f);
++        Assert.Contains("is not a continuous chain", f);
++        Assert.Contains($"ORDER BY t.{Tr.FromState} DESC LIMIT 1", f);   // the first-cycle rule is unchanged
++        Assert.Contains($"ORDER BY t.{Cy.SeqNo} DESC LIMIT 1", f);
++        Assert.Equal(Cy.Table, Regex.Match(Code, $@"CREATE CONSTRAINT TRIGGER {Cy.TrCommit} AFTER INSERT ON (t_[0-9a-f]{{8}}) DEFERRABLE INITIALLY DEFERRED").Groups[1].Value);
++    }
++
++    [Fact]
++    public void The_cycle_guard_is_fail_closed_stamps_the_setting_and_serialises_on_the_cheque_row()
++    {
++        var g = Normal(Function(Code, Cy.FnGuard));
++        Assert.Contains("current_setting('transaction_isolation') <> 'read committed'", g);
++        Assert.Contains($"FROM {Ch.Table} c WHERE c.{Ch.Id} = NEW.{Cy.ChequeId} FOR UPDATE", g);
++        Assert.Contains($"FROM {St.Table} v ORDER BY v.{St.Version} DESC LIMIT 1", g);
++        Assert.Contains("IF NOT FOUND OR NOT en THEN RAISE EXCEPTION 're-presentation of returned cheques is not enabled for this company'", g);   // empty or disabled: refused
++        Assert.Contains($"NEW.{Cy.SettingVersion} := ver", g);   // the version is stamped by the database, never trusted
++        Assert.Contains("IF maxrep IS NULL OR reps + 1 > maxrep THEN", g);   // an enabled version always carries the cap (CHECK); NULL is refused here too
++        Assert.Contains($"NEW.{Cy.SeqNo} <> cnt + 1", g); Assert.Contains($"NEW.{Cy.CycleNo} <> reps + 1", g);
++        Assert.Contains($"NEW.{Cy.TxId} := txid_current()", g);
++        // review M-1: a key already used by this cheque in the ORIGINAL log is refused before anything else is written
++        Assert.Contains($"IF EXISTS (SELECT 1 FROM {Tr.Table} o WHERE o.{Tr.ChequeId} = NEW.{Cy.ChequeId} AND o.{Tr.IdempotencyKey} = NEW.{Cy.IdempotencyKey}) THEN RAISE EXCEPTION 'the idempotency key was already used", g);
++        Assert.Contains("IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'cheque cycle transition records are append-only'", g);
++        Assert.True(g.IndexOf("FOR UPDATE") < g.IndexOf($"FROM {St.Table}"), "the cheque row is locked before the setting is read");
++    }
++
++    [Fact]
++    public void The_setting_check_requires_legal_reference_and_a_different_approver_for_an_enabled_version()
++    {
++        var table = Regex.Match(Code, $@"CREATE TABLE {St.Table} \(.*?\n\);", RegexOptions.Singleline).Value; Assert.NotEmpty(table); var t = Normal(table);
++        Assert.Contains($"AND (NOT {St.Enabled} OR ({St.LegalValidationReference} IS NOT NULL AND {St.ApprovedBy} IS NOT NULL AND {St.ApprovedBy} <> {St.RecordedBy} AND {St.MaxRepresentCount} IS NOT NULL))", t);   // review L-1: an enabled version always carries a cap, so the 101-cycle CHECK can never strand a cheque
++        Assert.Contains($"{St.MaxRepresentCount} BETWEEN 1 AND 100", t);
++        Assert.DoesNotContain("DEFAULT", t);   // no default can enable anything; nothing is seeded
++    }
++
++    [Fact]
++    public void Every_new_table_is_append_only_and_the_commit_time_triggers_are_deferred()
++    {
++        foreach (var (table, row, trunc, fn) in new[] { (St.Table, St.TrRow, St.TrTruncate, St.FnGuard), (Cy.Table, Cy.TrRow, Cy.TrTruncate, Cy.FnGuard), (Sm.Table, Sm.TrRow, Sm.TrTruncate, Sm.FnGuard) })
++        {
++            Assert.Contains($"CREATE TRIGGER {row} BEFORE INSERT OR UPDATE OR DELETE ON {table} FOR EACH ROW EXECUTE FUNCTION {fn}()", Code);
++            Assert.Contains($"CREATE TRIGGER {trunc} BEFORE TRUNCATE ON {table} FOR EACH STATEMENT EXECUTE FUNCTION {fn}()", Code);
++            Assert.Contains($"REVOKE ALL ON TABLE {table} FROM PUBLIC;", Code);
++            Assert.Contains("IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION", Function(Code, fn));
++        }
++        Assert.Contains($"CREATE CONSTRAINT TRIGGER {Cy.TrCommit} AFTER INSERT ON {Cy.Table} DEFERRABLE INITIALLY DEFERRED", Code);
++        Assert.Contains($"CREATE CONSTRAINT TRIGGER {Sm.TrCommit} AFTER INSERT ON {Sm.Table} DEFERRABLE INITIALLY DEFERRED", Code);
++        var mark = Normal(Function(Code, Sm.FnGuard));
++        Assert.Contains("IF dir <> 2 OR cur <> 5 THEN", mark);   // only a cancelled OUTGOING cheque
++        Assert.Contains($"t.{Tr.FromState} = 0 AND t.{Tr.ToState} = 5 AND t.{Tr.TxId} = txid_current()", mark);   // in the transaction of the cancellation
++    }
++
++    [Fact]
++    public void The_old_log_freeze_trigger_is_additive_and_requires_the_outgoing_reason()
++    {
++        Assert.Contains($"CREATE TRIGGER {Cy.TrOldLogFreeze} BEFORE INSERT ON {Tr.Table} FOR EACH ROW EXECUTE FUNCTION {Cy.FnOldLogFreeze}()", Code);
++        var f = Normal(Function(Code, Cy.FnOldLogFreeze));
++        Assert.Contains($"FOR UPDATE", f);
++        Assert.Contains($"IF EXISTS (SELECT 1 FROM {Cy.Table} t WHERE t.{Cy.ChequeId} = NEW.{Tr.ChequeId}) THEN RAISE EXCEPTION", f);
++        Assert.Contains($"IF dir = 2 AND NEW.{Tr.ToState} = 4 AND NEW.{Tr.Note} IS NULL THEN RAISE EXCEPTION 'an outgoing returned transition needs a reason'", f);
++    }
++
++    [Fact]
++    public void The_three_argument_machine_is_unchanged_and_the_new_overload_adds_exactly_the_two_edges()
++    {
++        // review M-2 decision: the 3-argument overload keeps today's meaning (the service and its tests are unaffected)
++        Assert.False(ChequeStateMachine.CanTransition(ChequeDirection.Outgoing, ChequeState.Portfolio, ChequeState.Returned));
++        foreach (var d in Enum.GetValues<ChequeDirection>()) foreach (var f in Enum.GetValues<ChequeState>()) Assert.False(ChequeStateMachine.CanTransition(d, f, ChequeState.Portfolio));
++        // the 4-argument overload: outgoing 0 to 4 always, incoming 4 to 0 only with the setting on, nothing else differs from the 3-argument one
++        foreach (var d in Enum.GetValues<ChequeDirection>()) foreach (var f in Enum.GetValues<ChequeState>()) foreach (var to in Enum.GetValues<ChequeState>())
++        {
++            var extra = (d == ChequeDirection.Outgoing && f == ChequeState.Portfolio && to == ChequeState.Returned) ? 1 : 0;
++            Assert.Equal(ChequeStateMachine.CanTransition(d, f, to) || extra == 1, ChequeStateMachine.CanTransition(d, f, to, false));
++            var rep = d == ChequeDirection.Incoming && f == ChequeState.Returned && to == ChequeState.Portfolio;
++            Assert.Equal(ChequeStateMachine.CanTransition(d, f, to, false) || rep, ChequeStateMachine.CanTransition(d, f, to, true));
++        }
++        Assert.False(ChequeStateMachine.CanTransition(ChequeDirection.Outgoing, ChequeState.Returned, ChequeState.Portfolio, true));   // outgoing Returned is terminal
++        Assert.False(ChequeStateMachine.CanTransition(ChequeDirection.Incoming, ChequeState.Portfolio, ChequeState.Returned, true));
++    }
++
++    [Fact]
++    public void Stopped_is_not_a_state_and_endorsement_stays_refused()
++    {
++        Assert.Equal(7, Enum.GetValues<ChequeState>().Length);   // Portfolio .. Cancelled, Endorsed: no Stopped member (owner question U1)
++        foreach (var d in Enum.GetValues<ChequeDirection>()) foreach (var f in Enum.GetValues<ChequeState>())
++            foreach (var flag in new[] { false, true }) Assert.False(ChequeStateMachine.CanTransition(d, f, ChequeState.Endorsed, flag));
++        foreach (var d in Enum.GetValues<ChequeDirection>()) foreach (var f in Enum.GetValues<ChequeState>()) Assert.False(ChequeStateMachine.CanTransition(d, f, ChequeState.Endorsed));
++        Assert.True(ChequeStateMachine.CanTransition(ChequeDirection.Outgoing, ChequeState.Portfolio, ChequeState.Cancelled));
++    }
++}
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
+index 2b4179f44..feb0b78ea 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
+@@ -276,6 +276,7 @@ public class ConfigurationSchemaContractTests
+         CompanySchema.PrintTemplate.Table, CompanySchema.PrintTemplateVersion.Table, CompanySchema.PrintTemplateSeal.Table,   // B6 draft (migration 0075, owner-authorized SQL bytes): print templates, their versions and seals (presentation only, no amount, no ledger effect)
+         CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register: quantities and base amounts COPIED from the sealed invoice line and the receipt valuation, the journal entry id and the declared GRNI account; inert until the wiring slice
+         CompanySchema.MigrationEvidenceItem.Table, CompanySchema.MigrationEvidenceHold.Table,   // company 0084 (Phase 3.27 M8 migration evidence retention: append-only references to encrypted attachments and the legal hold flag; no amount, no balance, no posting, no financial history)
++        CompanySchema.ChequeRepresentSetting.Table, CompanySchema.ChequeCycleTransition.Table, CompanySchema.ChequeStopMark.Table,   // company 0085 (cheque forward fix B; INERT and DEFAULT OFF: no amount, no balance, no posting, no financial history)
+         CompanySchema.MigrationStage.Table, CompanySchema.MigrationStageEvent.Table, CompanySchema.MigrationDutyProfileRequest.Table, CompanySchema.MigrationDutyProfileVersion.Table,   // company 0083 (Phase 3.27 M4b migration stage persistence; INERT, apply and accept refused by the database; no amount, no balance, no posting, no financial history)
+         CompanySchema.FxRateSource.Table, CompanySchema.FxRateKind.Table, CompanySchema.FxSourcedRate.Table, CompanySchema.FxAccountClassification.Table,   // company 0081
+         CompanySchema.RecurringTemplate.Table, CompanySchema.RecurringRunSkip.Table,   // company 0079
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
+index b5c46a949..a1848a437 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
+@@ -50,8 +50,8 @@ public class CompanySchemaTests
+     {
+         var system = MigrationScript.LoadEmbedded();
+         var company = MigrationScript.LoadEmbeddedCompany();
+-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], system.Select(s => s.Version));
+-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], company.Select(s => s.Version));
++        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49], system.Select(s => s.Version));
++        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85], company.Select(s => s.Version));
+         Assert.DoesNotContain(system, s => s.Name.Contains("identity"));
+         Assert.DoesNotContain(company, s => s.Name.Contains("registry"));
+     }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationAnalystPresetTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationAnalystPresetTests.cs
+new file mode 100644
+index 000000000..fc1d5230d
+--- /dev/null
++++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationAnalystPresetTests.cs
+@@ -0,0 +1,50 @@
++using System.Text.RegularExpressions;
++using Hasm.Infrastructure.Access;
++using Hasm.Infrastructure.SystemDatabase;
++
++namespace Hasm.Infrastructure.Tests;
++
++/// <summary>
++/// M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659): the Migration Analyst preset (system migration 0049). One permission, privileged, granted to nobody, Company Administrator not widened;
++/// the definition and the migration text agree. Nothing here activates a migration duty (D-214).
++/// </summary>
++public class MigrationAnalystPresetTests
++{
++    private static IReadOnlySet<string> Of(Guid id) => PresetRoles.Definitions[id].Permissions;
++
++    [Fact]
++    public void The_analyst_holds_exactly_the_analyze_code()
++    {
++        Assert.Equal("5c1b0f6e-0000-4a00-8000-00000000000e", PresetRoles.MigrationAnalystId.ToString());
++        Assert.Equal("migration-analyst", PresetRoles.Definitions[PresetRoles.MigrationAnalystId].Key);
++        Assert.Equal(["company.migration.analyze"], Of(PresetRoles.MigrationAnalystId).ToArray());
++        Assert.Equal(PresetRoles.Definitions.Count, PresetRoles.Definitions.Keys.Distinct().Count());
++        Assert.Equal(PresetRoles.Definitions.Count, PresetRoles.Definitions.Values.Select(v => v.Key).Distinct().Count());
++    }
++
++    [Fact]
++    public void The_preset_is_privileged_and_only_it_holds_the_code_and_the_administrator_is_not_widened()
++    {
++        Assert.True(PrivilegedAccess.IsPrivilegedRole(PresetRoles.MigrationAnalystId, Of(PresetRoles.MigrationAnalystId)));
++        Assert.DoesNotContain("company.migration.analyze", Of(PresetRoles.CompanyAdministratorId));
++        Assert.Equal(PresetRoles.MigrationAnalystId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains("company.migration.analyze")).Key);
++    }
++
++    [Fact]
++    public void The_migration_seeds_exactly_the_definition_assigns_nobody_and_touches_no_other_role()
++    {
++        var script = MigrationScript.LoadEmbedded().Single(s => s.Version == 49);
++        Assert.Equal("0049_migration_analyst_preset.sql", script.Name);
++        var sql = Regex.Replace(script.Sql, "--[^\n]*", "");
++        var seeded = Regex.Matches(sql, @"\('([0-9a-f-]{36})', '([a-z.]+)'\)").Select(m => (Role: m.Groups[1].Value, Code: m.Groups[2].Value)).ToList();
++        Assert.Equal([(PresetRoles.MigrationAnalystId.ToString(), "company.migration.analyze")], seeded);
++        Assert.Equal(2, Regex.Matches(sql, @"\bINSERT\s+INTO\b").Count);
++        Assert.DoesNotMatch(@"\b(UPDATE|DELETE|DROP|GRANT|CREATE|TRUNCATE)\b", sql);
++        Assert.Contains("'migration-analyst', 'Migration Analyst', true", sql);
++        Assert.Equal(2, Regex.Matches(sql, @"\bDISABLE TRIGGER\b").Count);
++        Assert.Equal(2, Regex.Matches(sql, @"\bENABLE TRIGGER\b").Count);
++        var entry = Assert.Single(MigrationGuard.ApprovedTriggerSwitches, a => a.Version == 49);
++        Assert.Equal((MigrationSet.System, script.Name, script.Checksum), (entry.Set, entry.Name, entry.Checksum));
++        Assert.Equal(["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"], entry.Triggers);
++    }
++}
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+index 2096f160d..111941840 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+@@ -577,6 +577,7 @@ public class MigrationGuardTests
+                 "0027_company_customer_groups.sql:f_4fab1a41", "0027_company_customer_groups.sql:f_86f87c19",
+                 "0029_company_commercial_approval.sql:f_7d3cbe20", "0029_company_commercial_approval.sql:f_bc72c55d",
+                 "0061_company_tracking_reassignment.sql:f_b19bfe10",   // owner decision D-485 (OQ-7 option (a)): the ONE entry guard function of migration 0056, replaced by 0061 (independent security and database-integrity review)
++                "0085_company_cheque_represent_outgoing_states.sql:f_35a92cd5", "0085_company_cheque_represent_outgoing_states.sql:f_a2f1151a", "0085_company_cheque_represent_outgoing_states.sql:f_de1c4b3e",
+             },
+             allowed.Select(a => $"{a.Migration}:{a.Function}").Order(StringComparer.Ordinal));
+     }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationTriggerSwitchAllowlistTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationTriggerSwitchAllowlistTests.cs
+index 83b5391f9..f3ff217ef 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/MigrationTriggerSwitchAllowlistTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationTriggerSwitchAllowlistTests.cs
+@@ -41,7 +41,8 @@ public class MigrationTriggerSwitchAllowlistTests
+         "0034_company_mfa_policy.sql",
+         "0036_cash_account_presets.sql",   // X4-PRESET-ROLE: the first approved NEW use
+         "0041_commercial_document_closer.sql",   // X4-PRESET-ROLE (D-254): the short-close preset (D-201); renumbered with its allowlist entry if the merge order changes
+-        "0046_cash_approver_preset.sql"   // PA-7 (owner-authorized 2026-12-11): the Cash Approver preset
++        "0046_cash_approver_preset.sql",   // PA-7 (owner-authorized 2026-12-11): the Cash Approver preset
++        "0049_migration_analyst_preset.sql"   // M2b (D-640/D-659): the Migration Analyst preset
+     ];
+ 
+     private static IReadOnlyList<MigrationScript> System_ => MigrationScript.LoadEmbedded();
+@@ -65,7 +66,7 @@ public class MigrationTriggerSwitchAllowlistTests
+     public void The_allowlist_is_exactly_the_embedded_migrations_that_use_the_pattern_with_their_real_checksums_and_triggers()
+     {
+         var allowed = MigrationGuard.ApprovedTriggerSwitches;
+-        Assert.Equal(29, allowed.Count);
++        Assert.Equal(30, allowed.Count);
+         Assert.All(allowed, a => Assert.Equal(MigrationSet.System, a.Set));
+         Assert.Equal(Pinned.Order(StringComparer.Ordinal), allowed.Select(a => a.Name).Order(StringComparer.Ordinal));
+         Assert.Contains("0034_company_mfa_policy.sql", Pinned);
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs b/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs
+index a3b72772b..8ad206081 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs
+@@ -132,7 +132,7 @@ public class PrivilegedAccessTests
+             Assert.False(c.TryGet(code, out _), code);
+         // no preset holds any of them and the Company Administrator is not widened
+         foreach (var code in new[] { "company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.exchangerates.closing.approve", "company.backdatedposting.override" })
+-            Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
++            Assert.DoesNotContain(PresetRoles.Definitions.Where(d => d.Key != PresetRoles.MigrationAnalystId), d => d.Value.Permissions.Contains(code));   // the Migration Analyst (system migration 0049) holds analyze only
+     }
+ 
+     [Fact]
+diff --git a/tools/schema/company-0071-cheque-register.cjs b/tools/schema/company-0071-cheque-register.cjs
+index 6a25d15ab..06063c804 100644
+--- a/tools/schema/company-0071-cheque-register.cjs
++++ b/tools/schema/company-0071-cheque-register.cjs
+@@ -269,6 +269,7 @@ function existingNames() {
+       const p = path.join(dir, e.name);
+       if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
+       if (/\d{4}_company_cheque_register\.sql$/.test(p) || p === outCs) continue;
++      if (/_company_cheque_represent_outgoing_states\.sql$|CompanySchema\.ChequeRepresentOutgoing\.cs$/.test(p)) continue;   // a later migration (0085, cheque forward fix B): it REFERENCES the names of this one
+       if (!/\.(sql|cs)$/.test(e.name)) continue;
+       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
+     }
+diff --git a/tools/schema/company-0085-cheque-represent-outgoing-states.cjs b/tools/schema/company-0085-cheque-represent-outgoing-states.cjs
+new file mode 100644
+index 000000000..fdd3848a5
+--- /dev/null
++++ b/tools/schema/company-0085-cheque-represent-outgoing-states.cjs
+@@ -0,0 +1,249 @@
++#!/usr/bin/env node
++// Deterministic generator for the company migration "cheque forward fix B" (Phase 3.19; Q-CASH-005 re-presentation after return, Q-CASH-006 outgoing Returned and Stopped).
++// Design: docs/strategy/mig/final/company-tail/cheque-b-design/DESIGN.md. Companion stub: ../0084-cheque-represent-outgoing-states.DRAFT-NOT-READY.md (old number 0084).
++// STATUS (this comment is outside the SQL template): CANDIDATE INPUT, not authorized, not reviewed, never run against PostgreSQL. Number 0085 is PROVISIONAL (final number by merge order, docs/INTEGRATION-STATUS.md).
++// To use it, copy it as tools/schema/company-0085-cheque-represent-outgoing-states.cjs (protected path, owner authorization required) and run: node tools/schema/company-0085-cheque-represent-outgoing-states.cjs --write | --check
++// NOTE: like the 0044, 0045, 0049, 0066, 0067, 0069, 0071 and 0074 functions, the guard functions are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds no CREATE and no TEMP
++// privilege (CompanyRuntimePrivileges reports a violation otherwise).
++const { run } = require("./lib-b6-generator.cjs");
++const S = "{{ChequeRepresentSetting}}", Y = "{{ChequeCycleTransition}}", M = "{{ChequeStopMark}}";
++const s = (n) => `{{ChequeRepresentSetting.${n}}}`, y = (n) => `{{ChequeCycleTransition.${n}}}`, m = (n) => `{{ChequeStopMark.${n}}}`;
++const C = (n) => `[[Cheque.${n}]]`, T = (n) => `[[ChequeTransition.${n}]]`, R = (n) => `[[ChequeRule.${n}]]`;
++const CHEQUE = C("Table"), OLDLOG = T("Table"), RULE = R("FnCanTransition");
++const txt = (c, max) => `char_length(btrim(${c})) BETWEEN 1 AND ${max} AND ${c} !~ '[[:cntrl:]]' AND ${c} = btrim(${c})`;
++run({
++  defaultNumber: "0085", slug: "cheque_represent_outgoing_states", csName: "ChequeRepresentOutgoing", mapName: "ChequeRepresentOutgoingMap", seed: "hasm.company.cheque-represent-outgoing.v1:",
++  title: "cheque re-presentation and outgoing Returned/Stopped (Phase 3.19 forward fix B)",
++  template: (MIGRATION) => `-- Migration ${MIGRATION}: cheque forward fix B (Phase 3.19; Q-CASH-005 re-presentation of a returned incoming cheque, Q-CASH-006 outgoing Returned and Stopped). Forward-only. THREE new tables, new guard functions and triggers, and the CREATE OR REPLACE of EXACTLY THREE
++-- functions of company 0071 (the allowlist entries of MigrationSafety/ApprovedFunctionReplacements.cs, each bound to the checksum of this file): the rule function ${R("FnCanTransition")}, the cheque row guard ${C("FnGuard")} and the commit-time consistency function ${R("FnCheckConsistent")}.
++-- NO constraint, index, column or trigger of 0071 is removed or changed (the migration guard has no allow path for that): the register state CHECK (0..5), the log CHECK (from 0..4, to 1..5) and the log unique index (cheque, from state) are left as they are, so
++--   * outgoing Returned reuses the existing state 4 (outgoing 0 to 4, bank refused; a reason is mandatory, enforced by an ADDITIVE trigger on the 0071 log);
++--   * Stopped (outgoing reversal before presentation) is the existing state 5 Cancelled PLUS a mandatory, append-only stop mark with a reason, written in the transaction of the cancellation (owner question U1: a separate numeric state would need an allow path for removing a constraint);
++--   * a re-presented cheque (incoming 4 to 0) leaves Portfolio again, which the 0071 log cannot record (unique cheque + from state): from the first re-presentation on, EVERY transition of that cheque is recorded in the new cycle transition log (sequence number, cycle number), and the 0071 log is frozen for it by an additive trigger.
++-- DEFAULT OFF, FAIL CLOSED: a transition into Portfolio is accepted only while the NEWEST row of the per-company re-presentation setting says enabled; the setting table starts EMPTY (empty means disabled), an ENABLED version needs a legal validation reference (RP-04), an approver other than
++-- the recorder AND a cap of 1 to 100 re-presentations (no 'unlimited': the cycle number is bounded at 101 by the log CHECK, so an uncapped cheque could be stranded; owner question O4 fixes the value), and the guard stamps the setting version it relied on. Nothing is seeded and nothing writes these tables in production (INERT).
++-- RACE (accepted, documented): the setting is read at READ COMMITTED after the cheque row lock; a disabling version committed while a re-presentation is in flight does not stop that one transaction, which stamps the older (enabled) version it relied on (auditable). Disabling is prospective.
++-- NOTHING POSTS: no journal entry, no stock effect, no receivable, payable or bank movement is written or read by anything here; "reversing the return entries per policy" is NOT implemented (posting is closed, D-214, D-618; owner question U4).
++-- Runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT and INSERT on the three new tables; never UPDATE, DELETE or TRUNCATE).
++-- Cheque identity (company 0083) is NOT touched: no identity column, the unique index of 0071 and the immutable-column list are copied word for word into the replaced row guard. If 0083 replaces that guard first, this file must be regenerated on top of the 0083 body (DESIGN section 5).
++-- Opaque physical names (D-029) generated deterministically by tools/schema/company-0085-cheque-represent-outgoing-states.cjs (logical dictionary: CompanySchema.ChequeRepresentOutgoing.cs). Do not edit by hand: re-run the generator.
++
++-- RULE FUNCTION (replaces 0071, structural graph only, the SQL twin of C# ChequeStateMachine with re-presentation allowed): 0071 plus incoming 4 to 0 and outgoing 0 to 4. Whether 4 to 0 is ALLOWED is not decidable in an IMMUTABLE function: the setting is read by the cycle log guard below.
++CREATE OR REPLACE FUNCTION ${R("FnCanTransition")}(dir smallint, from_state smallint, to_state smallint) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
++    SELECT CASE dir
++        WHEN 1 THEN (from_state = 0 AND to_state IN (1, 5)) OR (from_state = 1 AND to_state IN (2, 3, 4)) OR (from_state = 2 AND to_state IN (3, 4)) OR (from_state = 4 AND to_state = 0)
++        WHEN 2 THEN from_state = 0 AND to_state IN (3, 4, 5)
++        ELSE false END
++$$;
++
++-- RE-PRESENTATION SETTING (versioned, append-only, contiguous from 1; the newest version is in force; no row means disabled).
++CREATE TABLE ${S} (
++    ${s("Version")} bigint NOT NULL,
++    ${s("Enabled")} boolean NOT NULL,
++    ${s("LegalValidationReference")} varchar(500) NULL,
++    ${s("MaxRepresentCount")} smallint NULL,
++    ${s("RecordedBy")} uuid NOT NULL,
++    ${s("ApprovedBy")} uuid NULL,
++    ${s("IdempotencyKey")} varchar(64) NOT NULL,
++    ${s("PayloadHash")} char(64) NOT NULL,
++    ${s("CreatedAtUtc")} timestamptz NOT NULL,
++    CONSTRAINT ${s("Pk")} PRIMARY KEY (${s("Version")}),
++    CONSTRAINT ${s("CkValues")} CHECK (${s("Version")} >= 1 AND char_length(${s("IdempotencyKey")}) BETWEEN 8 AND 64 AND ${s("PayloadHash")} ~ '^[0-9a-f]{64}$'
++        AND (${s("LegalValidationReference")} IS NULL OR (${txt(s("LegalValidationReference"), 500)}))
++        AND (${s("MaxRepresentCount")} IS NULL OR ${s("MaxRepresentCount")} BETWEEN 1 AND 100)
++        AND (NOT ${s("Enabled")} OR (${s("LegalValidationReference")} IS NOT NULL AND ${s("ApprovedBy")} IS NOT NULL AND ${s("ApprovedBy")} <> ${s("RecordedBy")} AND ${s("MaxRepresentCount")} IS NOT NULL))),
++    CONSTRAINT ${s("CkActors")} CHECK (${s("RecordedBy")} <> '00000000-0000-0000-0000-000000000000'::uuid AND (${s("ApprovedBy")} IS NULL OR ${s("ApprovedBy")} <> '00000000-0000-0000-0000-000000000000'::uuid))
++);
++CREATE UNIQUE INDEX ${s("UqIdempotency")} ON ${S} (${s("RecordedBy")}, ${s("IdempotencyKey")});
++
++CREATE FUNCTION ${s("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    last_version bigint;
++BEGIN
++    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'cheque re-presentation setting versions are append-only'; END IF;
++    SELECT COALESCE(max(v.${s("Version")}), 0) INTO last_version FROM ${S} v;
++    IF NEW.${s("Version")} <> last_version + 1 THEN RAISE EXCEPTION 'cheque re-presentation setting versions are contiguous'; END IF;
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER ${s("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnGuard")}();
++CREATE TRIGGER ${s("TrTruncate")} BEFORE TRUNCATE ON ${S} FOR EACH STATEMENT EXECUTE FUNCTION ${s("FnGuard")}();
++REVOKE ALL ON TABLE ${S} FROM PUBLIC;
++
++-- CYCLE TRANSITION LOG (append-only): every transition of a cheque from its first re-presentation on (the row leaving Returned for Portfolio is the first). seq_no is the gapless per-cheque order; cycle_no is 1 plus the number of EARLIER re-presentations
++-- (the row 4 to 0 of cycle k is the last row of cycle k); a state is left at most once per cycle. A re-presentation row needs a reason and records the setting version the guard relied on.
++CREATE TABLE ${Y} (
++    ${y("Id")} uuid NOT NULL,
++    ${y("ChequeId")} uuid NOT NULL,
++    ${y("SeqNo")} bigint NOT NULL,
++    ${y("CycleNo")} smallint NOT NULL,
++    ${y("FromState")} smallint NOT NULL,
++    ${y("ToState")} smallint NOT NULL,
++    ${y("IdempotencyKey")} varchar(64) NOT NULL,
++    ${y("PayloadHash")} char(64) NOT NULL,
++    ${y("ActorId")} uuid NOT NULL,
++    ${y("OccurredAtUtc")} timestamptz NOT NULL,
++    ${y("Reason")} varchar(500) NULL,
++    ${y("SettingVersion")} bigint NULL,
++    ${y("TxId")} bigint NOT NULL,
++    CONSTRAINT ${y("Pk")} PRIMARY KEY (${y("Id")}),
++    CONSTRAINT ${y("FkCheque")} FOREIGN KEY (${y("ChequeId")}) REFERENCES ${CHEQUE} (${C("Id")}),
++    CONSTRAINT ${y("FkSetting")} FOREIGN KEY (${y("SettingVersion")}) REFERENCES ${S} (${s("Version")}),
++    CONSTRAINT ${y("CkValues")} CHECK (${y("SeqNo")} >= 1 AND ${y("CycleNo")} BETWEEN 1 AND 101 AND ${y("FromState")} BETWEEN 0 AND 4 AND ${y("ToState")} BETWEEN 0 AND 5 AND ${y("FromState")} <> ${y("ToState")}
++        AND ((${y("FromState")} = 4 AND ${y("ToState")} = 0) OR (${y("FromState")} BETWEEN 0 AND 2 AND ${y("ToState")} BETWEEN 1 AND 5))
++        AND char_length(${y("IdempotencyKey")}) BETWEEN 8 AND 64 AND ${y("PayloadHash")} ~ '^[0-9a-f]{64}$'
++        AND (${y("Reason")} IS NULL OR (${txt(y("Reason"), 500)}))
++        AND ((${y("ToState")} = 0 AND ${y("Reason")} IS NOT NULL AND ${y("SettingVersion")} IS NOT NULL) OR (${y("ToState")} <> 0 AND ${y("SettingVersion")} IS NULL))),
++    CONSTRAINT ${y("UqSeq")} UNIQUE (${y("ChequeId")}, ${y("SeqNo")}),
++    CONSTRAINT ${y("UqCycleFrom")} UNIQUE (${y("ChequeId")}, ${y("CycleNo")}, ${y("FromState")}),
++    CONSTRAINT ${y("UqIdempotency")} UNIQUE (${y("ChequeId")}, ${y("IdempotencyKey")})
++);
++CREATE INDEX ${y("IxCheque")} ON ${Y} (${y("ChequeId")});
++
++CREATE FUNCTION ${y("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    dir smallint; cur smallint; cnt bigint; reps bigint; ver bigint; en boolean; maxrep smallint;
++BEGIN
++    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'cheque cycle transition records are append-only'; END IF;
++    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'cheque transitions are written at READ COMMITTED only'; END IF;
++    SELECT c.${C("Direction")}, c.${C("State")} INTO dir, cur FROM ${CHEQUE} c WHERE c.${C("Id")} = NEW.${y("ChequeId")} FOR UPDATE;
++    IF NOT FOUND THEN RAISE EXCEPTION 'the cheque does not exist'; END IF;
++    IF cur <> NEW.${y("FromState")} THEN RAISE EXCEPTION 'the transition does not leave the current state of the cheque'; END IF;
++    IF NOT ${RULE}(dir, NEW.${y("FromState")}, NEW.${y("ToState")}) THEN RAISE EXCEPTION 'illegal cheque state transition'; END IF;
++    IF EXISTS (SELECT 1 FROM ${OLDLOG} o WHERE o.${T("ChequeId")} = NEW.${y("ChequeId")} AND o.${T("IdempotencyKey")} = NEW.${y("IdempotencyKey")}) THEN RAISE EXCEPTION 'the idempotency key was already used by a transition of this cheque in the original log'; END IF;
++    SELECT count(*), count(*) FILTER (WHERE t.${y("ToState")} = 0) INTO cnt, reps FROM ${Y} t WHERE t.${y("ChequeId")} = NEW.${y("ChequeId")};
++    IF NEW.${y("SeqNo")} <> cnt + 1 THEN RAISE EXCEPTION 'cheque cycle transition numbers are gapless'; END IF;
++    IF NEW.${y("CycleNo")} <> reps + 1 THEN RAISE EXCEPTION 'the cycle number is one plus the number of earlier re-presentations'; END IF;
++    IF NEW.${y("ToState")} = 0 THEN
++        SELECT v.${s("Version")}, v.${s("Enabled")}, v.${s("MaxRepresentCount")} INTO ver, en, maxrep FROM ${S} v ORDER BY v.${s("Version")} DESC LIMIT 1;
++        IF NOT FOUND OR NOT en THEN RAISE EXCEPTION 're-presentation of returned cheques is not enabled for this company'; END IF;
++        IF maxrep IS NULL OR reps + 1 > maxrep THEN RAISE EXCEPTION 'the maximum number of re-presentations of a cheque is reached'; END IF;
++        NEW.${y("SettingVersion")} := ver;
++    ELSE
++        IF reps = 0 THEN RAISE EXCEPTION 'a first-cycle transition is recorded in the original cheque transition log'; END IF;
++    END IF;
++    NEW.${y("TxId")} := txid_current();
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER ${y("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${Y} FOR EACH ROW EXECUTE FUNCTION ${y("FnGuard")}();
++CREATE TRIGGER ${y("TrTruncate")} BEFORE TRUNCATE ON ${Y} FOR EACH STATEMENT EXECUTE FUNCTION ${y("FnGuard")}();
++REVOKE ALL ON TABLE ${Y} FROM PUBLIC;
++
++-- ADDITIVE trigger on the 0071 log (no function of 0071 is replaced for this): after the first re-presentation the 0071 log takes no more rows for that cheque (its unique index would let some slip through; they would escape the cycle numbering), and an
++-- OUTGOING Returned (0 to 4) needs a reason (the note). The cheque row is locked first, like every guard of the register.
++CREATE FUNCTION ${y("FnOldLogFreeze")}() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    dir smallint;
++BEGIN
++    SELECT c.${C("Direction")} INTO dir FROM ${CHEQUE} c WHERE c.${C("Id")} = NEW.${T("ChequeId")} FOR UPDATE;
++    IF NOT FOUND THEN RETURN NEW; END IF;
++    IF EXISTS (SELECT 1 FROM ${Y} t WHERE t.${y("ChequeId")} = NEW.${T("ChequeId")}) THEN RAISE EXCEPTION 'after a re-presentation every transition is recorded in the cheque cycle transition log'; END IF;
++    IF dir = 2 AND NEW.${T("ToState")} = 4 AND NEW.${T("Note")} IS NULL THEN RAISE EXCEPTION 'an outgoing returned transition needs a reason'; END IF;
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER ${y("TrOldLogFreeze")} BEFORE INSERT ON ${OLDLOG} FOR EACH ROW EXECUTE FUNCTION ${y("FnOldLogFreeze")}();
++
++-- CHEQUE row guard (replaces 0071, the same body word for word except the last check): a state change needs a transition record of THIS transaction in the 0071 log OR the NEWEST row of the cycle log (it must be the newest, review N-H1: in a transaction that spans several cycles any earlier row with the same
++-- from and to would otherwise license a register change that has no row of its own; each transition is therefore the row first and the register change immediately after it).
++CREATE OR REPLACE FUNCTION ${C("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    IF TG_OP = 'INSERT' THEN
++        IF NEW.${C("State")} <> 0 OR NEW.${C("Revision")} <> 1 THEN RAISE EXCEPTION 'a new cheque starts in the portfolio state at revision 1'; END IF;
++        RETURN NEW;
++    END IF;
++    IF TG_OP <> 'UPDATE' THEN RAISE EXCEPTION 'cheque register rows are never removed'; END IF;
++    IF NEW.${C("Id")} IS DISTINCT FROM OLD.${C("Id")} OR NEW.${C("Direction")} IS DISTINCT FROM OLD.${C("Direction")} OR NEW.${C("BranchId")} IS DISTINCT FROM OLD.${C("BranchId")}
++       OR NEW.${C("BankName")} IS DISTINCT FROM OLD.${C("BankName")} OR NEW.${C("ChequeNumber")} IS DISTINCT FROM OLD.${C("ChequeNumber")} OR NEW.${C("PartyId")} IS DISTINCT FROM OLD.${C("PartyId")}
++       OR NEW.${C("CurrencyCode")} IS DISTINCT FROM OLD.${C("CurrencyCode")} OR NEW.${C("Amount")} IS DISTINCT FROM OLD.${C("Amount")} OR NEW.${C("IssueDate")} IS DISTINCT FROM OLD.${C("IssueDate")}
++       OR NEW.${C("DueDate")} IS DISTINCT FROM OLD.${C("DueDate")} OR NEW.${C("IdempotencyKey")} IS DISTINCT FROM OLD.${C("IdempotencyKey")} OR NEW.${C("PayloadHash")} IS DISTINCT FROM OLD.${C("PayloadHash")}
++       OR NEW.${C("CreatedBy")} IS DISTINCT FROM OLD.${C("CreatedBy")} OR NEW.${C("CreatedAtUtc")} IS DISTINCT FROM OLD.${C("CreatedAtUtc")} THEN
++        RAISE EXCEPTION 'only the state of a registered cheque changes';
++    END IF;
++    IF NEW.${C("Revision")} <> OLD.${C("Revision")} + 1 THEN RAISE EXCEPTION 'a cheque state change advances the revision by exactly one'; END IF;
++    IF NOT ${RULE}(OLD.${C("Direction")}, OLD.${C("State")}, NEW.${C("State")}) THEN RAISE EXCEPTION 'illegal cheque state transition'; END IF;
++    IF NOT (EXISTS (SELECT 1 FROM ${OLDLOG} t WHERE t.${T("ChequeId")} = OLD.${C("Id")} AND t.${T("FromState")} = OLD.${C("State")} AND t.${T("ToState")} = NEW.${C("State")} AND t.${T("TxId")} = txid_current())
++         OR EXISTS (SELECT 1 FROM ${Y} t WHERE t.${y("ChequeId")} = OLD.${C("Id")} AND t.${y("FromState")} = OLD.${C("State")} AND t.${y("ToState")} = NEW.${C("State")} AND t.${y("TxId")} = txid_current()
++               AND t.${y("SeqNo")} = (SELECT max(u.${y("SeqNo")}) FROM ${Y} u WHERE u.${y("ChequeId")} = OLD.${C("Id")}))) THEN
++        RAISE EXCEPTION 'a cheque state changes only together with its transition record';
++    END IF;
++    RETURN NEW;
++END;
++$$;
++
++-- COMMIT-TIME CONSISTENCY (replaces 0071; the first-cycle branch is the old body unchanged): the revision equals the number of rows of BOTH logs plus one; without cycle rows the state is the target of the newest 0071 row (or Portfolio without any row);
++-- with cycle rows the first cycle ended in Returned, the cycle sequence has no gap, it is a CONTINUOUS CHAIN (the first row leaves Returned, every row leaves the state the previous row entered; review N-H1) and the state is the target of the newest cycle row.
++CREATE OR REPLACE FUNCTION ${R("FnCheckConsistent")}(cid uuid) RETURNS void LANGUAGE plpgsql AS $$
++DECLARE
++    cur smallint; rev bigint; n bigint; k bigint; newest smallint; lastold smallint; maxseq bigint;
++BEGIN
++    SELECT c.${C("State")}, c.${C("Revision")} INTO cur, rev FROM ${CHEQUE} c WHERE c.${C("Id")} = cid;
++    IF NOT FOUND THEN RAISE EXCEPTION 'a cheque transition names no cheque'; END IF;
++    SELECT count(*) INTO n FROM ${OLDLOG} t WHERE t.${T("ChequeId")} = cid;
++    SELECT count(*), COALESCE(max(t.${y("SeqNo")}), 0) INTO k, maxseq FROM ${Y} t WHERE t.${y("ChequeId")} = cid;
++    IF rev <> n + k + 1 THEN RAISE EXCEPTION 'the cheque revision does not match its transition log'; END IF;
++    IF k = 0 THEN
++        IF n = 0 THEN
++            IF cur <> 0 THEN RAISE EXCEPTION 'a cheque without a transition record is in the portfolio state'; END IF;
++        ELSE
++            SELECT t.${T("ToState")} INTO newest FROM ${OLDLOG} t WHERE t.${T("ChequeId")} = cid ORDER BY t.${T("FromState")} DESC LIMIT 1;
++            IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
++        END IF;
++    ELSE
++        SELECT t.${T("ToState")} INTO lastold FROM ${OLDLOG} t WHERE t.${T("ChequeId")} = cid ORDER BY t.${T("FromState")} DESC LIMIT 1;
++        IF lastold IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'a re-presented cheque did not leave its first cycle in the returned state'; END IF;
++        IF maxseq <> k THEN RAISE EXCEPTION 'the cheque cycle transition log has a gap'; END IF;
++        IF NOT EXISTS (SELECT 1 FROM ${Y} t WHERE t.${y("ChequeId")} = cid AND t.${y("SeqNo")} = 1 AND t.${y("FromState")} = 4) THEN RAISE EXCEPTION 'the cheque cycle transition log does not start at the returned state'; END IF;
++        IF EXISTS (SELECT 1 FROM ${Y} t JOIN ${Y} p ON p.${y("ChequeId")} = t.${y("ChequeId")} AND p.${y("SeqNo")} = t.${y("SeqNo")} - 1 WHERE t.${y("ChequeId")} = cid AND t.${y("FromState")} <> p.${y("ToState")}) THEN RAISE EXCEPTION 'the cheque cycle transition log is not a continuous chain'; END IF;
++        SELECT t.${y("ToState")} INTO newest FROM ${Y} t WHERE t.${y("ChequeId")} = cid ORDER BY t.${y("SeqNo")} DESC LIMIT 1;
++        IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
++    END IF;
++END;
++$$;
++CREATE FUNCTION ${y("FnCommit")}() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    PERFORM ${R("FnCheckConsistent")}(NEW.${y("ChequeId")});
++    RETURN NULL;
++END;
++$$;
++CREATE CONSTRAINT TRIGGER ${y("TrCommit")} AFTER INSERT ON ${Y} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${y("FnCommit")}();
++
++-- STOP MARK (append-only, one per cheque): the annotation that makes an OUTGOING cancellation a Stopped one (reversal before presentation). The state stays 5; the mark needs a reason and the cancellation (0 to 5) in the SAME transaction.
++-- No legal condition of a stop payment is encoded (owner question U5).
++CREATE TABLE ${M} (
++    ${m("ChequeId")} uuid NOT NULL,
++    ${m("Reason")} varchar(500) NOT NULL,
++    ${m("ActorId")} uuid NOT NULL,
++    ${m("OccurredAtUtc")} timestamptz NOT NULL,
++    CONSTRAINT ${m("Pk")} PRIMARY KEY (${m("ChequeId")}),
++    CONSTRAINT ${m("FkCheque")} FOREIGN KEY (${m("ChequeId")}) REFERENCES ${CHEQUE} (${C("Id")}),
++    CONSTRAINT ${m("CkValues")} CHECK (${txt(m("Reason"), 500)})
++);
++CREATE FUNCTION ${m("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
++DECLARE
++    dir smallint; cur smallint;
++BEGIN
++    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'cheque stop marks are append-only'; END IF;
++    SELECT c.${C("Direction")}, c.${C("State")} INTO dir, cur FROM ${CHEQUE} c WHERE c.${C("Id")} = NEW.${m("ChequeId")} FOR UPDATE;
++    IF NOT FOUND THEN RAISE EXCEPTION 'the cheque does not exist'; END IF;
++    IF dir <> 2 OR cur <> 5 THEN RAISE EXCEPTION 'a stop mark belongs to a cancelled outgoing cheque'; END IF;
++    IF NOT EXISTS (SELECT 1 FROM ${OLDLOG} t WHERE t.${T("ChequeId")} = NEW.${m("ChequeId")} AND t.${T("FromState")} = 0 AND t.${T("ToState")} = 5 AND t.${T("TxId")} = txid_current()) THEN
++        RAISE EXCEPTION 'a stop mark is written in the transaction of the cancellation';
++    END IF;
++    RETURN NEW;
++END;
++$$;
++CREATE TRIGGER ${m("TrRow")} BEFORE INSERT OR UPDATE OR DELETE ON ${M} FOR EACH ROW EXECUTE FUNCTION ${m("FnGuard")}();
++CREATE TRIGGER ${m("TrTruncate")} BEFORE TRUNCATE ON ${M} FOR EACH STATEMENT EXECUTE FUNCTION ${m("FnGuard")}();
++-- a stop mark kept after a rollback to a savepoint of the cancellation would leave a mark on a cheque that is not cancelled: checked at COMMIT
++CREATE FUNCTION ${m("FnCommit")}() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    IF NOT EXISTS (SELECT 1 FROM ${CHEQUE} c WHERE c.${C("Id")} = NEW.${m("ChequeId")} AND c.${C("State")} = 5 AND c.${C("Direction")} = 2) THEN RAISE EXCEPTION 'a stop mark belongs to a cancelled outgoing cheque'; END IF;
++    RETURN NULL;
++END;
++$$;
++CREATE CONSTRAINT TRIGGER ${m("TrCommit")} AFTER INSERT ON ${M} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${m("FnCommit")}();
++REVOKE ALL ON TABLE ${M} FROM PUBLIC;
++`
++});
+diff --git a/tools/schema/system-0049-migration-analyst-preset.cjs b/tools/schema/system-0049-migration-analyst-preset.cjs
+new file mode 100644
+index 000000000..1e6592094
+--- /dev/null
++++ b/tools/schema/system-0049-migration-analyst-preset.cjs
+@@ -0,0 +1,52 @@
++#!/usr/bin/env node
++// PREPARED GENERATOR DRAFT (final numbering D-659 / FINAL-NUMBERING-2026-12-15.md: system 0049; NOT authorized, NOT under tools/schema, NOT wired into CI): deterministic generator for SYSTEM migration 0049, the Migration Analyst preset
++// (Phase 3.27 slice M2b; owner decisions 2026-12-15: OQ-2 option (a) dedicated PRIVILEGED preset, no Company Administrator widening, no auto-grant, generator and --check required).
++// Pattern: tools/schema/system-0046-cash-approver-preset.cjs (D-254 Option A). SINGLE SOURCE: the SQL template below. The migration creates NO new physical names (one role row and one
++// permission row in the existing role tables), so names are the existing dictionary entries of SystemSchema.cs, written [[Entity.Name]] and resolved here; no C# dictionary file is generated.
++// To be copied (protected path, owner authorization) to tools/schema/system-0049-migration-analyst-preset.cjs, unchanged except that nothing else is needed: ROOT is found by walking up to src/backend.
++// Usage:  node system-0049-migration-analyst-preset.cjs --write | --check | --print   (--print writes the bytes to stdout; --write/--check use the real Migrations path; the draft run uses --print only)
++const fs = require("fs");
++const path = require("path");
++
++const MIGRATION_FILE = "0049_migration_analyst_preset.sql";   // number 0049 is FINAL per D-659 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md); renumbering changes the header text and the hash
++const ROLE_ID = "5c1b0f6e-0000-4a00-8000-00000000000e";   // series: 01-08 presets, 09 reserved, 0a/0b cash accounts, 0c short-close, 0d cash approver; 0e is the next free id (verified: no other use in src)
++const CODES = ["company.migration.analyze"];
++let root = __dirname;
++while (!fs.existsSync(path.join(root, "src", "backend")) && path.dirname(root) !== root) root = path.dirname(root);
++const infra = path.join(root, "src", "backend", "Hasm.Infrastructure");
++const outSql = path.join(infra, "SystemDatabase", "Migrations", MIGRATION_FILE);
++
++const text = fs.readFileSync(path.join(infra, "SystemDatabase", "SystemSchema.cs"), "utf8");
++const EXISTING = new Map();
++for (const m of text.matchAll(/public static class (\w+)\s*\{([\s\S]*?)\n    \}/g))
++  for (const c of m[2].matchAll(/public const string (\w+) = "([tcfkr]_[0-9a-f]{8})";/g)) EXISTING.set(`${m[1]}.${c[1]}`, c[2]);
++const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unknown existing name " + key); return v; };
++
++const TEMPLATE = `-- Migration 0049 (CANDIDATE, final number per D-659 docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, NOT authorized, NOT applied; any renumbering changes this text and therefore its hash): the Migration Analyst preset (Phase 3.27 slice M2b).
++-- Migration Analyst: the ONE permission company.migration.analyze (run the READ-ONLY migration analysis: file validation, reference checks, control-account classification report, reconciliation report). It holds no other code.
++-- PRIVILEGED by the fail-closed reading of D-096 (the owner may decide otherwise), so mandatory MFA applies. NOT part of Company Administrator (which stays unwidened, D-254 Option A) and NOT assigned to anybody by this migration: no existing role and no existing user gains a permission.
++-- INERT: holding the code activates nothing but the read-only analysis; it posts nothing, creates no journal, no inventory movement and no balance (D-214 gate untouched). The prepare/approve/apply/accept and profile permissions of slice M4 are NOT part of this migration.
++-- Preset roles and their permissions are immutable through the application, so BOTH immutability triggers are paused for exactly this versioned change (a role row and its permission row are inserted), inside this transaction, and re-enabled before it ends
++-- (an entry of MigrationGuard.ApprovedTriggerSwitches binds this exact file by number, name and checksum). Forward-only: the loader refuses DROP. Generated by tools/schema/system-0049-migration-analyst-preset.cjs; do not edit by hand.
++ALTER TABLE [[Role.Table]] DISABLE TRIGGER [[Role.GuardTrigger]];
++ALTER TABLE [[RolePermission.Table]] DISABLE TRIGGER [[RolePermission.GuardTrigger]];
++
++INSERT INTO [[Role.Table]] ([[Role.Id]], [[Role.CompanyId]], [[Role.PresetKey]], [[Role.Name]], [[Role.IsActive]], [[Role.CreatedAtUtc]], [[Role.CreatedBy]], [[Role.UpdatedAtUtc]]) VALUES
++    ('${ROLE_ID}', NULL, 'migration-analyst', 'Migration Analyst', true, now(), NULL, now());
++
++INSERT INTO [[RolePermission.Table]] ([[RolePermission.RoleId]], [[RolePermission.Permission]]) VALUES
++${CODES.map((c) => `    ('${ROLE_ID}', '${c}')`).join(",\n")};
++
++ALTER TABLE [[Role.Table]] ENABLE TRIGGER [[Role.GuardTrigger]];
++ALTER TABLE [[RolePermission.Table]] ENABLE TRIGGER [[RolePermission.GuardTrigger]];
++`;
++
++const sql = TEMPLATE.replace(/\[\[([A-Za-z0-9.]+)\]\]/g, (_, k) => ext(k));
++const mode = process.argv[2];
++if (mode === "--print") { process.stdout.write(sql); }
++else if (mode === "--write") { fs.writeFileSync(outSql, sql); console.log("written"); }
++else if (mode === "--check") {
++  const ok = fs.existsSync(outSql) && fs.readFileSync(outSql, "utf8").replace(/\r\n/g, "\n") === sql;
++  if (!ok) { console.error("generated migration analyst preset migration differs from the committed file"); process.exit(1); }
++  console.log("migration analyst preset migration matches the generator");
++} else { console.error("usage: --print | --write | --check"); process.exit(2); }
