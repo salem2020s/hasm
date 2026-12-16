@@ -17,7 +17,7 @@ public sealed class MasterReadAuthorityAdapters(Func<Guid, Guid, CancellationTok
     /// <summary>The existing catalogue codes consulted.</summary>
     public sealed record Codes(string SalesAllBranches, string GrniAllSuppliers, string FxClosingRateRead, string RecurringRead)
     {
-        public static Codes Default { get; } = new(PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.ExchangeRatesView, "company.recurring.view");
+        public static Codes Default { get; } = new(PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.ExchangeRatesView, Recurring.Api.RecurringApiPermissions.View);
     }
 
     public MasterReadAuthorityAdapters(AccessService access, Codes? codes = null) : this((user, company, ct) => access.GetEffectivePermissionsAsync(user, company, ct), codes) { }

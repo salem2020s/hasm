@@ -94,6 +94,34 @@ public class MasterSalesReturnAdaptersTests
         Assert.Equal(20m, none.Net);
     }
 
+    [Fact]
+    public void A_line_whose_exact_discount_is_not_whole_in_minor_units_answers_null_and_is_never_rounded()
+    {
+        // P1: list 1.2345, 10 percent, quantity 3: gross 3.7035 is not representable, the approved posting derivation refuses it, so the return does too
+        Assert.Null(SalesReturnSnapshotMapper.Map(Read(Build(list: 1.2345m, discountPercent: 10m, qty: 3m)), 1, 0, 3m, 2));
+    }
+
+    [Fact]
+    public void A_zero_discount_line_has_discount_zero_by_the_approved_derivation_even_when_list_times_quantity_differs_from_the_rounded_net()
+    {
+        // P2: no discount percent: gross = net and discount = 0 (no derivation from the list price)
+        var read = Read(Build(list: 4.115m, discountPercent: 0m, qty: 3m));
+        Assert.Null(read.Failure);
+        var a = SalesReturnSnapshotMapper.Map(read, 1, 0, 3m, 2);
+        Assert.NotNull(a);
+        Assert.Equal(0m, a!.Discount);
+        Assert.Equal(read.Quote!.Pricing[0].LineNet, a.Net);
+    }
+
+    [Fact]
+    public void A_negative_derived_discount_and_a_read_carrying_both_a_quote_and_a_failure_answer_null()
+    {
+        var ok = Read(Build());
+        var bad = ok.Quote! with { Pricing = [ok.Quote.Pricing[0] with { ListUnitPrice = 1m }] };   // gross 2 < net 18 with a 10 percent discount: discount would be negative
+        Assert.Null(SalesReturnSnapshotMapper.Map(new SealedQuoteRead(bad, null), 1, 0, 2m, 2));
+        Assert.Null(SalesReturnSnapshotMapper.Map(new SealedQuoteRead(ok.Quote, SealedQuoteReader.Unreadable), 1, 0, 2m, 2));   // P5: a failure always wins
+    }
+
     private static SalesReturnFactsSource Source(SalesReturnAmounts? snapshot, IReadOnlyList<SalesLotFact>? lots, Guid company, Guid doc, Guid item)
     {
         var original = new SalesReturnOriginal(doc, 1, Guid.NewGuid(), "JOD", true, 2m, 0m, true);

@@ -11,7 +11,7 @@ Base: origin/local/lb-next 065c7c27, then MERGED origin/local/lb-next @ 3a741ace
 ## Per-item status
 | Item | Status |
 |---|---|
-| N-8 adapters (tracking facts, return facts incl. ReadLots, fulfilment reader, 4 all-scope/actor authorities, company-bound FX approval holder) | DONE, committed (docs: N8.md). Null-never-zero proved by 13 unit tests in `MasterSalesReturnAdaptersTests` |
+| N-8 adapters (tracking facts, return facts incl. ReadLots, fulfilment reader, 4 all-scope/actor authorities, company-bound FX approval holder) | DONE, committed (docs: N8.md). Null-never-zero proved by 16 unit tests in `MasterSalesReturnAdaptersTests` |
 | N-8 Sales PG behavioural test | DONE, COMPILED, NOT RUN: `tests/integration/.../Sales/MasterSalesDraftImmutabilityPgTests.cs`, 4 `[PostgresFact]` |
 | N-9 atomic disabled-on-create | DONE without schema change: `IReportDesignStore.CreateAsync(..., ct, bool createDisabled = false)`, in-memory + SQL store (one transaction: insert header, version, disable at revision 2). 3 unit tests (`ReportDesignCreateDisabledTests`); PG class `MasterReportDesignerAtomicCreatePgTests` 3 `[PostgresFact]` COMPILED, NOT RUN. Local import switch = patch F6 (applies; patched tree: Reporting namespace 215 passed, 0 failed) |
 | N-10a durable dedup | No authorized sink exists: request doc N10a-REQUEST-durable-alert-dedup.md (recommend derived read projection, no persistence); interim bounded dedup = patch F11 (applies; patched tree: Recurring namespace 259 passed, 0 failed) |
@@ -20,7 +20,7 @@ Base: origin/local/lb-next 065c7c27, then MERGED origin/local/lb-next @ 3a741ace
 
 ## Patches (docs/evidence/lbm-m1c2/patches/), apply with `git apply` on the merged head
 * F6-atomic-disabled-import.patch sha256 c93aa3a37039cf45a8378dacc2366a543f1d90642c7648a35804b3fbcfb7ff9b (ReportDesignService.SaveDisabledAsync, MasterReportPortableService.ImportAsync, MasterReportPortableServiceTests: the two failure-path tests replaced)
-* F11-recurring-alert-dedup-bounded.patch sha256 349b742f68de6392e2751539e6801378c124474160618654d93714684a4ed231 (BoundedDedupSet, RecurringAlertObserver, new RecurringAlertDedupBoundTests)
+* F11-recurring-alert-dedup-bounded.patch sha256 FILLED_BELOW (BoundedDedupSet with an O(1) linked eviction queue: Remove unlinks its entry, so repeated failures stay bounded and a re-added key is never evicted early; RecurringAlertObserver, new RecurringAlertDedupBoundTests)
 * Old F5 and F7 patches are superseded: Local's head already contains those shapes.
 
 ## Tests actually executed (Hasm.Infrastructure.Tests, via the heavy-build lock; no PostgreSQL run)
@@ -40,3 +40,13 @@ See N8.md "Open items" 1-7 (no tracked-return lineage while posting closed; earl
 ## NOT VERIFIED
 Everything PostgreSQL (all SQL adapters, the 7 new PG facts), the sealed-quote read path through a real database, permission adapters against a real AccessService, wiring/DI (none done).
 Integration project (Hasm.Database.IntegrationTests) compiled on the merged head with 0 errors.
+
+
+## Review round 1 (Opus, 18a47d9c: request changes) and fixes on claude/lbm-m1-cloud-3
+* H-1 FIXED: `SalesReturnSnapshotMapper` no longer rounds. It reproduces the approved posting derivation exactly (discount percent 0: gross = net, discount = 0; otherwise gross = list x quantity exact, discount = gross - net; null unless net, gross, discount and tax are whole in base minor units and 0 <= discount <= gross). Tests: probe P1 (1.2345, 10 percent, qty 3 -> null), P2 (zero discount -> discount 0, not null), negative derived discount -> null, a read carrying both quote and failure -> null (P5).
+* M-1 FIXED: F11 patch regenerated (see sha256 above); tests: capacity 10 with 1000 failing publishes keeps queue <= capacity and equal to the set, and a removed-then-re-added key is not evicted by a stale entry.
+* L-1: recurring code now taken from `RecurringApiPermissions.View`. OPEN QUESTION for owner/lead (no code invented): the all-suppliers GRNI scope is answered by company-wide `company.purchasing.view`, but it exposes the company-wide GRNI ledger balance and close verdict; whether a dedicated, narrower code is wanted (and which catalogue entry) is an owner/lead decision. Mapping kept as is.
+* L-3: stale-read caveat documented on `SalesReturnFactsLoader` (snapshot at load time; a future posting must re-read inside its own transaction and lock).
+* L-4: N9.md class name corrected (`MasterReportDesignerAtomicCreatePgTests`), unit-test count corrected, N-2 numbering rewritten per D-668 (0083+ provisional; allocation is the lead's, not 0083 by default).
+* L-5: the guard exemption in `RecoveryRecheckSourceTests` now compares exact repository-relative paths of the two adapter files, not EndsWith.
+* L-6: NOT added. A failure AFTER the disable UPDATE inside the SQL transaction cannot be injected without a test seam in the store (no seam exists, and the single transaction makes any such failure roll back the header, version and update together by construction of PostgreSQL). Existing facts cover the failure before the update (hash mismatch leaves no design). No PG fact was added, so the registry note is unchanged: `MasterReportDesignerAtomicCreatePgTests = 3`.

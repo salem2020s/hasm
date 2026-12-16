@@ -46,6 +46,8 @@ public class RecoveryRecheckSourceTests
         foreach (var banned in new[] { "INSERT ", "UPDATE ", "DELETE ", "FOR UPDATE", "Commit", "AppendAudit", "QuoteInWorkAsync", "ResolveInWorkAsync" }) Assert.DoesNotContain(banned, text, StringComparison.Ordinal);
         Assert.Contains("TaxSnapshots.Verify", text, StringComparison.Ordinal); Assert.Contains("PricingSnapshots.Verify", text, StringComparison.Ordinal);
         // N-8: the ONLY allowed users are the read-only sales return adapters (loader and pure mapper) (it only reads and verifies the sealed snapshots)
-        foreach (var f in files.Where(f => f != own && !f.EndsWith("SalesReturnFactsSource.cs", StringComparison.Ordinal) && !f.EndsWith("SalesReturnSnapshotMapper.cs", StringComparison.Ordinal))) Assert.DoesNotContain("SealedQuoteReader", File.ReadAllText(f), StringComparison.Ordinal);
+        string[] allowed = ["src/backend/Hasm.Infrastructure/Sales/Adapters/SalesReturnFactsSource.cs", "src/backend/Hasm.Infrastructure/Sales/Adapters/SalesReturnSnapshotMapper.cs"];
+        string Rel(string f) => Path.GetRelativePath(dir!.FullName, f).Replace('\\', '/');
+        foreach (var f in files.Where(f => f != own && !allowed.Contains(Rel(f), StringComparer.Ordinal))) Assert.DoesNotContain("SealedQuoteReader", File.ReadAllText(f), StringComparison.Ordinal);
     }
 }

@@ -42,7 +42,8 @@ public sealed class SalesReturnFactsSource(Guid companyId, Guid documentId, int 
 /// quantity), <see cref="SealedQuoteReader"/> (the sealed pricing and tax snapshots, hash and recalculation verified) and the 3.8C registers (<see cref="SqlSalesTrackingFactsReader"/>). Read only; nothing is posted, no policy is decided:
 /// (1) a document that is not Approved is not final and has no sealed snapshot; (2) amounts of EARLIER returns are not stored anywhere, so when the line already has returns the snapshot is unreadable (null) instead of a replay being invented;
 /// (3) no sales-document-to-stock-posting lineage exists while posting is closed (D-214), so the delivered identities of a TRACKED original are empty and a tracked return refuses at the lineage check; (4) expiry facts are nullable and an unknown expiry
-/// (expiry-flagged item without an effective date) makes the lot list null. The base minor units are supplied by the caller (company configuration), not guessed.
+/// (expiry-flagged item without an effective date) makes the lot list null. STALE-READ CAVEAT: the facts are a snapshot taken at load time (the connection is not held); they are a basis for a NON-POSTING plan only. Any future write that
+/// depends on them (a posting) MUST re-read the facts inside its own transaction and lock; never persist a decision from this snapshot. The base minor units are supplied by the caller (company configuration), not guessed.
 /// </summary>
 public sealed class SalesReturnFactsLoader(CommercialDocumentService documents, DocumentLinkService links, CompanyDatabaseResolver resolver)
 {
