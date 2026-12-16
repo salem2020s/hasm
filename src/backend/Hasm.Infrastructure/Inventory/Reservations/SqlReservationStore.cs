@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Costing;
 using Npgsql;
@@ -9,7 +10,7 @@ namespace Hasm.Infrastructure.Inventory.Reservations;
 
 /// <summary>
 /// M-RES-01..04: the PostgreSQL <see cref="IReservationStore"/> / <see cref="IReservationHousekeeping"/> over the installed company migration 0078 (physical names only from <see cref="CompanySchema"/>). One store per company (the port carries no company id; the wiring
-/// factory binds it to the authenticated company, like <see cref="SqlReservationResolutionStore"/>). <see cref="WithPositionLockAsync{T}"/> is ONE company audited transaction: the costing engine's own position lock (warehouse then item, creating the position
+/// factory binds it to the authenticated company, like the resolution store). <see cref="WithPositionLockAsync{T}"/> is ONE company audited transaction: the costing engine's own position lock (warehouse then item, creating the position
 /// when absent) is taken first, the on-hand quantity, active sum and idempotency key are read AFTER it on the same connection, the row and its audit event are written in that transaction (the audit stream lock is the last lock) and a unit that wrote nothing
 /// (any refusal) is rolled back instead of committed. The idempotency key is unique per (creator, key): an insert that loses that race returns false and the service replays. Rows are never deleted and a release or expiry is a compare-and-set on the
 /// Active status. The clock is always the database transaction instant. INERT: no DI registration, no route; the gate stays OFF.
@@ -57,21 +58,22 @@ public sealed class SqlReservationStore(Guid companyId, CompanyDatabaseResolver 
                 List<ReservationAuditEntry> audits;
                 try
                 {
-                    // the costing engine's own lock (warehouse then item; the position is created when absent); a tracked item passes the lock because this unit writes no tracking and the SERVICE refuses it from the item facts
-                    var locked = (await costing.LockPositionsInWorkAsync(w, [(itemId, warehouseId)], ct, trackedItemsAccepted: true))[(itemId, warehouseId)];
+                    // the costing engine's own lock (warehouse then item; the position is created when absent); the engine keeps its tracked-item refusal (only receipt posting opts in)
+                    var locked = (await costing.LockPositionsInWorkAsync(w, [(itemId, warehouseId)], ct))[(itemId, warehouseId)];
                     var p = new Position(w, itemId, warehouseId, locked.Quantity);
                     await p.StartAsync(ct);
                     position = p; audits = p.Audits;
                 }
                 catch (CostingException)
                 {
-                    // unknown or unusable item/warehouse: the unit runs against an inert position that answers "not reservable" and writes nothing
-                    var inert = new RefusedPosition(await NowAsync(w, ct));
-                    throw new NothingWritten<T>(await work(inert));
+                    // the engine refused the position (tracked, unknown or unusable item/warehouse): the unit runs against a READ-ONLY position that reports the real item facts with nothing on hand, so the service answers its own stable refusal and nothing is written
+                    var p = new Position(w, itemId, warehouseId, 0m);
+                    await p.StartAsync(ct);
+                    throw new NothingWritten<T>(await work(new ReadOnlyPosition(p)));
                 }
                 var result = await work(position);
                 if (audits.Count == 0) throw new NothingWritten<T>(result);   // a refusal: roll back (the audited transaction needs an event to commit)
-                foreach (var a in audits) await w.AppendAuditAsync(SqlReservationResolutionStore.ToEvent(a), ct);   // the audit stream lock is the LAST lock
+                foreach (var a in audits) await w.AppendAuditAsync(ToEvent(a), ct);   // the audit stream lock is the LAST lock
                 return result;
             }, ct);
         }
@@ -86,15 +88,21 @@ public sealed class SqlReservationStore(Guid companyId, CompanyDatabaseResolver 
         return r.GetFieldValue<DateTimeOffset>(0);
     }
 
-    private sealed class RefusedPosition(DateTimeOffset now) : IReservationPosition
+    private sealed class ReadOnlyPosition(Position inner) : IReservationPosition
     {
-        public DateTimeOffset NowUtc => now;
-        public Task<ItemFacts> GetItemFactsAsync(CancellationToken ct) => Task.FromResult(new ItemFacts(false, false, false, false));
-        public Task<bool> WarehouseIsActiveAsync(CancellationToken ct) => Task.FromResult(false);
-        public Task<decimal> OnHandAsync(CancellationToken ct) => Task.FromResult(0m);
-        public Task<decimal> ActiveSumAsync(CancellationToken ct) => Task.FromResult(0m);
-        public Task<StockReservation?> FindByKeyAsync(Guid actor, string key, CancellationToken ct) => Task.FromResult<StockReservation?>(null);
+        public DateTimeOffset NowUtc => inner.NowUtc;
+        public Task<ItemFacts> GetItemFactsAsync(CancellationToken ct) => inner.GetItemFactsAsync(ct);
+        public Task<bool> WarehouseIsActiveAsync(CancellationToken ct) => inner.WarehouseIsActiveAsync(ct);
+        public Task<decimal> OnHandAsync(CancellationToken ct) => Task.FromResult(0m);   // no lock was taken: nothing may be promised
+        public Task<decimal> ActiveSumAsync(CancellationToken ct) => inner.ActiveSumAsync(ct);
+        public Task<StockReservation?> FindByKeyAsync(Guid actor, string key, CancellationToken ct) => inner.FindByKeyAsync(actor, key, ct);
         public Task<bool> InsertAsync(StockReservation row, ReservationAuditEntry audit, CancellationToken ct) => throw new ReservationRuleViolationException(ReservationRules.OnlyActiveGoods);
+    }
+
+    internal static AuditEventData ToEvent(ReservationAuditEntry a)
+    {
+        var detail = a.Detail.Length > AuditEventData.MaxDetailLength ? a.Detail[..AuditEventData.MaxDetailLength] : a.Detail;
+        return new AuditEventData(a.EventType, ActorUserId: a.ActorUserId, SubjectId: a.SubjectId, Detail: detail);
     }
 
     private sealed class Position(CompanyAuditedWork w, Guid item, Guid warehouse, decimal onHand) : IReservationPosition
