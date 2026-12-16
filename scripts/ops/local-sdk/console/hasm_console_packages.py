@@ -890,7 +890,8 @@ def package_paths(task):
     return root+'ADMISSION.json', root+'ASSIGNMENT.md', 'docs/evidence/'+task+'/'
 
 def exact_path(p):
-    return isinstance(p,str) and bool(SAFE_REL.fullmatch(p)) and all(c not in ('','.','..') and not c.startswith('.') and not c.endswith('.') for c in p.split('/')) and not PROTECTED_RE.search(p)
+    if not isinstance(p,str) or not SAFE_REL.fullmatch(p) or PROTECTED_RE.search(p): return False
+    return all(c not in ('','.','..') and not c.startswith('.') and not c.endswith('.') and not re.fullmatch(r'(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?',c,re.I) for c in p.split('/'))
 
 def package_path_ok(p):
     if not exact_path(p): return False
@@ -1002,14 +1003,19 @@ def package_delivery_error(s):
     if load_phase_manifest(s) != s['phase_manifest']: return 'pinned admission changed'
     rc,push=run_argv(s,git_argv('remote','get-url','--push','origin'),60,clean=True)
     if rc or push.strip()!='no-push://disabled-for-local-worker': return 'push guard mismatch'
-    rc,out=run_argv(s,git_argv('diff','--name-status','-z','--no-renames',s['base'],'HEAD'),120,clean=True)
+    rc,out=run_argv(s,git_argv('diff','--raw','-z','--no-renames',s['base'],'HEAD'),120,clean=True)
     if rc: return 'cannot verify committed diff'
     if not out: return 'no committed delivery'
     if not out.endswith('\0'): return 'invalid diff record'
     fields=out[:-1].split('\0')
     if len(fields)%2: return 'invalid diff record'
-    for status,p in zip(fields[::2],fields[1::2]):
-        if status!='A' or not allowed_write(s,p): return 'non-new or unauthorized committed path: '+p
+    seen=set()
+    for meta,p in zip(fields[::2],fields[1::2]):
+        if not re.fullmatch(r':000000 100644 [0-9a-f]+ [0-9a-f]+ A',meta) or not allowed_write(s,p): return 'non-new, non-regular or unauthorized committed path: '+p
+        if p.casefold() in seen: return 'case-colliding committed path: '+p
+        seen.add(p.casefold())
+    rc,merges=run_argv(s,git_argv('rev-list','--merges',s['base']+'..HEAD'),60,clean=True)
+    if rc or merges.strip(): return 'nonlinear or unverifiable delivery'
     return None
 
 
