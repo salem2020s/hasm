@@ -5,6 +5,8 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -49,7 +51,7 @@ class ManifestTests(unittest.TestCase):
                   'src/backend/Hasm.Infrastructure/Reporting//X.cs','src/backend/Hasm.Infrastructure/Reporting/*.cs',
                   'src/backend/Hasm.Infrastructure/Reporting/X.csproj','src/backend/Hasm.Infrastructure/Reporting/X.sh',
                   'src/frontend/apps/web/src/X.tsx','tools/verify/X.cs','scripts/ops/local-sdk/X.cs',
-                  'docs/DECISIONS.md','docs/user-guide/../COORDINATION.md','docs/user-guide/CON.md'):
+                  'docs/DECISIONS.md','docs/user-guide/../COORDINATION.md','docs/user-guide/CON.md','docs/user-guide/M3..bad.md'):
             with self.subTest(p=p):
                 m=manifest();m['scope'][1]=p;m['phases'][0]['paths'][0]=p
                 self.assertIsNotNone(c.manifest_error(m,TASK))
@@ -146,5 +148,47 @@ class PinAndDeliveryTests(unittest.TestCase):
             self.assertIsNone(c._dotnet_rule(s,['dotnet','test','--no-restore','tests/unit/Hasm.Infrastructure.Tests']))
             self.assertIsNone(c._cmd_rule(s,['bash',c.PG_WRAPPER,'--class','ExampleTests','--expect','ExampleTests=2']))
             self.assertIsNotNone(c._cmd_rule(s,['bash',c.PG_WRAPPER,'--connection','example']))
+
+
+class RealPinnedGitTests(unittest.TestCase):
+    def test_setup_delivery_and_resume_checks(self):
+        # A completely disposable git repo; no fetch/push, no SDK, no real product data.
+        with tempfile.TemporaryDirectory() as root:
+            root=Path(root); work=root/TASK; work.mkdir(); kit=root/'kit'/'tasks';kit.mkdir(parents=True)
+            def git(*args):
+                return subprocess.check_output(['git','-C',str(work),*args],stderr=subprocess.STDOUT).decode()
+            git('init','-q');git('config','user.name','Claude Local');git('config','user.email','claude-local@hasm.invalid')
+            git('config','commit.gpgsign','false');git('checkout','-qb','local/'+TASK)
+            git('remote','add','origin','https://example.invalid');git('remote','set-url','--push','origin','no-push://disabled-for-local-worker')
+            m=manifest();brief='approved fixture brief\n';m['assignment_sha256']=hashlib.sha256(brief.encode()).hexdigest()
+            mp,ap,_=c.package_paths(TASK);(work/mp).parent.mkdir(parents=True)
+            (work/mp).write_text(json.dumps(m)+'\n');(work/ap).write_text(brief)
+            git('add','--',mp,ap);git('commit','-qm','base');base=git('rev-parse','HEAD').strip()
+            lw=work/'.local-worker';lw.mkdir()
+            (work/'.git'/'info'/'exclude').write_text('.local-worker/\n')
+            for name,body in [('BASE_SHA',base+'\n'),('allowed-paths.txt','\n'.join(m['scope'])+'\n'),('TASK.md',brief),('commands.json','{"commands":[]}\n')]:
+                (lw/name).write_text(body)
+            (kit/(TASK+'.base')).write_bytes((lw/'BASE_SHA').read_bytes())
+            (kit/(TASK+'.allowed')).write_bytes((lw/'allowed-paths.txt').read_bytes())
+            args=SimpleNamespace(workdir=str(work))
+            s=c.supervised_setup(args)
+            self.assertEqual(s['phase_manifest'],m)
+            self.assertEqual(c.completion_state(s)[0],'INVALID')
+            def add(p,body):
+                f=work/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body);git('add','--',p)
+            add(SRC,'// fixture\n');add(TEST,'// fixture\n');add(DOC,'fixture\n')
+            add(E+'STATE.md','| P-REPORTING | DONE | actual fixture |\n| P-DOC | DONE | actual fixture |\n')
+            add(E+'FINAL.md','fixture\n');add(E+'METRICS.md','fixture\n')
+            git('commit','-qm','fixture delivery')
+            self.assertIsNone(c.package_delivery_error(s))
+            self.assertEqual(c.completion_state(s)[0],'COMPLETE')
+            add('docs/DECISIONS.md','unauthorized fixture\n');git('commit','-qm','bad')
+            self.assertIsNotNone(c.package_delivery_error(s));self.assertEqual(c.completion_state(s)[0],'INVALID')
+            git('reset','--hard','HEAD^')
+            (lw/'allowed-paths.txt').write_text('different\n')
+            with self.assertRaises(RuntimeError):c.supervised_setup(args)
+            (lw/'allowed-paths.txt').write_bytes((kit/(TASK+'.allowed')).read_bytes())
+            (lw/'TASK.md').write_text('changed')
+            with self.assertRaises(RuntimeError):c.supervised_setup(args)
 
 if __name__=='__main__':unittest.main()
