@@ -12,7 +12,7 @@ public static partial class MigrationGuard
 {
     /// <summary>
     /// SAFEGUARD-CHANGE ALLOWLIST (frozen). A migration may contain a matched "ALTER TABLE t DISABLE TRIGGER x ... ALTER TABLE t ENABLE TRIGGER x"
-    /// pair ONLY when it is listed here. The first 26 entries are exactly the migrations on <c>main</c> that already used the pattern when the rule was introduced (the 27th and the 28th are the approved NEW uses of X4: the cash account presets and the short-close preset); they
+    /// pair ONLY when it is listed here. The first 26 entries are exactly the migrations on <c>main</c> that already used the pattern when the rule was introduced (the 27th and the 28th are the approved NEW uses of X4: the cash account presets and the short-close preset); they (the 29th is PA-7, the Cash Approver preset, system 0046; the 30th is M2b, the Migration Analyst preset, system 0049, D-640/D-659.)
     /// are all SYSTEM migrations (no company migration uses it). Each pauses the permission-immutability trigger (and, in some, the role-permission trigger) of the
     /// system database for exactly one versioned insert of permission rows into a preset role, inside the migration's own transaction, and re-enables it before the
     /// transaction ends (the runner verifies this after every script). Applied migrations are immutable, so they are listed, never rewritten. Adding an entry is a
@@ -83,6 +83,10 @@ public static partial class MigrationGuard
         // X4-PRESET-ROLE (D-254 Option A, ODP-03 C; Phase 3.14 follow-up PA-7): the Cash Approver preset. SQL individually authorized by the owner 2026-12-11 (exact file, sha256 below; docs/PHASE-3.14-PA7-MIGRATION-AUTHORIZATION-PACKAGE.md): this entry binds the file, so it is
         // bound to that exact checksum and applies only with the owner's authorization of this protected change. Checksum = sha256 of the generated file (tools/schema/system-0046-cash-approver-preset.cjs).
         new(MigrationSet.System, 46, "0046_cash_approver_preset.sql", "a92baf0b0f7c271afe555cf9c35d2f9d8eca425152fa88fe4f74e0f93c2d8a6b",
+            ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
+        // M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659): the Migration Analyst preset (dedicated privileged role, one permission company.migration.analyze, no grant to anybody). Checksum = sha256 of the generated file
+        // (tools/schema/system-0049-migration-analyst-preset.cjs). Applies only with the owner's authorization of this exact protected change.
+        new(MigrationSet.System, 49, "0049_migration_analyst_preset.sql", "0b288b1ebbe1ea33a98082f72be0e6d348c2231714c88c947cbb73a491316a43",
             ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
     ];
 }

@@ -9,6 +9,7 @@ using Npgsql;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
 using LH = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LegalHold;
+using MEH = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold;
 using H = Hasm.Infrastructure.SystemDatabase.SystemSchema.BackupLegalHold;
 using P = Hasm.Infrastructure.SystemDatabase.SystemSchema.BackupRetentionPin;
 using ST = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Settings;
@@ -322,19 +323,48 @@ public sealed class RetentionService
                 }
                 catch (NpgsqlException) { holdCode = "hold_check_failed"; }
             }
+            if (holdCode is null) holdCode = await ReadEvidenceHoldCodeAsync(db, EvidenceHoldMigrationVersion, null, ct);
             return new RetentionCompany(companyId, true, zone, years, holdCode);
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or InvalidCastException) { return new RetentionCompany(companyId, false, null, []); }
     }
 
+    /// <summary>
+    /// company 0084 (Phase 3.27 M8): the migration evidence legal hold (append-only place/release events per stage). A stage whose NEWEST event is a place keeps every run (attachment_hold), the same fail-closed
+    /// reading as the Phase R hold; a company below the migration level that creates the table has no table and no hold; a missing table at that level or later, or an unreadable one, keeps everything
+    /// (hold_check_failed). Returns null when there is no active hold. The level is a parameter so a PostgreSQL fact can prove the below-level branch without editing the journal.
+    /// </summary>
+    internal static async Task<string?> ReadEvidenceHoldCodeAsync(NpgsqlConnection db, int tableMigrationVersion, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        try
+        {
+            await using var exists = new NpgsqlCommand($"SELECT to_regclass('public.{MEH.Table}') IS NOT NULL", db, tx);
+            if ((bool)(await exists.ExecuteScalarAsync(ct))!)
+            {
+                await using var active = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {MEH.Table} y WHERE y.{MEH.Action} = 1 AND y.{MEH.Seq} = (SELECT max(z.{MEH.Seq}) FROM {MEH.Table} z WHERE z.{MEH.StageId} = y.{MEH.StageId}))", db, tx);
+                return (bool)(await active.ExecuteScalarAsync(ct))! ? "attachment_hold" : null;
+            }
+            await using var level = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.MigrationJournalTable} WHERE version >= @v)", db, tx);
+            level.Parameters.AddWithValue("v", tableMigrationVersion);
+            return (bool)(await level.ExecuteScalarAsync(ct))! ? "hold_check_failed" : null;
+        }
+        catch (NpgsqlException) { return "hold_check_failed"; }
+    }
+
     /// <summary>The company-schema hold tables retention reads (review H2 of #134); any OTHER table whose logical name contains "Hold" trips the fail-closed tripwire.</summary>
-    internal static readonly IReadOnlySet<string> KnownHoldTables = new HashSet<string>(StringComparer.Ordinal) { "LegalHold" };
+    internal static readonly IReadOnlySet<string> KnownHoldTables = new HashSet<string>(StringComparer.Ordinal) { "LegalHold", "MigrationEvidenceHold" };
 
     /// <summary>The company migration that creates the Phase R LegalHold table (derived from the embedded scripts, never a fixed number).</summary>
     internal static int LegalHoldMigrationVersion => legalHoldMigration.Value;
 
     private static readonly Lazy<int> legalHoldMigration = new(() =>
         Hasm.Infrastructure.SystemDatabase.MigrationScript.LoadEmbeddedCompany().First(s => s.Sql.Contains($"CREATE TABLE {LH.Table} ", StringComparison.Ordinal)).Version);
+
+    /// <summary>The company migration that creates the migration evidence hold table (derived from the embedded scripts, never a fixed number).</summary>
+    internal static int EvidenceHoldMigrationVersion => evidenceHoldMigration.Value;
+
+    private static readonly Lazy<int> evidenceHoldMigration = new(() =>
+        Hasm.Infrastructure.SystemDatabase.MigrationScript.LoadEmbeddedCompany().First(s => s.Sql.Contains($"CREATE TABLE {MEH.Table} ", StringComparison.Ordinal)).Version);
 
     internal static bool UnknownHoldTables() =>
         CompanySchema.Map.Keys.Any(k => !k.Contains('.') && k.Contains("Hold", StringComparison.OrdinalIgnoreCase) && !KnownHoldTables.Contains(k));

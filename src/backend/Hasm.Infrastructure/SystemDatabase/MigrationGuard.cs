@@ -95,6 +95,7 @@ public static partial class MigrationGuard
     /// </summary>
     internal static readonly IReadOnlySet<string> AllowedSystemFunctions = new HashSet<string>(StringComparer.Ordinal)
     {
+        "pg_advisory_xact_lock",   // transaction-scoped advisory lock (released at commit or rollback, never session-level): serialises a guard function that has no row to lock (company 0083, migration stage creation against profile version insertion); the _shared, try_ and session-level forms stay refused
         "pg_current_xact_id",   // the id of the current transaction: binds a row to the transaction that wrote it (plan execution, Phase 3.8D)
         "pg_has_role",          // role-membership test in a trigger (planned TOTP guard); reads, never changes
     };
