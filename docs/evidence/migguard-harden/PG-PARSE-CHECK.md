@@ -16,8 +16,8 @@ CREATE TABLE t (a int);
 SELECT 'A1' AS id, E'D\ROP' = 'DROP' AS ok;                          -- expected: t   (unknown escape: the character itself)
 SELECT 'A2', E'DR\x4FP' = 'DROP', E'DR\x4fP' = 'DROP';               -- expected: t, t (hex, one or two digits)
 SELECT 'A3', E'DR\117P' = 'DROP', E'\0670' = '70';                   -- expected: t, t (octal, at most three digits: \067 = 7)
-SELECT 'A4', E'DROP' = 'DROP', E'DR\U0000004FP' = 'DROP';       -- expected: t, t
-SELECT 'A5', E'\x' = 'x', E'x\vy' = 'xvy', E'\q' = 'q';             -- expected: t, t, t (\x without digits is "x"; \v is NOT an escape)
+SELECT 'A4', E'DR\u004FP' = 'DROP', E'DR\U0000004FP' = 'DROP', E'\u0044ROP' = 'DROP';       -- expected: t, t, t (4-digit and 8-digit unicode escapes)
+SELECT 'A5', E'\x' = 'x', E'x\vy' AS v_escape, E'\q' = 'q';             -- expected: t, RECORD the value of E'x\vy' ('xvy' or x, 0x0B, y), t. The guard REFUSES every backslash before an ASCII letter other than b f n r t x u U (and octal/hex rules), whatever the server does (review M-1)
 SELECT 'A6', E'a\'b' = 'a''b', E'a\\b' = 'a\b' ;                     -- expected: t, t
 SELECT 'A7', length(E'\nDROP'), E'\nDROP' ~ '\mDROP\M';              -- expected: 5, t (a line break makes DROP a word of its own)
 SELECT 'A8 invalid', E'\377';                                        -- expected: ERROR (invalid byte sequence for encoding "UTF8")
@@ -25,7 +25,7 @@ SELECT 'A9 nul', E'\0';                                              -- expected
 SELECT 'A10 nul', E'\x00';                                           -- expected: ERROR
 SELECT 'A11 nul', E'\u0000';                                         -- expected: ERROR
 SELECT 'A12 lone surrogate', E'\ud83d';                              -- expected: ERROR (guard refuses every surrogate escape, also a valid pair)
-SELECT 'A13 pair', E'😀' = U&'\+01F600';                   -- expected: t (a valid pair is accepted by PostgreSQL; the guard refuses it, stricter)
+SELECT 'A13 pair', E'\ud83d\ude00' = U&'\+01F600';                   -- expected: t (a valid pair is accepted by PostgreSQL; the guard refuses every surrogate escape, stricter)
 SELECT 'A14 short u', E'\u00';                                       -- expected: ERROR (invalid Unicode escape)
 
 -- B. U&'' decoding
@@ -34,7 +34,7 @@ SELECT 'B2', U&'\\' = '\';                                           -- expected
 SELECT 'B3', U&'DR!004FP' UESCAPE '!' = 'DROP';                      -- expected: t (the guard refuses UESCAPE)
 SELECT 'B4', U&'\00';                                                -- expected: ERROR (invalid Unicode escape)
 SELECT 'B5', U&'\+0000';                                             -- expected: ERROR
-SELECT 'B6', U&'\0627\0644' = E'ال';                       -- expected: t (what company 0004 relies on)
+SELECT 'B6', U&'\0627\0644' = E'\u0627\u0644';                       -- expected: t (what company 0004 relies on; the guard decodes both forms)
 
 -- C. String continuation (the guard refuses a literal followed by a literal)
 SELECT 'C1', 'DR'
@@ -43,7 +43,7 @@ SELECT 'C2', 'DR' -- a comment
 'OP' = 'DROP';                                                       -- expected: t (comment then line break)
 SELECT 'C3', 'DR' 'OP';                                              -- expected: ERROR (syntax error: no line break)
 SELECT 'C4', 'DR' /* c */
-'OP';                                                                -- expected: record result; the exact behaviour (continuation or syntax error) decides nothing, the guard refuses both
+'OP';                                                                -- expected: ERROR (syntax error: continuation allows only -- comments between the literals); the guard refuses a literal followed by a literal in every case
 SELECT 'C5', E'DR'
 '\OP' = 'DROP';                                                      -- expected: t if a continuation keeps the E mode of the first literal, else 'DR\OP'; record which
 SELECT 'C6', 'a'
@@ -84,4 +84,4 @@ printf 'SELECT 1\v+\v1;\n' | psql -X -d <disposable db>   # expected: 2
 |---|---|---|---|
 | A1 to A14, B1 to B6, C1 to C6, D1 to D4, DO forms, E | as in the comments above | NOT RUN | NOT VERIFIED |
 
-Interpretation of results for the guard: A1 to A7, B1 to B2, B6, C1, C2, D1 to D4 show the bypasses are real PostgreSQL behaviour (the guard now refuses or decodes them). A8 to A12, A14, B4, B5 expect an error from PostgreSQL; the guard also refuses them (it must never be more permissive than the server). A13 and B3 are accepted by PostgreSQL and refused by the guard (stricter on purpose). C5 and C4 decide only documentation wording. E decides whether `\v` belongs to the guard's ASCII white-space set (it is there today; wider than the server is harmless).
+Interpretation of results for the guard: A1 to A7, B1 to B2, B6, C1, C2, D1 to D4 show the bypasses are real PostgreSQL behaviour (the guard now refuses or decodes them). A8 to A12, A14, B4, B5 expect an error from PostgreSQL; the guard also refuses them (it must never be more permissive than the server). A13 and B3 are accepted by PostgreSQL and refused by the guard (stricter on purpose). C5 decides only documentation wording. E decides whether `\v` belongs to the guard's ASCII white-space set (it is there today; wider than the server is harmless).

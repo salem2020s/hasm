@@ -29,11 +29,11 @@ public class MigrationGuardLiteralTests
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DR\x4FP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DR\x4fP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DR\117P TABLE t';""",
-        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DROP TABLE t';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DR\u004FP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DR\U0000004FP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'\nDROP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'x\tDROP TABLE t';""",
-        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DROP TABLE t';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'\u0044ROP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'pg\x5Fsleep(1)';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'ALTER TABLE t DIS\ABLE TRIGGER g';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'p\g_advisory_xact_lock(\x31 + 1)';""",
@@ -82,6 +82,27 @@ public class MigrationGuardLiteralTests
         """CREATE VIEW v AS 'EXECUTE c';""",
         """CREATE FUNCTION f(x text DEFAULT 'EXECUTE c') RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;""",
         """CREATE FUNCTION f(x text DEFAULT E'COP\Y t') RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;""",
+        // ---- review M-1 (backslash before an ASCII letter that is not an escape), 4/8-digit unicode escapes, surrogate pairs, L-1 (literal directly after a dollar quote)
+        """CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS E'BEGIN EXECUTE\v''DR''||''OP TABLE t''; END';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS E'BEGIN EXECUTE\v c; END';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'ALTER TABLE t DISABLE\vTRIGGER g';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DELETE\vFROM t';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'COPY\vt TO STDOUT';""",
+        """SELECT E'a\vb';""",
+        """SELECT E'\q';""",
+        """SELECT E'\X41';""",
+        """SELECT E'\B';""",
+        """SELECT E'\z';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'\u0044ROP TABLE t';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DR\u004fP TABLE t';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'\U00000044ROP TABLE t';""",
+        """SELECT E'\ud83d\ude00';""",
+        """SELECT E'\uD83D\uDE00';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS U&'SELECT \0070g_sleep(10)';""",
+        """SELECT $$x$$E'D\ROP';""",
+        """SELECT $$x$$U&'\0044ROP';""",
+        """SELECT $$x$$'y';""",
+        """SELECT $t$x$t$e'y';""",
         // ---- string continuation (adjacent literals across a line break are ONE literal for the server)
         "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS 'DR'\n'OP TABLE t';",
         "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS 'DR' -- c\n'OP TABLE t';",
@@ -122,6 +143,10 @@ public class MigrationGuardLiteralTests
     public static TheoryData<string> Accepted() => new()
     {
         "SELECT E'\\n';",
+        "SELECT $$x$$ || 'y';",
+        "SELECT $$x$$, E'a\\nb';",
+        "SELECT E'\\u0044\\U00000044';",
+        "SELECT E'\\.\\_\\-\\ \\\\';",
         "SELECT E'a\\tb\\\\c';",
         "SELECT E'\\x41\\101\\u0041\\U00000041';",
         "SELECT E'\\u00e9\\u0627';",
@@ -135,7 +160,7 @@ public class MigrationGuardLiteralTests
         "SELECT x ~ '^[0-9a-f]{32}\\.enc$' FROM t;",
         "SELECT E'\\\\.';",
         // an escape-spelled call that decodes to exactly the one permitted form (pg_advisory_xact_lock with one bigint literal) is the permitted call
-        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'SELECT p\g_advisory_xact_lock(\x31)';""",
+        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'SELECT p\x67_advisory_xact_lock(\x31)';""",
         // data literals that carry words which are only keywords in code stay data
         "INSERT INTO p VALUES ('attachment.retention.execute', 'copy of merge');",
         "COMMENT ON TABLE t IS 'don''t copy or merge; language c';",
@@ -174,9 +199,9 @@ public class MigrationGuardLiteralTests
     [InlineData("a''b", false, false, "a'b")]
     [InlineData(@"a\nb", true, false, "a\nb")]
     [InlineData(@"a\nb", false, false, @"a\nb")]
-    [InlineData(@"\x41\101A\U00000041", true, false, "AAAA")]
+    [InlineData(@"\x41\101\u0041\U00000041", true, false, "AAAA")]
     [InlineData(@"\b\f\r\t", true, false, "\b\f\r\t")]
-    [InlineData(@"\q\\\'", true, false, "q\\'")]
+    [InlineData(@"\.\\\'", true, false, ".\\'")]
     [InlineData(@"\x", true, false, "x")]
     [InlineData(@"\0670", true, false, "70")]       // octal takes at most three digits: \067 is "7"
     [InlineData(@"\0627\0644", false, true, "ال")]

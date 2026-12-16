@@ -481,7 +481,13 @@ internal static partial class MigrationSqlLexer
                     AppendCodePoint(b, value);
                     break;
                 }
-                default: b.Append(e); break;
+                default:
+                    // Fail closed: a backslash before an ASCII letter that is not an escape of the list above ("\v", "\q", "\R") would be read as the letter itself by the documented rule, but what the server
+                    // makes of it is not something the guard may depend on (a vertical tab would turn "EXECUTE\vc" into two words). Any other character after the backslash stands for itself.
+                    if (e is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
+                        throw new MigrationException($"an E'...' string has the backslash escape \\{e}, which is not one of \\b \\f \\n \\r \\t \\o \\x \\u \\U; spell the character itself (without the backslash) or use \\x, \\u or \\U");
+                    b.Append(e);
+                    break;
             }
         }
         return b.ToString();
@@ -553,15 +559,21 @@ internal static partial class MigrationSqlLexer
                 // text after U&'...' may carry UESCAPE: neither is read by this lexer, so both are refused (fail closed; no migration uses them).
                 var after = SkipTrivia(s, i);
                 if (after < n && s[after] == '\'')
-                    throw new MigrationException("a string literal is directly followed by another string literal (string continuation joins them into one literal)");
+                    throw new MigrationException("a string literal is directly followed by another string literal (string continuation joins them into one literal, which the guard does not read; join them with || or write one literal; inside a data string a doubled quote pair such as ''A'' ''B'' looks like two literals: write it differently)");
                 if (unicode && after + 7 <= n && string.Compare(s, after, "UESCAPE", 0, 7, StringComparison.OrdinalIgnoreCase) == 0 && (after + 7 == n || !IsIdentChar(s[after + 7])))
-                    throw new MigrationException("a U&'...' string uses UESCAPE (another escape character)");
+                    throw new MigrationException("a U&'...' string uses UESCAPE (another escape character is not read by the guard; use the default backslash escapes)");
                 // The literal is read as the server reads it: quotes un-doubled and every escape decoded, so a keyword spelled through an escape (E'D\ROP', U&'\0044ROP',
                 // 'DR''||''OP' in a body) is seen. The decoded text is read again as SQL (a literal can be a function or DO body in single quotes) and enters Scan
                 // (decoded forms) and Code (so EXECUTE, COPY, MERGE and LANGUAGE inside a single-quoted body count exactly as in a dollar-quoted one).
                 var rawContent = s.Substring(start + 1, i - start - 2);
                 var decoded = DecodeLiteral(rawContent, escapes, unicode);
-                var inner = Lex(decoded, nested: true, depth + 1);
+                Result inner;
+                try { inner = Lex(decoded, nested: true, depth + 1); }
+                catch (MigrationException e) when (!e.Message.StartsWith("the text of a string literal", StringComparison.Ordinal))
+                {
+                    // Every literal is read again as SQL (it may be a function or DO body); a data literal whose TEXT cannot be read that way is refused with the reason.
+                    throw new MigrationException($"the text of a string literal cannot be read again as SQL: {e.Message}. The guard reads every literal this way because any literal can be a function or DO body; rewrite the data literal (see docs/MIGRATION-GUARD.md, \"String literals\", false positives)");
+                }
                 scan.Append(s, start, i - start);
                 if (!string.Equals(decoded, rawContent, StringComparison.Ordinal)) scan.Append(' ').Append(decoded).Append(' ').Append(inner.Scan).Append(' ');
                 // Only a literal that can be a function or DO body is SQL text for the Code rules; other literals are data (permission codes such as 'x.execute' exist) and stay blanked.
@@ -601,6 +613,9 @@ internal static partial class MigrationSqlLexer
                     code.Append(' ').Append(inner.Code).Append(' ');
                     statement.Append(" $$ ");
                     i = end + tag.Length;
+                    // A literal that starts directly after a dollar quote is read by the server with its own prefix rules (E'..', U&'..'), the lexer's identifier rule would read it as a plain literal: refused.
+                    if (i < n && (s[i] == '\'' || (i + 1 < n && s[i + 1] == '\'' && s[i] is 'E' or 'e') || (i + 2 < n && s[i + 1] == '&' && s[i + 2] == '\'' && s[i] is 'U' or 'u')))
+                        throw new MigrationException("a string literal starts directly after a dollar-quoted string (put white space or an operator between them; the prefix rules for E'..' and U&'..' differ there)");
                     continue;
                 }
             }
