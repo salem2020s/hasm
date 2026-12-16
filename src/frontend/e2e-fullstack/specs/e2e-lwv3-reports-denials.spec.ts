@@ -79,12 +79,24 @@ async function signedAdmin(): Promise<APIRequestContext> {
   return api;
 }
 
+/** Idempotent, as e2e-010/e2e-013: the harness applies only the chart template, so a run of this file alone has no base currency (aggregation answers 409 base_currency_not_set). Same route, code and guard. */
+async function ensureBaseCurrency(admin: APIRequestContext): Promise<void> {
+  const listed = await admin.get(apiUrl("/api/v1/company/currencies"));
+  expect(listed.status(), "list currencies").toBe(200);
+  const cur = await listed.json() as { baseCurrencySelected: boolean; currencies: { code: string; revision: number }[] };
+  if (cur.baseCurrencySelected) return;
+  const sar = cur.currencies.find((c) => c.code === "SAR");
+  const set = await admin.put(apiUrl("/api/v1/company/currencies/SAR"), { headers: { ...API_HEADERS, "if-match": `"${sar?.revision ?? 0}"` }, data: { enabled: true, isBase: true } });
+  expect(set.status(), `set base currency: ${await set.text()}`).toBeLessThan(300);
+}
+
 test.describe.serial("E2E-LWV3-DEN denials of the V4 report routes and the aggregation route", () => {
   let admin: APIRequestContext, printer: APIRequestContext, designer: APIRequestContext, noCompany: APIRequestContext;
 
   test.beforeAll(async () => {
     test.setTimeout(300_000);   // one TOTP enrolment and one second-factor sign-in (report designer identity) plus the administrator sign-in
     admin = await signedAdmin();
+    await ensureBaseCurrency(admin);
     const grant = async (userId: string, tag: string, seed: string[]) => {
       const role = await admin.post(apiUrl("/api/v1/access/roles"), { headers: API_HEADERS, data: { name: `E2E LWV3 ${tag} ${randomUUID().slice(0, 8)}`, permissions: ["company.branches.view"] } });
       expect(role.status(), "create role").toBe(201);

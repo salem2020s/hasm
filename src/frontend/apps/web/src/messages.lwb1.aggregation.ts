@@ -27,6 +27,7 @@ export const aggAr: Record<string, string> = {
   "lwb1.error.invalid_selection": "عدد الشركات أكبر من الحد المسموح للتجميع (50 شركة).",
   "lwb1.error.company_database_unavailable": "تعذّرت قراءة قاعدة بيانات إحدى الشركات؛ لم تُعرض نتيجة جزئية. حاول لاحقاً.",
   "lwb1.error.invalid_range": "أدخل تاريخ البداية وتاريخ النهاية.",
+  "lwb1.error.mfa_step_up_required": "تتطلب الشركة المختارة تأكيداً جديداً بالعامل الثاني قبل عرض الأرقام. أكّد الرمز ثم أعد المحاولة.",
 };
 
 export const aggEn: Record<string, string> = {
@@ -56,4 +57,5 @@ export const aggEn: Record<string, string> = {
   "lwb1.error.invalid_selection": "More companies than the aggregation limit (50 companies).",
   "lwb1.error.company_database_unavailable": "A company database could not be read; no partial result is shown. Try again later.",
   "lwb1.error.invalid_range": "Enter both the start date and the end date.",
+  "lwb1.error.mfa_step_up_required": "The selected company requires a fresh second-factor confirmation before any figure is shown. Confirm your code, then try again.",
 };

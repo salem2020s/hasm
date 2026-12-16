@@ -61,12 +61,24 @@ async function privilegedReader(admin: APIRequestContext, recipe: string, seed: 
   return api;
 }
 
+/** Idempotent, as e2e-010/e2e-013: the harness applies only the chart template, so a run of this file alone has no base currency (aggregation answers 409 base_currency_not_set). Same route, code and guard. */
+async function ensureBaseCurrency(admin: APIRequestContext): Promise<void> {
+  const listed = await admin.get(apiUrl("/api/v1/company/currencies"));
+  expect(listed.status(), "list currencies").toBe(200);
+  const cur = await listed.json() as { baseCurrencySelected: boolean; currencies: { code: string; revision: number }[] };
+  if (cur.baseCurrencySelected) return;
+  const sar = cur.currencies.find((c) => c.code === "SAR");
+  const set = await admin.put(apiUrl("/api/v1/company/currencies/SAR"), { headers: { ...API_HEADERS, "if-match": `"${sar?.revision ?? 0}"` }, data: { enabled: true, isBase: true } });
+  expect(set.status(), `set base currency: ${await set.text()}`).toBeLessThan(300);
+}
+
 test.describe.serial("E2E-LWV3-SR stock and receivables reports R1, R2, R6, R11-R14, R22", () => {
   let admin: APIRequestContext, ops: APIRequestContext, tracking: APIRequestContext, recon: APIRequestContext;
 
   test.beforeAll(async () => {
     test.setTimeout(420_000);   // two TOTP enrolments and two second-factor sign-ins (one 30 s step each at worst)
     admin = await signedAdmin();
+    await ensureBaseCurrency(admin);
     const branches = await admin.get(apiUrl("/api/v1/company/branches"));
     expect(branches.status(), "list branches").toBe(200);
     const list = (await branches.json()).branches as { id: string; isMain: boolean }[];

@@ -123,6 +123,13 @@ describe("LW-V4 aggregation trial balance screen", () => {
     expect(screen.getByTestId("error-retry")).toBeInTheDocument();
   });
 
+  it("401 mfa_step_up_required (selected company's MFA policy) is explained as a step-up, not as an ended session", async () => {
+    renderAgg(<AggregationTrialBalancePage transport={fakeTransport(() => apiError(401, "mfa_step_up_required"))} />);
+    await run();
+    expect(await screen.findByText(aggEn["lwb1.error.mfa_step_up_required"]!)).toBeInTheDocument();
+    expect(screen.queryByText(catalog.en["error.session_expired"]!)).toBeNull();
+  });
+
   it("400 validation_failed on `to` marks the field with the range message", async () => {
     renderAgg(<AggregationTrialBalancePage transport={fakeTransport(() => apiError(400, "validation_failed", [{ field: "to", code: "invalid_range" }]))} />);
     await run();
@@ -133,7 +140,8 @@ describe("LW-V4 aggregation trial balance screen", () => {
   it("429 export_busy (shared admission gate) is shown as the export admission message", async () => {
     renderAgg(<AggregationTrialBalancePage transport={fakeTransport(() => apiError(429, "export_busy"))} />);
     await run();
-    expect(await screen.findByText(catalog.en["lwb1.export.error.export_busy"] ?? catalog.en["lwb1.export.error.export_failed"]!)).toBeInTheDocument();
+    expect(catalog.en["lwb1.export.error.export_busy"]).toBeTruthy();
+    expect(await screen.findByText(catalog.en["lwb1.export.error.export_busy"]!)).toBeInTheDocument();
   });
 
   it("Arabic RTL: labels, run and values stay LTR inside the RTL page", async () => {
