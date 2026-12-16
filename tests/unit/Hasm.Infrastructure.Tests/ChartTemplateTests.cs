@@ -175,8 +175,8 @@ public class ChartTemplateTests
         Assert.Equal("Other income", ChartTemplates.Find("retail")!.Accounts.Single(a => a.Code == surplus.ParentCode).NameEn);
         Assert.NotEqual(shortage.Code, surplus.Code);
         Assert.DoesNotContain(retail.Keys, k => k.Contains("over and short", StringComparison.OrdinalIgnoreCase));
-        Assert.False(ChartTemplates.Find("wholesale")!.Accounts.Any(a => a.NameEn.StartsWith("Cash s", StringComparison.Ordinal)));
-        Assert.False(ChartTemplates.Find("service")!.Accounts.Any(a => a.NameEn.StartsWith("Cash s", StringComparison.Ordinal)));
+        Assert.DoesNotContain(ChartTemplates.Find("wholesale")!.Accounts, a => a.NameEn.StartsWith("Cash s", StringComparison.Ordinal));
+        Assert.DoesNotContain(ChartTemplates.Find("service")!.Accounts, a => a.NameEn.StartsWith("Cash s", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -83,8 +83,8 @@ public class CashTransferApprovalSchemaTests
         var source = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Cash", "CashTransferPostingService.cs"));
         var body = source[source.IndexOf("private static async Task RequireFundsAsync", StringComparison.Ordinal)..];
         body = body[..body.IndexOf("// ====", StringComparison.Ordinal)];
-        Assert.Equal(1, Regex.Matches(body, @"new NpgsqlCommand\(").Count);
-        Assert.Equal(1, Regex.Matches(body, @"ExecuteScalarAsync").Count);
+        Assert.Single(Regex.Matches(body, @"new NpgsqlCommand\("));
+        Assert.Single(Regex.Matches(body, @"ExecuteScalarAsync"));
         Assert.Contains("IN (4, 5) THEN", body);
         Assert.Contains("IN (1, 2, 3, 4, 5)", body);
         Assert.Contains("ORDER BY {CA.Id} FOR UPDATE", source);                                      // both rows, in id order

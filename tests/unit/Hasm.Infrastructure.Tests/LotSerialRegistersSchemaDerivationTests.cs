@@ -53,15 +53,15 @@ public class LotSerialRegistersSchemaDerivationTests
         Assert.Equal(2, Regex.Matches(sql, @"CREATE INDEX ").Count);
         Assert.Equal(3, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
         Assert.Equal(5, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"ALTER TABLE ").Count);   // no existing table is altered
+        Assert.Empty(Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER "));
+        Assert.Empty(Regex.Matches(sql, @"ALTER TABLE "));   // no existing table is altered
         Assert.Equal(2, Regex.Matches(sql, @"REVOKE ALL ON TABLE ").Count);
         Assert.Contains($"CREATE TRIGGER {IL.TrRow} BEFORE INSERT OR UPDATE OR DELETE ON {IL.Table} FOR EACH ROW EXECUTE FUNCTION {IL.FnGuard}()", sql);
         Assert.Contains($"CREATE TRIGGER {IL.TrTruncate} BEFORE TRUNCATE ON {IL.Table} FOR EACH STATEMENT EXECUTE FUNCTION {IL.FnGuard}()", sql);
         Assert.Contains($"CREATE TRIGGER {IS.TrRow} BEFORE INSERT OR UPDATE OR DELETE ON {IS.Table} FOR EACH ROW EXECUTE FUNCTION {IS.FnGuard}()", sql);
         Assert.Contains($"CREATE TRIGGER {IS.TrTruncate} BEFORE TRUNCATE ON {IS.Table} FOR EACH STATEMENT EXECUTE FUNCTION {IS.FnGuard}()", sql);
         Assert.Contains($"CREATE TRIGGER {IT.TrRow} BEFORE INSERT OR UPDATE ON {CompanySchema.Item.Table} FOR EACH ROW EXECUTE FUNCTION {IT.FnGuard}()", sql);   // the ONLY object on an existing table
-        Assert.Equal(1, Regex.Matches(sql, @"ON " + CompanySchema.Item.Table + @"\b").Count);
+        Assert.Single(Regex.Matches(sql, @"ON " + CompanySchema.Item.Table + @"\b"));
         var bare = Regex.Replace(sql, @"BEFORE INSERT OR UPDATE OR DELETE ON|BEFORE INSERT OR UPDATE ON|BEFORE TRUNCATE ON", "");
         foreach (var forbidden in new[] { "DROP ", "DELETE ", "UPDATE ", "TRUNCATE", "GRANT ", "CREATE OR REPLACE", "SECURITY DEFINER", "EXECUTE format", "EXECUTE '", "set_config", "SEARCH_PATH", "DISABLE TRIGGER", "ENABLE TRIGGER", "ALTER ", "LOCK TABLE", "INSERT INTO " })
             Assert.DoesNotContain(forbidden, bare, StringComparison.OrdinalIgnoreCase);

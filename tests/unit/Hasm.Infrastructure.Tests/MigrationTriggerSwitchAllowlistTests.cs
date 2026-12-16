@@ -73,7 +73,7 @@ public class MigrationTriggerSwitchAllowlistTests
         // Found independently of the guard (a text scan of every embedded script of both sets): the same migrations, no more and no fewer.
         var using_ = System_.Concat(Company).Where(s => Regex.IsMatch(Code(s), @"(?i)DISABLE\s+TRIGGER")).ToList();
         Assert.Equal(Pinned.Select(n => $"System:{n}").Order(StringComparer.Ordinal), using_.Select(s => $"{s.Set}:{s.Name}").Order(StringComparer.Ordinal));
-        Assert.Empty(Company.Where(s => Regex.IsMatch(Code(s), @"(?i)DISABLE\s+TRIGGER")));
+        Assert.DoesNotContain(Company, s => Regex.IsMatch(Code(s), @"(?i)DISABLE\s+TRIGGER"));
 
         foreach (var script in using_)
         {

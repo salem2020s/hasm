@@ -25,6 +25,6 @@ public class ReportDesignPackageTests
     [Fact] public void Missing_property_refused() { Assert.Equal("package_missing_property", ReportDesignPackage.Import("{\"packageSchemaVersion\":1}").Code); }
     [Theory] [InlineData("")] [InlineData("not json")] [InlineData("[]")]
     public void Garbage_refused(string text) { Assert.NotNull(ReportDesignPackage.Import(text).Code); }
-    [Fact] public void Package_has_exactly_three_properties_and_no_ids() { var p = Pkg(); Assert.False(new Regex("[0-9a-f]{8}-[0-9a-f]{4}-").IsMatch(p)); Assert.DoesNotContain("company", p, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("userId", p, StringComparison.OrdinalIgnoreCase); using var d = System.Text.Json.JsonDocument.Parse(p); Assert.Equal(["body", "bodySha256", "packageSchemaVersion"], d.RootElement.EnumerateObject().Select(x => x.Name)); }
+    [Fact] public void Package_has_exactly_three_properties_and_no_ids() { var p = Pkg(); Assert.DoesNotMatch(new Regex("[0-9a-f]{8}-[0-9a-f]{4}-"), p); Assert.DoesNotContain("company", p, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("userId", p, StringComparison.OrdinalIgnoreCase); using var d = System.Text.Json.JsonDocument.Parse(p); Assert.Equal(["body", "bodySha256", "packageSchemaVersion"], d.RootElement.EnumerateObject().Select(x => x.Name)); }
     [Fact] public void Import_returns_body_only_no_side_effect_members() { var names = typeof(ReportDesignPackageImport).GetProperties().Select(p => p.Name).Order(); Assert.Equal(["Body", "Code"], names); }
 }

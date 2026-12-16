@@ -24,8 +24,8 @@ public class TotpOwnerOnlySchemaDerivationTests
     [Fact]
     public void The_two_names_are_the_deterministic_derivation_of_their_tokens_and_unique_in_the_system_dictionary()
     {
-        Assert.Equal(Derive("TotpGuard.FnOwnerOnly"), SystemSchema.TotpGuard.FnOwnerOnly);
-        Assert.Equal(Derive("TotpGuard.TrOwnerOnly"), SystemSchema.TotpGuard.TrOwnerOnly);
+        Assert.Equal(SystemSchema.TotpGuard.FnOwnerOnly, Derive("TotpGuard.FnOwnerOnly"));
+        Assert.Equal(SystemSchema.TotpGuard.TrOwnerOnly, Derive("TotpGuard.TrOwnerOnly"));
         Assert.Equal(SystemSchema.TotpGuard.FnOwnerOnly, SystemSchema.Map["TotpGuard.FnOwnerOnly"]);
         Assert.Equal(SystemSchema.Map.Count, SystemSchema.Map.Values.Distinct().Count());
         var inOtherMigrations = Regex.Matches(string.Join("\n", MigrationScript.LoadEmbedded().Where(s => s.Version != Version).Select(s => s.Sql)), @"\b[tcfkr]_[0-9a-f]{8}\b").Select(m => m.Value).ToHashSet();

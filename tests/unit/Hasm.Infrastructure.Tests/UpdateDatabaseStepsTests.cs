@@ -301,7 +301,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         var firstCopy = order.IndexOf("copy");
         Assert.Equal("audit-2030", order[0]);                                // UpdateStarted first
         Assert.True(order.IndexOf("audit-2030") < firstCopy);
-        Assert.Empty(order.Skip(firstCopy).Where(x => x.StartsWith("audit-", StringComparison.Ordinal)));   // nothing audited between the copies and the settled outcome (no audit_stream_truncated after the rename-back)
+        Assert.DoesNotContain(order.Skip(firstCopy), x => x.StartsWith("audit-", StringComparison.Ordinal));   // nothing audited between the copies and the settled outcome (no audit_stream_truncated after the rename-back)
     }
 
     [Fact]

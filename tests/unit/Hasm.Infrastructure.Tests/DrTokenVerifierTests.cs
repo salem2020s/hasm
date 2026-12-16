@@ -323,7 +323,7 @@ public class DrTokenVerifierTests
         foreach (var consumer in SeamConsumers)
         {
             var text = files.Single(f => f.x.EndsWith("/" + consumer)).Item2;
-            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(text, @"new UnavailableDrTokenVerifier\(\)").Count);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, @"new UnavailableDrTokenVerifier\(\)"));
         }
         foreach (var type in new[] { typeof(FirstGrantService), typeof(EmergencyAccountService), typeof(DrResetService) })
             Assert.DoesNotContain(type.GetConstructors().Where(c => c.IsPublic).SelectMany(c => c.GetParameters()), p => p.ParameterType == typeof(IDrTokenVerifier) || p.ParameterType == typeof(IDrKeyRegistry) || p.ParameterType == typeof(IDrNonceStore));

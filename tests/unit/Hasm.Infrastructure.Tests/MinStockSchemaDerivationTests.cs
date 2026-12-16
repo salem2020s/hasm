@@ -55,7 +55,7 @@ public class MinStockSchemaDerivationTests
         Assert.DoesNotMatch(@"\bCREATE\s+OR\s+REPLACE\b", sql);
         Assert.DoesNotMatch(@"\bDISABLE\s+TRIGGER\b", sql);
         Assert.DoesNotMatch(@"\bSECURITY\s+DEFINER\b", sql);
-        Assert.Equal(1, Regex.Matches(sql, @"\bCREATE\s+TABLE\b").Count);
+        Assert.Single(Regex.Matches(sql, @"\bCREATE\s+TABLE\b"));
         Assert.DoesNotMatch(@"\b(INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+t_", Regex.Replace(sql, @"CREATE FUNCTION.*?\$\$;", "", RegexOptions.Singleline));
         var table = CompanySchema.ItemMinStock.Table;
         Assert.Contains($"CREATE TABLE {table}", sql);
