@@ -102,6 +102,17 @@ public sealed class UpdateTrialAuditVerifyTests
         Assert.Contains("new UpdateTrialProofsAdapter(ops, new UpdateToolRunner())", program);
     }
 
+    [Fact]
+    public void C20_every_refusal_and_proof_code_of_the_trial_and_catalog_paths_is_a_fixed_token_without_names_paths_or_secrets()
+    {
+        var codes = new[] { UpdateTrialDatabaseCommand.InvalidCode, UpdateTrialDatabaseCommand.NotFoundCode, UpdateTrialDatabaseCommand.NotOwnedCode, UpdateTrialProofsAdapter.AuditUnavailableCode, UpdateTrialProofsAdapter.AuditFailedCode, UpdateTrialProofsAdapter.AuditIncompleteCode,
+            UpdateHealthProofsAdapter.CatalogFailed, UpdateHealthProofsAdapter.CatalogUnavailable };
+        Assert.All(codes, c => Assert.Matches("^[a-z_]{8,40}$", c));
+        var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
+        Assert.Contains("Refused: {trialRefusal}. The live databases were not touched.", program);                       // the code only; the database name is never printed
+        Assert.DoesNotContain("trialAuditVerify.Database}", program);
+    }
+
     private static string RepositoryRoot()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
