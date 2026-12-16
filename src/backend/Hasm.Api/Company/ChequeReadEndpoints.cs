@@ -36,16 +36,16 @@ public static class ChequeReadEndpoints
     }
 
     private static string Dec(decimal d) => d.ToString("0.######", CultureInfo.InvariantCulture);
-    private static string StateName(ChequeState s) => s switch { ChequeState.Portfolio => "portfolio", ChequeState.Deposited => "deposited", ChequeState.UnderCollection => "under_collection", ChequeState.Collected => "collected", ChequeState.Returned => "returned", ChequeState.Cancelled => "cancelled", _ => "endorsed" };
+    internal static string StateName(ChequeState s) => s switch { ChequeState.Portfolio => "portfolio", ChequeState.Deposited => "deposited", ChequeState.UnderCollection => "under_collection", ChequeState.Collected => "collected", ChequeState.Returned => "returned", ChequeState.Cancelled => "cancelled", _ => "endorsed" };
     private static string DirName(ChequeDirection d) => d == ChequeDirection.Incoming ? "incoming" : "outgoing";
 
-    private static object Body(ChequeView c) => new
+    internal static object Body(ChequeView c) => new
     {
         id = c.Id, direction = DirName(c.Direction), state = StateName(c.State), branchId = c.BranchId, bankName = c.BankName, chequeNumber = c.ChequeNumber, partyId = c.PartyId, currency = c.CurrencyCode,
         amount = Dec(c.Amount), issueDate = c.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), dueDate = c.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), revision = c.Revision, createdAtUtc = c.CreatedAtUtc, updatedAtUtc = c.UpdatedAtUtc,
     };
 
-    private static object TransitionBody(ChequeTransitionView t) => new { id = t.Id, fromState = StateName(t.FromState), toState = StateName(t.ToState), actorId = t.ActorId, occurredAtUtc = t.OccurredAtUtc, note = t.Note };
+    internal static object TransitionBody(ChequeTransitionView t) => new { id = t.Id, fromState = StateName(t.FromState), toState = StateName(t.ToState), actorId = t.ActorId, occurredAtUtc = t.OccurredAtUtc, note = t.Note };
 
     private static IResult Invalid(string field) => Results.Json(new { error = "invalid_request", fields = new[] { new { field, code = "invalid" } } }, statusCode: 400);
 

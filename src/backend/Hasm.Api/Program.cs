@@ -4,6 +4,7 @@ using Hasm.Api.Auth;
 using Hasm.Api.Company;
 using Hasm.Api.Hosting;
 using Hasm.Api.Inbox;
+using Hasm.Api.LocalWork;
 using Hasm.Api.Notes;
 using Hasm.Api.Preferences;
 using Hasm.Infrastructure.Attachments;
@@ -62,6 +63,11 @@ builder.Services.AddHasmCashAccounts();
 builder.Services.AddHasmChequeRead();
 builder.Services.AddHasmReceivablesRead();
 builder.Services.AddHasmAllocationRead();   // LW-M14 M-F
+builder.Services.AddHasmAllocationWrites();   // FIN-02: CLOSED gate (501 allocation_writes_not_enabled), approval authority denies everyone
+builder.Services.AddHasmChequeWrites();   // FIN-11: CLOSED gate (501 cheque_writes_not_enabled)
+builder.Services.AddHasmReceivableCreditLimit();   // FIN-03: warn-only (3.17 Q-R6), outcome always NotEvaluated
+builder.Services.AddHasmOpenItemsExport();   // FIN-01: LW-M17
+builder.Services.AddHasmStatementSourceStore(builder.Configuration);   // FIN-13: only when Reconciliation:StatementSourceDirectory is configured; else 501
 builder.Services.AddHasmCashVouchers();
 builder.Services.AddHasmCashTransfers();
 builder.Services.AddHasmTaxes(builder.Configuration);
@@ -152,6 +158,8 @@ app.MapWarehouseEndpoints();
 app.MapCashAccountEndpoints();
 app.MapChequeReadEndpoints();
 app.MapReceivablesReadEndpoints();
+app.MapOpenItemsExportEndpoints();
+app.MapChequeWriteEndpoints();
 app.MapCashVoucherEndpoints();
 app.MapCashTransferEndpoints();
 app.MapTaxEndpoints();
@@ -202,6 +210,7 @@ app.MapDailyTransactionEndpoints();
 app.MapPrintStandardTemplateEndpoints();
 app.MapBankReconciliationReportEndpoints();
 app.MapAllocationReadEndpoints();
+app.MapAllocationEndpoints();   // FIN-02: every route answers 501 while the write gate is closed
 app.MapTrackingReportEndpoints();
 app.MapNumberingRegisterEndpoints();
 app.MapDocumentFlowEndpoints();
