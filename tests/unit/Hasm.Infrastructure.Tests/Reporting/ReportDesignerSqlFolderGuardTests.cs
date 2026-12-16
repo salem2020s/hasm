@@ -32,10 +32,10 @@ public class ReportDesignerSqlFolderGuardTests
         var bad = new List<string>();
         foreach (var (rel, text) in files)
         {
-            if (!InSql(rel) && text.Contains("Npgsql", StringComparison.Ordinal)) bad.Add($"{rel}: Npgsql outside Designer/Sql");
-            var squashed = Squash(text);
+            if (!InSql(rel) && (text.Contains("Npgsql", StringComparison.Ordinal) || Squash(GuardScan.CodeOnly(text)).Contains("Npgsql", StringComparison.Ordinal))) bad.Add($"{rel}: Npgsql outside Designer/Sql");
+            var squashed = Squash(text); var decoded = Squash(GuardScan.CodeOnly(text));   // identifier escapes decoded by the lexer (review M-15)
             if (GuardScan.Lex(text).Directives.Count > 0) bad.Add($"{rel}: preprocessor directive");
-            foreach (var t in Original.Concat(Stricter)) if (text.Contains(t, StringComparison.Ordinal) || squashed.Contains(t, StringComparison.Ordinal)) bad.Add($"{rel}: {t}");
+            foreach (var t in Original.Concat(Stricter)) if (text.Contains(t, StringComparison.Ordinal) || squashed.Contains(t, StringComparison.Ordinal) || decoded.Contains(t, StringComparison.Ordinal)) bad.Add($"{rel}: {t}");
             if (!InSql(rel) && squashed.Contains("Npgsql", StringComparison.Ordinal) && !bad.Contains($"{rel}: Npgsql outside Designer/Sql")) bad.Add($"{rel}: Npgsql outside Designer/Sql");
             if (FloatForm.IsMatch(GuardScan.CodeNoStrings(text))) bad.Add($"{rel}: floating point");
         }
@@ -65,9 +65,11 @@ public class ReportDesignerSqlFolderGuardTests
             Assert.NotEmpty(Violations([("Sql/New.cs", "class A { void M() { var x = " + form + "; } }")]));
             Assert.NotEmpty(Violations([("Sub/Deep/New.cs", "class A { void M() { var x = " + form + "; } }")]));
         }
+        Assert.NotEmpty(Violations([("Sub/New.cs", "class A { void M() => "+"\\u0053ystem.IO.File.Delete(\"x\"); }")]));
+        Assert.NotEmpty(Violations([("Sub/New.cs", "using Npg"+"\\u0073ql;")]));
         Assert.NotEmpty(Violations([("Sub/New.cs", "class A { void M() => System . IO . File . Delete(\"x\"); }")]));
         // review M-9: holes are code, char literals and nested/raw strings must not blank the code after them
-        foreach (var f in new[] { "var s = $\"{(double)x}\";", "var s = $\"\"\"{(float)x}\"\"\";", "char q = '\"'; double d = 1; string s = \"x\";", "var s = $\"{x * 0.1}\";", "var s = $\"{\"a\" + (double)x}\";", "var s = $@\"{(Half)x}\";", "var d = decimal.ToDouble(m);", "var x = 1_000.5;", "var x = 1.0_1;", "var x = BitConverter.Int64BitsToDouble(1L);", "var x = new Random().NextDouble();", "var x = t.TotalSeconds;", "var x = Math.PI;" })
+        foreach (var f in new[] { "var s = $\"{(double)x}\";", "var s = $\"\"\"{(float)x}\"\"\";", "char q = '\"'; double d = 1; string s = \"x\";", "var s = $\"{x * 0.1}\";", "var s = $\"{\"a\" + (double)x}\";", "var s = $@\"{(Half)x}\";", "var d = decimal.ToDouble(m);", "var x = 1_000.5;", "var x = 1.0_1;", "var x = BitConverter.Int64BitsToDouble(1L);", "var x = new Random().NextDouble();", "var x = t.TotalSeconds;", "var x = Math.PI;", "\\u0044ouble d = 1;", "var x = (\\u0066loat)y;" })
             Assert.Contains(Violations([("Sql/New.cs", "class A { " + f + " }")]), v => v.EndsWith("floating point"));
         Assert.NotEmpty(Violations([("Sql/New.cs", "\n#region \"\nclass A { }\n#endregion \"")]));
         Assert.NotEmpty(Violations([("Sql/New.cs", "var a = @\"\"\"\"; double d = 1; var b = \"x\";")]));

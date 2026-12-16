@@ -83,8 +83,22 @@ internal static class GuardScan
                 else if (ch == ':' && depth == 0 && paren <= 0 && c.I + 1 < t.Length && t[c.I + 1] != ':' && (c.I == 0 || t[c.I - 1] != ':'))
                 { while (c.I < t.Length && t[c.I] != '}') { c.Emit(t[c.I], true, bare: false); c.I++; } return; }   // format specifier text
             }
+            if (ch == '\\' && c.I + 1 < t.Length && (t[c.I + 1] == 'u' || t[c.I + 1] == 'U') && TryDecodeIdentifierEscape(t, c.I, out var decoded, out var len))
+            { foreach (var d in decoded) c.Emit(d, false); c.I += len; continue; }   // a unicode escape in an identifier is the identifier: every view sees the decoded name (review M-15)
             c.Emit(ch, false); c.I++;
         }
+    }
+
+    private static bool TryDecodeIdentifierEscape(string t, int i, out string decoded, out int length)
+    {
+        decoded = ""; length = 0;
+        var digits = t[i + 1] == 'u' ? 4 : 8;
+        if (i + 2 + digits > t.Length) return false;
+        var hex = t.Substring(i + 2, digits);
+        if (!hex.All(Uri.IsHexDigit)) return false;
+        var v = Convert.ToInt64(hex, 16);
+        if (v is < 0 or > 0x10FFFF || (v is >= 0xD800 and <= 0xDFFF)) return false;
+        decoded = char.ConvertFromUtf32((int)v); length = 2 + digits; return true;
     }
 
     private static bool AtLineStart(string t, int i) { for (var k = i - 1; k >= 0; k--) { if (t[k] == '\n') return true; if (t[k] != ' ' && t[k] != '\t' && t[k] != '\r') return false; } return true; }

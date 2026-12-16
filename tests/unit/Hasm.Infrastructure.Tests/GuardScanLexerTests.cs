@@ -38,6 +38,19 @@ public class GuardScanLexerTests
     }
 
     [Fact]
+    public void Unicode_escapes_in_identifiers_are_decoded_once_in_the_lexer_and_literal_text_is_left_alone()
+    {
+        Assert.Contains("var X = 1;", GuardScan.CodeOnly("var \\u0058 = 1;"));
+        Assert.Contains("var X = 1;", GuardScan.CodeNoStrings("var \\u0058 = 1;"));
+        Assert.Contains("PlanAsync", GuardScan.CodeNoStrings("x.\\u0050lanAsync(1);"));
+        Assert.Contains("PlanAsync", GuardScan.CodeNoStrings("x.\\U00000050lanAsync(1);"));
+        Assert.Single(GuardScan.CallSites("await \\u0050repare(a, true);", "Prepare"), c => !c.IsDeclaration);
+        Assert.Contains("\\u0058", GuardScan.CodeOnly("var s = \"\\u0058\"; // \\u0058"));               // inside a literal: untouched
+        Assert.DoesNotContain("\\u0058", GuardScan.CodeOnly("var s = \"x\"; // \\u0058"));                // inside a comment: removed
+        Assert.Contains("\\u00ZZ", GuardScan.CodeOnly("var \\u00ZZ = 1;"));                                     // not a valid escape: left as written
+    }
+
+    [Fact]
     public void Directives_are_collected_and_opaque()
     {
         Assert.Equal(["#region \"", "#endregion \""], GuardScan.Lex("\n#region \"\nvar a = 1;\n#endregion \"\n").Directives);

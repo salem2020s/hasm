@@ -133,6 +133,8 @@ public class EngineCallerEnumerationTests
         Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { async Task M(W w) => await costing.IssueAsync(w, a, new(i, wh, q), ct); }"));
         Assert.True(IsEntryCaller("class A(InventoryCostingService c) { object M() => c.ReceiveAsync; }"));
         Assert.False(IsEntryCaller("class A { async Task M() => await other.IssueAsync(1); }"));
+        Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { async Task M() => await costing.\\u0049ssueAsync(w, a, new(i), ct); }"));
+        Assert.True(IsEntryCaller("class A(\\u0049nventoryCostingService costing) { async Task M() => await costing.IssueAsync(w, a, new(i), ct); }"));
         Assert.False(IsEntryCaller("class A(InventoryCostingService costing) { /* costing.IssueAsync */ }"));
         Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { var s = $\"{\"/*\"}\"; await costing.IssueAsync(w, a, new(i), ct); var t = $\"{\"*/\"}\"; }"));
         Assert.True(IsEntryCaller("class A(InventoryCostingService costing) {\n#region \"\nawait costing.IssueAsync(w, a, new(i), ct);\n#endregion \"\n}"));
@@ -232,6 +234,7 @@ public class EngineCallerEnumerationTests
     {
         var sites = new List<string>(); var problems = new List<string>();
         var bare = GuardScan.CodeNoStrings(source);
+        if (Regex.IsMatch(bare, @"\busing\b[^;]*\bNegativeStockPlanner\b")) problems.Add("a using static or alias of the negative-stock planner (its calls could no longer be recognised by name)");
         if (GuardScan.Lex(source).Directives.Any(d => d.Contains('"') || Regex.IsMatch(d, @"^\s*#\s*(if|elif|else|endif|region|endregion)\b"))) problems.Add("preprocessor directive with a quote, conditional or region");
         foreach (var (name, positional) in new[] { ("PrepareNegativeIssueAsync", 4), ("PrepareSettlementAsync", 6), ("PlanAsync", 6) })
         {
@@ -287,7 +290,13 @@ public class EngineCallerEnumerationTests
             "void M2(){ var q = flag?PrepareNegativeIssueAsync(work, actor, doc, ct, true):null; }",
             "void M2(){ List<int> trackedItems = [1]; PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0); }",
             "void M2(){ trackedAccepted |= true; }", "void M2(){ (trackedAccepted, _) = (true, 0); }", "void M2(){ trackedItemsAccepted ??= true; }", "void M2(){ var trackedAccepted = true; }", "void M2(){ M3(out trackedAccepted); }",
-            "void M2(){ var g = NegativeStockPlanner.PlanAsync; }", "void M2(){ var g = @PrepareNegativeIssueAsync; }",
+            "void M2(){ var g = NegativeStockPlanner.PlanAsync; }",
+            "async Task M2(){ await \\u0050repareNegativeIssueAsync(work, actor, doc, ct, true); }",
+            "async Task M2(){ await NegativeStockPlanner.\\u0050lanAsync(w, c, d, null, true, ct, true); }",
+            "void M2(){ \\u0074rackedAccepted = true; }", "void M2(){ var \\u0074rackedItemsAccepted = true; }",
+            "\nglobal using static Hasm.Infrastructure.Inventory.NegativeStockPlanner;\nclass B { async Task M2(){ await PlanAsync(w, c, d, null, true, ct, true); } }",
+            "\nusing NSP = Hasm.Infrastructure.Inventory.NegativeStockPlanner;\nclass B { async Task M2(){ await NSP.PlanAsync(w, c, d, null, true, ct, true); } }",
+            "\nusing static Hasm.Infrastructure.Inventory.NegativeStockPlanner;", "void M2(){ var g = @PrepareNegativeIssueAsync; }",
             "\n#region \"\n async Task M2(){ await PrepareNegativeIssueAsync(work, actor, doc, ct, true); }\n#endregion \"",
         };
         foreach (var f in forms)
@@ -308,12 +317,32 @@ public class EngineCallerEnumerationTests
             Assert.Empty(AliasShadows(File.ReadAllText(f)).Select(x => $"{Path.GetFileName(f)}: {x}"));
         var infra = Path.Combine(Backend(), "Hasm.Infrastructure");
         foreach (var rel in LockOnlyCallers.Concat(Purchasing.PurchasingNoPostingScanTests.NarrowAdapters.Select(n => "Purchasing/" + n)))
-            Assert.Empty(AliasShadows(File.ReadAllText(Path.Combine(infra, rel)), members: true).Where(x => !(rel.EndsWith("SqlReservationResolutionStore.cs", StringComparison.Ordinal) && x is "declaration string R =" or "standalone alias name R")));  // the resolution store's own reviewed table-name constant R
+            Assert.Empty(GuardedShadows(rel, File.ReadAllText(Path.Combine(infra, rel))));
         foreach (var form in new[] { "namespace Hasm.Infrastructure.Purchasing; internal static class SIC { }", "class @R { }", "struct PO { }", "enum NG { A }", "record CD(int X);", "record struct CL(int X);", "interface RV { }", "namespace Hasm.R { }", "internal static class \\u0053IC { }", "class \\u0052 { }", "class @\\u0050O { }", "\n#region \"\nclass A { }\n#endregion \"", "#if DEBUG\nclass A { }\n#endif" })
             Assert.NotEmpty(AliasShadows(form));
         foreach (var form in new[] { "class A { int \\u0053IC; }", "class A { void M<SIC>() where SIC : IHasTable { } }", "class A { void M() { var (SIC, _) = (new Shim(), 1); } }", "class A { void M() { var q = from SIC in shims select SIC.Table; } }", "class A { void M<T>() where SIC : class { } }", "class A { int R; }", "class A { void M() { var PO = 1; } }", "class A { void M(int NG) { } }", "class A { void M() { foreach (var CD in x) { } } }", "class A { void M() { x.Select(CL => 1); } }", "delegate void SIC();" })
             Assert.NotEmpty(AliasShadows(form, members: true));
+        var resolution = File.ReadAllText(Path.Combine(infra, "Inventory/Reservations/SqlReservationResolutionStore.cs"));
+        foreach (var local in new[] { "private object Zz() { string R = CompanySchema.CostPosition.Table; return $\"UPDATE {R} SET a = 1\"; }", "private object Zz() { var (R, _) = (CompanySchema.CostPosition.Table, 1); return $\"UPDATE {R} SET a = 1\"; }", "private object Zz() { foreach (var R in x) { } return 1; }", "private const string R = CompanySchema.CostPosition.Table;" })
+            Assert.NotEmpty(GuardedShadows("Inventory/Reservations/SqlReservationResolutionStore.cs", resolution + "\n" + local));
+        Assert.NotEmpty(GuardedShadows("Inventory/Reservations/SqlReservationResolutionStore.cs", resolution.Replace("private const string R = SqlReservedStockReader.Table;", "private const string R = CompanySchema.CostPosition.Table;")));
         Assert.Empty(AliasShadows("using R = A.B; class A { void M() { var q = R.Table + \"R\" + SIC.Table; } }", members: true));
+    }
+
+    /// <summary>
+    /// Alias-shadow problems of a guarded file. The resolution store has ONE reviewed exemption: its pinned const declaration <c>R</c> and the <c>{R}</c> interpolation holes that use it (a method-local or deconstructed <c>R</c>, or any other
+    /// declaration, is NOT exempt: only the exact pinned text is removed before the scan, review L-11).
+    /// </summary>
+    internal static IReadOnlyList<string> GuardedShadows(string rel, string text)
+    {
+        if (rel.EndsWith("SqlReservationResolutionStore.cs", StringComparison.Ordinal))
+        {
+            var decl = Regex.Matches(text, @"private const string R = SqlReservedStockReader\.Table;").Count;
+            var shadows = new List<string>(AliasShadows(text.Replace("private const string R = SqlReservedStockReader.Table;", "").Replace("{R}", "{ReviewedTable}"), members: true));
+            if (decl != 1) shadows.Add("the pinned const R declaration is not present exactly once");
+            return shadows;
+        }
+        return AliasShadows(text, members: true);
     }
 
     internal static readonly string[] PinnedAliases = ["SIC", "R", "PO", "NG", "CD", "CL", "RV"];

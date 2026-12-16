@@ -85,7 +85,7 @@ public class PurchasingNoPostingScanTests
                 "var a = \"/*\"; var q = $\"INSERT INTO {JE.Table} SELECT 1\"; var b = \"*/\";", "var u = \"http://x\"; work.Connection.BeginTransaction();", "var q = \"SELECT 1 --\\ninsert into {JE.Table} (a)\";", "var q = \"SELECT 1 --\\nUPDATE {JE.Table} SET a = 1\";",
                 "using SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace X; using SIC = global :: A.B;", "var q = \"SELECT \\\"f_post_entry\\\"(1)\";", "var fn = \"f_post_entry(@x)\"; var q = $\"SELECT {fn}\";", "var q = \"call f_post()\";", "var q = \"Perform f_post()\";",
                 "var s = $\"{\"/*\"}\"; var q = \"insert into {JE.Table} (a)\"; var t = $\"{\"*/\"}\";", "var s = $\"{\"//\"}\"; work.Connection.BeginTransaction();", "var s = $@\"{\"//\"}\"; var q = \"SELECT f_post_entry(1)\";", "var s = $\"{\"//\"}\"; call f_post();",
-                "x--; var q = \"insert/**/into {JE.Table} (a)\";", "x--; var q = $\"INSERT/**/INTO {JE.Table} (a)\";", "var q = \"SELECT f_post_entry/**/(1)\";", "var c = '\"'; var q = \"SELECT f_post_entry(1)\";", "var q = \"COMMIT\";", "var q = \"commit\";", "#region \"\nvar q = \"insert into {JE.Table} (a)\";\n#endregion \"", "var a = @\"\"\"\"; var q = \"insert into {JE.Table} (a)\"; var b = \"x\";", "var q = \"\\x0069nsert into {JE.Table} (a)\";", "var q = \"/* a /* b */ c */insert into {JE.Table} (a)\";", "var q = \"DROP TABLE {JE.Table}\";", "var q = $@\"update \"\"{T}\"\" set a = 1\";",
+                "x--; var q = \"insert/**/into {JE.Table} (a)\";", "x--; var q = $\"INSERT/**/INTO {JE.Table} (a)\";", "var q = \"SELECT f_post_entry/**/(1)\";", "var c = '\"'; var q = \"SELECT f_post_entry(1)\";", "var q = \"COMMIT\";", "var q = \"commit\";", "var j = new Journal\\u0053ervice();", "var q = \"x\"; var t = new \\u004Aournal\\u0053ervice();", "#region \"\nvar q = \"insert into {JE.Table} (a)\";\n#endregion \"", "var a = @\"\"\"\"; var q = \"insert into {JE.Table} (a)\"; var b = \"x\";", "var q = \"\\x0069nsert into {JE.Table} (a)\";", "var q = \"/* a /* b */ c */insert into {JE.Table} (a)\";", "var q = \"DROP TABLE {JE.Table}\";", "var q = $@\"update \"\"{T}\"\" set a = 1\";",
                 "using @SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace Q; using @SIC = global::A.B;", "var q = $\"SELECT {fn}\";", "var q = $\"{\"SELECT\"} 1\";",
                 "var s = $\"\"\"{(\"/*\")}\"\"\"; var q = \"insert into {JE.Table} (a)\";",
                 "var q = \"COPY {JE.Table} FROM STDIN (FORMAT BINARY)\";", "var w = conn.BeginBinaryImport(\"x\");", "var j = new Jour\\u006EalService();", "partial class Z { }", "var q = \"SELECT lower(a) FROM {SIC.Table}\";", "var q = \"select journalservice\";",
@@ -98,7 +98,7 @@ public class PurchasingNoPostingScanTests
     }
 
     internal static IReadOnlyList<string> Violations(IEnumerable<(string Name, string Text)> files) =>
-        files.Where(f => !AllowList.ContainsKey(f.Name) && (ForbiddenTokens.Any(t => f.Text.Contains(t, StringComparison.Ordinal)) || SqlWriteForm(f.Text))).Select(f => f.Name).Order().ToList();
+        files.Where(f => !AllowList.ContainsKey(f.Name) && (ForbiddenTokens.Any(t => f.Text.Contains(t, StringComparison.Ordinal) || GuardScan.CodeOnly(f.Text).Contains(t, StringComparison.Ordinal)) || SqlWriteForm(f.Text))).Select(f => f.Name).Order().ToList();
 
     /// <summary>N-6 (review M-1): the token list is case-sensitive; a SQL write in any case, split by a comment or by string concatenation (also in a new partial-class file) is a violation too.</summary>
     internal static bool SqlWriteForm(string text) =>
@@ -120,6 +120,8 @@ public class PurchasingNoPostingScanTests
         foreach (var form in new[] { "var q = \"insert into x (a) values (1)\";", "var q = \"INSERT/**/INTO x (a)\";", "var q = \"INSERT \" + \"INTO x\";", "var q = \"update {T} set a = 1\";", "var q = \"Delete From x\";", "var q = \"MERGE INTO x USING y\";" })
             Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
         foreach (var form in new[] { "x--; var q = \"insert/**/into x (a)\";", "var s = $\"{\"/*\"}\"; var q = \"insert into x (a)\"; var t = $\"{\"*/\"}\";", "var s = $\"{\"//\"}\"; var q = \"INSERT INTO x\";", "var q = \"COPY x FROM STDIN\";", "var c = '\"'; var q = \"insert into x\";" })
+            Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
+        foreach (var form in new[] { "var j = new Journal\\u0053ervice();", "var j = new \\u004Aournal\\u0053ervice();" })
             Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
         Assert.Equal(["PartialNew.cs"], Violations([("PartialNew.cs", "public partial class PurchaseDocumentService { string q = \"insert into t_1 (a) values (1)\"; }")]));
     }
