@@ -20,12 +20,8 @@
     "tests/integration/Hasm.Database.IntegrationTests/ChequePrintSourcePgTests.cs",
     "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertEvaluator.cs",
     "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs",
-    "tests/integration/Hasm.Database.IntegrationTests/Master3/Master3RestorePhysicalNamingPgTests.cs",
-    "docs/user-guide/M3-OPERATIONS-EN.md",
-    "docs/user-guide/M3-OPERATIONS-AR.md",
-    "docs/admin-guide/M3-BACKUP-OPERATIONS-EN.md",
-    "docs/admin-guide/M3-BACKUP-OPERATIONS-AR.md",
-    "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs"
+    "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertSnapshots.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertSnapshotsTests.cs"
   ],
   "edit_existing": [],
   "phases": [
@@ -39,13 +35,14 @@
         "tests/unit/Hasm.Infrastructure.Tests/ReportData/ExtraReportDefinitionsTests.cs"
       ],
       "acceptance": [
-        "Meet B-1 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+        "Use actual ReportDefinition metadata, verified existing report IDs/columns and real route permission codes; no new codes, no catalog edits.",
+        "Validate duplicates, known view/export permissions, columns and parameters, supported formats. Missing export code means explicit view-only gap; aggregation export remains unavailable until DP-01. Do not invent a permission to satisfy catalog checks."
       ],
       "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
+        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
+        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
       ]
     },
     {
@@ -57,14 +54,15 @@
         "tests/integration/Hasm.Database.IntegrationTests/Reporting/ReportDiscoveryPgTests.cs"
       ],
       "acceptance": [
-        "Meet B-2 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+        "Read-only authorized discovery using existing permission semantics including AlsoAllowedAsync; no listing beyond the caller's authorized scope; deterministic results and separate CanExport.",
+        "Equivalence with LedgerReportService.DefinitionsAsync for ledger family; runtime-role PostgreSQL fact through existing strict wrapper; no route or DI edits."
       ],
       "requirements": [
-        "B-1",
-        "Final base and path/reservation check; no existing-file edits, no activation."
+        "P-B-1 metadata contract",
+        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
+        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
       ]
     },
     {
@@ -76,13 +74,14 @@
         "tests/unit/Hasm.Infrastructure.Tests/PrintPreviewServiceTests.cs"
       ],
       "acceptance": [
-        "Meet B-3 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+        "Synthetic data only, service only; use existing dictionary validation and renderer; deterministic output, bounded hostile-input handling and AR/EN samples.",
+        "Every page visibly marked as preview; refuse if safe marking cannot be achieved; no real-document access, persistence, sealing, endpoint or engine edits."
       ],
       "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
+        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
+        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
       ]
     },
     {
@@ -94,13 +93,14 @@
         "tests/integration/Hasm.Database.IntegrationTests/ChequePrintSourcePgTests.cs"
       ],
       "acceptance": [
-        "Meet B-4 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+        "Read-only authorized cheque mapping/dictionary via ChequeReadService.GetAsync(userId,companyId,id,ct) returning ConfigResult<ChequeDetail>; no bypass via register service.",
+        "No guessed finality: IsFinal=false pending decision. Denied/hidden company or branch must not leak existence; exact decimal mapping and runtime-role PostgreSQL proof. No registration, sealing or activation."
       ],
       "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
+        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
+        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
       ]
     },
     {
@@ -108,82 +108,19 @@
       "title": "Advisory operational alert evaluation",
       "paths": [
         "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertEvaluator.cs",
-        "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs"
+        "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs",
+        "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertSnapshots.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertSnapshotsTests.cs"
       ],
       "acceptance": [
-        "Meet B-6 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+        "Pure advisory evaluator and read-only snapshot adapters over existing ReplicaStatusReport, LicenceStatusProjection and UpdateLivePreflightReader disk probe; thresholds explicit, no defaults invented.",
+        "Boundary, duplicate and redaction behavior tested; no audit-checkpoint-age rule (reader absent); no LogRedactor reference in new source (pinned source-scan); no new permissions, live policy activation or wiring."
       ],
       "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
+        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
-      ]
-    },
-    {
-      "id": "P-M3-QA-03",
-      "title": "Restore physical-name gap",
-      "paths": [
-        "tests/integration/Hasm.Database.IntegrationTests/Master3/Master3RestorePhysicalNamingPgTests.cs"
-      ],
-      "acceptance": [
-        "Meet M3-QA-03 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
-      ],
-      "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
-      ],
-      "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
-      ]
-    },
-    {
-      "id": "P-M3-DOC-01",
-      "title": "Bilingual user guide gaps",
-      "paths": [
-        "docs/user-guide/M3-OPERATIONS-EN.md",
-        "docs/user-guide/M3-OPERATIONS-AR.md"
-      ],
-      "acceptance": [
-        "Meet M3-DOC-01 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
-      ],
-      "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
-      ],
-      "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
-      ]
-    },
-    {
-      "id": "P-M3-DOC-02",
-      "title": "Bilingual admin guide gaps",
-      "paths": [
-        "docs/admin-guide/M3-BACKUP-OPERATIONS-EN.md",
-        "docs/admin-guide/M3-BACKUP-OPERATIONS-AR.md"
-      ],
-      "acceptance": [
-        "Meet M3-DOC-02 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
-      ],
-      "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
-      ],
-      "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
-      ]
-    },
-    {
-      "id": "P-M3-LNX-02",
-      "title": "Uncovered static Linux invariant",
-      "paths": [
-        "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs"
-      ],
-      "acceptance": [
-        "Meet M3-LNX-02 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
-      ],
-      "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
-      ],
-      "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
+        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
       ]
     }
   ],
