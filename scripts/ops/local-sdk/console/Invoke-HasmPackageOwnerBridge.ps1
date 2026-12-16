@@ -15,7 +15,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = 'C:\HASM\Repository'
 $distro = 'HASM-Worker'
-if ($Task -cnotmatch '^lb-master-[0-9]{2,4}-full$') { throw 'Invalid package task' }
+if ($AutoPublishIntake) { throw 'Automatic publication is disabled for this package profile; require exact-head owner content/secret review and explicit Publish' }
+if ($Task -cnotmatch '^lb-master-[0-9]{2,4}-full\z') { throw 'Invalid package task' }
 $worker = "/home/salem/hasm-local/$Task"
 $kit = '/home/salem/hasm-local/kit'
 $backup = Join-Path 'C:\HASM\local-intake' $Task
@@ -32,7 +33,7 @@ function Wsl-Run { param([string[]]$Arguments) Invoke-Checked 'wsl.exe' (@('-d',
 function Wsl-Git { param([string[]]$Arguments) Wsl-Run (@('git','-C',$worker)+$Arguments) }
 function Win-Git { param([string[]]$Arguments) Invoke-Checked 'git' (@('-C',$repo)+$Arguments) }
 function Assert-Sha([string]$Value) {
-    if ($Value -cnotmatch '^[0-9a-f]{40}$') { throw 'Expected an exact full commit SHA' }
+    if ($Value -cnotmatch '^[0-9a-f]{40}\z') { throw 'Expected an exact full commit SHA' }
 }
 # Admission is the immutable manifest from the exact owner-supplied launch commit.
 Assert-Sha $ApprovedBase
@@ -51,27 +52,27 @@ $actualFields=@($manifest.PSObject.Properties.Name)
 if ($actualFields.Count -ne $expectedFields.Count -or @($expectedFields | Where-Object { $_ -cnotin $actualFields }).Count) { throw 'Incorrect manifest fields' }
 if (($manifest.version -isnot [int] -and $manifest.version -isnot [long]) -or $manifest.version -ne 1 -or $manifest.task -cne $Task -or $manifest.status -cne 'APPROVED_FOR_LAUNCH') { throw 'Final approved package manifest required' }
 if ($manifest.capabilities -isnot [Array] -or @($manifest.capabilities).Count -ne 0 -or $manifest.edit_existing -isnot [Array] -or @($manifest.edit_existing).Count -ne 0) { throw 'Backend/docs new-only profile required' }
-if ($manifest.assignment_sha256 -cnotmatch '^[a-f0-9]{64}$' -or [string]::IsNullOrWhiteSpace($manifest.lead_reservation_record)) { throw 'Assignment hash and lead reservation required' }
+if ($manifest.assignment_sha256 -cnotmatch '^[a-f0-9]{64}\z' -or [string]::IsNullOrWhiteSpace($manifest.lead_reservation_record)) { throw 'Assignment hash and lead reservation required' }
 $ownerScope = @($manifest.scope)
 $ownerScopeHash = (Win-Git @('rev-parse',"${ApprovedBase}:$manifestPath")).Trim()
 $protected = '^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|docs/COORDINATION\.md|docs/INTEGRATION-STATUS\.md|docs/DECISIONS\.md|scripts/ops/local-sdk(/|$)|scripts/ops/local-worker(/|$)|docs/local-worker(/|$))|(^|/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules|CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.claude)(/|$)'
 function Test-ExactPath([string]$Path) {
-    if ($Path -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._/-]*$' -or $Path.Contains('..') -or $Path -match $protected) { return $false }
+    if ($Path -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._/-]*\z' -or $Path.Contains('..') -or $Path -match $protected) { return $false }
     foreach ($part in $Path.Split('/')) {
-        if (-not $part -or $part.StartsWith('.') -or $part.EndsWith('.') -or $part -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$') { return $false }
+        if (-not $part -or $part.StartsWith('.') -or $part.EndsWith('.') -or $part -match '^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\..*)?\z') { return $false }
     }
     return $true
 }
 function Test-PackagePath([string]$Path) {
     if (-not (Test-ExactPath $Path)) { return $false }
-    if ($Path -cmatch '^(src/backend/Hasm\.Infrastructure/(Recurring|Reporting|Inventory/Reservations|Ledger/FxRates|Purchasing|Sales|PrintTemplates|Alerts|Inbox)/|tests/(unit/Hasm\.Infrastructure\.Tests|integration/Hasm\.Database\.IntegrationTests|integration/Hasm\.Api\.Tests)/)[A-Za-z0-9_./-]+\.cs$') {
-        return $Path -notmatch '(?:^|/)(?:Program|PermissionCatalog|PrivilegedAccess|CompanyRuntimePrivileges|SystemRuntimePrivileges|[A-Za-z0-9_]*(?:Setup|Registration|Gate|Foundation|Endpoints|Migration|Permissions))\.cs$'
+    if ($Path -cmatch '^(src/backend/Hasm\.Infrastructure/(Recurring|Reporting|Inventory/Reservations|Ledger/FxRates|Purchasing|Sales|PrintTemplates|Alerts)/|tests/(unit/Hasm\.Infrastructure\.Tests|integration/Hasm\.Database\.IntegrationTests|integration/Hasm\.Api\.Tests)/)[A-Za-z0-9_./-]+\.cs\z') {
+        return $Path -notmatch '(?:^|/)(?:Program|PermissionCatalog[A-Za-z0-9_]*|PrivilegedAccess|CompanyRuntimePrivileges|SystemRuntimePrivileges|DependencyInjection|AssemblyInfo|[A-Za-z0-9_]*(?:Setup|Registration|Gate|Foundation|Endpoints|Migration|Permissions|Module|DependencyInjection|AssemblyInfo))\.cs\z'
     }
-    return $Path -cmatch '^docs/(user-guide|admin-guide|runbooks/linux|api-reference)/[A-Za-z0-9_./-]+\.md$'
+    return $Path -cmatch '^docs/(user-guide|admin-guide|api-reference)/[A-Za-z0-9_./-]+\.md\z'
 }
 function Test-DeliveryPath([string]$Path) {
     if (-not (Test-ExactPath $Path)) { return $false }
-    if ($Path.StartsWith($evidence,[StringComparison]::Ordinal)) { return $Path -cmatch '\.(md|json|txt)$' }
+    if ($Path.StartsWith($evidence,[StringComparison]::Ordinal)) { return $Path -cmatch '\.(md|json|txt)\z' }
     return ((Test-PackagePath $Path) -and $Path -cin $ownerScope)
 }
 if ($manifest.scope -isnot [Array] -or $ownerScope.Count -lt 2 -or $ownerScope.Count -gt 1000 -or @($ownerScope | Where-Object { $_ -ceq "$evidence**" }).Count -ne 1) { throw 'Invalid owner scope' }
@@ -95,7 +96,7 @@ if ($manifest.phases -isnot [Array] -or @($manifest.phases).Count -lt 1 -or @($m
 foreach ($phase in @($manifest.phases)) {
     $fields=@($phase.PSObject.Properties.Name)
     if ($fields.Count -ne $phaseFields.Count -or @($phaseFields | Where-Object { $_ -cnotin $fields }).Count) { throw 'Invalid phase fields' }
-    if ($phase.id -isnot [string] -or $phase.id -cnotmatch '^P-[A-Z][A-Z0-9-]{0,39}$' -or -not $ids.Add($phase.id) -or $phase.title -isnot [string] -or [string]::IsNullOrWhiteSpace($phase.title)) { throw 'Invalid or duplicate phase' }
+    if ($phase.id -isnot [string] -or $phase.id -cnotmatch '^P-[A-Z][A-Z0-9-]{0,39}\z' -or -not $ids.Add($phase.id) -or $phase.title -isnot [string] -or [string]::IsNullOrWhiteSpace($phase.title)) { throw 'Invalid or duplicate phase' }
     foreach ($k in @('acceptance','requirements','admission_evidence','paths')) {
         if ($phase.$k -isnot [Array] -or @($phase.$k).Count -lt 1 -or @($phase.$k | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) { throw "Missing phase field $k" }
     }
@@ -116,6 +117,25 @@ foreach ($p in ($paths+@($evidence.TrimEnd('/')))) {
         if ($existing.StartsWith("$p/",[StringComparison]::OrdinalIgnoreCase)) { throw "Existing base tree: $p" }
     }
 }
+# Conservative source tripwire, not a C# parser. Independent intake review
+# must still inspect all commits for semantic policy/DI/activation, obfuscation
+# and secrets before explicit owner-approved publication.
+function Assert-PackageSource([string]$Path,[string]$Commit) {
+    if (-not $Path.EndsWith('.cs',[StringComparison]::Ordinal)) { return }
+    $source=Win-Git @('show',"$($Commit):$Path")
+    if ($source.Contains([char]0xFFFD) -or $source.Contains([char]0) -or $source -cmatch '\b(?:partial|ModuleInitializer(?:Attribute)?)\b|\[\s*(?:assembly|module)\s*:|\\[uU][0-9a-fA-F]') { throw "Forbidden C# content: $Path ($Commit)" }
+    if ($Path -cmatch '^src/backend/Hasm\.Infrastructure/(Recurring|Reporting|Inventory/Reservations|Ledger/FxRates|Purchasing|Sales|PrintTemplates|Alerts)/') {
+        $expected='Hasm.Infrastructure.'+$Matches[1].Replace('/','.')
+    } elseif ($Path -cmatch '^tests/(?:unit|integration)/(Hasm\.(?:Infrastructure\.Tests|Database\.IntegrationTests|Api\.Tests))/') {
+        $expected=$Matches[1]
+    } else { throw "C# module outside profile: $Path" }
+    $namespaces=[regex]::Matches($source,'\bnamespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*[;{]')
+    if (-not $namespaces.Count) { throw "Missing explicit namespace: $Path" }
+    foreach ($ns in $namespaces) {
+        $name=$ns.Groups[1].Value
+        if ($name -cne $expected -and -not $name.StartsWith("$expected.",[StringComparison]::Ordinal)) { throw "Namespace outside reserved module: $Path" }
+    }
+}
 function Assert-OwnerHistory([string]$Base,[string]$Head) {
     if ($Base -cne $ApprovedBase) { throw 'Intake base differs from owner-approved base' }
     if ((Win-Git @('rev-parse',"${ApprovedBase}:$manifestPath")).Trim() -cne $ownerScopeHash) { throw 'Pinned manifest mismatch' }
@@ -130,12 +150,14 @@ function Assert-OwnerHistory([string]$Base,[string]$Head) {
         if ($ids.Count -ne 2 -or @($ids | Where-Object { $_ -cne 'Claude Local <claude-local@hasm.invalid>' }).Count) { throw "Unexpected commit identity: $commit" }
         $rows = @((Win-Git @('diff-tree','--no-commit-id','--raw','--no-abbrev','--no-renames','-r',$commit)) -split '\r?\n' | Where-Object { $_ })
         foreach ($row in $rows) {
-            if ($row -cnotmatch '^:([0-9]{6}) ([0-9]{6}) [0-9a-f]{40} [0-9a-f]{40} ([AM])\t([A-Za-z0-9_][A-Za-z0-9._/-]*)$') { throw "Unsupported history change: $commit" }
+            if ($row -cnotmatch '^:([0-9]{6}) ([0-9]{6}) [0-9a-f]{40} [0-9a-f]{40} ([AM])\t([A-Za-z0-9_][A-Za-z0-9._/-]*)\z') { throw "Unsupported history change: $commit" }
             $oldMode=$Matches[1]; $newMode=$Matches[2]; $status=$Matches[3]; $p=$Matches[4]
             if (-not (Test-DeliveryPath $p) -or $newMode -ne '100644' -or ($status -eq 'M' -and $oldMode -ne $newMode)) { throw "Protected, unsafe or mode-changing history path: $p" }
             if ($basePaths.Contains($p)) { throw "Existing file in new-only reservation: $p" }
             if ($historyNames.ContainsKey($p) -and $historyNames[$p] -cne $p) { throw "Case-colliding history path: $p" }
+            if (($status -eq 'A' -and ($oldMode -ne '000000' -or $historyNames.ContainsKey($p))) -or ($status -eq 'M' -and ($oldMode -ne '100644' -or -not $historyNames.ContainsKey($p)))) { throw "Invalid historical change: $p" }
             $historyNames[$p]=$p
+            Assert-PackageSource $p $commit
         }
     }
     # Structural history restrictions only; never content, secret, accounting
@@ -163,7 +185,7 @@ function Get-RemoteHead {
     # A new V4 delivery branch does not yet exist. Distinguish an empty successful listing from a failed remote query.
     $line = (Win-Git @('ls-remote','origin',$branch)).Trim()
     if (-not $line) { return '' }
-    if ($line -cnotmatch ('^([0-9a-f]{40})\s+'+[regex]::Escape($branch)+'$')) { throw 'Unexpected remote branch response' }
+    if ($line -cnotmatch ('^([0-9a-f]{40})\s+'+[regex]::Escape($branch)+'\z')) { throw 'Unexpected remote branch response' }
     return $Matches[1]
 }
 function Assert-ExpectedRemote {
@@ -176,7 +198,7 @@ function Confirm-Backup([string]$Head) {
     $receipt = "$dst.sha256"
     if (-not (Test-Path -LiteralPath $dst) -or -not (Test-Path -LiteralPath $receipt)) { throw 'Missing staged bundle or checksum receipt' }
     $hash = (Get-Content -LiteralPath $receipt -Raw).Trim()
-    if ($hash -cnotmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ine $hash) { throw 'Backup checksum mismatch' }
+    if ($hash -cnotmatch '^[a-f0-9]{64}\z' -or (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ine $hash) { throw 'Backup checksum mismatch' }
     if ((Win-Git @('bundle','list-heads',$dst)).Trim() -cne "$Head $branch") { throw 'Bundle head mismatch' }
     $null = Win-Git @('bundle','verify',$dst)
     return $dst
@@ -185,7 +207,6 @@ function Stage-Delivery {
     $s = Get-WorkerState
     if ($s.Dirty) { Write-Host "DEFERRED dirty worker $($s.Head)"; return }
     if ($s.Head -ceq $s.Base) { Write-Host 'NO_LOCAL_COMMITS'; return }
-    if ($AutoPublishIntake -and (Get-RemoteHead) -ceq $s.Head) { Write-Host "ALREADY_PUBLISHED $($s.Head)"; return }
     $ref = "refs/hasm-intake/$Task/$($s.Head)"
     $dst = Join-Path $backup "$($s.Head).bundle"
     $receipt = "$dst.sha256"
@@ -194,7 +215,7 @@ function Stage-Delivery {
         $transfer = "/home/salem/hasm-local/transfer/bridge-$([guid]::NewGuid().ToString('N'))"
         $result = Wsl-Run @('bash',"$kit/finish.sh",'--dir',$worker,'--transfer',$transfer,'--kit',$kit)
         $lines = @($result -split '\r?\n' | Where-Object { $_ -clike 'EXPORTED bundle=*' })
-        if ($lines.Count -ne 1 -or $lines[0] -cnotmatch ('^EXPORTED bundle=(/home/salem/hasm-local/transfer/bridge-[a-f0-9]{32}/'+[regex]::Escape($Task)+'-[a-f0-9]{12}\.bundle) sha256=([a-f0-9]{64}) head=([a-f0-9]{40}) base=([a-f0-9]{40}) branch=local/'+[regex]::Escape($Task)+'$')) { throw 'Unexpected finish export' }
+        if ($lines.Count -ne 1 -or $lines[0] -cnotmatch ('^EXPORTED bundle=(/home/salem/hasm-local/transfer/bridge-[a-f0-9]{32}/'+[regex]::Escape($Task)+'-[a-f0-9]{12}\.bundle) sha256=([a-f0-9]{64}) head=([a-f0-9]{40}) base=([a-f0-9]{40}) branch=local/'+[regex]::Escape($Task)+'\z')) { throw 'Unexpected finish export' }
         $export = $Matches[1]; $hash = $Matches[2]; $head = $Matches[3]; $base = $Matches[4]
         if ($head -cne $s.Head -or $base -cne $s.Base) { throw 'HEAD or base changed while exporting; retry later' }
         if ((Wsl-Git @('bundle','list-heads',$export)).Trim() -cne "$head $branch") { throw 'Bundle ref mismatch' }
@@ -209,7 +230,7 @@ function Stage-Delivery {
         [IO.File]::WriteAllText($receipt,$hash)
     }
     $dst = Confirm-Backup $s.Head
-    $null = Win-Git @('fetch','--no-tags',$dst,"$($branch):$($ref)")
+    $null = Win-Git @('-c','fetch.fsckObjects=true','-c','transfer.fsckObjects=true','fetch','--no-tags',$dst,"$($branch):$($ref)")
     if ((Win-Git @('rev-parse',$ref)).Trim() -cne $s.Head) { throw 'Intake ref mismatch' }
     Assert-OwnerHistory $s.Base $s.Head
     Write-Host "STAGED $($s.Head) $dst"
@@ -237,7 +258,7 @@ function Publish-Delivery {
 function Wake-Worker {
     Assert-Sha $ApprovedHead
     Assert-Sha $ApprovedBase
-    if (-not $Resolved.Count -or @($Resolved | Where-Object { $_ -cnotmatch '^N-[0-9]{1,6}$' }).Count) { throw 'Provide exact approved resolved dependency IDs' }
+    if (-not $Resolved.Count -or @($Resolved | Where-Object { $_ -cnotmatch '^N-[0-9]{1,6}\z' }).Count) { throw 'Provide exact approved resolved dependency IDs' }
     $s = Get-WorkerState
     if ($s.Dirty -or $s.Head -cne $ApprovedHead -or $s.Base -cne $ApprovedBase) { throw 'Worker state differs; do not wake' }
     $dir = "$unc\home\salem\hasm-local\kit\tasks"
@@ -248,7 +269,6 @@ function Wake-Worker {
     $null = Wsl-Run @('mv','-f','--',"$kit/tasks/$Task.resume.$nonce.tmp","$kit/tasks/$Task.resume.json")
     Write-Host "RESUME_EVENT_WRITTEN $nonce (requires package console already in dependency wait; no permission change)"
 }
-if ($AutoPublishIntake -and (-not $Watch -or $Mode -ne 'Stage')) { throw 'AutoPublishIntake requires Stage Watch and explicit owner approval' }
 if ($Watch -and $Mode -ne 'Stage') { throw '-Watch is allowed only with Stage' }
 $null = New-Item -ItemType Directory -Force -Path $backup
 $mutex = New-Object System.Threading.Mutex($false,'Local\HASM-lb-next-OwnerBridge')
@@ -258,7 +278,7 @@ try {
         try {
             $locked = $mutex.WaitOne(0)
             if (-not $locked) { throw 'Another owner bridge operation is active' }
-            switch ($Mode) { 'Stage' { $staged = Stage-Delivery; if ($AutoPublishIntake -and $staged) { $ApprovedHead = [string]$staged; Publish-Delivery } }; 'Publish' { Publish-Delivery }; 'Wake' { Wake-Worker } }
+            switch ($Mode) { 'Stage' { Stage-Delivery }; 'Publish' { Publish-Delivery }; 'Wake' { Wake-Worker } }
         } catch {
             if (-not $Watch) { throw }
             Write-Warning $_.Exception.Message
