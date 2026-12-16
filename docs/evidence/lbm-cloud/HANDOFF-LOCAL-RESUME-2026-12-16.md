@@ -1,37 +1,31 @@
-# Owner-side handoff to unblock the EXISTING Claude Local session (LB-MASTER-01), 2026-12-16
+# Owner-side handoff for the EXISTING Claude Local session (LB-MASTER-01), 2026-12-16 (v2: supersedes the earlier merge-based text)
 
-Cloud cannot message or launch Local; the owner relays the prompt below. Do NOT restart Local from scratch: resume the existing session on `local/lb-next` (published head `f9a8bdc51a22c5ec3caa4409674dc1209b027a8d`). Nothing here authorizes a migration, a protected-file change or a merge into any shared branch.
+Why v2: the earlier text told Local to `git fetch`/`merge`. The Local console forbids fetch, merge and rebase, the Owner Bridge rejects merge commits in the delivery history, and the admission base and exact path scope are immutable (a resume event cannot change them). Nothing below changes the runtime, launcher, console, bridge or validation policy. Nothing here authorizes a migration, a protected-file change or a merge into a shared branch. Cloud cannot message or launch Local; the owner relays.
 
 ## Cloud status behind this handoff
-- N-3 (atomic template replace + durable snapshot port): branch `claude/lbm-n2n3` @ `10959d071e7255a39937c84ce13c8356d31f4241`, three Opus review rounds, round 3 APPROVED (records in `docs/review-records/lbm-n2n3-*` on `feature/batch-1-2-cloud`). `git merge-tree` of that head with `local/lb-next` @ `f9a8bdc5` is conflict-free (result tree `73eda47d838ec275ef012c79c69f82cc94c5af3c`). The contract is unproven on PostgreSQL: PG facts 4a-4c of `docs/evidence/lbm-n2n3/SPEC-atomic-replace-sql.md` must pass in Local's SQL store work.
-- N-2 (durable snapshot persistence) needs a migration: NOT authorized, NOT implemented. Local must not wait for it (see task 2).
-- N-6 (three failing guard tests): Cloud owns the correction on branch `claude/lbm-n6-guards` (based on `f9a8bdc5`). Local must not edit `ReportDesignerFormulaTests`, `PurchasingNoPostingScanTests`, `EngineCallerEnumerationTests`, or move `SqlReportDesignStore.cs`. Cloud will publish the result and a defect list, if any.
+- N-3 contract: `claude/lbm-n2n3` @ `10959d071e7255a39937c84ce13c8356d31f4241`, three Opus review rounds, round 3 APPROVED. Unproven on PostgreSQL: PG facts 4a-4c of `docs/evidence/lbm-n2n3/SPEC-atomic-replace-sql.md` must pass in Local's SQL store work.
+- Continuation base CANDIDATE (not admitted): `claude/lb-master-01b-base-candidate` @ `fcb63d5a2b7ba55e44d400d0bee5683bd6dbc018`. ONE parent, `f9a8bdc51a22c5ec3caa4409674dc1209b027a8d` (Local's published delivery, all its commits preserved as history); its tree adds exactly the 13 files of the N-3 contract. No merge commit. This is the precedent used for `launch/lb-next-2` (Cloud builds the base, the owner admits it).
+- N-6 (three guard tests, designer SQL isolation): Cloud-owned, branch `claude/lbm-n6-guards` (in progress, then independent review). It will be folded into the FINAL base. Local must not edit `ReportDesignerFormulaTests`, `PurchasingNoPostingScanTests`, `EngineCallerEnumerationTests` or move `SqlReportDesignStore.cs`.
+- N-2 (durable snapshot persistence) needs a migration: NOT authorized, NOT implemented, not required for the SQL template store (the in-memory/`DurableRecurringSnapshotRegistry` port stays).
 
-## Resume prompt (paste into the existing Local session)
+## Two phases
+### Phase A: now, in the CURRENT admission, no base or scope change
+Local fixes everything that is executable inside its current scope (`docs/local-worker/next/LB-NEXT-ADMISSION.json` on its base) and commits normally (no merge, no fetch). Paste into the existing session:
 ```
-LB-MASTER-01 RESUME. N-1 and N-4 are closed; N-3 is released; N-5 is released; N-6 is Cloud-owned. Do not restart; continue on local/lb-next.
-
-1. Merge the reviewed recurring contract into your branch (merge, never rebase, keep all your newer commits):
-   git fetch origin claude/lbm-n2n3
-   git merge --no-ff origin/claude/lbm-n2n3     # expected clean; tree 73eda47d838ec275ef012c79c69f82cc94c5af3c at your head f9a8bdc5
-   Contract head: 10959d071e7255a39937c84ce13c8356d31f4241. Do not edit the files of that contract other than the SQL store (below).
-
-2. Implement the Local-owned SQL stores from docs/evidence/lbm-n2n3/SPEC-atomic-replace-sql.md: SqlRecurringTemplateStore with the unit-of-work (RecurringTemplateLockMode Edit/Claim, Claim-mode FOR SHARE first statement, READ COMMITTED, ReplaceAsync/AddSkipAsync refused in Claim mode) and real-PG tests for facts 1-4, 4a, 4b, 4c through scripts/test-pg/local-pg-test.sh (strict TRX gate; skipped must be zero). You do NOT need N-2 (snapshot persistence) first: IRecurringSnapshotLedger stays on the in-memory/DurableRecurringSnapshotRegistry port until a migration is authorized; do not invent persistence or columns.
-
-3. Corrections from the independent review (docs/review-records/lb-master-01-local-delivery-review-2026-12-16.md, F1-F13; brief in docs/evidence/lbm-cloud/RESPONSE-N1-N4-2026-12-16.md). Report per finding: fixed / already fixed in <commit> / not fixed + why. Do not defer defects to LB-MASTER-02. In particular:
-   - F1: satisfied by task 2 (atomic replace) once its PG facts pass.
-   - F2: M-SAL-06 needs a behavioural real-PG test via local-pg-test.sh, not source-text grep.
-   - F3: mutation evidence for the surviving mutants (4 of 23 survived); add tests that kill them or document each as an equivalent mutant.
-   - F4: MasterSalesDraftWorkflow must compose the readers (no caller-supplied figures taken on trust).
-   - F5: MasterSalesReturnApplication must carry the tracked flag; tracked-return expiry stays FAIL-CLOSED.
-   - F8: the GRNI verdict must not be disclosed to supplier-scoped callers.
-   - A missing approved tax source must never become a silent zero-tax transaction: unknown tax is a refusal. Add a test.
-   - F6, F7, F9-F13 (Lows): fix or record per the review record.
-
-4. Run the full unit project and report the exact counts. Expected remaining failures: none caused by you except as listed under N-6 (Cloud-owned). Push local/lb-next as usual and report the new head. No migrations, no protected files, no merges into shared branches.
+LB-MASTER-01 RESUME (Phase A). N-1 and N-4 are closed. Do not fetch, merge or rebase; stay inside the current admission scope; do not restart.
+Correct, with tests, every independent-review finding of docs/review-records/lb-master-01-local-delivery-review-2026-12-16.md (F1-F13; brief in docs/evidence/lbm-cloud/RESPONSE-N1-N4-2026-12-16.md) that is executable inside the current scope, and report per finding: fixed / already fixed in <commit> / not executable here + why:
+ - F2: M-SAL-06 needs a behavioural real-PG test through scripts/test-pg/local-pg-test.sh (strict TRX gate, skipped = 0), not a source-text grep.
+ - F3: mutation evidence: kill the 4 surviving mutants with tests or document each as an equivalent mutant.
+ - F4: MasterSalesDraftWorkflow must compose the readers; no caller-supplied figure is trusted.
+ - F5: MasterSalesReturnApplication must carry the tracked flag; tracked-return expiry stays FAIL-CLOSED.
+ - F8: the GRNI verdict must not be disclosed to supplier-scoped callers.
+ - A missing approved tax source must never become a silent zero-tax transaction: unknown tax is a refusal; add a test.
+ - F6, F7, F9-F13 (Lows): fix or record.
+Do NOT work on: SqlRecurringTemplateStore, RecurringTemplateService, the recurring contract files, the three guard tests above, SqlReportDesignStore relocation (Cloud-owned or awaiting the Phase B base). Do not wait for N-2. Run the full unit project, report exact counts, push local/lb-next, report the new head.
 ```
-
-## What the owner does
-1. Paste the prompt above into the existing Local session (no new session).
-2. When Local reports its new head, give Cloud the SHA; Cloud runs the independent delta review (Opus) before any of it is integrated, and the PostgreSQL validation of Local's SQL through `cloud-validate.sh`.
-3. N-2 and any protected change remain pending the owner's exact-hash authorization request, which Cloud will present separately.
+### Phase B: after Phase A is delivered (owner-mediated continuation, existing mechanism)
+1. Local reports its new head `H`. Cloud runs the independent delta review of `f9a8bdc5..H` and the PostgreSQL validation of Local's SQL through `cloud-validate.sh`.
+2. Cloud completes N-6 (reviewed) and rebuilds the continuation base as a single-parent commit on top of `H` (all Local commits preserved), containing: the N-3 contract (13 files, fcb63d5a recipe), the reviewed N-6 corrections. Cloud publishes `launch/lb-master-01b` with a NEW admission and assignment under `docs/local-worker/next/` in the same format as `launch/lb-master-01` / `launch/lb-next-2` (status `PREPARED_NOT_ADMITTED` until the owner stamps it), and states the exact base SHA.
+3. Remaining Local scope in that admission (nothing already delivered is repeated; the evidence of the delivery is part of the base): P-REC M-REC-01/02 (`SqlRecurringTemplateStore.cs` with the Claim/Edit unit of work per the SPEC, its unit contract tests and real-PG tests incl. facts 1-4, 4a-4c), M-REC-05 completion on the SQL unit, M-REC-07 PG, P-QA M-QA-01 (depends on N-5, now released), plus any F correction found not executable in Phase A. Contract files stay immutable.
+4. Owner: runs the existing launcher procedure for the new base and admission (ChatGPT owns that tooling; the exact command text is theirs, Cloud does not alter or restate it), then pastes the Phase B continuation prompt Cloud supplies with the stamped base SHA.
+Cloud will not stamp or publish `launch/lb-master-01b` before Phase A is delivered, N-6 is reviewed and the owner instruction for admission exists.
