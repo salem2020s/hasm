@@ -51,7 +51,7 @@ public class NotificationCenterReceivablesDueTests : CommercialTestBase
     }
 
     private Task SetSeal(string due) => Sql($@"CREATE OR REPLACE FUNCTION zz_seal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-            IF OLD.{CD.Status} = 2 AND NEW.{CD.Status} = 3 THEN NEW.{DD.DueDate} := {due}; NEW.{DD.TermsDaysSealed} := NULL; END IF; RETURN NEW; END; $$;");
+            IF OLD.{CD.Status} = 2 AND NEW.{CD.Status} = 3 THEN NEW.{DD.DueDate} := {due}; NEW.{DD.TermsDaysSealed} := ({due}) - NEW.{CD.DocumentDate}; END IF; RETURN NEW; END; $$;");
 
     [PostgresFact]
     public async Task Receivable_and_payable_due_alerts_are_branch_scoped_overdue_or_due_soon_only_inert_without_types_and_equal_to_the_open_items_rows()
