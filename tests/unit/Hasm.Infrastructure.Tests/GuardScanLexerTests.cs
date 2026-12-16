@@ -51,6 +51,21 @@ public class GuardScanLexerTests
     }
 
     [Fact]
+    public void Invisible_format_characters_are_dropped_from_code_and_counted_but_literal_text_is_kept()
+    {
+        foreach (var form in new[] { "var X\u00AD = 1;", "var X\u200D = 1;", "var X\u2060 = 1;", "var X\\u00AD = 1;", "var X\\u200D = 1;" })
+        {
+            var lx = GuardScan.Lex(form);
+            Assert.Contains("var X = 1;", lx.Code); Assert.Contains("var X = 1;", lx.Bare);
+            Assert.True(lx.FormatChars > 0);
+        }
+        Assert.True(GuardScan.Lex("var X\\u0058 = 1;").IdentifierEscapes > 0);
+        Assert.Equal(0, GuardScan.Lex("var s = \"a\u00ADb\"; // c\u00ADd").FormatChars);                 // literal text and comments are not code
+        Assert.Contains("a\u00ADb", GuardScan.CodeOnly("var s = \"a\u00ADb\";"));
+        Assert.Single(GuardScan.CallSites("await Prepare\u00ADNeg(a, true);", "PrepareNeg"), c => !c.IsDeclaration);
+    }
+
+    [Fact]
     public void Directives_are_collected_and_opaque()
     {
         Assert.Equal(["#region \"", "#endregion \""], GuardScan.Lex("\n#region \"\nvar a = 1;\n#endregion \"\n").Directives);

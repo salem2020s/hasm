@@ -15,6 +15,8 @@ internal sealed class Lexed
     public List<Lit> Literals = [];
     /// <summary>Preprocessor directive lines (opaque to the lexer; free text such as <c>#region "</c> must not open a string).</summary>
     public List<string> Directives = [];
+    /// <summary>Identifier unicode escapes decoded in code and invisible format characters (category Cf) dropped from code: both are refused in the guarded files (the compiler ignores Cf characters inside identifiers).</summary>
+    public int IdentifierEscapes, FormatChars;
 }
 
 /// <summary>
@@ -34,6 +36,7 @@ internal static class GuardScan
         public readonly List<bool> Mask = [];
         public readonly List<Lit> Lits = [];
         public readonly List<string> Directives = [];
+        public int IdentifierEscapes, FormatChars;
         public void Emit(char c, bool text, bool bare = true) { Code.Append(c); Mask.Add(text); if (bare) Bare.Append(c); }
     }
 
@@ -41,7 +44,7 @@ internal static class GuardScan
     {
         var c = new Ctx(text);
         ScanCode(c, inHole: false, nested: false);
-        return new Lexed { Code = c.Code.ToString(), InText = [.. c.Mask], Bare = c.Bare.ToString(), Literals = c.Lits, Directives = c.Directives };
+        return new Lexed { Code = c.Code.ToString(), InText = [.. c.Mask], Bare = c.Bare.ToString(), Literals = c.Lits, Directives = c.Directives, IdentifierEscapes = c.IdentifierEscapes, FormatChars = c.FormatChars };
     }
 
     /// <summary>Comment-free code; every string, verbatim, interpolated, raw and char literal is kept byte for byte (a comment marker inside a literal is not a comment).</summary>
@@ -84,10 +87,13 @@ internal static class GuardScan
                 { while (c.I < t.Length && t[c.I] != '}') { c.Emit(t[c.I], true, bare: false); c.I++; } return; }   // format specifier text
             }
             if (ch == '\\' && c.I + 1 < t.Length && (t[c.I + 1] == 'u' || t[c.I + 1] == 'U') && TryDecodeIdentifierEscape(t, c.I, out var decoded, out var len))
-            { foreach (var d in decoded) c.Emit(d, false); c.I += len; continue; }   // a unicode escape in an identifier is the identifier: every view sees the decoded name (review M-15)
+            { c.IdentifierEscapes++; foreach (var d in decoded) { if (IsFormat(d)) c.FormatChars++; else c.Emit(d, false); } c.I += len; continue; }   // a unicode escape in an identifier is the identifier: every view sees the decoded name (review M-15)
+            if (IsFormat(ch)) { c.FormatChars++; c.I++; continue; }          // the compiler ignores Cf characters (soft hyphen, ZWJ, word joiner, ...) inside identifiers: drop them so every view sees the clean name (review M-18)
             c.Emit(ch, false); c.I++;
         }
     }
+
+    private static bool IsFormat(char ch) => char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format;
 
     private static bool TryDecodeIdentifierEscape(string t, int i, out string decoded, out int length)
     {

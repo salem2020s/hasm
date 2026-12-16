@@ -34,6 +34,7 @@ public class ReportDesignerSqlFolderGuardTests
         {
             if (!InSql(rel) && (text.Contains("Npgsql", StringComparison.Ordinal) || Squash(GuardScan.CodeOnly(text)).Contains("Npgsql", StringComparison.Ordinal))) bad.Add($"{rel}: Npgsql outside Designer/Sql");
             var squashed = Squash(text); var decoded = Squash(GuardScan.CodeOnly(text));   // identifier escapes decoded by the lexer (review M-15)
+            if (GuardScan.Lex(text) is var lxd && (lxd.IdentifierEscapes > 0 || lxd.FormatChars > 0)) bad.Add($"{rel}: identifier escape or invisible format character");
             if (GuardScan.Lex(text).Directives.Count > 0) bad.Add($"{rel}: preprocessor directive");
             foreach (var t in Original.Concat(Stricter)) if (text.Contains(t, StringComparison.Ordinal) || squashed.Contains(t, StringComparison.Ordinal) || decoded.Contains(t, StringComparison.Ordinal)) bad.Add($"{rel}: {t}");
             if (!InSql(rel) && squashed.Contains("Npgsql", StringComparison.Ordinal) && !bad.Contains($"{rel}: Npgsql outside Designer/Sql")) bad.Add($"{rel}: Npgsql outside Designer/Sql");
@@ -66,6 +67,10 @@ public class ReportDesignerSqlFolderGuardTests
             Assert.NotEmpty(Violations([("Sub/Deep/New.cs", "class A { void M() { var x = " + form + "; } }")]));
         }
         Assert.NotEmpty(Violations([("Sub/New.cs", "class A { void M() => "+"\\u0053ystem.IO.File.Delete(\"x\"); }")]));
+        foreach (var f in new[] { "dou\u00ADble d = 1;", "dou\u200Dble d = 1;", "fl\u2060oat d = 1;", "dou\\u00ADble d = 1;" })
+            Assert.NotEmpty(Violations([("Sql/New.cs", "class A { " + f + " }")]));
+        foreach (var f in new[] { "using Npg\u00ADsql;", "using Npg\u200Dsql;", "var x = System.I\u00ADO.File.ReadAllText(\"x\");" })
+            Assert.NotEmpty(Violations([("Sub/New.cs", f)]));
         Assert.NotEmpty(Violations([("Sub/New.cs", "using Npg"+"\\u0073ql;")]));
         Assert.NotEmpty(Violations([("Sub/New.cs", "class A { void M() => System . IO . File . Delete(\"x\"); }")]));
         // review M-9: holes are code, char literals and nested/raw strings must not blank the code after them
