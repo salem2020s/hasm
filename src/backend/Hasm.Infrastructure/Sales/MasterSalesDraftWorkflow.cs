@@ -17,8 +17,19 @@ public interface IQuotationReader
     Task<QuotationFact?> ReadAsync(Guid companyId, Guid quotationId, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Company-scoped read of the lot and serial facts of the tracked items (the 3.8C balance and serial-register reads). No production adapter exists in the admitted scope: Cloud wiring must supply one over the existing tracking ledger
+/// reads (REQUEST recorded in docs/evidence/lb-next/n6/PROGRESS.md). A null answer means "cannot answer" and refuses the tracked line. Lots of other warehouses/companies must never be returned.
+/// </summary>
+public interface ISalesTrackingFactsReader
+{
+    Task<IReadOnlyList<SalesLotFact>?> ReadLotsAsync(Guid companyId, Guid warehouseId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct = default);
+    Task<IReadOnlyList<SalesSerialFact>?> ReadSerialsAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct = default);
+}
+
 public static class SalesWorkflowRefusal
 {
+    public const string FulfilmentReaderNotConfigured = "sales_fulfilment_reader_not_configured";
     public const string QuotationNotFound = "quotation_not_found";
     public const string TrackingFactsMissing = "sales_tracking_facts_missing";
 }
@@ -32,7 +43,7 @@ public sealed record SalesApprovalPreparation(bool Ready, IReadOnlyList<string> 
 /// (M-SAL-05) tracked-line delivery validation through the B1 planner (read facts supplied by the 3.8C read contracts).
 /// (M-SAL-07) approval preparation: unsupported features refused first, then the existing credit-limit seam is called (default no-op) and any outcome other than NotEvaluated is refused fail-closed.
 /// </summary>
-public sealed class MasterSalesDraftWorkflow(IQuotationReader quotations, ISalesDraftPort drafts, ICreditLimitCheck? creditLimit = null)
+public sealed class MasterSalesDraftWorkflow(IQuotationReader quotations, ISalesDraftPort drafts, ICreditLimitCheck? creditLimit = null, MasterSalesFulfilmentService? fulfilment = null, ISalesTrackingFactsReader? tracking = null)
 {
     public const string UnsupportedCreditOutcome = "credit_limit_outcome_unsupported";
 
@@ -48,20 +59,45 @@ public sealed class MasterSalesDraftWorkflow(IQuotationReader quotations, ISales
         return await drafts.CreateDraftAsync(actor, companyId, input, ct);
     }
 
-    /// <summary>Separate-mode invoice line check from the order line's real Fulfils/Invoices facts (the figures come from the link reader, never from the caller).</summary>
-    public static InvoiceBoundVerdict CheckInvoiceLine(CommercialMode mode, LineQuantityView orderLine, decimal requested, bool invoiceCarriesRevenueInSeparateMode = false) =>
-        SalesInvoiceQuantityBound.Check(mode, orderLine.Fulfilled, orderLine.Invoiced, requested, invoiceCarriesRevenueInSeparateMode);
+    /// <summary>
+    /// M-SAL-03 on the draft validation path: the delivered and invoiced quantities of the source order line are read through <see cref="MasterSalesFulfilmentService"/> (company-scoped reader, branch scope, Fulfils/Invoices links); the caller supplies only the
+    /// identities (company, order, line) and the requested quantity, never a figure. Missing reader, unknown/out-of-scope order or line, and inconsistent link facts refuse; an absent scope denies (F7).
+    /// </summary>
+    public async Task<ConfigResult<InvoiceBoundVerdict>> CheckInvoiceLineAsync(Guid companyId, Guid orderId, int orderLineNo, SalesBranchScope? scope, decimal requested, bool invoiceCarriesRevenueInSeparateMode = false, CancellationToken ct = default)
+    {
+        if (fulfilment is null) return ConfigResult<InvoiceBoundVerdict>.Fail(ConfigStatus.Conflict, SalesWorkflowRefusal.FulfilmentReaderNotConfigured);
+        var progress = await fulfilment.ProgressAsync(companyId, orderId, scope, ct);
+        if (!progress.IsOk) return ConfigResult<InvoiceBoundVerdict>.Fail(progress.Status, progress.Code!);
+        var line = progress.Value!.Lines.FirstOrDefault(l => l.LineNo == orderLineNo);
+        if (line is null) return ConfigResult<InvoiceBoundVerdict>.Fail(ConfigStatus.NotFound, MasterSalesFulfilmentService.NotFound);   // an unknown line is indistinguishable from an unknown document
+        return ConfigResult<InvoiceBoundVerdict>.Ok(SalesInvoiceQuantityBound.Check(progress.Value.Mode, line.Delivered, line.Invoiced, requested, invoiceCarriesRevenueInSeparateMode));
+    }
 
-    public static SalesTrackedPlanResult ValidateTrackedDelivery(IReadOnlyList<SalesTrackedLine> lines, Guid sourceWarehouseId, IReadOnlyList<SalesLotFact>? lots, IReadOnlyList<SalesSerialFact>? serials, DateOnly operativeDate)
+    /// <summary>
+    /// M-SAL-05 on the draft validation path: lot and serial facts are read through <see cref="ISalesTrackingFactsReader"/> (company, source warehouse and the lines' items bound by the call), never taken from the caller. A tracked line with no reader, or a reader
+    /// that cannot answer, refuses with <see cref="SalesWorkflowRefusal.TrackingFactsMissing"/>; facts about other items are discarded before planning. Nothing is posted and no serial is changed.
+    /// </summary>
+    public async Task<SalesTrackedPlanResult> ValidateTrackedDeliveryAsync(Guid companyId, Guid sourceWarehouseId, IReadOnlyList<SalesTrackedLine> lines, DateOnly operativeDate, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        if (lines.Any(l => l.IsTracked) && (lots is null || serials is null)) return SalesTrackedPlanResult.Refuse(SalesWorkflowRefusal.TrackingFactsMissing);
-        return SalesTrackedLinePlanner.PlanDelivery(lines, sourceWarehouseId, lots ?? [], serials ?? [], operativeDate);
+        if (companyId == Guid.Empty || sourceWarehouseId == Guid.Empty) return SalesTrackedPlanResult.Refuse(SalesWorkflowRefusal.TrackingFactsMissing);
+        var items = lines.Where(l => l.IsTracked).Select(l => l.ItemId).Distinct().ToList();
+        IReadOnlyList<SalesLotFact> lots = [];
+        IReadOnlyList<SalesSerialFact> serials = [];
+        if (items.Count > 0)
+        {
+            if (tracking is null) return SalesTrackedPlanResult.Refuse(SalesWorkflowRefusal.TrackingFactsMissing);
+            var l = await tracking.ReadLotsAsync(companyId, sourceWarehouseId, items, ct);
+            var s = await tracking.ReadSerialsAsync(companyId, items, ct);
+            if (l is null || s is null) return SalesTrackedPlanResult.Refuse(SalesWorkflowRefusal.TrackingFactsMissing);
+            lots = [.. l.Where(x => items.Contains(x.ItemId))]; serials = [.. s.Where(x => items.Contains(x.ItemId))];
+        }
+        return SalesTrackedLinePlanner.PlanDelivery(lines, sourceWarehouseId, lots, serials, operativeDate);
     }
 
     public async Task<SalesApprovalPreparation> PrepareApprovalAsync(CompanyAuditedWork work, SalesFeatureRequest features, CreditLimitRequest creditRequest, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(features); ArgumentNullException.ThrowIfNull(creditRequest);
+        ArgumentNullException.ThrowIfNull(work); ArgumentNullException.ThrowIfNull(features); ArgumentNullException.ThrowIfNull(creditRequest);
         var verdict = SalesUnsupportedFeatureGuard.Evaluate(features);
         if (!verdict.Supported) return new(false, verdict.Codes, null);
         var outcome = await (creditLimit ?? NoOpCreditLimitCheck.Instance).EvaluateAsync(work, creditRequest, ct);

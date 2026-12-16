@@ -10,6 +10,32 @@ public interface ISalesFulfilmentReader
     Task<IReadOnlyList<DocumentLinkView>> ListLinksAsync(Guid companyId, Guid documentId, CancellationToken ct = default);
 }
 
+/// <summary>Independent authority that decides whether an actor may read ALL branches of a company (F7). Cloud wiring supplies the adapter over the real permission/data-scope contract; nothing here invents a permission.</summary>
+public interface ISalesAllBranchesAuthority
+{
+    Task<bool> MayReadAllBranchesAsync(Guid actor, Guid companyId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// The branch scope of a sales read (F7). There is NO "null means everything": an absent scope denies. A scope is either an explicit branch set or the all-branches scope, which can only be obtained through
+/// <see cref="AllBranchesAsync"/> (an independent authority answers; a caller's own assertion is not accepted). Anything else is the empty, denying scope.
+/// </summary>
+public sealed class SalesBranchScope
+{
+    private SalesBranchScope(IReadOnlySet<Guid>? branches, bool all) { Branches = branches; All = all; }
+    public IReadOnlySet<Guid>? Branches { get; }
+    public bool All { get; }
+    public static SalesBranchScope None { get; } = new(new HashSet<Guid>(), false);
+    public static SalesBranchScope Only(IEnumerable<Guid> branches) { ArgumentNullException.ThrowIfNull(branches); return new(new HashSet<Guid>(branches), false); }
+    public static async Task<SalesBranchScope> AllBranchesAsync(ISalesAllBranchesAuthority authority, Guid actor, Guid companyId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(authority);
+        if (actor == Guid.Empty || companyId == Guid.Empty) return None;
+        return await authority.MayReadAllBranchesAsync(actor, companyId, ct) ? new(null, true) : None;
+    }
+    public bool Permits(Guid branchId) => All || (Branches is not null && Branches.Contains(branchId));
+}
+
 public sealed record SalesOrderFulfilment(Guid OrderId, CommercialMode Mode, IReadOnlyList<OrderLineProgress> Lines);
 
 /// <summary>
@@ -22,10 +48,11 @@ public sealed class MasterSalesFulfilmentService(ISalesFulfilmentReader reader)
     public const string NotFound = "sales_document_not_found";
     public const string LinkLineUnknown = "sales_link_line_unknown";
 
-    public async Task<ConfigResult<SalesOrderFulfilment>> ProgressAsync(Guid companyId, Guid orderId, IReadOnlySet<Guid>? permittedBranches, CancellationToken ct = default)
+    public async Task<ConfigResult<SalesOrderFulfilment>> ProgressAsync(Guid companyId, Guid orderId, SalesBranchScope? scope, CancellationToken ct = default)
     {
+        if (scope is null) return ConfigResult<SalesOrderFulfilment>.Fail(ConfigStatus.NotFound, NotFound);   // F7: an absent scope denies; it never means "all branches"
         var doc = companyId == Guid.Empty ? null : await reader.GetDocumentAsync(companyId, orderId, ct);
-        if (doc is null || doc.Id != orderId || doc.DocType != SalesDocumentTypes.SalesOrder || (permittedBranches is not null && !permittedBranches.Contains(doc.BranchId)))
+        if (doc is null || doc.Id != orderId || doc.DocType != SalesDocumentTypes.SalesOrder || !scope.Permits(doc.BranchId))
             return ConfigResult<SalesOrderFulfilment>.Fail(ConfigStatus.NotFound, NotFound);
         var links = (await reader.ListLinksAsync(companyId, orderId, ct)).Where(l => l.FromDocumentId == orderId).ToList();
         var known = doc.Lines.Select(l => l.LineNo).ToHashSet();

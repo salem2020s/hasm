@@ -21,7 +21,9 @@ public class MasterSalesReturnApplicationTests
         public SalesReturnAmounts ReadAlreadyReturned(Guid c, Guid d, int n) => Returned;
         public Guid ReadItemId(Guid c, Guid d, int n) => Item;
         public IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid c, Guid d, int n) => Delivered;
+        public IReadOnlyList<SalesLotFact>? Lots = [];
         public IReadOnlyList<SalesSerialFact> ReadSerials(Guid c, Guid i) => Serials;
+        public IReadOnlyList<SalesLotFact>? ReadLots(Guid c, Guid i) => Lots;
     }
     private static SalesReturnApplicationRequest Q(decimal qty, params SalesTrackingRow[] rows) => new(Co, Doc, 1, new(Cust, "USD", true, qty), rows);
 
@@ -62,7 +64,7 @@ public class MasterSalesReturnApplicationTests
     [Fact]
     public void Tracked_return_needs_original_identities_and_yields_inflow_movements()
     {
-        var f = new Facts { Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, true), Delivered = [new("L1", null, 10m, 0m)] };
+        var f = new Facts { Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, true), Delivered = [new("L1", null, 10m, 0m)], Lots = [new(Item, "L1", null, 0m)] };
         var app = new MasterSalesReturnApplication(f);
         var ok = app.Plan(Q(2m, new SalesTrackingRow("L1", null, 2m)));
         Assert.True(ok.Accepted); var m = Assert.Single(ok.Plan!.TrackingMovements); Assert.Equal((short)1, m.Direction); Assert.Equal(200m, ok.Plan.Amounts.Net);
@@ -79,5 +81,28 @@ public class MasterSalesReturnApplicationTests
         Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, new MasterSalesReturnApplication(withExpiry).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).RefusalCode);
         var noExpiry = new Facts { Original = orig, Delivered = [new(null, "S1", 1m, 0m)], Serials = [new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), null)] };
         Assert.True(new MasterSalesReturnApplication(noExpiry).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).Accepted);
+    }
+
+    [Fact]
+    public void Returned_lot_with_an_expiry_date_or_without_readable_facts_fails_closed()
+    {
+        var orig = new SalesReturnOriginal(Doc, 1, Cust, "USD", true, 5m, 0m, true);
+        SalesReturnApplicationResult Run(IReadOnlyList<SalesLotFact>? lots) =>
+            new MasterSalesReturnApplication(new Facts { Original = orig, Delivered = [new("L1", null, 5m, 0m)], Lots = lots }).Plan(Q(2m, new SalesTrackingRow("L1", null, 2m)));
+        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, Run([new(Item, "L1", new DateOnly(2030, 1, 1), 0m)]).RefusalCode);   // carries an expiry date: undecided policy
+        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, Run([new(Item, "L1", new DateOnly(2020, 1, 1), 0m)]).RefusalCode);   // already expired: still no policy, never re-enters
+        Assert.Equal(MasterSalesReturnApplication.TrackedFactsUnavailable, Run(null).RefusalCode);                                                // facts cannot be read
+        Assert.Equal(MasterSalesReturnApplication.TrackedFactsUnavailable, Run([]).RefusalCode);                                               // lot unknown to the facts
+        Assert.Equal(MasterSalesReturnApplication.TrackedFactsUnavailable, Run([new(Guid.NewGuid(), "L1", null, 0m)]).RefusalCode);              // fact of another item
+        Assert.True(Run([new(Item, "L1", null, 0m)]).Accepted);                                                                                    // verified no-expiry lot
+    }
+
+    [Fact]
+    public void Returned_serial_without_a_register_fact_is_refused_as_unverified()
+    {
+        var orig = new SalesReturnOriginal(Doc, 1, Cust, "USD", true, 1m, 0m, true);
+        var f = new Facts { Original = orig, Delivered = [new(null, "S1", 1m, 0m)], Serials = [] };
+        var r = new MasterSalesReturnApplication(f).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m)));
+        Assert.False(r.Accepted);   // either the lineage planner (serial not in the register) or the expiry guard refuses; never accepted
     }
 }

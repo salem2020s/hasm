@@ -12,6 +12,8 @@ public interface ISalesReturnFactsSource
     Guid ReadItemId(Guid companyId, Guid documentId, int lineNo);
     IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid companyId, Guid documentId, int lineNo);
     IReadOnlyList<SalesSerialFact> ReadSerials(Guid companyId, Guid itemId);
+    /// <summary>Lot facts (with the effective expiry date) of the item; null when they cannot be read, which refuses a tracked return naming a lot (no expiry is assumed).</summary>
+    IReadOnlyList<SalesLotFact>? ReadLots(Guid companyId, Guid itemId);
     int BaseMinorUnits { get; }
 }
 
@@ -34,6 +36,7 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
 {
     public const string LineageMismatch = "sales_return_original_lineage_mismatch";
     public const string ExpiryPolicyUndecided = "sales_return_expiry_policy_undecided";
+    public const string TrackedFactsUnavailable = "sales_return_tracked_facts_unavailable";
 
     public SalesReturnApplicationResult Plan(SalesReturnApplicationRequest q)
     {
@@ -50,10 +53,25 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
             var lineage = SalesReturnLineagePlanner.Plan(original, q.Return, itemId, facts.ReadDeliveredIdentities(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo), q.TrackingRows, facts.ReadSerials(q.CompanyId, itemId));
             if (!lineage.Accepted) return SalesReturnApplicationResult.Refuse(lineage.RefusalCode!);
             movements = lineage.Plan!.Movements;
-            // Whether expired stock may re-enter by return is undecided: a returned serial that carries an expiry date fails closed.
-            var returned = movements.Where(m => m.Serial is not null).Select(m => m.Serial!).ToHashSet(StringComparer.Ordinal);
-            if (returned.Count > 0 &&facts.ReadSerials(q.CompanyId, itemId).Any(s => s.ExpiresOn is not null && returned.Contains(s.Serial)))
-                return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
+            // Whether expired stock may re-enter by return is undecided, and the lineage check is about identity only. Every returned identity needs an AUTHORITATIVE fact: an identity without one (or a lot whose facts cannot be read)
+            // refuses, and an identity that carries an expiry date fails closed (no policy is invented). Only identities with a verified "no expiry" fact are accepted.
+            var serialFacts = facts.ReadSerials(q.CompanyId, itemId);
+            var lotFacts = movements.Any(m => m.Lot is not null) ? facts.ReadLots(q.CompanyId, itemId) : [];
+            foreach (var m in movements)
+            {
+                if (m.Serial is not null)
+                {
+                    var s = serialFacts.FirstOrDefault(x => x.ItemId == itemId && string.Equals(x.Serial, m.Serial, StringComparison.Ordinal));
+                    if (s is null) return SalesReturnApplicationResult.Refuse(TrackedFactsUnavailable);
+                    if (s.ExpiresOn is not null) return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
+                }
+                else if (m.Lot is not null)
+                {
+                    var l = lotFacts?.FirstOrDefault(x => x.ItemId == itemId && string.Equals(x.LotCode, m.Lot, StringComparison.Ordinal));
+                    if (l is null) return SalesReturnApplicationResult.Refuse(TrackedFactsUnavailable);
+                    if (l.ExpiresOn is not null) return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
+                }
+            }
             amountsOriginal = original with { IsTracked = false };   // lineage has validated the identities; the proportional split is a quantity rule
         }
         else if (q.TrackingRows.Count > 0) return SalesReturnApplicationResult.Refuse(SalesReturnLineageRefusal.RowsOnUntrackedOriginal);
