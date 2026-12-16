@@ -30,7 +30,7 @@ Corrections to the preparation text: `ChequeReadService.GetAsync(userId, company
 * Hasm.Api.Tests, the whole unit suite, frontend, PostgreSQL: NOT RUN (no PostgreSQL tests on the Cloud VM by rule).
 
 ## 5. Final proposed slice list (new files only; each path verified ABSENT on this base, on origin/main, on origin/feature/batch-1-2-cloud, on claude/m2-cloud-fixes, phase-3.13-owner, phase-3.8D-owner, phase-4.1-owner, pg-fixes-1, and on every local/*, launch/*, claude/*, codex, feature/* remote ref checked)
-Sixteen paths excluding the evidence folder (the admission template's own 21-entry scope minus QA-03, DOC x4, LNX-02 and the three B-3/B-4 items kept, plus the two B-6 adapter paths):
+Seventeen paths (the admission template scope with QA-03, DOC x4 and LNX-02 removed, plus two B-6 adapter paths):
 * B-1: Reporting/ReceivablesReportDefinitions.cs, Reporting/StockReportDefinitions.cs, Reporting/ChequeAndAggregationReportDefinitions.cs, tests/unit/.../ReportData/ExtraReportDefinitionsTests.cs (4; aggregation definition: view code only, export 501 until DP-01).
 * B-2: Reporting/ReportDiscoveryService.cs, tests/unit/.../ReportData/ReportDiscoveryServiceTests.cs, tests/integration/Hasm.Database.IntegrationTests/Reporting/ReportDiscoveryPgTests.cs (3; the PG fact is run only through local-pg-test.sh by Local, or Cloud wrapper).
 * B-3 (service only, synthetic, non-sealing; no endpoint class, no real-document mode): PrintTemplates/Preview/PrintSampleData.cs, PrintTemplates/Preview/PrintPreviewService.cs, tests/unit/.../PrintPreviewServiceTests.cs (3).
