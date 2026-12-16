@@ -199,9 +199,9 @@ public class ReconciliationReopenWorkflowTests
         var p = new Port(); var w = Wf(p);
         var r = w.Request(A, Req, S, Reason).Request!;
         Assert.True(w.Decide(B, Appr, r.Id, false, "no").Ok);
-        Assert.True(w.Request(A, Req, S, Reason).Ok);                    // a later request is still allowed
-        var c = w.Request(A, Req, S, Reason).Request!;                   // that second request is live; cancel it, then a third is still allowed
-        Assert.True(w.Cancel(A, Req, c.Id, "withdrawn").Ok);
+        var c = w.Request(A, Req, S, Reason);                            // a later request is still allowed
+        Assert.True(c.Ok);                                               // it is live: cancel it, then a further request is still allowed
+        Assert.True(w.Cancel(A, Req, c.Request!.Id, "withdrawn").Ok);
         Assert.True(w.Request(A, Req, S, Reason).Ok);
     }
 }
