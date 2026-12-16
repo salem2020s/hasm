@@ -40,3 +40,41 @@ public sealed class MasterSupplierClearingApplication(IClearingFactsReader facts
         return new ClearingApplicationResult(p, null, null, states);
     }
 }
+
+public enum PurchaseInvoiceMode { Direct = 1, Separate = 2 }
+
+public static class PurchaseModeRefusal
+{
+    public const string ModeNotApproved = "purchase_invoice_mode_not_approved";
+    public const string AdjustmentNotSupported = "purchase_invoice_adjustment_not_supported";
+    public const string ReceiptIncompatible = "receipt_incompatible_with_separate_invoice";
+}
+
+public sealed record DirectInvoiceApplicationRequest(DirectInvoiceInput Invoice, IReadOnlyDictionary<Guid, TaxDeclaration> Taxes, ValidatedSupplierLiabilityAccount? SupplierControlAccount, string BaseCurrency, bool IsAdjustment = false);
+
+/// <summary>
+/// M-PUR-07: the direct / separate supplier-invoice boundary as one application gate. Which modes exist is the CALLER's configuration (default: none, fail closed; no production type registration is made here). Direct mode plans through the existing
+/// <see cref="DirectSupplierInvoicePlanner"/>: its stock side belongs to the stock engine and is never posted by purchasing, and the invoice journal carries no inventory line, so exactly ONE stock effect results. Separate mode plans through
+/// <see cref="MasterSupplierClearingApplication"/> against receipt lines and refuses a receipt that was created by a direct invoice (its stock is already valued: a second invoice would value it twice). Adjustments are refused in both modes; an
+/// undeclared tax is refused by the planner. Plans only; nothing is posted or written.
+/// </summary>
+public sealed class MasterPurchaseModeApplication(IReadOnlySet<PurchaseInvoiceMode> approvedModes, Func<Guid, bool> isDirectInvoiceReceipt, MasterSupplierClearingApplication clearing)
+{
+    public DirectInvoicePlanResult PlanDirect(DirectInvoiceApplicationRequest q)
+    {
+        ArgumentNullException.ThrowIfNull(q);
+        if (!approvedModes.Contains(PurchaseInvoiceMode.Direct)) return DirectInvoicePlanResult.Refuse(PurchaseModeRefusal.ModeNotApproved);
+        if (q.IsAdjustment) return DirectInvoicePlanResult.Refuse(PurchaseModeRefusal.AdjustmentNotSupported);
+        return DirectSupplierInvoicePlanner.Plan(q.Invoice, q.Taxes, q.SupplierControlAccount, q.BaseCurrency);
+    }
+
+    public ClearingApplicationResult PlanSeparate(SupplierInvoiceClearingRequest request, bool isAdjustment = false)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!approvedModes.Contains(PurchaseInvoiceMode.Separate)) return ClearingApplicationResult.Refuse(PurchaseModeRefusal.ModeNotApproved);
+        if (isAdjustment) return ClearingApplicationResult.Refuse(PurchaseModeRefusal.AdjustmentNotSupported);
+        foreach (var l in request.Invoice.Lines)
+            if (isDirectInvoiceReceipt(l.ReceiptDocumentId)) return ClearingApplicationResult.Refuse(PurchaseModeRefusal.ReceiptIncompatible, l.InvoiceLineNo);
+        return clearing.Plan(request);
+    }
+}
