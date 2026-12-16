@@ -19,7 +19,24 @@ public sealed record FxRemeasurementPreparationResult(FxRemeasurementPreparation
 /// </summary>
 public sealed class MasterFxRemeasurementPreparation(MasterFxClosingRateReadService rates)
 {
-    public async Task<FxRemeasurementPreparationResult> PrepareAsync(FxRemeasurementInput i, FxScopeFacts scope, IReadOnlySet<string> appliedRunKeys, CancellationToken ct)
+    /// <summary>
+    /// The PUBLIC entry point (review N3): the actor must pass the independent <see cref="IFxClosingRateReadAuthority"/> configured on the closing-rate read service (none configured = not authorized) before any rate is read.
+    /// Cloud wiring supplies the authority adapter (dependency request n6/REQUEST-sales-pg-seal-test.md, N-8).
+    /// </summary>
+    public Task<FxRemeasurementPreparationResult> PrepareForActorAsync(Guid actor, FxRemeasurementInput i, FxScopeFacts scope, IReadOnlySet<string> appliedRunKeys, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(i); ArgumentNullException.ThrowIfNull(scope); ArgumentNullException.ThrowIfNull(appliedRunKeys);
+        return PrepareCoreAsync(i, scope, appliedRunKeys, () => rates.ResolveForActorAsync(actor, i.CompanyId, i.BaseCurrency, i.CurrencyCode, i.PeriodEnd, ct), ct);
+    }
+
+    /// <summary>INTERNAL, un-actored: composed only inside the module and by tests, after the caller's own authorization boundary. It is not part of the public surface, so the actor-authorized closing-rate boundary cannot be bypassed from outside.</summary>
+    internal Task<FxRemeasurementPreparationResult> PrepareAsync(FxRemeasurementInput i, FxScopeFacts scope, IReadOnlySet<string> appliedRunKeys, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(i); ArgumentNullException.ThrowIfNull(scope); ArgumentNullException.ThrowIfNull(appliedRunKeys);
+        return PrepareCoreAsync(i, scope, appliedRunKeys, () => rates.ResolveAsync(i.CompanyId, i.BaseCurrency, i.CurrencyCode, i.PeriodEnd, ct), ct);
+    }
+
+    private static async Task<FxRemeasurementPreparationResult> PrepareCoreAsync(FxRemeasurementInput i, FxScopeFacts scope, IReadOnlySet<string> appliedRunKeys, Func<Task<FxClosingRateReadResult>> resolve, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(i); ArgumentNullException.ThrowIfNull(scope); ArgumentNullException.ThrowIfNull(appliedRunKeys);
         var verdict = FxUnsupportedScopeGuard.Evaluate(scope);
@@ -29,7 +46,7 @@ public sealed class MasterFxRemeasurementPreparation(MasterFxClosingRateReadServ
         catch (ArgumentException) { return FxRemeasurementPreparationResult.Refuse(FxRemeasurementPlanner.KeyInvalid); }
         if (i.ForeignOutstanding < 0m || i.CarryingBase < 0m) return FxRemeasurementPreparationResult.Refuse(MasterFxSettlementPreparationCalculator.InputInvalid);
 
-        var read = await rates.ResolveAsync(i.CompanyId, i.BaseCurrency, i.CurrencyCode, i.PeriodEnd, ct);
+        var read = await resolve();
         if (!read.Resolved || read.Read is null) return FxRemeasurementPreparationResult.Refuse(read.Code ?? FxClosingRateResolver.Missing);
 
         var rate = read.Read.Resolved.Rate;
