@@ -18,7 +18,7 @@ internal static class IdentityAnchors
     public const int ScanLimit = 5000;
 
     /// <summary>The highest valid anchor revision of the subject (null when there is none) and how many anchors above it were ignored.</summary>
-    public readonly record struct Bound(long? MaxValidRevision, int Ignored, bool ScanLimitReached)
+    public readonly record struct Bound(long? MaxValidRevision, int Ignored, bool ScanLimitReached, string? KeyId = null)
     {
         /// <summary>Anchors above the newest valid one filled the scan window without a valid anchor in it: the bound is UNKNOWN, never "none" (fail closed, review H1 of PR 239).</summary>
         public bool Unknown => MaxValidRevision is null && ScanLimitReached;
@@ -53,7 +53,7 @@ internal static class IdentityAnchors
         {
             seen++;
             var revision = r.GetInt64(0); var keyId = r.GetString(1); var tag = (byte[])r.GetValue(2);
-            if (keys.FindAccepted(keyId) is { } key && IdentityKeys.Equal(Tag(keys, key, kind, subject, revision), tag)) return new Bound(revision, ignored, false);
+            if (keys.FindAccepted(keyId) is { } key && IdentityKeys.Equal(Tag(keys, key, kind, subject, revision), tag)) return new Bound(revision, ignored, false, keyId);
             ignored++;
         }
         return new Bound(null, ignored, seen >= ScanLimit);

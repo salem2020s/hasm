@@ -143,7 +143,8 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
         Assert.Contains("provision-company", guarded);                                                                      // creates and migrates a company database
         Assert.Contains("backup-retention-plan", guarded);                                                                  // E-1: writes system audit event 2014 and the checkpoint
         Assert.DoesNotContain("backup-retention-plan", readOnly.Keys);
-        foreach (var k in new[] { "audit-keygen", "encryption-keygen", "backup-recovery-keygen", "identity-tag", "update-preflight" }) Assert.Contains(k, guarded);
+        foreach (var k in new[] { "audit-keygen", "encryption-keygen", "backup-recovery-keygen", "identity-tag", "identity-retag", "update-preflight" }) Assert.Contains(k, guarded);
+        Assert.Contains("identity-verify", readOnly.Keys);
         // cross-check: every `case "<command>"` label of Program.cs is a classified command (the dispatch cannot add a command outside the register)
         var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
         var labels = System.Text.RegularExpressions.Regex.Matches(program, "case \"([a-z][a-z0-9-]*)\"").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);

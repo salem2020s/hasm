@@ -220,10 +220,14 @@ public sealed class EmergencyAccountService : IAsyncDisposable
             if (until is { } u && u > Now()) return null;                          // the window is still open
             // no readable activation event, or a window that ended: an Active emergency account without a running window is closed (fail closed)
         }
-        return await DeactivateCoreAsync(executedBy, "expired", ct);
+        var closed = await DeactivateCoreAsync(executedBy, "expired", ct, onlyIfWindowEnded: true);
+        return closed.Cause == WindowOpen ? null : closed;                         // a window (re)opened between the unlocked read above and the lock: nothing is closed and nothing is audited (review L-6 of T-IDN-002)
     }
 
-    private async Task<EmergencyResult> DeactivateCoreAsync(string executedBy, string why, CancellationToken ct)
+    /// <summary>Internal cause of <see cref="ExpireDueAsync"/>: under the lock the activation window turned out to be still open (not audited, not a refusal).</summary>
+    private const string WindowOpen = "window_open";
+
+    private async Task<EmergencyResult> DeactivateCoreAsync(string executedBy, string why, CancellationToken ct, bool onlyIfWindowEnded = false)
     {
         CheckExecutor(executedBy);
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
@@ -233,6 +237,7 @@ public sealed class EmergencyAccountService : IAsyncDisposable
         var (row, cause) = await LoadAuthenticAsync(conn, tx, ct, requireAuthentic: false, allowAdministrator: true);   // the access-REMOVING path still disables a tampered row (review L-2)
         if (cause is null && row!.State != (short)UserState.Active) cause = "not_active";
         if (cause is not null) { await tx.RollbackAsync(ct); return await RefuseAsync("emergency.deactivate", cause, executedBy, row?.Id, ct); }
+        if (onlyIfWindowEnded && await LatestActivationUntilAsync(conn, tx, row!.Id, ct) is { } openUntil && openUntil > now) { await tx.RollbackAsync(ct); return EmergencyResult.Refused(WindowOpen); }   // re-read UNDER the lock (L-6)
 
         var valid = row!.IsValid(identityKeys);
         var (password, secret) = NewCredentials();
