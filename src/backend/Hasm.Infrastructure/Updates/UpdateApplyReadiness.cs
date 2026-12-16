@@ -12,7 +12,6 @@ public static class UpdateApplyReadiness
     /// <summary>Stable names of the D-173/D-175/D-176 parts that are NOT built yet.</summary>
     public static IReadOnlyList<string> UnbuiltPrerequisites { get; } =
     [
-        "trial_migration_on_copies",                 // D-173 preflight check 4 (and the check 6 before/after role comparison)
         "run_retention_restore_provisioning_locks",  // D-175 step 2: the backup run, retention, restore and provisioning locks held for the window
         "full_health_check",                         // D-175 step 8: schema gate, catalog privilege proof, audit-verify heads, key ids, new-binary health mode (only the migration-name comparison exists)
         "runtime_grants_after_migration",            // the privilege part of grant-company-runtime / grant-system-runtime needs a no-LOGIN mode; tables added by an update are not granted to the runtime roles
