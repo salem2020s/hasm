@@ -32,7 +32,7 @@ public class PurchasingNoPostingScanTests
     internal static readonly string[] AdapterTolerated = ["Npgsql", "INSERT INTO"];
     /// <summary>The Writer may only INSERT into the register; the Reader may write nothing.</summary>
     internal static IReadOnlyCollection<string> AllowedWriteTargets(string file) => file == "SqlSupplierInvoiceClearingWriter.cs" ? ["INSERT INTO {SIC.Table}"] : [];
-    internal static readonly string[] AllowedSqlFunctions = ["coalesce", "sum", "btrim", "repeat", "ROW", "FILTER", "VALUES", "{SIC.Table}", "{SIC.FnHash}"];
+    internal static readonly string[] AllowedSqlFunctions = ["coalesce", "sum", "btrim", "repeat", "ROW", "FILTER", "txid_current", "VALUES", "{SIC.Table}", "{SIC.FnHash}"];
     private const string Ns = "using Hasm.Infrastructure.CompanyDatabase.CompanySchema";
     internal static readonly string[] PinnedUsings =
     [
@@ -44,17 +44,26 @@ public class PurchasingNoPostingScanTests
     internal static IReadOnlyList<string> NarrowViolations(IEnumerable<(string Name, string Text)> files) =>
         files.Where(f => NarrowAdapters.Contains(f.Name) && NarrowProblems(f.Name, f.Text).Count > 0).Select(f => f.Name).Order().ToList();
 
+    internal static readonly System.Text.RegularExpressions.Regex ReviewedHoles = new(@"^\{((SIC|CD|CL|RV)\.\w+|args)\}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     internal static IReadOnlyList<string> NarrowProblems(string file, string text)
     {
         var p = new List<string>();
-        var norm = GuardScan.NormalizeSql(text);
-        foreach (var t in ForbiddenTokens.Except(AdapterTolerated)) if (text.Contains(t, StringComparison.OrdinalIgnoreCase) || norm.Contains(t, StringComparison.OrdinalIgnoreCase)) p.Add("token " + t);
+        var views = GuardScan.Views(text);
+        foreach (var t in ForbiddenTokens.Except(AdapterTolerated)) if (text.Contains(t, StringComparison.OrdinalIgnoreCase) || views.Any(v => v.Contains(t, StringComparison.OrdinalIgnoreCase))) p.Add("token " + t);
         p.AddRange(GuardScan.ForeignWrites(text, AllowedWriteTargets(file)).Select(w => "write " + w));
         p.AddRange(GuardScan.PhysicalNames(text, []).Select(n => "physical " + n));
         if (!GuardScan.UsingLines(text).SequenceEqual(PinnedUsings)) p.Add("using lines differ");
-        p.AddRange(GuardScan.UnlistedSqlCalls(text, AllowedSqlFunctions).Select(f => "sql call " + f));
-        if (System.Text.RegularExpressions.Regex.IsMatch(GuardScan.CodeOnly(norm), @"BeginTransaction|\.Commit(Async)?\(|new\s+NpgsqlConnection|OpenAsync|\.Open\(\)|\.(PostAsync|AppendAuditAsync)\s*\(|\b(PERFORM|CALL)\b")) p.Add("transaction control or post");
-        return p;
+        p.AddRange(GuardScan.UnlistedSqlCalls(text, AllowedSqlFunctions, ReviewedHoles).Select(f => "sql call " + f));
+        foreach (var v in views)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(v, @"BeginTransaction|\.Commit(Async)?\(|new\s+NpgsqlConnection|OpenAsync|\.Open\(\)|\.(PostAsync|AppendAuditAsync)\s*\(|\b(PERFORM|CALL)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) p.Add("transaction control or post");
+            if (GuardScan.CopyApi.IsMatch(v)) p.Add("copy api");
+        }
+        var code = GuardScan.CodeOnly(text);
+        if (code.Contains("\\u", StringComparison.Ordinal) || code.Contains("\\U", StringComparison.Ordinal)) p.Add("unicode escape");
+        if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\bpartial\b")) p.Add("partial class (a part elsewhere is invisible to a folder scan)");
+        return p.Distinct().ToList();
     }
 
     [Fact] public void Narrow_sql_adapters_keep_every_non_register_forbidden_token_out_and_write_only_the_register_table() { Assert.Empty(NarrowViolations(Sources())); }
@@ -71,7 +80,10 @@ public class PurchasingNoPostingScanTests
                 "journals.PostAsync(x);", "var j = new JournalService();", "INSERT INTO {JE.Table} (a) VALUES (1)", "var t = costing as InventoryCostingService;", "conn.BeginTransaction();", "x.Commit();",
                 "var q = \"insert into {JE.Table} (a) values (1)\";", "var q = \"INSERT/**/INTO {JE.Table} (a) values (1)\";", "var q = \"INSERT\n-- c\nINTO {JE.Table} (a)\";", "var q = \"UPDATE t_85678713 SET a = 1\";",
                 "var q = \"update {SIC.Table} set a = 1\";", "var q = \"DELETE FROM {SIC.Table}\";", "var q = \"INSERT INTO {SIC.Table} (a)\" + \"x\"; var r = \"MERGE INTO {SIC.Table} USING y\";", "var q = \"MERGE INTO {JE.Table} USING x ON true\";", "var q = \"Delete From {JE.Table}\";", "var q = \"TRUNCATE {JE.Table}\";", "var q = \"INSERT \" + \"INTO {JE.Table} (a)\";",
-                "var q = \"insert into t_deadbeef (a) values (1)\";", "var q = \"SELECT post_everything(1)\";", "var q = \"SELECT nextval('s')\";", "var q = \"SELECT lower(a) FROM {SIC.Table}\";", "var q = \"select journalservice\";",
+                "var q = \"insert into t_deadbeef (a) values (1)\";", "var q = \"SELECT post_everything(1)\";", "var q = \"SELECT nextval('s')\";",
+                "var a = \"/*\"; var q = $\"INSERT INTO {JE.Table} SELECT 1\"; var b = \"*/\";", "var u = \"http://x\"; work.Connection.BeginTransaction();", "var q = \"SELECT 1 --\\ninsert into {JE.Table} (a)\";", "var q = \"SELECT 1 --\\nUPDATE {JE.Table} SET a = 1\";",
+                "using SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace X; using SIC = global :: A.B;", "var q = \"SELECT \\\"f_post_entry\\\"(1)\";", "var fn = \"f_post_entry(@x)\"; var q = $\"SELECT {fn}\";", "var q = \"call f_post()\";", "var q = \"Perform f_post()\";",
+                "var q = \"COPY {JE.Table} FROM STDIN (FORMAT BINARY)\";", "var w = conn.BeginBinaryImport(\"x\");", "var j = new Jour\\u006EalService();", "partial class Z { }", "var q = \"SELECT lower(a) FROM {SIC.Table}\";", "var q = \"select journalservice\";",
             })
                 Assert.True(NarrowViolations([(name, src.Item2 + "\n" + bad)]).Contains(name), $"{name} + {bad}");
             // alias redirect and extra using
@@ -85,7 +97,7 @@ public class PurchasingNoPostingScanTests
 
     /// <summary>N-6 (review M-1): the token list is case-sensitive; a SQL write in any case, split by a comment or by string concatenation (also in a new partial-class file) is a violation too.</summary>
     internal static bool SqlWriteForm(string text) =>
-        System.Text.RegularExpressions.Regex.IsMatch(GuardScan.NormalizeSql(text), @"(?i)\b(insert\s+into|delete\s+from|merge\s+into|truncate\s+table)\b|\bupdate\s+(\{[^}]*\}|[\w.""]+)\s+set\b");
+        GuardScan.Views(text).Any(v => System.Text.RegularExpressions.Regex.IsMatch(v, @"(?i)\b(insert\s+into|delete\s+from|merge\s+into|truncate\s+table)\b|\bupdate\s+(\{[^}]*\}|[\w.""]+)\s+set\b")) || GuardScan.Views(text).Any(v => GuardScan.CopyApi.IsMatch(v));
 
     private static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "src", "backend"))) d = d.Parent; return d!.FullName; }
     private static IEnumerable<(string, string)> Sources() => Directory.EnumerateFiles(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Purchasing"), "*.cs", SearchOption.AllDirectories).Select(p => (Path.GetFileName(p), File.ReadAllText(p)));

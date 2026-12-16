@@ -42,7 +42,7 @@ public class EngineCallerEnumerationTests
     {
         var (usings, targets, physical, _) = LockOnly[rel];
         var p = new List<string>();
-        var code = GuardScan.CodeOnly(GuardScan.NormalizeSql(text));
+        var code = GuardScan.CodeOnly(text);
         if (!GuardScan.UsingLines(text).SequenceEqual(usings)) p.Add("using lines differ");
         var calls = GuardScan.Calls(code, "LockPositionsInWorkAsync");
         if (calls.Count != 1 || calls[0] is null || !calls[0]!.SequenceEqual(["w", "[(itemId, warehouseId)]", "ct"])) p.Add("lock call shape");
@@ -52,6 +52,9 @@ public class EngineCallerEnumerationTests
         if (Regex.IsMatch(code, @"\bCosting\w*Request\b|\bCostingResult\b")) p.Add("costing request or result type");
         if (Regex.IsMatch(code, @"(?i)trackedItemsAccepted|trackedAccepted")) p.Add("tracked-item opt-in");
         if (Regex.IsMatch(code, @"\bJournal\w*(Service|Entry|Posting)\w*\b|\bLedgerPosting|IReservationReversalPoster")) p.Add("journal api");
+        if (GuardScan.Views(text).Any(v => GuardScan.CopyApi.IsMatch(v))) p.Add("copy api");
+        if (code.Contains("\\u", StringComparison.Ordinal) || code.Contains("\\U", StringComparison.Ordinal)) p.Add("unicode escape");
+        if (Regex.IsMatch(code, @"\bpartial\b")) p.Add("partial class");
         p.AddRange(GuardScan.ForeignWrites(text, targets).Select(w => "write " + w));
         p.AddRange(GuardScan.PhysicalNames(text, physical).Select(n => "physical " + n));
         return p;
@@ -84,12 +87,38 @@ public class EngineCallerEnumerationTests
                 ["comment-split insert"] = text + "\nvar q = \"INSERT/**/INTO {JE.Table} (a)\";",
                 ["foreign update"] = text + "\nvar q = $\"UPDATE {JE.Table} SET a = 1\";",
                 ["foreign delete"] = text + "\nvar q = $\"DELETE FROM {JE.Table}\";",
+                ["slash-star strings around issue"] = text + "\nvar a = \"/*\"; await costing.IssueAsync(w, a, r, ct); var b = \"*/\";",
+                ["slash-slash string then issue"] = text + "\nvar u = \"//\"; await costing.IssueAsync(w, actor, new CostingIssueRequest(i, q), ct);",
+                ["slash-slash string then 4th arg"] = text.Replace("[(itemId, warehouseId)], ct", "[(itemId, warehouseId)], ct, true").Replace("// ", "// "),
+                ["escaped newline after --"] = text + "\nvar q = $\"SELECT 1 --\\nUPDATE {PO.Table} SET a = 1\";",
+                ["target-typed new issue"] = text + "\nawait costing.IssueAsync(w, a, new(i, wh, q), ct);",
+                ["alias shadow R"] = text.Replace("using Npgsql;", "using Npgsql;\nusing R = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;"),
+                ["alias after namespace"] = text + "\nnamespace Q; using R = A.B;",
+                ["copy"] = text + "\nvar q = \"COPY {PO.Table} FROM STDIN\"; var w = conn.BeginBinaryImport(q);",
+                ["unicode escape"] = text + "\nvar j = new Jour\\u006EalService();",
+                ["partial"] = text.Replace("public sealed class", "public sealed partial class"),
                 ["merge"] = text + "\nvar q = $\"MERGE INTO {JE.Table} USING x ON true\";",
                 ["truncate"] = text + "\nvar q = $\"TRUNCATE {JE.Table}\";",
                 ["alias redirect"] = text.Replace("using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;", "using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;") + (rel.EndsWith("ResolutionStore.cs", StringComparison.Ordinal) ? "\nusing R = X.Y;" : ""),
             };
             foreach (var (name, mutant) in mutants) { Assert.NotEqual(text, mutant); Assert.True(LockOnlyProblems(rel, mutant).Count > 0, $"{rel}: {name}"); }
         }
+    }
+
+    /// <summary>N-6 (review M-6a): a caller is also a file that names <c>InventoryCostingService</c> and uses an entry method name (receipt, issue, transfer, reversal), whatever the request expression is (target-typed <c>new(...)</c> names no request type).</summary>
+    internal static bool IsEntryCaller(string text)
+    {
+        var code = GuardScan.CodeOnly(text);
+        return Regex.IsMatch(code, EntryPattern) || (Regex.IsMatch(code, @"\bInventoryCostingService\b") && Regex.IsMatch(code, @"\b(ReceiveAsync|IssueAsync|TransferAsync|ReverseAsync)\b"));
+    }
+
+    [Fact]
+    public void A_target_typed_new_engine_call_in_a_new_file_is_enumerated_as_a_caller()
+    {
+        Assert.True(IsEntryCaller("class A(InventoryCostingService costing) { async Task M(W w) => await costing.IssueAsync(w, a, new(i, wh, q), ct); }"));
+        Assert.True(IsEntryCaller("class A(InventoryCostingService c) { object M() => c.ReceiveAsync; }"));
+        Assert.False(IsEntryCaller("class A { async Task M() => await other.IssueAsync(1); }"));
+        Assert.False(IsEntryCaller("class A(InventoryCostingService costing) { /* costing.IssueAsync */ }"));
     }
 
     private const string EntryPattern = @"\bLockPositionsInWorkAsync\b|\bCosting(Receipt|Issue|Transfer|Reversal)Request\b";
@@ -112,7 +141,7 @@ public class EngineCallerEnumerationTests
         var found = Sources(infra)
             .Select(f => Path.GetRelativePath(infra, f).Replace('\\', '/'))
             .Where(r => r != "Costing/InventoryCostingService.cs" && r != "Costing/CostingModel.cs")
-            .Where(r => Regex.IsMatch(File.ReadAllText(Path.Combine(infra, r)), EntryPattern))
+            .Where(r => IsEntryCaller(File.ReadAllText(Path.Combine(infra, r))))
             .OrderBy(r => r, StringComparer.Ordinal).ToArray();
         Assert.Equal(ExpectedEntryCallers.OrderBy(r => r, StringComparer.Ordinal), found);
         foreach (var m in Mirrors) Assert.DoesNotMatch(EntryPattern, File.ReadAllText(Path.Combine(infra, m)));
@@ -165,6 +194,41 @@ public class EngineCallerEnumerationTests
         Assert.Equal([("Inventory/NegativeStock.cs", "trackedAccepted"), ("Inventory/StockPosting.Negative.cs", "trackedItemsAccepted")], four.Select(kv => (kv.Key, kv.Value)).ToArray());
         var mutated = "x = costing.LockPositionsInWorkAsync(w, k, ct, true);";
         Assert.Equal("true", GuardScan.Calls(mutated, "LockPositionsInWorkAsync")[0]![3]);
+        // a "//" or "/*" inside a string must not hide the call from the scan (review M-4)
+        foreach (var hide in new[] { "var u = \"//\"; ", "var a = \"/*\"; ", "var u = \"http://x\"; " })
+            Assert.Equal("true", GuardScan.Calls(GuardScan.CodeOnly(hide + mutated), "LockPositionsInWorkAsync")[0]![3]);
+    }
+
+    /// <summary>
+    /// N-6 (review M-6b): the forwarding wrappers carry the opt-in from the posting to the engine. Their complete set of call sites is pinned with the exact opt-in argument text: the posting passes <c>trackedItems.Count > 0</c> (or nothing, which defaults to
+    /// false), the only forwarding call of the planner is the one inside <c>PrepareNegativeIssueAsync</c> passing its own parameter, and nothing anywhere assigns the opt-in names.
+    /// </summary>
+    [Fact]
+    public void The_wrapper_call_sites_and_their_opt_in_arguments_are_pinned_and_nothing_assigns_the_opt_in()
+    {
+        var infra = Path.Combine(Backend(), "Hasm.Infrastructure");
+        var seen = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var f in Sources(infra))
+        {
+            var rel = Path.GetRelativePath(infra, f).Replace('\\', '/');
+            var code = GuardScan.CodeOnly(File.ReadAllText(f));
+            foreach (var (name, positional) in new[] { ("PrepareNegativeIssueAsync", 4), ("PrepareSettlementAsync", 6), ("PlanAsync", 6) })
+            {
+                if (name == "PlanAsync" && rel != "Inventory/NegativeStock.cs" && !code.Contains("NegativeStockPlanner", StringComparison.Ordinal)) continue;   // another class's PlanAsync
+                foreach (var c in GuardScan.Calls(code, name))
+                {
+                    Assert.NotNull(c);
+                    if (c!.Count > positional && !c[0].Contains(' ')) seen.Add($"{rel}|{name}|{c[positional]}");        // calls (declarations have typed parameters with a space)
+                    if (c[0].Contains(' ') && string.Join(",", c).Contains("Accepted")) Assert.Matches(@"bool tracked\w*Accepted = false", string.Join(",", c));   // a declaration: the opt-in is a bool parameter defaulting to false
+                }
+            }
+            if (rel is "Inventory/NegativeStock.cs" or "Inventory/StockPosting.Negative.cs" or "Inventory/StockPosting.cs")
+                Assert.DoesNotMatch(@"(?<!bool )\b(trackedAccepted|trackedItemsAccepted)\s*=(?!=)", code);
+            else Assert.DoesNotMatch(@"(?i)(?<!bool )\btracked(Items)?Accepted\s*=(?!=)", code.Replace("TrackedItemsAccepted", "x"));
+        }
+        Assert.Equal(["Inventory/StockPosting.Negative.cs|PlanAsync|trackedAccepted", "Inventory/StockPosting.cs|PrepareNegativeIssueAsync|trackedItems.Count > 0", "Inventory/StockPosting.cs|PrepareSettlementAsync|trackedItems.Count > 0"], seen.ToArray());
+        // mutation: a hard-coded opt-in through a wrapper, in any form, changes the observed set
+        Assert.Equal("true", GuardScan.Calls("NegativeStockPlanner.PlanAsync(w, c, d, null, true, ct, true)", "PlanAsync")[0]![6]);
     }
 
     [Fact]

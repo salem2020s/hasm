@@ -5,7 +5,7 @@ namespace Hasm.Infrastructure.Tests.Reporting;
 /// <summary>
 /// N-6 (owner-approved correction of the designer I/O scan; review M-3): the SQL adapters of the designer live ONLY in Reporting/Designer/Sql/ (namespace unchanged). The original non-recursive scan
 /// (ReportDesignerFormulaTests.No_floating_point_and_no_io_surface_in_the_designer_sources) stays unchanged. This recursive scan applies the ORIGINAL full forbidden list (without Npgsql) to the Sql/ files and the
-/// original list INCLUDING Npgsql to every file outside Sql/ at any depth, plus the stricter I/O, process and reflection names, Math.Pow and floating point in every form (double, float, Double, Single, 1.5f, 2d, 1e3).
+/// original list INCLUDING Npgsql to every file outside Sql/ at any depth (names compared with whitespace around dots removed), plus the stricter I/O, process and reflection names, Math.Pow and the floating-point forms listed in FloatForm (type names, f/d suffixes, exponents, unsuffixed real literals, ToDouble/ToSingle, Math.Sqrt and kin, Half, MathF); a text scan cannot see a double produced through another API.
 /// </summary>
 public class ReportDesignerSqlFolderGuardTests
 {
@@ -22,7 +22,11 @@ public class ReportDesignerSqlFolderGuardTests
 
     private static string StripComments(string text) => string.Join('\n', text.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     private static bool InSql(string rel) => rel.StartsWith("Sql/", StringComparison.Ordinal);
-    private static readonly Regex FloatForm = new(@"\b(double|float|Double|Single)\b|(?<![\w.])\d+(\.\d+)?([eE][+-]?\d+)?[fFdD]\b|(?<![\w.])\d+(\.\d+)?[eE][+-]?\d+\b", RegexOptions.Compiled);
+    /// <summary>Floating point: type keywords and names, the f/d suffixes, exponent forms, UNSUFFIXED real literals (0.1 is a double; decimals need m), and the conversion/maths names that return double, single or half.</summary>
+    private static readonly Regex FloatForm = new(@"\b(double|float|Double|Single|Half|MathF)\b|(?<![\w.])\d+(\.\d+)?([eE][+-]?\d+)?[fFdD]\b|(?<![\w.])\d+(\.\d+)?[eE][+-]?\d+\b|(?<![\w.])\d*\.\d+(?![\w.])|\bConvert\.To(Double|Single)\b|\bMath\.(Sqrt|Sin|Cos|Tan|Atan\w*|Asin|Acos|Log\w*|Exp|Cbrt|Pow)\b", RegexOptions.Compiled);
+    private static readonly Regex StringLiteral = new("\\$?@?\"(?:[^\"\\\\]|\\\\.|\"\")*\"", RegexOptions.Compiled);
+    /// <summary>Names are compared with whitespace around dots removed (System . IO).</summary>
+    private static string Squash(string t) => Regex.Replace(t, @"\s*\.\s*", ".");
 
     internal static IReadOnlyList<string> Violations(IEnumerable<(string Rel, string Text)> files)
     {
@@ -30,8 +34,10 @@ public class ReportDesignerSqlFolderGuardTests
         foreach (var (rel, text) in files)
         {
             if (!InSql(rel) && text.Contains("Npgsql", StringComparison.Ordinal)) bad.Add($"{rel}: Npgsql outside Designer/Sql");
-            foreach (var t in Original.Concat(Stricter)) if (text.Contains(t, StringComparison.Ordinal)) bad.Add($"{rel}: {t}");
-            if (FloatForm.IsMatch(StripComments(text))) bad.Add($"{rel}: floating point");
+            var squashed = Squash(text);
+            foreach (var t in Original.Concat(Stricter)) if (text.Contains(t, StringComparison.Ordinal) || squashed.Contains(t, StringComparison.Ordinal)) bad.Add($"{rel}: {t}");
+            if (!InSql(rel) && squashed.Contains("Npgsql", StringComparison.Ordinal) && !bad.Contains($"{rel}: Npgsql outside Designer/Sql")) bad.Add($"{rel}: Npgsql outside Designer/Sql");
+            if (FloatForm.IsMatch(StringLiteral.Replace(GuardScan.CodeOnly(text), "\"\""))) bad.Add($"{rel}: floating point");
         }
         return bad;
     }
@@ -59,8 +65,9 @@ public class ReportDesignerSqlFolderGuardTests
             Assert.NotEmpty(Violations([("Sql/New.cs", "class A { void M() { var x = " + form + "; } }")]));
             Assert.NotEmpty(Violations([("Sub/Deep/New.cs", "class A { void M() { var x = " + form + "; } }")]));
         }
-        foreach (var f in new[] { "double d;", "float f;", "var x = 1.5f;", "var x = 2d;", "var x = 1e3;", "var x = 3.0D;", "Single s;" })
+        Assert.NotEmpty(Violations([("Sub/New.cs", "class A { void M() => System . IO . File . Delete(\"x\"); }")]));
+        foreach (var f in new[] { "double d;", "float f;", "var x = 1.5f;", "var x = 2d;", "var x = 1e3;", "var x = 3.0D;", "Single s;", "var x = 0.1;", "var x = .5;", "var x = Convert.ToDouble(d);", "var x = Math.Sqrt(2m);", "Half h;", "var x = MathF.PI;" })
             Assert.Contains(Violations([("Sql/New.cs", "class A { " + f + " }")]), v => v.EndsWith("floating point"));
-        Assert.Empty(Violations([("Sql/New.cs", "class A { int x = 15; string s = \"1.5\"; decimal m = 1.5m; }")]));
+        Assert.Empty(Violations([("Sql/New.cs", "class A { int x = 15; string s = \"1.5 // 0.1\"; decimal m = 1.5m; /* 0.1 */ var v = x.ToString(); }")]));
     }
 }
