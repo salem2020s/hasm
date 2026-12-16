@@ -38,7 +38,8 @@ public sealed class GrniReadScope
     }
 }
 
-public sealed record GrniOpenItemsReport(GrniOpenItemPage Page, GrniCloseVerdict Close);
+/// <summary>The company-wide <see cref="Close"/> verdict is present ONLY for an independently authorized all-suppliers caller. For a supplier-scoped caller it is null and <see cref="CloseDisclosed"/> is false: "not disclosed", never a fabricated zero or a partial verdict (review N4).</summary>
+public sealed record GrniOpenItemsReport(GrniOpenItemPage Page, GrniCloseVerdict? Close, bool CloseDisclosed);
 
 /// <summary>
 /// M-PUR-04: application read service over the B2 <see cref="GrniOpenItemQuery"/> and <see cref="GrniCloseProbe"/>. The register is built ONCE from one fact read, then (1) the reconciliation identity and pending-entry probe run over the COMPANY register
@@ -64,8 +65,8 @@ public sealed class MasterGrniReadService(IGrniReadSource source, string baseCur
         Guid? effective = supplierId;
         if (supplierId is Guid s && scope.SupplierIds is not null && !scope.SupplierIds.Contains(s)) items = [];
         var page = GrniOpenItemQuery.Run(items, effective, null, offset, limit);
-        // F8: a supplier-scoped caller learns only whether the company identity holds and which stable codes apply; the company-wide ledger balance, register total, difference and pending count are never disclosed to it
-        if (scope.SupplierIds is not null) close = close with { Reconciliation = new GrniReconciliation(0m, 0m, 0m, close.Reconciliation.Holds), PendingEntries = 0 };
-        return ConfigResult<GrniOpenItemsReport>.Ok(new(page, close));
+        // F8/N4: the close verdict (amounts, counts, Clear/Holds and its codes such as identity_broken / purchase_accounting_pending) is a COMPANY-WIDE fact. A supplier-scoped caller gets none of it, and no placeholder values
+        if (scope.SupplierIds is not null) return ConfigResult<GrniOpenItemsReport>.Ok(new(page, null, false));
+        return ConfigResult<GrniOpenItemsReport>.Ok(new(page, close, true));
     }
 }

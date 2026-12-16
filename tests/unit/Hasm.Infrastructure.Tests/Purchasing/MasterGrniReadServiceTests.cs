@@ -34,14 +34,14 @@ public class MasterGrniReadServiceTests
     {
         var src = new Src(new([L(S1, 100m), L(S2, 50m)], 150m, 0));
         var r = (await new MasterGrniReadService(src, "USD").OpenItemsAsync(Co, All, null, 0, 10)).Value!;
-        Assert.True(r.Close.Clear); Assert.Equal(2, r.Page.Total); Assert.Equal(1, src.Reads);
+        Assert.True(r.Close!.Clear); Assert.Equal(2, r.Page.Total); Assert.Equal(1, src.Reads);
     }
 
     [Fact]
     public async Task Broken_identity_and_pending_entries_are_reported_together()
     {
         var src = new Src(new([L(S1, 100m)], 90m, 2));
-        var c = (await new MasterGrniReadService(src, "USD").OpenItemsAsync(Co, All, null, 0, 10)).Value!.Close;
+        var c = (await new MasterGrniReadService(src, "USD").OpenItemsAsync(Co, All, null, 0, 10)).Value!.Close!;
         Assert.False(c.Clear); Assert.Contains(GrniCloseCodes.IdentityBroken, c.Codes); Assert.Contains(GrniCloseCodes.PurchaseAccountingPending, c.Codes);
     }
 
@@ -53,21 +53,25 @@ public class MasterGrniReadServiceTests
         var scoped = GrniReadScope.Only([S1]);
         var r =(await svc.OpenItemsAsync(Co, scoped, null, 0, 1)).Value!;
         Assert.Equal(1, r.Page.Total); Assert.Equal(100m, Assert.Single(r.Page.SupplierTotals).OpenValue);
-        Assert.True(r.Close.Clear);   // company identity is not narrowed by the supplier scope
+        Assert.Null(r.Close); Assert.False(r.CloseDisclosed);   // the company-wide verdict is not part of a supplier-scoped answer
         var hidden = (await svc.OpenItemsAsync(Co, scoped, S2, 0, 10)).Value!;
         Assert.Equal(0, hidden.Page.Total); Assert.Empty(hidden.Page.Items); Assert.Empty(hidden.Page.SupplierTotals);
     }
 
     [Fact]
-    public async Task A_supplier_scoped_caller_never_receives_company_wide_amounts_or_counts()
+    public async Task A_supplier_scoped_caller_receives_no_part_of_the_company_wide_close_verdict()
     {
-        var src = new Src(new([L(S1, 100m), L(S2, 50m)], 140m, 3));
+        var src = new Src(new([L(S1, 100m), L(S2, 50m)], 140m, 3));   // broken identity and pending entries exist company-wide
         var svc = new MasterGrniReadService(src, "USD");
-        var scoped = (await svc.OpenItemsAsync(Co, GrniReadScope.Only([S1]), null, 0, 10)).Value!.Close;
-        Assert.False(scoped.Clear); Assert.Contains(GrniCloseCodes.IdentityBroken, scoped.Codes);   // the verdict and codes are still reported
-        Assert.Equal((0m, 0m, 0m, 0), (scoped.Reconciliation.LedgerBalance, scoped.Reconciliation.RegisterOpenValue, scoped.Reconciliation.Difference, scoped.PendingEntries));
-        var full = (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!.Close;               // a company-wide caller keeps the figures
-        Assert.Equal((140m, 150m, 3), (full.Reconciliation.LedgerBalance, full.Reconciliation.RegisterOpenValue, full.PendingEntries));
+        foreach (var scope in new[] { GrniReadScope.Only([S1]), GrniReadScope.Only([S1, S2]), GrniReadScope.Only([]) })
+        {
+            var r = (await svc.OpenItemsAsync(Co, scope, null, 0, 10)).Value!;
+            Assert.Null(r.Close); Assert.False(r.CloseDisclosed);   // no Clear/Holds verdict, no codes (identity_broken / purchase_accounting_pending), no amounts, no counts, no zero placeholders
+        }
+        var full = (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!;   // an independently authorized company-wide caller keeps the full verdict
+        Assert.True(full.CloseDisclosed); var c = full.Close!;
+        Assert.False(c.Clear); Assert.Contains(GrniCloseCodes.IdentityBroken, c.Codes); Assert.Contains(GrniCloseCodes.PurchaseAccountingPending, c.Codes);
+        Assert.Equal((140m, 150m, 3), (c.Reconciliation.LedgerBalance, c.Reconciliation.RegisterOpenValue, c.PendingEntries));
     }
 
     [Fact]
@@ -80,6 +84,6 @@ public class MasterGrniReadServiceTests
         Assert.Equal(ConfigStatus.Invalid, (await svc.OpenItemsAsync(Co, All, null, 0, 0)).Status);
         Assert.Equal(ConfigStatus.Invalid, (await svc.OpenItemsAsync(Co, All, null, -1, 10)).Status);
         var r = (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!;
-        Assert.False(r.Close.Clear); Assert.False(r.Close.Reconciliation.Holds);   // foreign-currency line: reported, never converted
+        Assert.False(r.Close!.Clear); Assert.False(r.Close.Reconciliation.Holds);   // foreign-currency line: reported, never converted
     }
 }
