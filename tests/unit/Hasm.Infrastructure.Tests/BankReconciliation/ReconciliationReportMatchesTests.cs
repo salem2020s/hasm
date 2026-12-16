@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.BankReconciliation;
 using Hasm.Infrastructure.BankReconciliation.Reports;
 
