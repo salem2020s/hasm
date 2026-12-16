@@ -14,11 +14,32 @@ public class EngineCallerEnumerationTests
     [
         "Inventory/NegativeStock.cs",
         "Inventory/Reservations/SqlReservationResolutionStore.cs",   // INERT Q-R7 resolution store: only takes the position lock (default refusal of tracked items kept; trackedItemsAccepted never set), posts nothing itself
+        "Inventory/Reservations/SqlReservationStore.cs",             // INERT M-RES-01 store (migration 0078): ONLY the position lock helper (LockPositionsInWorkAsync), no receipt/issue/transfer/reversal request, no opt-in; see LockOnlyCallers
         "Inventory/StockAdjustment.cs", "Inventory/StockPosting.cs", "Inventory/StockPosting.Negative.cs", "Inventory/StockPosting.Reversal.cs",
     ];
 
     // The plan's list also names these; they only MIRROR the engine (derive or read its figures) and never call an entry point. They refuse tracked items by their own checks. If one starts calling the engine it must move to the list above.
     private static readonly string[] Mirrors = ["Costing/CostReplay.cs", "Costing/EpochContent.cs", "Costing/CostFlowSnapshot.Source.cs"];
+
+    /// <summary>N-6: the reservation stores may be listed as entry callers ONLY because they use nothing but the position-lock helper. This scan is what keeps that true: a posting request, a posting entry call, the tracked-item opt-in or a journal API in either file fails it.</summary>
+    internal static readonly string[] LockOnlyCallers = ["Inventory/Reservations/SqlReservationResolutionStore.cs", "Inventory/Reservations/SqlReservationStore.cs"];
+    internal const string PostingSurface = @"Costing(Receipt|Issue|Transfer|Reversal)Request\b|\.(Receive|Issue|Transfer|Reverse)Async\s*\(|\bRunAsync\s*\(|[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])|\bJournalService\b|\bJournalManagementService\b|\bLedgerPosting|INSERT\s+INTO\s+(\{(?!R\.Table\}|RqTable\}|ItTable\}|ApTable\})|[a-z])";
+
+    internal static bool LockOnlyViolation(string text) => Regex.IsMatch(text, PostingSurface);
+
+    [Fact]
+    public void The_lock_only_reservation_stores_reach_no_posting_entry_and_the_scan_catches_an_injected_one()
+    {
+        var infra = Path.Combine(Backend(), "Hasm.Infrastructure");
+        foreach (var rel in LockOnlyCallers)
+        {
+            var text = File.ReadAllText(Path.Combine(infra, rel));
+            Assert.Matches(@"\bLockPositionsInWorkAsync\b", text);
+            Assert.False(LockOnlyViolation(text), rel);
+            foreach (var injected in new[] { "var r = new CostingReceiptRequest();", "await costing.ReceiveAsync(w, actor, req, ct);", "await costing.IssueAsync(w, actor, req, ct);", "await costing.RunAsync(id, b, ct);", "x(trackedItemsAccepted: true);", "new JournalService();" })
+                Assert.True(LockOnlyViolation(text + "\n" + injected), $"{rel} + {injected}");
+        }
+    }
 
     private const string EntryPattern = @"\bLockPositionsInWorkAsync\b|\bCosting(Receipt|Issue|Transfer|Reversal)Request\b";
 
