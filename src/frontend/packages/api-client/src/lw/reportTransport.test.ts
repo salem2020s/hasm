@@ -5,7 +5,10 @@ import { STATEMENT_MAX_BYTES, createUploadTransport } from "./uploadTransport";
 
 const G = "11111111-2222-3333-4444-555555555555";
 function fakeSource(answer: unknown = { ok: true }) {
-  return { getJson: vi.fn(async () => answer), download: vi.fn(async () => new Blob(["a"])) } satisfies ReportSource;
+  const getJson = vi.fn(async (_path: string): Promise<unknown> => answer);
+  const download = vi.fn(async (_path: string, _accept?: string) => new Blob(["a"]));
+  const source: ReportSource = { getJson: getJson as unknown as ReportSource["getJson"], download };
+  return Object.assign(source, { getJson, download });
 }
 const code = async (p: Promise<unknown>) => { try { await p; } catch (e) { return e instanceof ApiError ? `${e.status} ${e.code}` : `other ${String(e)}`; } return "resolved"; };
 
@@ -41,7 +44,7 @@ describe("LW-V4 report transport (fake authenticated source)", () => {
 
   it("passes server refusals through unchanged (403, 501, 409 are never turned into data)", async () => {
     for (const [status, c] of [[403, "forbidden"], [501, "report_designer_not_enabled"], [409, "company_not_selected"]] as const) {
-      const src = { getJson: vi.fn(async () => { throw new ApiError(status, c); }), download: vi.fn() };
+      const src: ReportSource = { getJson: (async () => { throw new ApiError(status, c); }) as ReportSource["getJson"], download: async () => new Blob() };
       expect(await code(createReportTransport(src).getJson("/api/v1/company/report-designer/designs"))).toBe(`${status} ${c}`);
     }
   });
