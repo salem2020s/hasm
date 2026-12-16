@@ -28,3 +28,7 @@ Mutation (round 1) not re-run on the changed code: the GapStore test still guard
 - L-5: the guarded retry path is covered in the mode-per-operation test.
 Tests at this round: Recurring namespace 251 passed, 0 failed, 0 skipped; whole Hasm.Infrastructure.Tests 7668 passed, 1 failed (known unrelated ReportDesignerFormulaTests, Local's SqlReportDesignStore.cs), 0 skipped.
 Mutation evidence: (a) guarded-retry mode Claim->Edit plus (b) in-memory Claim mode takes no lock: 2 failed (`Service_claim_retry_use_claim_mode_and_edit_skip_use_edit_mode`, `An_edit_cannot_commit_while_a_claim_unit_that_already_read_the_template_is_open`), 249 passed; reverted, 251 pass.
+
+## Round 3 (M-3, L-6)
+- M-3: the test now starts the claim synchronously inside the edit's ledger read, yields 50 bounded steps and asserts the claim has not reached the ledger (the earlier Task.Run version was weak; the word "deterministic" is withdrawn: the guarantee is a bounded-yield check, strong for a non-excluding lock because the claim then reaches the ledger synchronously). MUT-B (Edit-mode unit takes no lock): test run 10 times on the mutant, 10 of 10 failed; reverted, Recurring namespace 251 passed, 0 failed, 0 skipped.
+- L-6: SPEC states READ COMMITTED (REPEATABLE READ would raise 40001) and that the template read is a statement after the lock statement; PG facts 4a-4c now follow 4.
