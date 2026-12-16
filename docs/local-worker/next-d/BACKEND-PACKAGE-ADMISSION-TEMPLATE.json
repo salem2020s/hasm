@@ -2,7 +2,7 @@
   "version": 1,
   "task": "lb-master-03-full",
   "status": "PREPARED_NOT_ADMITTED",
-  "assignment_sha256": "",
+  "assignment_sha256": "d5ef9c363776233082b419696675ec758939f579b1bf725a7e59fda14b490932",
   "scope": [
     "docs/evidence/lb-master-03-full/**",
     "src/backend/Hasm.Infrastructure/Reporting/ReceivablesReportDefinitions.cs",
@@ -42,10 +42,11 @@
         "Cover catalog detector branches parameters_empty, parameter_duplicate, column_duplicate, second_permission_unknown, second_permission_empty and export_permission_unknown in the new admitted test where relevant; do not edit the existing catalog/test. Aggregation company ID label stays as-is."
       ],
       "requirements": [
-        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
+        "Existing LB-NEXT compatibility profile (review before installation), exact reviewed base, final reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending.",
+        "Owner approved narrow compatibility edit to existing LB-NEXT files only; code candidate 23ab0bd9fedae193f511b7370cdd28c0be3879da, independent runtime review and target verification pending."
       ]
     },
     {
@@ -63,10 +64,11 @@
       ],
       "requirements": [
         "P-B-1 metadata contract",
-        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
+        "Existing LB-NEXT compatibility profile (review before installation), exact reviewed base, final reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending.",
+        "Owner approved narrow compatibility edit to existing LB-NEXT files only; code candidate 23ab0bd9fedae193f511b7370cdd28c0be3879da, independent runtime review and target verification pending."
       ]
     },
     {
@@ -82,10 +84,11 @@
         "Every page visibly marked as preview; refuse if safe marking cannot be achieved; no real-document access, persistence, sealing, endpoint or engine edits."
       ],
       "requirements": [
-        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
+        "Existing LB-NEXT compatibility profile (review before installation), exact reviewed base, final reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending.",
+        "Owner approved narrow compatibility edit to existing LB-NEXT files only; code candidate 23ab0bd9fedae193f511b7370cdd28c0be3879da, independent runtime review and target verification pending."
       ]
     },
     {
@@ -101,10 +104,11 @@
         "No guessed finality: IsFinal=false pending decision. Denied/hidden company or branch must not leak existence; exact decimal mapping and runtime-role PostgreSQL proof. No registration, sealing or activation."
       ],
       "requirements": [
-        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
+        "Existing LB-NEXT compatibility profile (review before installation), exact reviewed base, final reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending.",
+        "Owner approved narrow compatibility edit to existing LB-NEXT files only; code candidate 23ab0bd9fedae193f511b7370cdd28c0be3879da, independent runtime review and target verification pending."
       ]
     },
     {
@@ -121,10 +125,11 @@
         "Boundary, duplicate and redaction behavior tested; no audit-checkpoint-age rule (reader absent); no LogRedactor reference in new source (pinned source-scan); no new permissions, live policy activation or wiring."
       ],
       "requirements": [
-        "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
+        "Existing LB-NEXT compatibility profile (review before installation), exact reviewed base, final reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending.",
+        "Owner approved narrow compatibility edit to existing LB-NEXT files only; code candidate 23ab0bd9fedae193f511b7370cdd28c0be3879da, independent runtime review and target verification pending."
       ]
     }
   ],
