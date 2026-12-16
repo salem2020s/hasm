@@ -21,12 +21,15 @@ public sealed class PrintDocumentDictionaries : IPrintDataDictionaryProvider
     private static string Money(decimal d) => PdfReportRenderer.FormatMoney(d, 2);
     private static string Date(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    public static PrintDocumentData FromJournal(JournalEntryView v, bool arabic)
+    /// <summary>Printed text of an entity id. Default: the id itself (nothing is revealed that the document's own permission does not cover).</summary>
+    private static string Label(IReadOnlyDictionary<Guid, string>? labels, Guid id) => labels is not null && labels.TryGetValue(id, out var t) && !string.IsNullOrWhiteSpace(t) ? t : id.ToString("D");
+
+    public static PrintDocumentData FromJournal(JournalEntryView v, bool arabic, IReadOnlyDictionary<Guid, string>? accountLabels = null)
     {
         var h = v.Header;
         var lines = v.Lines.OrderBy(l => l.LineNo).Select(l => (IReadOnlyDictionary<string, string?>)new Dictionary<string, string?>
         {
-            ["line_no"] = l.LineNo.ToString(CultureInfo.InvariantCulture), ["account"] = l.AccountId.ToString("D"), ["description"] = l.Description, ["currency"] = l.Currency,
+            ["line_no"] = l.LineNo.ToString(CultureInfo.InvariantCulture), ["account"] = Label(accountLabels, l.AccountId), ["description"] = l.Description, ["currency"] = l.Currency,
             ["debit"] = Money(l.Debit), ["credit"] = Money(l.Credit), ["rate"] = PdfReportRenderer.FormatValue(l.Rate, ReportColumnType.Rate, arabic),
             ["base_debit"] = Money(l.BaseDebit), ["base_credit"] = Money(l.BaseCredit),
         }).ToList();
@@ -51,18 +54,18 @@ public sealed class PrintDocumentDictionaries : IPrintDataDictionaryProvider
         _ => approval?.Void is { } voided ? (voided.Kind == 1 ? (arabic ? "ملغى" : "VOID") : (arabic ? "معكوس" : "REVERSED")) : number is not null ? (arabic ? "معتمد" : "Approved") : null,
     };
 
-    public static PrintDocumentData FromVoucher(CashVoucherView v, bool arabic)
+    public static PrintDocumentData FromVoucher(CashVoucherView v, bool arabic, IReadOnlyDictionary<Guid, string>? accountLabels = null, string? partyLabel = null)
     {
         var number = v.Approval?.OfficialNumber;
         var lines = v.Lines.OrderBy(l => l.LineNo).Select(l => (IReadOnlyDictionary<string, string?>)new Dictionary<string, string?>
         {
-            ["line_no"] = l.LineNo.ToString(CultureInfo.InvariantCulture), ["account"] = l.AccountId.ToString("D"), ["description"] = l.Description, ["amount"] = Money(l.Amount),
+            ["line_no"] = l.LineNo.ToString(CultureInfo.InvariantCulture), ["account"] = Label(accountLabels, l.AccountId), ["description"] = l.Description, ["amount"] = Money(l.Amount),
         }).ToList();
         var status = VoucherStatus(v.Approval, number, arabic);
         var kind = v.Kind == CashVoucherKind.Receipt ? (arabic ? "سند قبض" : "Receipt voucher") : (arabic ? "سند صرف" : "Payment voucher");
         var scalars = new Dictionary<string, string?>
         {
-            ["doc.number"] = number, ["doc.kind"] = kind, ["doc.date"] = Date(v.VoucherDate), ["doc.currency"] = v.Currency, ["doc.account"] = v.CashAccountId.ToString("D"), ["doc.party"] = v.PartyId?.ToString("D"),
+            ["doc.number"] = number, ["doc.kind"] = kind, ["doc.date"] = Date(v.VoucherDate), ["doc.currency"] = v.Currency, ["doc.account"] = v.CashAccountId.ToString("D"), ["doc.party"] = v.PartyId is null ? null : string.IsNullOrWhiteSpace(partyLabel) ? v.PartyId.Value.ToString("D") : partyLabel,
             ["doc.reference"] = v.Reference, ["doc.note"] = v.Note, ["doc.total"] = Money(v.Total), ["doc.status"] = status, ["barcode_code128.number"] = number,
         };
         var data = new PrintRenderData(scalars, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>> { ["lines"] = lines });
@@ -70,8 +73,13 @@ public sealed class PrintDocumentDictionaries : IPrintDataDictionaryProvider
     }
 }
 
-/// <summary>Production source: loads through the MANAGEMENT services, so the document's own view permission and the voucher's branch scope are enforced (review H-1 of LW-M12); the only source of printed figures.</summary>
-public sealed class ServicePrintDocumentSource(JournalManagementService journals, CashVoucherManagementService vouchers) : IPrintDocumentSource
+/// <summary>
+/// Production source: loads through the MANAGEMENT services, so the document's own view permission and the voucher's branch scope are enforced (review H-1 of LW-M12); the only source of printed figures.
+/// DATA-05: with a label resolver the printed chart accounts and the voucher party carry their code and name instead of the raw id. The resolver decides per CALLER (permission-aware: <c>PermissionAwarePrintLabelResolver</c>
+/// falls back to the id for a master record the caller may not view), is asked once per distinct id of the ONE document being printed, and never fails the print. Without a resolver (the previous registration) the ids are printed as before.
+/// The cash account of a voucher stays an id (the label resolver has no cash-account kind; recorded limitation).
+/// </summary>
+public sealed class ServicePrintDocumentSource(JournalManagementService journals, CashVoucherManagementService vouchers, Sources.IPrintLabelResolver? labels = null) : IPrintDocumentSource
 {
     public async Task<PrintDocumentData?> LoadAsync(Guid companyId, Guid userId, string documentType, Guid documentId, bool arabic, CancellationToken ct)
     {
@@ -79,10 +87,31 @@ public sealed class ServicePrintDocumentSource(JournalManagementService journals
         switch (documentType)
         {
             case PrintDocumentTypes.JournalEntry:
-                { var r = await journals.GetAsync(userId, companyId, documentId, ct); return r.IsOk && r.Value is { } v ? PrintDocumentDictionaries.FromJournal(v, arabic) : null; }
+                {
+                    var r = await journals.GetAsync(userId, companyId, documentId, ct);
+                    if (!r.IsOk || r.Value is not { } v) return null;
+                    return PrintDocumentDictionaries.FromJournal(v, arabic, await AccountLabelsAsync(companyId, userId, v.Lines.Select(l => l.AccountId), arabic, ct));
+                }
             case PrintDocumentTypes.CashVoucher:
-                { var r = await vouchers.GetAsync(userId, companyId, documentId, ct); return r.IsOk && r.Value is { } v ? PrintDocumentDictionaries.FromVoucher(v, arabic) : null; }
+                {
+                    var r = await vouchers.GetAsync(userId, companyId, documentId, ct);
+                    if (!r.IsOk || r.Value is not { } v) return null;
+                    var party = v.PartyId is { } p && labels is not null ? await labels.LabelAsync(companyId, userId, Sources.PrintEntityKind.Party, p, arabic, ct) : null;
+                    return PrintDocumentDictionaries.FromVoucher(v, arabic, await AccountLabelsAsync(companyId, userId, v.Lines.Select(l => l.AccountId), arabic, ct), party);
+                }
             default: return null;
         }
+    }
+
+    private Task<IReadOnlyDictionary<Guid, string>?> AccountLabelsAsync(Guid companyId, Guid userId, IEnumerable<Guid> ids, bool arabic, CancellationToken ct) =>
+        ResolveAccountLabelsAsync(labels, companyId, userId, ids, arabic, ct);
+
+    /// <summary>One resolver call per DISTINCT chart account id of the one document (never a listing or a search); null without a resolver.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, string>?> ResolveAccountLabelsAsync(Sources.IPrintLabelResolver? labels, Guid companyId, Guid userId, IEnumerable<Guid> ids, bool arabic, CancellationToken ct)
+    {
+        if (labels is null) return null;
+        var map = new Dictionary<Guid, string>();
+        foreach (var id in ids.Distinct()) map[id] = await labels.LabelAsync(companyId, userId, Sources.PrintEntityKind.Account, id, arabic, ct);
+        return map;
     }
 }

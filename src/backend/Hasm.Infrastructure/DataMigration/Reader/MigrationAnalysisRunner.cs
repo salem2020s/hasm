@@ -28,9 +28,10 @@ public sealed record AnalysisFiles(AnalysisFile? TrialBalance, AnalysisFile? Rec
 /// <see cref="ControlAnalysisService"/>. It writes nothing, applies nothing and never authorizes an apply (<see cref="ControlAnalysisResult.ApplyAuthorized"/> is constant false). Authorization (permission) is the CALLER's duty and
 /// must happen before this is called; no permission code exists for the analysis yet (OQ-2, design 8), see PERMISSION-NOTES.
 /// </summary>
-public sealed class MigrationAnalysisRunner(IControlConfigurationSource config, IReferenceDataSource references, IMigrationContextProvider contexts, ImportOptions limits, bool enabled = false)
+public sealed class MigrationAnalysisRunner(IControlConfigurationSource config, IReferenceDataSource references, IMigrationContextProvider contexts, ImportOptions limits, bool enabled = false,
+    IMigrationCalendarSource? calendar = null)
 {
-    public const string NotEnabled = "migration_analysis_not_enabled", ContextUnavailable = "migration_context_not_available";
+    public const string NotEnabled = "migration_analysis_not_enabled", ContextUnavailable = "migration_context_not_available", CalendarUnavailable = "migration_calendar_not_available", TimeZoneMismatch = "migration_timezone_mismatch";
 
     public async Task<ConfigResult<ControlAnalysisResult>> RunAsync(Guid companyId, DateOnly cutover, string? timeZoneId, AnalysisFiles files, CancellationToken ct = default)
     {
@@ -39,6 +40,18 @@ public sealed class MigrationAnalysisRunner(IControlConfigurationSource config, 
         var ctx = await contexts.GetAsync(companyId, cutover, ct);
         if (ctx is null) return ConfigResult<ControlAnalysisResult>.Fail(ConfigStatus.Conflict, ContextUnavailable);
 
+        // DATA-09: when a calendar source is composed the company time zone is the ONLY time zone of the plan (a caller value must equal it) and the cutover must be the first day of an OPEN fiscal period
+        // (design section 6). Without a calendar source the time zone stays whatever the caller gave (null: the analysis then reports timezone_unknown and never yields a plan hash).
+        MigrationIssue? cutoverIssue = null;
+        if (calendar is not null)
+        {
+            var cal = await calendar.GetAsync(companyId, ct);
+            if (cal is null) return ConfigResult<ControlAnalysisResult>.Fail(ConfigStatus.Conflict, CalendarUnavailable);
+            if (timeZoneId is not null && !string.Equals(timeZoneId, cal.TimeZoneId, StringComparison.Ordinal)) return ConfigResult<ControlAnalysisResult>.Fail(ConfigStatus.Conflict, TimeZoneMismatch);
+            timeZoneId = cal.TimeZoneId;
+            if (MigrationCutoverRules.ValidateCutover(cutover, cal.Periods) is { } code) cutoverIssue = new MigrationIssue(code, Detail: cutover.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         var tb = files.TrialBalance is { } t ? CanonicalMigrationReader.ReadTrialBalance(t.FileName, t.Data, limits) : null;
         var ar = files.Receivables is { } r ? CanonicalMigrationReader.ReadReceivables(r.FileName, r.Data, limits) : null;
         var ap = files.Payables is { } p ? CanonicalMigrationReader.ReadPayables(p.FileName, p.Data, limits) : null;
@@ -46,6 +59,9 @@ public sealed class MigrationAnalysisRunner(IControlConfigurationSource config, 
 
         var snapshot = await config.ReadAsync(companyId, ct);
         var refs = await references.ReadAsync(companyId, ct);
-        return ConfigResult<ControlAnalysisResult>.Ok(ControlAnalysisService.Analyze(ctx, timeZoneId, snapshot, refs, tb, ar, ap, st));
+        var result = ControlAnalysisService.Analyze(ctx, timeZoneId, snapshot, refs, tb, ar, ap, st);
+        // a cutover refusal withholds the plan hash and the evidence digest exactly like every other finding
+        if (cutoverIssue is not null) result = result with { Passed = false, PlanHash = null, EvidenceDigest = null, Issues = [.. result.Issues, ((string?)null, cutoverIssue)] };
+        return ConfigResult<ControlAnalysisResult>.Ok(result);
     }
 }

@@ -13,7 +13,7 @@ namespace Hasm.Infrastructure.DataMigration.Reader;
 /// Signature is identical to Local's port <c>IMigrationContextProvider.GetAsync(Guid, DateOnly, CancellationToken)</c> (<c>Reader/MigrationAnalysisRunner.cs</c>); it does not yet declare the interface because that file is
 /// not on this branch: after intake add <c>: IMigrationContextProvider</c> (see docs/local-worker/CX6-PROVIDERS.md). Read-only; writes nothing.
 /// </summary>
-public sealed class CompanyMigrationContextReader(CompanyDatabaseResolver resolver, IEntitlementPolicy entitlements)
+public sealed class CompanyMigrationContextReader(CompanyDatabaseResolver resolver, IEntitlementPolicy entitlements) : IMigrationContextProvider
 {
     public async Task<MigrationContext?> GetAsync(Guid companyId, DateOnly cutover, CancellationToken ct = default)
     {

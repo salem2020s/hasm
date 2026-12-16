@@ -104,6 +104,7 @@ builder.Services.AddHasmChartOfAccounts();
 builder.Services.AddHasmLedger();
 builder.Services.AddHasmNumberingRegister();   // LW-M14 M-H (needs the ledger numbering service)
 builder.Services.AddHasmImports(builder.Configuration);
+builder.Services.AddHasmMigrationAnalysis();   // DATA-09: runner with the calendar reader; gate OFF, route NOT mapped (waits for the 0049 authorization)
 builder.Services.AddHasmFinancialStatements();
 builder.Services.AddHasmParties(builder.Configuration);
 builder.Services.AddHasmPreferences(builder.Configuration);
