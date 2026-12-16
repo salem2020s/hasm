@@ -4,7 +4,7 @@ namespace Hasm.Infrastructure.Inventory.Reservations;
 /// M2-RES-03: the store-backed warehouse deactivation guard over the pure <see cref="ReservationWarehouseDeactivationCheck"/> (contract 4.6, Q-R5). READ ONLY: it lists the reservations of ONE warehouse through
 /// <see cref="IReservationStore.ListAsync"/> (the single warehouse is the whole visible set; every page is read, expired and released rows are included in the read and are then ignored by the pure check at the INJECTED instant) and
 /// returns the verdict. Expired and released reservations do not block. Fail closed: a store failure, a malformed page or a listing too large to read completely REFUSES (<see cref="CheckUnavailable"/>), never allows.
-/// Nothing is released, reversed or written. The call site in the warehouse deactivation route is a Cloud request; unwired.
+/// Nothing is released, reversed or written. The enforcement of contract 4.6 now lives INSIDE the deactivation transaction (CompanyWarehouseService.DeactivateAsync holds the warehouse row FOR UPDATE and refuses with warehouse_has_active_reservations; the reservation path reads the row FOR SHARE), so this separate check-then-act guard is redundant for the route and, if ever called, is advisory only (it reads over separate connections and cannot serialize). Unwired.
 /// </summary>
 public sealed class Master2ReservationWarehouseGuard(IReservationStore store, TimeProvider clock)
 {

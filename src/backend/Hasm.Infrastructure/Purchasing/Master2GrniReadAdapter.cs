@@ -13,7 +13,7 @@ public interface IGrniReadSession : IAsyncDisposable
 }
 
 /// <summary>
-/// A read session that can also read the company trial balance on the SAME connection and transaction (M-04). The composition implements it over <c>LedgerReportService.TrialBalanceAsync(connection, transaction, scope, includeZero, ct)</c>.
+/// A read session that can also read the company trial balance on the SAME connection and transaction (M-04). Wiring preconditions (R-M2-02): the session's transaction MUST run at REPEATABLE READ (or stronger) so the register reads and the ledger read share one snapshot, and the <c>companyId</c> passed to <see cref="TrialBalanceAsync"/> MUST equal the session's own company (the implementation refuses any other). The composition implements it over <c>LedgerReportService.TrialBalanceAsync(connection, transaction, scope, includeZero, ct)</c>.
 /// </summary>
 public interface IGrniLedgerReadSession : IGrniReadSession
 {
@@ -36,7 +36,10 @@ public sealed class Master2GrniReadRefusedException(string code) : Exception(cod
 /// <see cref="Master2GrniLedgerFactsReader"/> into ONE read per company. Nothing is zeroed, inferred or omitted: a receipt key without a register fact, a foreign or unexpected fact, an unreadable source or a ledger fact that cannot be read refuses the whole read with a stable code
 /// (<see cref="Master2GrniReadRefusedException"/>; <see cref="TryReadAsync"/> returns the code instead). When the session implements <see cref="IGrniLedgerReadSession"/> the ledger facts are read on the session's connection and transaction; otherwise the existing company-scoped report read is used on its own connection (not snapshot-consistent). Company-bound, read only, INERT.
 /// </summary>
-public sealed class Master2GrniReadAdapter(IGrniReadSessionFactory sessions, Master2GrniLedgerFactsReader ledger, TimeProvider? clock = null) : IGrniReadSource
+/// <summary>The company's business date (its local calendar date) for the GRNI as-of date (L-05); null means "not known" and the UTC date is used.</summary>
+public delegate DateOnly? GrniBusinessDate(Guid companyId);
+
+public sealed class Master2GrniReadAdapter(IGrniReadSessionFactory sessions, Master2GrniLedgerFactsReader ledger, TimeProvider? clock = null, GrniBusinessDate? businessDate = null) : IGrniReadSource
 {
     public const string RequestInvalid = "grni_read_request_invalid";
     public const string SourceUnreadable = "grni_read_source_unreadable";
@@ -57,7 +60,7 @@ public sealed class Master2GrniReadAdapter(IGrniReadSessionFactory sessions, Mas
         if (companyId == Guid.Empty) return (null, RequestInvalid);
         IReadOnlyList<GrniReceiptLine> lines;
         Master2GrniLedgerFactsResult? ledgerFacts = null;
-        var asOf = DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
+        var asOf = businessDate?.Invoke(companyId) ?? DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
         IGrniReadSession session;
         try { session = await sessions.BeginAsync(companyId, ct); }
         catch (OperationCanceledException) { throw; }
@@ -78,7 +81,6 @@ public sealed class Master2GrniReadAdapter(IGrniReadSessionFactory sessions, Mas
                     if (!seen.Add((f.ReceiptDocumentId, f.LineNo))) return (null, ReceiptFactDuplicate);
                     mapped.Add(new GrniReceiptLine(f.ReceiptDocumentId, f.LineNo, f.SupplierId, f.CurrencyCode, f.QuantityReceived, f.RetainedValuation, f.QuantityAlreadyCleared, f.AmountAlreadyCleared, f.QuantityReturned, f.AmountReturned));
                 }
-   // a receipt line without an authoritative register fact is never omitted or zeroed
                 if (seen.Count != expected.Count) return (null, ReceiptFactMissing);   // a receipt line without an authoritative register fact is never omitted or zeroed
                 lines = mapped;
                 // M-04: a session that can read the ledger does so INSIDE its own transaction, so register and ledger figures share one snapshot

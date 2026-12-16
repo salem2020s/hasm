@@ -15,7 +15,7 @@ public class Master2QuotationReaderTests
 
     private static CommercialDocumentView Doc(Guid id, string type = "quotation", Guid? branch = null, CommercialStatus status = CommercialStatus.Approved, params CommercialLineView[] lines) =>
         new(id, type, branch ?? Branch1, Customer, "USD", new DateOnly(2026, 1, 1), CommercialMode.Direct, status, null, null, 3, Guid.NewGuid(), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
-            lines.Length == 0 ? [new CommercialLineView(1, ItemX, Guid.NewGuid(), 4m, null, 99m, "hash")] : lines, [], false, "Q-2026-1");
+            lines.Length == 0 ? [new CommercialLineView(1, ItemX, UnitX, 4m, null, 99m, "hash")] : lines, [], false, "Q-2026-1");
 
     private sealed class Store
     {
@@ -23,6 +23,8 @@ public class Master2QuotationReaderTests
         public int Reads;
         public Task<CommercialDocumentView?> Read(Guid company, Guid id, CancellationToken ct) { Reads++; return Task.FromResult(Docs.TryGetValue((company, id), out var d) ? d : null); }
     }
+
+    private static readonly Guid UnitX = Guid.NewGuid();
 
     private static Master2QuotationReader Make(Store s, Master2QuotationBranchScope? scope) => new(s.Read, scope);
 
@@ -32,7 +34,7 @@ public class Master2QuotationReaderTests
         var s = new Store(); s.Docs[(CompanyA, Quote)] = Doc(Quote);
         var f = await Make(s, Master2QuotationBranchScope.Only([Branch1])).ReadAsync(CompanyA, Quote);
         Assert.Equal(("Q-2026-1", CommercialStatus.Approved, Customer, Branch1, "USD"), (f!.Number, f.Status, f.CustomerId, f.BranchId, f.CurrencyCode));
-        Assert.Equal(new QuotationLineFact(ItemX, 4m), Assert.Single(f.Lines));
+        Assert.Equal(new QuotationLineFact(ItemX, 4m, UnitX), Assert.Single(f.Lines));   // N-26: the stored line unit travels with the fact
     }
 
     [Fact]

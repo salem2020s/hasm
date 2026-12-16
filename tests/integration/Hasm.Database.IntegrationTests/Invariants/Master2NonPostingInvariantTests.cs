@@ -46,7 +46,6 @@ public class Master2NonPostingInvariantTests : SalesSkeletonBase
 
         Assert.NotNull(await reader.ReadAsync(Company.Id, quotation.Id));
         Assert.Null(await reader.ReadAsync(Company.Id, Guid.NewGuid()));
-        Assert.False((await workflow.ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "n01-convert")).IsOk);          // refused by the real service (N-26)
         Assert.False((await workflow.ConvertQuotationAsync(Admin.Id, Company.Id, submittedQuotation.Id, CommercialMode.Direct, Day, "n01-unapproved")).IsOk);   // refused by the planner
         Assert.False((await workflow.ConvertQuotationAsync(Admin.Id, Company.Id, Guid.NewGuid(), CommercialMode.Direct, Day, "n01-unknown")).IsOk);
         Assert.True((await workflow.CheckInvoiceLineAsync(Company.Id, order.Id, 1, SalesBranchScope.Only([Branch]), 1m)).IsOk);
@@ -63,6 +62,13 @@ public class Master2NonPostingInvariantTests : SalesSkeletonBase
         var drafted = await draftAdapter.CreateDraftAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.SalesOrder, Branch, Customer, "jod", Day, 1, null, "n01-draft", [new(Item, Unit, 1m, null)]));
         Assert.True(drafted.IsOk, drafted.Code);
         Assert.Equal(docsBefore + 1, await DocCount());
+        Assert.Equal(before, await Checksums());
+
+        // the approved quotation converts (N-26 fixed: the stored line unit travels with the fact) to a commercial DRAFT order and nothing else
+        var converted = await workflow.ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "n01-convert");
+        Assert.True(converted.IsOk, converted.Code);
+        Assert.Equal((SalesDocumentTypes.SalesOrder, CommercialStatus.Draft), (converted.Value!.DocType, converted.Value.Status));
+        Assert.Equal(docsBefore + 2, await DocCount());
         Assert.Equal(before, await Checksums());
     }
 

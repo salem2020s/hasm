@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Recurring;
 using Hasm.Infrastructure.Recurring.Template;
@@ -226,11 +227,14 @@ public class MasterRecurringTemplateSqlTests : B6TestBase
     private async Task<(SqlRecurringTemplateStore Store, RecurringTemplateService Svc)> RuntimeComposition()
     {
         (await AsRuntime()).Dispose();                                                              // provisions the role and its grants
-        var store = new SqlRecurringTemplateStore(RealResolver(), Company.Id, Clock);
-        return (store, new RecurringTemplateService(store, new RecurringRunLedgerStore(Ledger), new RecurringTemplateGate(true), Clock));
+        var resolver = RealResolver();
+        var store = new SqlRecurringTemplateStore(resolver, Company.Id, Clock);
+        // M-01: the run ledger (run-row INSERT, its audit row, the edit-boundary run listing) is built on the SAME runtime-role resolver, never on the admin one
+        var runtimeLedger = new RecurringRunLedgerService(resolver, new CompanyAuditedTransactions(resolver, Audit, Clock), Clock);
+        return (store, new RecurringTemplateService(store, new RecurringRunLedgerStore(runtimeLedger), new RecurringTemplateGate(true), Clock));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task Runtime_role_1_create_replace_pause_resume_edit_and_unit_replace_succeed_under_the_column_grants()
     {
         await Prep();
@@ -248,7 +252,7 @@ public class MasterRecurringTemplateSqlTests : B6TestBase
         Assert.Equal(("PL-3", 5L), (await PayloadOf(t.Id), await RevisionOf(t.Id)));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task Runtime_role_2_a_frozen_column_change_is_refused_in_C_sharp_before_the_UPDATE_and_the_row_is_unchanged()
     {
         await Prep();
@@ -265,7 +269,7 @@ public class MasterRecurringTemplateSqlTests : B6TestBase
         Assert.Equal(t, await rt.GetAsync(t.Id, default));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task Runtime_role_3_concurrent_edits_and_a_claim_race_run_through_the_runtime_role_without_a_deadlock()
     {
         await Prep();
@@ -280,15 +284,16 @@ public class MasterRecurringTemplateSqlTests : B6TestBase
         Fails(await svc.UpdateAsync(Actor, Company.Id, t.Id, 2, new RecurringTemplateChange(null, "PL-C")).WaitAsync(Cap), ConfigStatus.Conflict, RecurringTemplateService.EditBlockedByClaimedCycle);
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task Runtime_role_4_a_skip_of_a_cycle_that_has_a_run_is_mapped_to_a_stable_rule_code_not_a_raw_database_error()
     {
         await Prep();
-        var t = await NewTemplate();
-        Assert.True(Ok(await Svc.ClaimAsync(Actor, Company.Id, t.Id, 2, Today)).Created);
+        var (rt, svc) = await RuntimeComposition();   // M-01: the runtime-role store AND runtime-role run ledger
+        var t = Ok(await svc.CreateAsync(Actor, new RecurringTemplateRequest("journal_entry", "PL-1", RecurrenceUnit.Day, 1, new DateOnly(2026, 1, 1), null, "UTC")));
+        Assert.True(Ok(await svc.ClaimAsync(Actor, Company.Id, t.Id, 2, Today)).Created);
         var skip = new RecurringSkip(t.Id, 2, new DateOnly(2026, 1, 3), "late", Actor, DateTimeOffset.UtcNow);
-        Assert.Equal(SqlRecurringTemplateStore.SkipCycleHasRunRule, (await Assert.ThrowsAsync<RecurringTemplateRuleViolationException>(() => Store.WithTemplateLockAsync(t.Id, RecurringTemplateLockMode.Edit, u => u.AddSkipAsync(skip, default), default))).Rule);
-        Assert.Empty(await Store.ListSkipsAsync(t.Id, default));
+        Assert.Equal(SqlRecurringTemplateStore.SkipCycleHasRunRule, (await Assert.ThrowsAsync<RecurringTemplateRuleViolationException>(() => rt.WithTemplateLockAsync(t.Id, RecurringTemplateLockMode.Edit, u => u.AddSkipAsync(skip, default), default))).Rule);
+        Assert.Empty(await rt.ListSkipsAsync(t.Id, default));
     }
 
     [PostgresFact]

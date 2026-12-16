@@ -59,7 +59,7 @@ public class Master2ArtifactRedactionInvariantTests : ChainPgTestBase
         return ms.ToArray();
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task X01_csv_and_xlsx_cells_with_formula_payloads_are_neutralised_and_no_artifact_holds_the_runtime_password()
     {
         var (exp, id, password) = await Setup();
@@ -84,7 +84,7 @@ public class Master2ArtifactRedactionInvariantTests : ChainPgTestBase
             Assert.False(Contains(b, Encoding.UTF8.GetBytes(password)), "an artifact contains the runtime role password");
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task X02_the_audit_rows_that_exist_after_exports_contain_no_cell_payload_no_secret_like_design_name_and_no_password()
     {
         var (exp, id, password) = await Setup();

@@ -21,7 +21,7 @@ public sealed class Master2QuotationBranchScope
 /// <summary>
 /// M2-SAL-02: <see cref="IQuotationReader"/> over the STORED quotation. Number, status, customer, branch, currency and lines are read from the stored document; the caller never supplies an approval or status fact. An unknown quotation, another company's,
 /// a document that is not a quotation, a quotation outside the caller's branch scope and an empty scope ALL answer null (no existence oracle; one indistinguishable answer, and the document read is not even attempted for an empty scope).
-/// A stored line without an item or a positive quantity makes the whole fact unusable (null, never a partial quotation). Read only, INERT.
+/// The stored line unit travels with the fact (N-26). A stored line without an item or a positive quantity makes the whole fact unusable (null, never a partial quotation). Read only, INERT.
 /// </summary>
 public sealed class Master2QuotationReader(Master2QuotationDocumentRead read, Master2QuotationBranchScope? scope) : IQuotationReader
 {
@@ -34,6 +34,6 @@ public sealed class Master2QuotationReader(Master2QuotationDocumentRead read, Ma
         catch { return null; }
         if (view is null || view.Id != quotationId || !string.Equals(view.DocType, SalesDocumentTypes.Quotation, StringComparison.Ordinal) || !scope.Allows(view.BranchId)) return null;
         if (view.Lines is null || view.Lines.Any(l => l.ItemId == Guid.Empty || l.Quantity <= 0m)) return null;
-        return new QuotationFact(view.OfficialNumber, view.Status, view.PartyId, view.BranchId, view.Currency, [.. view.Lines.OrderBy(l => l.LineNo).Select(l => new QuotationLineFact(l.ItemId, l.Quantity))]);
+        return new QuotationFact(view.OfficialNumber, view.Status, view.PartyId, view.BranchId, view.Currency, [.. view.Lines.OrderBy(l => l.LineNo).Select(l => new QuotationLineFact(l.ItemId, l.Quantity, l.UnitId))]);
     }
 }

@@ -8,3 +8,9 @@
 ## Not fixed: preconditions (recorded)
 * L-03 (R-M2-01): needs a per-company scheduled-actor decision (owner/Cloud policy: which principal runs scheduled drafts); the idempotency key includes `created_by`, so the actor resolver must return a STABLE actor per company across attempts (a changed actor creates a second draft for one cycle). No code seam exists to enforce this without inventing the actor policy.
 * L-05 (R-M2-02): `Master2GrniReadAdapter` takes `DateOnly.FromDateTime(UtcNow)`; a company-local business date needs a company time-zone/business-date source that is not in the admitted code. Wiring must pass the company business date (or supply a `TimeProvider` bound to the company zone; the adapter already accepts a `TimeProvider`).
+
+## R-M2-02 wiring preconditions added by review (L-2, L-3)
+* `IGrniLedgerReadSession` implementation: the session transaction must be REPEATABLE READ (or stronger) and the `companyId` passed to `TrialBalanceAsync` must equal the session's own company (refuse otherwise). Also pass the company business date through the new `GrniBusinessDate` delegate (L-05, bounded fix: optional, UTC default unchanged).
+* The warehouse 4.6 enforcement is in `CompanyWarehouseService.DeactivateAsync`; `Master2ReservationWarehouseGuard` and PARTB R-M2-02 item 1 are marked superseded (do not wire it as enforcement).
+* New refusal text: `warehouse_has_active_reservations` added in `src/frontend/apps/web/src/messages.errors.ts` (AR and EN); language QA by a human Arabic reviewer is NOT done.
+* L-03 stays recorded (needs the per-company scheduled-actor policy).

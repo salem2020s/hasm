@@ -28,7 +28,7 @@ public sealed class SqlRecurringTemplateStore(CompanyDatabaseResolver resolver, 
 
     private static RecurringSkip ReadSkip(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetInt32(1), r.GetFieldValue<DateOnly>(2), r.GetString(3), r.GetGuid(4), r.GetFieldValue<DateTimeOffset>(5));
 
-    /// <summary>Stable code of the 0079 refusal "a cycle that has a run cannot be skipped" (the Cloud-owned rule list has none; the trigger raises a plain P0001 with no constraint name, so the message is the only discriminator).</summary>
+    /// <summary>Stable code of the 0079 refusal "a cycle that has a run cannot be skipped" (the Cloud-owned rule list has none; the trigger raises a plain P0001 with no constraint name, so the message is the only discriminator). The service pre-check answers the same condition with <c>RecurringTemplateCodes.CycleHasRun</c> ("recurring_cycle_has_run"); this code is the database-side race answer, kept distinct (L-02).</summary>
     public const string SkipCycleHasRunRule = "skip_cycle_has_run";
 
     /// <summary>Maps the refusals of the 0079 CHECK constraints and triggers to the rule exception of the contract; any other database error is returned as null (the caller rethrows it unchanged).</summary>

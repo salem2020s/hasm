@@ -59,7 +59,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         return (svc, new MasterReportExportService(svc, new ReportExportServiceExporter(export)), producer, h.Id);
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A01_a_private_design_is_hidden_from_another_user_before_any_producer_read_and_sharing_opens_it()
     {
         var (svc, exp, p, id) = await Setup();
@@ -72,7 +72,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         Assert.Equal(1, p.Reads);
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A02_a_user_without_the_run_permission_is_refused_before_any_producer_read()
     {
         var (_, exp, p, id) = await Setup();
@@ -82,7 +82,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         Assert.Equal(0L, await Events(ReportAuditEvents.Exported));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A03_a_disabled_design_is_refused_before_any_producer_read()
     {
         var (svc, exp, p, id) = await Setup();
@@ -94,7 +94,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         Assert.Equal(0L, await Events(ReportAuditEvents.Exported));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A04_another_company_never_sees_the_design_and_its_export_refuses_before_any_producer_read()
     {
         var (_, _, p, id) = await Setup();
@@ -114,7 +114,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         Assert.Equal(0L, await Events(ReportAuditEvents.Exported));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A05_csv_bytes_come_from_the_single_authorized_run_with_exact_decimals_bilingual_labels_and_neutralised_cells()
     {
         var (_, exp, p, id) = await Setup();
@@ -129,7 +129,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         Assert.Equal(2L, await Events(ReportAuditEvents.Exported));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A06_xlsx_carries_typed_amounts_and_neutralised_text_from_one_run()
     {
         var (_, exp, p, id) = await Setup();
@@ -142,7 +142,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         Assert.Equal(1L, await Events(ReportAuditEvents.Exported));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A07_pdf_is_produced_from_one_run_in_both_languages_and_audited()
     {
         var (_, exp, p, id) = await Setup();
@@ -158,7 +158,7 @@ public class Master2ReportDesignerAuthorizationPgTests : ChainPgTestBase
         Assert.Equal(2L, await Events(ReportAuditEvents.Exported));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task A08_an_unsupported_format_or_filter_override_is_refused_before_any_producer_read()
     {
         var (_, exp, p, id) = await Setup();

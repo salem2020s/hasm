@@ -55,7 +55,7 @@ public class Master2FxRateCompositionPgTests : ChainPgTestBase
     private async Task<long> Writes() =>
         await Sql<long>($"SELECT (SELECT count(*) FROM {RATE.Table}) + (SELECT count(*) FROM {SRC.Table}) + (SELECT count(*) FROM {CLS.Table}) + (SELECT count(*) FROM {JE.Table}) + (SELECT count(*) FROM {JL.Table})");
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task F01_an_exact_confirmed_rate_passes_and_drives_the_delta_and_nothing_is_written()
     {
         var (s, svc, src) = await Build();
@@ -71,7 +71,7 @@ public class Master2FxRateCompositionPgTests : ChainPgTestBase
         Assert.Equal(before, await Writes());
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task F02_a_missing_rate_fails_and_an_earlier_or_later_date_is_never_substituted()
     {
         var (s, svc, src) = await Build();
@@ -83,7 +83,7 @@ public class Master2FxRateCompositionPgTests : ChainPgTestBase
         Assert.Null(r.Positions[0].Preparation);
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task F03_an_unconfirmed_proposal_and_an_estimated_rate_refuse_before_any_calculation()
     {
         var (s, svc, src) = await Build();
@@ -93,7 +93,7 @@ public class Master2FxRateCompositionPgTests : ChainPgTestBase
         Assert.All(r.Positions, p => { Assert.False(p.Accepted); Assert.Null(p.Preparation); Assert.Single(p.Codes); });
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task F04_an_unauthorized_actor_is_refused_before_any_rate_is_read()
     {
         var (s, svc, src) = await Build();
@@ -104,7 +104,7 @@ public class Master2FxRateCompositionPgTests : ChainPgTestBase
         Assert.Equal([MasterFxClosingRateReadService.ReadNotAuthorized], none.Codes);   // no authority configured = not allowed
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task F05_an_unclassified_account_refuses_and_a_stored_approved_classification_is_accepted()
     {
         var (s, svc, src) = await Build();
@@ -123,7 +123,7 @@ public class Master2FxRateCompositionPgTests : ChainPgTestBase
         Assert.True(ok.Positions[0].Accepted);
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task F06_a_wrong_company_position_and_another_companys_store_never_use_the_first_companys_rate()
     {
         var (s, svc, src) = await Build();
@@ -140,7 +140,7 @@ public class Master2FxRateCompositionPgTests : ChainPgTestBase
         Assert.Equal([Master2FxPeriodEndPreflight.WrongPeriodEnd], misdated.Positions[0].Codes);
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task F07_positions_stay_isolated_and_the_rounding_residual_is_typed_with_the_posting_refusal_and_no_total()
     {
         var (s, svc, src) = await Build();

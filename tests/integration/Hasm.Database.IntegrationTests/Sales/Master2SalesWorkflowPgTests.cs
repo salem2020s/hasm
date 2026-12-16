@@ -26,12 +26,19 @@ public class Master2SalesWorkflowPgTests : SalesSkeletonBase
         var quotation = await Approved(SalesDocumentTypes.Quotation, [2m, 3m]);
         var effects = await Effects(); var links = await Rows(DL.Table); var docs = await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument.Table);
         var wf = Workflow([Branch]);
-        // FINDING (Cloud request, N-26): the Master1 conversion builds order lines WITHOUT a unit (QuotationLineFact carries none), so the REAL service refuses the draft. The refusal is fail closed: nothing is created.
+        // N-26 fixed: the stored line unit travels through the fact and the plan, so the REAL service accepts the converted order draft: no price copied, no link, no effect; the quotation number is the reference text
         var r = await wf.ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "m2-w01-key");
-        Assert.False(r.IsOk);
-        Assert.Equal((ConfigStatus.Invalid, "validation_failed"), (r.Status, r.Code));
-        Assert.Equal(["lines[0].unitId/required", "lines[1].unitId/required"], (r.Fields ?? []).Select(f => f.Field + "/" + f.Code).Order());
-        Assert.Equal((links, effects, docs), (await Rows(DL.Table), await Effects(), await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument.Table)));
+        Assert.True(r.IsOk, r.Code);
+        var converted = r.Value!;
+        Assert.Equal((SalesDocumentTypes.SalesOrder, CommercialStatus.Draft, Branch, Customer), (converted.DocType, converted.Status, converted.BranchId, converted.PartyId));
+        Assert.Equal([2m, 3m], converted.Lines.OrderBy(l => l.LineNo).Select(l => l.Quantity));
+        Assert.All(converted.Lines, l => { Assert.Equal(Unit, l.UnitId); Assert.Null(l.LineNet); });
+        Assert.Equal(quotation.OfficialNumber, converted.Note);
+        Assert.Equal((links, effects, docs + 1), (await Rows(DL.Table), await Effects(), await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument.Table)));
+        var again = await wf.ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "m2-w01-key");
+        Assert.True(again.IsOk, again.Code);
+        Assert.Equal(converted.Id, again.Value!.Id);                                // a replay returns the same draft
+        docs += 1;
 
         // the REAL Master2SalesDraftAdapter itself: a draft built from explicit input (with units) is stored as a Draft, priced by nobody, linked to nothing; the same idempotency key and payload replays the SAME draft
         var adapter = new Master2SalesDraftAdapter(new Master2CommercialDocumentDraftService(SDocs));
@@ -127,7 +134,7 @@ public class Master2SalesWorkflowPgTests : SalesSkeletonBase
         var so = await Approved(SalesDocumentTypes.SalesOrder, [4m]);
         await Approved(SalesDocumentTypes.DeliveryNote, [1m], _ => [Src(so.Id, 1, CommercialLinkKind.Fulfils, 1m)]);
         var before = await Effects(); var numbers = await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue.Table);
-        Assert.False((await Workflow([Branch]).ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "m2-w05")).IsOk);   // refused by the real service (unit missing, N-26): still no effect
+        Assert.True((await Workflow([Branch]).ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "m2-w05")).IsOk);   // a draft order only (N-26 fixed): still no stock, ledger, posting or physical effect
         Assert.True((await Fulfilment().ProgressAsync(Company.Id, so.Id, SalesBranchScope.Only([Branch]))).IsOk);
         Assert.Equal(before, await Effects());                                    // journal, stock document, posting, physical event
         Assert.Equal(numbers, await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue.Table));   // a draft draws no official number

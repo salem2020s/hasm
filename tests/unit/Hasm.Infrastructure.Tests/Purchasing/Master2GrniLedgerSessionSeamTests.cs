@@ -18,10 +18,10 @@ public class Master2GrniLedgerSessionSeamTests
 
     private sealed class LedgerSession(Func<TrialBalanceView> tb) : IGrniLedgerReadSession
     {
-        public bool Disposed; public int SessionReads; public bool DisposedAtRead; public Guid? AskedCompany;
+        public DateOnly? ScopeTo; public bool Disposed; public int SessionReads; public bool DisposedAtRead; public Guid? AskedCompany;
         public IClearingFactsReader ClearingReader { get; } = new Reader();
         public Task<IReadOnlyList<(Guid ReceiptDocumentId, int LineNo)>> ReceiptLineKeysAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<(Guid, int)>>([(R1, 1)]);
-        public Task<TrialBalanceView> TrialBalanceAsync(Guid companyId, ReportScope scope, bool includeZero, CancellationToken ct) { SessionReads++; DisposedAtRead = Disposed; AskedCompany = companyId; return Task.FromResult(tb()); }
+        public Task<TrialBalanceView> TrialBalanceAsync(Guid companyId, ReportScope scope, bool includeZero, CancellationToken ct) { ScopeTo = scope.To; SessionReads++; DisposedAtRead = Disposed; AskedCompany = companyId; return Task.FromResult(tb()); }
         public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
     }
 
@@ -57,4 +57,17 @@ public class Master2GrniLedgerSessionSeamTests
         Assert.Equal(Master2GrniLedgerFactsReader.AccountNotInLedger, absent.RefusalCode);
         await Assert.ThrowsAsync<ArgumentNullException>(() => reader.ReadAsync(Company, new DateOnly(2026, 1, 1), null!, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task The_company_business_date_is_the_as_of_date_when_supplied_and_the_utc_date_otherwise()
+    {
+        var withDate = new LedgerSession(() => View(-1m));
+        await new Master2GrniReadAdapter(new Factory(withDate), Ledger(() => { }), null, _ => new DateOnly(2026, 5, 6)).ReadAsync(Company);
+        Assert.Equal(new DateOnly(2026, 5, 6), withDate.ScopeTo);
+        var unknown = new LedgerSession(() => View(-1m));
+        await new Master2GrniReadAdapter(new Factory(unknown), Ledger(() => { }), new FixedClock(new DateTimeOffset(2026, 7, 8, 23, 30, 0, TimeSpan.Zero)), _ => null).ReadAsync(Company);
+        Assert.Equal(new DateOnly(2026, 7, 8), unknown.ScopeTo);   // not known: the UTC date, as before
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
 }

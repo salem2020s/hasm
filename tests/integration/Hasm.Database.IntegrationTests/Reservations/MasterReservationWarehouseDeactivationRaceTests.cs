@@ -76,4 +76,74 @@ public class MasterReservationWarehouseDeactivationRaceTests : NegativeStockTest
         if (c.IsOk) { Assert.True(warehouseActive); Assert.Equal(1L, active); Assert.Equal("warehouse_has_active_reservations", d.Code); }
         else { Assert.False(warehouseActive); Assert.Equal(0L, active); Assert.Equal(ReservationCodes.WarehouseNotActive, c.Code); }
     }
+
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(1500);
+    private static async Task<bool> StillWaiting(Task t) => await Task.WhenAny(t, Task.Delay(Settle)) != t;
+
+    /// <summary>Opens a second connection in its own transaction holding the warehouse row lock (FOR UPDATE = a deactivation in flight, FOR SHARE = a reservation creation in flight).</summary>
+    private async Task<(Npgsql.NpgsqlConnection Conn, Npgsql.NpgsqlTransaction Tx)> HoldWarehouse(string mode)
+    {
+        var conn = await Resolver.OpenAsync(Company.Id, default);
+        var tx = await conn.BeginTransactionAsync();
+        await using var cmd = new Npgsql.NpgsqlCommand($"SELECT {WH.IsActive} FROM {WH.Table} WHERE {WH.Id} = @w FOR {mode}", conn, tx);
+        cmd.Parameters.AddWithValue("w", W1.Id);
+        await cmd.ExecuteScalarAsync();
+        return (conn, tx);
+    }
+
+    [PostgresFact]
+    public async Task W04_a_creation_WAITS_while_a_deactivation_holds_the_warehouse_row_and_is_then_refused_as_not_active()
+    {
+        var (svc, _) = await Build();
+        var (conn, tx) = await HoldWarehouse("UPDATE");
+        await using var _c = conn; await using var _t = tx;
+        var create = Task.Run(() => svc.CreateAsync(user, Company.Id, Req("w04")));
+        Assert.True(await StillWaiting(create), "the creation must block on the warehouse row lock held by the deactivation");
+        await using (var off = new Npgsql.NpgsqlCommand($"UPDATE {WH.Table} SET {WH.IsActive} = false WHERE {WH.Id} = @w", conn, tx)) { off.Parameters.AddWithValue("w", W1.Id); await off.ExecuteNonQueryAsync(); }
+        await tx.CommitAsync();
+        var r = await create.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal((ConfigStatus.Conflict, ReservationCodes.WarehouseNotActive), (r.Status, r.Code));
+        Assert.Equal(0L, await ActiveOnWarehouse());
+    }
+
+    [PostgresFact]
+    public async Task W05_a_deactivation_WAITS_while_a_creation_holds_the_warehouse_row_shared_and_succeeds_after_release()
+    {
+        var (_, wh) = await Build();
+        var current = (await wh.GetAsync(Company.Id, W1.Id))!;
+        var (conn, tx) = await HoldWarehouse("SHARE");
+        await using var _c = conn; await using var _t = tx;
+        var deactivate = Task.Run(() => wh.DeactivateAsync(Admin.Id, Company.Id, W1.Id, current.Revision));
+        Assert.True(await StillWaiting(deactivate), "the deactivation must block on the share lock held by the in-flight creation");
+        await tx.RollbackAsync();   // the creation ended without a reservation: nothing blocks the deactivation any more
+        var r = await deactivate.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(r.IsOk, r.Code);
+        Assert.False(await WarehouseActive());
+    }
+
+    [PostgresFact]
+    public async Task W06_contract_4_6_deactivation_succeeds_after_the_only_active_reservation_is_released()
+    {
+        var (svc, wh) = await Build();
+        var made = (await svc.CreateAsync(user, Company.Id, Req("w06"))).Value!;
+        var current = (await wh.GetAsync(Company.Id, W1.Id))!;
+        Assert.Equal("warehouse_has_active_reservations", (await wh.DeactivateAsync(Admin.Id, Company.Id, W1.Id, current.Revision)).Code);
+        Assert.True((await svc.ReleaseAsync(user, Company.Id, made.Id, "done")).IsOk);
+        var r = await wh.DeactivateAsync(Admin.Id, Company.Id, W1.Id, current.Revision);
+        Assert.True(r.IsOk, r.Code);
+        Assert.False(await WarehouseActive());
+    }
+
+    [PostgresFact]
+    public async Task W07_an_expired_reservation_that_is_still_stored_as_active_does_not_block_deactivation()
+    {
+        var (svc, wh) = await Build();
+        var made = (await svc.CreateAsync(user, Company.Id, Req("w07"))).Value!;
+        Assert.Null(await InTx($"ALTER TABLE {SR.Table} DISABLE TRIGGER USER"));                    // owner-only fixture (as MasterReservationSqlStoreTests.S06): move the expiry into the past
+        Assert.Null(await InTx($"UPDATE {SR.Table} SET {SR.ExpiresAtUtc} = {SR.CreatedAtUtc} - interval '30 minutes', {SR.CreatedAtUtc} = {SR.CreatedAtUtc} - interval '1 hour' WHERE {SR.Id} = '{made.Id}'"));
+        Assert.Null(await InTx($"ALTER TABLE {SR.Table} ENABLE TRIGGER USER"));
+        var current = (await wh.GetAsync(Company.Id, W1.Id))!;
+        var r = await wh.DeactivateAsync(Admin.Id, Company.Id, W1.Id, current.Revision);
+        Assert.True(r.IsOk, r.Code);   // the stored status is still Active but the active predicate (expiry at the transaction instant) is false
+    }
 }

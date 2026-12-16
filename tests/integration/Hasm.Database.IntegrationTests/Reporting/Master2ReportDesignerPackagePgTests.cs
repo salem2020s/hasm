@@ -44,7 +44,7 @@ public class Master2ReportDesignerPackagePgTests : ChainPgTestBase
 
     private static class CompanyIdHolder { public static Guid Value; }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P01_tampered_or_corrupt_packages_are_refused_with_stable_codes_and_change_no_row()
     {
         var (svc, p) = await Setup(); CompanyIdHolder.Value = Company.Id;
@@ -61,7 +61,7 @@ public class Master2ReportDesignerPackagePgTests : ChainPgTestBase
         Assert.Equal(before, await Counts());
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P02_two_concurrent_versions_with_the_same_expected_revision_one_wins_and_the_loser_leaves_no_partial_write()
     {
         var (svc, p) = await Setup(); CompanyIdHolder.Value = Company.Id;
@@ -77,7 +77,7 @@ public class Master2ReportDesignerPackagePgTests : ChainPgTestBase
         Assert.Equal(2, read.Version.Number);
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P03_importing_the_same_package_twice_creates_two_private_disabled_designs_with_distinct_ids()
     {
         var (svc, p) = await Setup(); CompanyIdHolder.Value = Company.Id;
@@ -96,7 +96,7 @@ public class Master2ReportDesignerPackagePgTests : ChainPgTestBase
         Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {D.Table} WHERE {D.IsDisabled}"));
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P04_a_cancelled_import_leaves_no_partial_write()
     {
         var (svc, p) = await Setup(); CompanyIdHolder.Value = Company.Id;
@@ -107,7 +107,7 @@ public class Master2ReportDesignerPackagePgTests : ChainPgTestBase
         Assert.Equal(before, await Counts());
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P05_an_import_as_new_version_by_a_stale_revision_or_a_foreign_base_report_writes_nothing()
     {
         var (svc, p) = await Setup(); CompanyIdHolder.Value = Company.Id;

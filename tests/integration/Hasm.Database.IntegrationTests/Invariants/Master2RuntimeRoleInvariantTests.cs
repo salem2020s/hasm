@@ -35,7 +35,7 @@ public class Master2RuntimeRoleInvariantTests : ChainPgTestBase
         return (bool)(await cmd.ExecuteScalarAsync())!;
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P01_the_grants_the_runtime_role_holds_equal_the_catalogue_without_any_violation()
     {
         await PrepareInventory();
@@ -46,7 +46,7 @@ public class Master2RuntimeRoleInvariantTests : ChainPgTestBase
         Assert.StartsWith("hasm_", (string)(await who.ExecuteScalarAsync())!, StringComparison.OrdinalIgnoreCase);   // a company runtime role, not the owner
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P02_every_table_the_new_adapters_read_is_selectable_by_the_runtime_role_and_a_real_select_runs()
     {
         await PrepareInventory();
@@ -59,7 +59,7 @@ public class Master2RuntimeRoleInvariantTests : ChainPgTestBase
         }
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P03_deleting_ledger_stock_posting_cost_or_clearing_rows_is_refused_by_the_database_for_the_runtime_role()
     {
         await PrepareInventory();
@@ -73,7 +73,7 @@ public class Master2RuntimeRoleInvariantTests : ChainPgTestBase
         }
     }
 
-    [PostgresFact]
+    [PostgresRoleFact]
     public async Task P04_a_frozen_recurring_template_column_cannot_be_updated_by_the_runtime_role_while_the_mutable_columns_can()
     {
         await PrepareInventory();
