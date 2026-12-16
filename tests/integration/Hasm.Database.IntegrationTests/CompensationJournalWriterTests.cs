@@ -76,8 +76,8 @@ public class CompensationJournalWriterTests : CompensationPlanTestBase
         var id = await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'");
         Assert.Equal(id, await Sql<Guid>($"SELECT {CJ.JournalEntryId} FROM {CJ.Table} WHERE {CJ.ExecutionId} = '{view.ExecutionId}' AND {CJ.BucketNo} = 1"));
         // an ordinary DRAFT (1) of the SYSTEM source (2) dated at the issue's original date, originated by the executing user, never posted, no number yet
-        Assert.Equal(((short)1, (short)2, new DateTime(2026, 3, 12), executor.Id), (await Sql<short>($"SELECT {JE.Status} FROM {JE.Table} WHERE {JE.Id} = '{id}'"), await Sql<short>($"SELECT {JE.Source} FROM {JE.Table} WHERE {JE.Id} = '{id}'"),
-            await Sql<DateTime>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.Id} = '{id}'"), await Sql<Guid>($"SELECT {JE.CreatedBy} FROM {JE.Table} WHERE {JE.Id} = '{id}'")));
+        Assert.Equal(((short)1, (short)2, new DateOnly(2026, 3, 12), executor.Id), (await Sql<short>($"SELECT {JE.Status} FROM {JE.Table} WHERE {JE.Id} = '{id}'"), await Sql<short>($"SELECT {JE.Source} FROM {JE.Table} WHERE {JE.Id} = '{id}'"),
+            await Sql<DateOnly>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.Id} = '{id}'"), await Sql<Guid>($"SELECT {JE.CreatedBy} FROM {JE.Table} WHERE {JE.Id} = '{id}'")));
         // X8 structural pin (executor plan section 9, amended): every journal carrying the compensation key prefix is of the system source and linked to an execution; and no linked journal lacks the prefix
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} LIKE '{KeyLike}' AND ({JE.Source} <> 2 OR {JE.Id} NOT IN (SELECT {CJ.JournalEntryId} FROM {CJ.Table}))"));
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {CJ.Table} c JOIN {JE.Table} j ON j.{JE.Id} = c.{CJ.JournalEntryId} WHERE j.{JE.SourceKey} NOT LIKE '{KeyLike}' OR j.{JE.Source} <> 2"));
@@ -109,7 +109,7 @@ public class CompensationJournalWriterTests : CompensationPlanTestBase
         // EXPECTED: 2 journals (keys :1 and :2, dates 12 and 13 March), 4 journal lines (2 each), 2 link rows (buckets 1, 2) of this execution
         Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} LIKE '{KeyLike}'"));
         Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {CJ.Table} WHERE {CJ.ExecutionId} = '{view.ExecutionId}'"));
-        Assert.Equal((new DateTime(2026, 3, 12), new DateTime(2026, 3, 13)), (await Sql<DateTime>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.SourceKey} = 'stock-compensation:{plan.Id:D}:1'"), await Sql<DateTime>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.SourceKey} = 'stock-compensation:{plan.Id:D}:2'")));
+        Assert.Equal((new DateOnly(2026, 3, 12), new DateOnly(2026, 3, 13)), (await Sql<DateOnly>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.SourceKey} = 'stock-compensation:{plan.Id:D}:1'"), await Sql<DateOnly>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.SourceKey} = 'stock-compensation:{plan.Id:D}:2'")));
         Assert.Equal(4L, await Sql<long>($"SELECT count(*) FROM {JL.Table} l JOIN {JE.Table} j ON j.{JE.Id} = l.{JL.Entry} WHERE j.{JE.SourceKey} LIKE '{KeyLike}'"));
         Assert.Equal(new[] { 2L, 2L }, new[] { await Sql<long>($"SELECT count(*) FROM {JL.Table} WHERE {JL.Entry} = '{await LinkedJournal(1)}'"), await Sql<long>($"SELECT count(*) FROM {JL.Table} WHERE {JL.Entry} = '{await LinkedJournal(2)}'") });
         // each journal is filed in the branch of the ORIGINAL posting's journal header
@@ -140,7 +140,7 @@ public class CompensationJournalWriterTests : CompensationPlanTestBase
     {
         var (plan, executor, grant) = await Arrange((4m, "2026-03-12"));
         var account = await Sql<Guid>($"SELECT {CL.AccountId} FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' AND {CL.Debit} > 0 LIMIT 1");
-        await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = false WHERE {CompanySchema.Account.Id} = '{account}'");
+        await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = false, {CompanySchema.Account.Revision} = {CompanySchema.Account.Revision} + 1 WHERE {CompanySchema.Account.Id} = '{account}'");
         var before = (await Digest(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table), await Digest(CompanySchema.CostEntry.Table), await Digest(SP.Table));
         var result = await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant);
         // the refusal is the journal service's own (an inactive account on a line), reached AFTER the epoch was written inside the transaction and rolled back with it
@@ -148,7 +148,7 @@ public class CompensationJournalWriterTests : CompensationPlanTestBase
         Assert.Equal(before, (await Digest(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table), await Digest(CompanySchema.CostEntry.Table), await Digest(SP.Table)));
         Assert.Equal(CompensationPlanStore.Approved, await PlanStatus(plan.Id));
         // nothing else changed: re-activating the account makes the SAME grant and plan execute, so the refusal came from the writer's journal creation and nothing else
-        await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = true WHERE {CompanySchema.Account.Id} = '{account}'");
+        await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = true, {CompanySchema.Account.Revision} = {CompanySchema.Account.Revision} + 1 WHERE {CompanySchema.Account.Id} = '{account}'");
         Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
         Assert.Equal(1L, await Rows(CJ.Table));
     }

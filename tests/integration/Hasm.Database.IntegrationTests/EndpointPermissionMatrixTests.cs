@@ -181,10 +181,22 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         // LW-M6 intake (Phase 3.25 report designer): company scope; the designer permission check precedes the 501 "not enabled" answer, the body and the load; the three company.reportdesigner.* codes are NOT in the catalog yet (owner request LW-M6-CATALOG), so every caller is refused 403
         P("/api/v1/company/report-designer/designs"), P("/api/v1/company/report-designer/designs/{id:guid}/versions"), P("/api/v1/company/report-designer/designs/{id:guid}/share"), P("/api/v1/company/report-designer/designs/{id:guid}/disable"),
         P("/api/v1/company/report-designer/designs/{id:guid}/run"), P("/api/v1/company/report-designer/designs/{id:guid}/export"),
+        // cheque register writes (company.cheques.register / company.cheques.transition, branch scope): the service guard answers 403 "forbidden" before the register rules and before the closed-gate 501
+        P("/api/v1/company/cheques/"), P("/api/v1/company/cheques/{id}/transitions"),
+        // receivables allocation writes (company.allocations.* codes of AuthorizedAllocationService): request and un-allocation request answer 403 "forbidden" from the service guard; the stub carries the
+        // syntactically valid amount the route judges before the guard. The allocation approve route is in Excluded (independent financial approval answers its own 403 code).
+        P("/api/v1/company/receivables/allocations", stub: """{"direction":"receivable","sourceKind":"document","amount":"1.00"}"""), P("/api/v1/company/receivables/allocations/{id}/unallocation-requests"),
+        P("/api/v1/company/receivables/allocation-unallocations/{id}/approve"),   // guarded by the un-allocation approve permission code (the service guard answers 403 "forbidden" for an unknown id when the code is held nowhere)
     ];
 
-    /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason. Empty: every mutating route is covered (the two stock posting routes joined the matrix).</summary>
-    public static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>();
+    /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason. Only the independent-approval route of the receivables allocation (its 403 carries a dedicated code).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>
+    {
+        // D-637: independent financial approval. The ordinary allocate code never authorizes it; production composes the DENYING authority, so EVERY caller (a member without permissions, a read-only member and the administrator alike)
+        // is refused 403 with the route's own code allocation_approval_not_authorized (AuthorizedAllocationService.ApprovalNotAuthorizedCode), not the generic "forbidden" this matrix asserts. The refusal for every caller, the
+        // order authority -> 404 -> 501 gate and the independent-approver rule are pinned by AuthorizedAllocationServiceTests (unit, Lw21).
+        ["POST /api/v1/company/receivables/allocations/{id}/approve"] = "independent approval: every caller is refused 403 allocation_approval_not_authorized (D-637)",
+    };
 
     // ------------------------------------------------------------------------------------------------------------------------------- fixtures
 
