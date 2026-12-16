@@ -1,0 +1,12 @@
+# LW-V4 / MASTER-04 Cloud requests (wiring, registration, catalog merge)
+
+| # | What | Exact file / line | Why |
+|---|---|---|---|
+| 1 | Re-export the LW layer: add `export * from "./lw";` | `src/frontend/packages/api-client/src/index.ts`, end of file (after line 1865) | apps import `createReportTransport`, `createUploadTransport`, `buildLwPath` from `@hasm/api-client`; Local may not edit index.ts (the lw modules import `ApiError` from `../index`; the cycle is safe because they use it only at call time) |
+| 2 | Allow exactly `/api/v1/aggregation/trial-balance` in the generic read guard | `src/frontend/packages/api-client/src/index.ts` line 1144 (`allowedGenericPath`) | aggregation.md: the route is not under `/api/v1/company`; without it the aggregation screen answers `400 path_not_allowed` (N-4). The LW report transport already restricts it to `from`/`to` |
+| 3 | Wire report screens through `createReportTransport(apiClient)` | wherever the Lw16/Lw26/Lw27 pages get their `ReportTransport` (screen registry wiring) | authorized transport with route/key validation; the component test `aggregation.test.tsx` proves every path the existing kit specs build is accepted |
+| 4 | Upload transport for statement import: the desktop bearer token is private to `createApiClient`; either add a client method `postStatementCsv(bankAccountId, file)` or expose a bearer accessor to `createUploadTransport({ bearer })` | `src/frontend/packages/api-client/src/index.ts` (client object) | desktop (Tauri) needs the bearer; web works with the cookie as is |
+| 5 | Merge catalogs: import `aggAr/aggEn` from `messages.lwb1.aggregation` and `bankImportAr/bankImportEn` from `messages.lwb1.bankimport`, spread into `lwb1Ar`/`lwb1En` | `src/frontend/apps/web/src/pages/Lw16/kit/catalog.ts` lines 2-19 | component tests merge them locally; the shell needs them |
+| 6 | Register screens: `AggregationTrialBalancePage` (no company needed; nav placement by Cloud/design) and `StatementImportPage` (`accounts` from the bank-account list, `can`, upload transport) | `src/frontend/apps/web/src/screenRegistry.tsx` | registration and routing are Cloud's; browser/screenshot/geometry evidence after wiring is Cloud's |
+| 7 | Register the seven new `E2E-LWV3-` specs in the scenario table | `docs/E2E-FULLSTACK.md` | documentation of the real-backend suite |
+| 8 | Run the real-backend suite once (N-1) and validate the P-M4-3 risks: `nobody` shell loads, headless hover media query, session survives reload | owner / Cloud | E2E execution is NOT RUN here |
