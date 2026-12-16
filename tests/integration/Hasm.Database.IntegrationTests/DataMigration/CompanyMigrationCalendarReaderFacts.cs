@@ -18,8 +18,18 @@ public class CompanyMigrationCalendarReaderFacts : JournalTestBase
     private Task<string> Digest(CompanyRecord c) => InCompany<string>(c.PhysicalDatabaseName,
         $"SELECT md5(coalesce(string_agg({FP.Id}::text || ':' || {FP.Status} || ':' || {FP.Revision}, ',' ORDER BY {FP.StartDate}), '')) FROM {FP.Table}");
 
-    private Task SetStatus(CompanyRecord c, DateOnly start, short status) => InCompany(c.PhysicalDatabaseName,
-        $"UPDATE {FP.Table} SET {FP.Status} = {status}, {FP.StatusChangedAtUtc} = now(), {FP.StatusChangedBy} = '{Admin.Id}', {FP.Revision} = {FP.Revision} + 1 WHERE {FP.StartDate} = '{start:yyyy-MM-dd}'");
+    // The fiscal period state machine only allows 1<->2 and 2<->3 and revision +1 per update (company migration 0006): walk the legal path one step per UPDATE (Final Closed also records who final-closed it, CHECK k_0dfcb7aa); only forward walks are used here (leaving Final Closed needs an approved reopen request).
+    private async Task SetStatus(CompanyRecord c, DateOnly start, short status)
+    {
+        var current = await InCompany<short>(c.PhysicalDatabaseName, $"SELECT {FP.Status} FROM {FP.Table} WHERE {FP.StartDate} = '{start:yyyy-MM-dd}'");
+        while (current != status)
+        {
+            var next = (short)(current < status ? current + 1 : current - 1);
+            await InCompany(c.PhysicalDatabaseName,
+                $"UPDATE {FP.Table} SET {FP.Status} = {next}, {FP.StatusChangedAtUtc} = now(), {FP.StatusChangedBy} = '{Admin.Id}'{(next == 3 ? $", {FP.FinalClosedBy} = '{Admin.Id}'" : "")}, {FP.Revision} = {FP.Revision} + 1 WHERE {FP.StartDate} = '{start:yyyy-MM-dd}'");
+            current = next;
+        }
+    }
 
     [PostgresFact]
     public async Task It_reads_the_company_time_zone_and_all_twelve_open_periods()

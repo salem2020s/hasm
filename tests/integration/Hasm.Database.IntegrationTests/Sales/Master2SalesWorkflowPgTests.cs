@@ -134,7 +134,7 @@ public class Master2SalesWorkflowPgTests : SalesSkeletonBase
         var so = await Approved(SalesDocumentTypes.SalesOrder, [4m]);
         await Approved(SalesDocumentTypes.DeliveryNote, [1m], _ => [Src(so.Id, 1, CommercialLinkKind.Fulfils, 1m)]);
         var before = await Effects(); var numbers = await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue.Table);
-        Assert.True((await Workflow([Branch]).ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "m2-w05")).IsOk);   // a draft order only (N-26 fixed): still no stock, ledger, posting or physical effect
+        Assert.True((await Workflow([Branch]).ConvertQuotationAsync(Admin.Id, Company.Id, quotation.Id, CommercialMode.Direct, Day, "m2-w05-key")).IsOk, "conversion key must satisfy the idempotency key pattern (8 to 64 characters)");   // a draft order only (N-26 fixed): still no stock, ledger, posting or physical effect
         Assert.True((await Fulfilment().ProgressAsync(Company.Id, so.Id, SalesBranchScope.Only([Branch]))).IsOk);
         Assert.Equal(before, await Effects());                                    // journal, stock document, posting, physical event
         Assert.Equal(numbers, await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue.Table));   // a draft draws no official number
