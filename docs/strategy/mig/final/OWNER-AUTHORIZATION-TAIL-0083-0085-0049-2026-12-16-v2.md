@@ -20,7 +20,7 @@ v1 pinned tail head `2110aa829a1f0b7afdf7c2c054d57042b38b91f3` (tree `5bfbc62d34
 
 | Evidence | Result | Source |
 |---|---|---|
-| PostgreSQL full suite via `scripts/test-pg/cloud-validate.sh` on `84a90b307e8dae14e0705e4bcdad5715d8aeb3f6` (tree `66df6548576044927378905b7ab348ea60768a84`) | **NOT YET RUN.** Expected harness total **3994 = 3936 + 58 `SafetyGateTests`**. Run id, `FULL SUITE PASS` line, shard results: **TO BE FILLED BY THE LEAD** | lead |
+| PostgreSQL full suite via `scripts/test-pg/cloud-validate.sh` on `84a90b307e8dae14e0705e4bcdad5715d8aeb3f6` (tree `66df6548576044927378905b7ab348ea60768a84`) | **FULL SUITE PASS (LOCAL EVIDENCE, `--trusted-ref validation/tail-on-lbase-a`; hosted CI is authoritative).** Run id 1797416248, evidence `/root/hasm-cloud-validate/1797416248` (Cloud VM, not committed). 8 shards, all executed = passed, 0 failed: 526, 415, 460, 502, 554, 503, 468, 566 = **3994 = 3936 + 58 `SafetyGateTests`**; registry check: every registered class executed exactly once with the registered count. Bound to this exact commit and tree only; it is not evidence for the pre-existing MigrationGuard High (separate hardening), for any later MigrationGuard hardening bytes, or for the Local base | lead |
 | Hosted CI on the exact head | NOT RUN | none |
 
 Evidence for the PREVIOUS tree only (NOT evidence for these bytes): PostgreSQL full suite on `2110aa829a1f0b7afdf7c2c054d57042b38b91f3` (tree `5bfbc62d`, base `ad1ea8f19`), run 1797400369, LOCAL EVIDENCE, 3978 of 3978 passed (reported by the lead; the author did not run it).
@@ -221,4 +221,4 @@ f68914d9bb6686750fbcb1fb2e4bb247b98ae3aa1a3ef6325edde3fa3f62ad6c  11182  562107f
 - **L6** (inert follow-up): after a re-presentation `ChequeReadService.cs:108` lists only the 0071 log and `ChequeRegisterService.cs:138` writes the 0071 log, which 0085 then refuses; the footprint fact counts rows only. Inert today (setting SELECT-only, empty means disabled); track in the wiring slice.
 - **D1** (delta review, Low, comment text): the 0085 header and DESIGN.md do not yet record that a later cheque-identity migration must rebuild register guard `f_35a92cd5` on the 0085 body.
 - **D2** (delta review, Low, comment text): `ApprovedFunctionReplacements.cs:37` says `f_1f597df0` checks setting, cap and reason; the reason is enforced by CHECK `k_085240f3`.
-- NOT VERIFIED by the author: the PostgreSQL run of the final candidate (not yet run), hosted CI, `ci-guard`, Windows or native behaviour (none involved), the owner's statement behind section 0, the Opus reviewers' own command runs.
+- NOT VERIFIED by the author: the Windows-side PostgreSQL run (the Cloud run above passed), hosted CI, `ci-guard`, Windows or native behaviour (none involved), the owner's statement behind section 0, the Opus reviewers' own command runs.
