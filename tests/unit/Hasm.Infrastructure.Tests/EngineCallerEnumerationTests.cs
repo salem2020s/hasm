@@ -628,13 +628,15 @@ public class EngineCallerEnumerationTests
         // L-23: an Import is allowed only when it points under the NuGet package root (what a restore generates); any other Import could pull in a file that adds an alias
         foreach (Match m in Regex.Matches(msbuild, @"<\s*(?:[\w.-]+:)?Import\b[^>]*>", RegexOptions.IgnoreCase))
         {
-            var proj = Regex.Match(m.Value, @"\bProject\s*=\s*""([^""]*)""", RegexOptions.IgnoreCase);
-            if (!proj.Success || !proj.Groups[1].Value.StartsWith("$(NuGetPackageRoot)", StringComparison.Ordinal)) res.Add("Import outside $(NuGetPackageRoot)");
-            else if (proj.Groups[1].Value.Contains("..", StringComparison.Ordinal) || Regex.Matches(proj.Groups[1].Value, @"\$\(").Count > 1) res.Add("Import under $(NuGetPackageRoot) with a parent path or a second property");
+            var pm = Regex.Match(m.Value, @"\bProject\s*=\s*(?:""([^""]*)""|'([^']*)')", RegexOptions.IgnoreCase);
+            var path = pm.Success ? (pm.Groups[1].Success ? pm.Groups[1].Value : pm.Groups[2].Value) : "";
+            for (var i = 0; i < 4; i++) path = Uri.UnescapeDataString(System.Net.WebUtility.HtmlDecode(path));      // L-29: XML character references and MSBuild %XX escapes are decoded BEFORE the checks (&#46;&#46;, %2e%2e)
+            if (!path.StartsWith("$(NuGetPackageRoot)", StringComparison.Ordinal)) res.Add("Import outside $(NuGetPackageRoot)");
+            else if (!Regex.IsMatch(path, @"^\$\(NuGetPackageRoot\)[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+\.(props|targets)$") || path.Contains("..", StringComparison.Ordinal)) res.Add("Import under $(NuGetPackageRoot) that is not a plain package file path (parent path, escape or second property)");
         }
-        // L-27: the generated file defines NuGetPackageRoot only conditionally; an unconditional (re)definition could move the root
+        // L-27/L-29: the generated file defines NuGetPackageRoot only with exactly this condition; any other (or no) condition could move the root
         foreach (Match m in Regex.Matches(msbuild, @"<\s*NuGetPackageRoot\b[^>]*>", RegexOptions.IgnoreCase))
-            if (!Regex.IsMatch(m.Value, @"\bCondition\s*=", RegexOptions.IgnoreCase)) res.Add("unconditional NuGetPackageRoot definition");
+            if (!Regex.IsMatch(m.Value, @"^<NuGetPackageRoot\s+Condition\s*=\s*"" '\$\(NuGetPackageRoot\)' == '' ""\s*>$")) res.Add("NuGetPackageRoot definition that is not the generated conditional form");
         return res;
     }
 
@@ -673,6 +675,12 @@ public class EngineCallerEnumerationTests
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"..\\Zz.xml\" /></Project>"));
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)../../Zz.xml\" /></Project>"));
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)$(Zz)\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)&#46;&#46;/&#46;&#46;/Zz.xml\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)%2e%2e/%2e%2e/Zz.props\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project='$(NuGetPackageRoot)../Zz.props' /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)zz/1.0/build/zz.xml\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\"true\">/tmp/evil/</NuGetPackageRoot></PropertyGroup></Project>"));
+        Assert.Empty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\" '$(NuGetPackageRoot)' == '' \">/root/.nuget/packages/</NuGetPackageRoot></PropertyGroup><Import Project=\"$(NuGetPackageRoot)microsoft.extensions.options/10.0.16/buildTransitive/net8.0/Microsoft.Extensions.Options.targets\" Condition=\"Exists('x')\" /></Project>"));
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot>/tmp/evil/</NuGetPackageRoot></PropertyGroup></Project>"));
         Assert.Empty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\" '$(NuGetPackageRoot)' == '' \">/root/.nuget/packages/</NuGetPackageRoot></PropertyGroup><Import Project=\"$(NuGetPackageRoot)x/1.0/build/x.props\" Condition=\"Exists('$(NuGetPackageRoot)x/1.0/build/x.props')\" /></Project>"));
         Assert.NotEmpty(MsbuildProblems("<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\" xmlns:msb=\"http://schemas.microsoft.com/developer/msbuild/2003\"><msb:Import Project=\"b.props\" /><msb:ItemGroup><msb:Using Include=\"A\" /></msb:ItemGroup></Project>"));   // MSBuild itself rejects prefixed elements (probe MSB4067); the regexes tolerate them anyway
@@ -783,6 +791,9 @@ public class EngineCallerEnumerationTests
             Assert.Contains(sub, x => x.Contains("#if false"));                                                    // MF_SUB / MF_BOM
         }
         foreach (var f in Sources(Backend())) Assert.DoesNotContain('\u001A', File.ReadAllText(f));
+        // L-30: invalid UTF-8 decodes to U+FFFD here but through the ANSI code page by the Windows compiler; refuse U+FFFD in every backend source
+        foreach (var f in Sources(Backend())) Assert.DoesNotContain('\uFFFD', File.ReadAllText(f));
+        Assert.Contains('\uFFFD', System.Text.Encoding.UTF8.GetString([0x63, 0xA0, 0x23]));
         // M-26: C# line terminators U+0085, U+2028, U+2029 and a lone CR end a // comment and a directive; any whitespace may precede a directive
         foreach (var nl in new[] { "\u0085", "\u2028", "\u2029", "\r" })
         {
@@ -852,8 +863,29 @@ public class EngineCallerEnumerationTests
         }
         if (!itemArgs.Order(StringComparer.Ordinal).SequenceEqual(new[] { "false", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "trackedAccepted" }.Order(StringComparer.Ordinal))) problems.Add("ItemAsync opt-in arguments differ from the reviewed set: " + string.Join(" | ", itemArgs));
         if (!lockArgs.Order(StringComparer.Ordinal).SequenceEqual(new[] { "false", "false", "false", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "trackedItemsAccepted" }.Order(StringComparer.Ordinal))) problems.Add("LockPositionsAsync opt-in arguments differ from the reviewed set: " + string.Join(" | ", lockArgs));
+        // M-29: the engine files do NOT build requests, use `with`, or assign to a request parameter (decoded code; the exemption of OptInProblems rests on this)
+        foreach (var (label, t) in new[] { ("InventoryCostingService.cs", main), ("InventoryCostingService.Epoch.cs", epoch) })
+        {
+            var code = GuardScan.CodeOnly(t);
+            if (Regex.IsMatch(code, @"\bCosting(Receipt|Issue|Transfer|Reversal)Request\s*\(")) problems.Add($"{label}: a positional request construction in the engine");
+            if (Regex.IsMatch(code, @"\bnew\s+Costing(Receipt|Issue|Transfer|Reversal)Request\b")) problems.Add($"{label}: a request is constructed in the engine");
+            if (Regex.IsMatch(code, @"\bwith\s*\{[^}]*trackedItemsAccepted", RegexOptions.IgnoreCase)) problems.Add($"{label}: a with-expression that sets the opt-in in the engine");
+            if (Regex.IsMatch(code, @"(?<![\w.])request\s*(\?\?|[|&^+\-*/%]|<<|>>)?=(?![=>])")) problems.Add($"{label}: an assignment to a request parameter in the engine");
+        }
+        // M-29 (terminating pin): the decoded code of both engine files is pinned by content hash; any change to the engine body trips it (see the failure text)
+        var hash = EngineContentHash(main, epoch);
+        if (hash != ReviewedEngineContentHash) problems.Add($"engine content hash {hash} differs from the reviewed {ReviewedEngineContentHash}. This pin covers EVERY change of Costing/InventoryCostingService*.cs: after an intended change has been independently reviewed (the opt-in default, refusal sites and request handling above all), recompute the value (the actual hash is printed here) and replace ReviewedEngineContentHash in the same reviewed commit.");
         return problems;
     }
+
+    /// <summary>SHA-256 over the whitespace-normalised decoded code (comments, directives and format characters removed, escapes decoded) of the two engine files, in the order main then epoch.</summary>
+    internal static string EngineContentHash(string main, string epoch)
+    {
+        static string N(string t) => Regex.Replace(GuardScan.CodeOnly(t), @"\s+", " ").Trim();
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(N(main) + "\n--\n" + N(epoch)))).ToLowerInvariant();
+    }
+
+    internal const string ReviewedEngineContentHash = "e9cc1a18160aad076040393cc43d7870d38e7861d6c7f8bb9d2e1a5ce3bcd238";
 
     [Fact]
     public void The_opt_in_defaults_to_off_on_every_request_and_on_the_position_lock_helper()
@@ -862,7 +894,7 @@ public class EngineCallerEnumerationTests
         var model = GuardScan.CodeOnly(File.ReadAllText(Path.Combine(costing, "CostingModel.cs")));
         Assert.Equal(4, Regex.Matches(model, @"bool TrackedItemsAccepted = false\)").Count);
         var main = File.ReadAllText(Path.Combine(costing, "InventoryCostingService.cs")); var epoch = File.ReadAllText(Path.Combine(costing, "InventoryCostingService.Epoch.cs"));
-        Assert.Empty(EngineOptInProblems(main, epoch));
+        var engineProblems = EngineOptInProblems(main, epoch); Assert.True(engineProblems.Count == 0, string.Join("\n", engineProblems));
         // M-27 mutants ME' and ME2 (reviewer): the public helper ignores its parameter and forwards an always-true field; both refusal sites read an always-true field
         var mep = main.Replace("bool trackedItemsAccepted = false)", "bool tia = false)");
         Assert.NotEqual(main, mep);
@@ -878,5 +910,19 @@ public class EngineCallerEnumerationTests
         Assert.NotEmpty(EngineOptInProblems(main.Replace("CancellationToken ct = default, bool trackedItemsAccepted = false)", "CancellationToken ct = default, bool trackedItemsAccepted = true)") + "\n// bool trackedItemsAccepted = false)", epoch));
         Assert.NotEmpty(EngineOptInProblems(main + "\nclass Zz { const bool trackedAccepted = true; }", epoch));
         Assert.NotEmpty(EngineOptInProblems(main + "\nclass Zz { bool trackedItemsAccepted { get; } = true; }", epoch));
+        // M-29 forms (reviewer MR1 is in TrackingOptInCallSiteScanTests; MR2 and the data-flow class MR3): a positional request with no opt-in token reassigned to `request`, a with-expression, an item fact forced to untracked
+        var anchor = "public async Task<CostingResult> IssueAsync(CompanyAuditedWork work, Guid actor, CostingIssueRequest request, CancellationToken ct = default)\n    {";
+        Assert.Contains(anchor, main.Replace("\r\n", "\n"));
+        var mainLf = main.Replace("\r\n", "\n");
+        var mr2 = mainLf.Replace(anchor, anchor + "\n        request = new CostingIssueRequest(request.Key, request.EffectiveDate, request.Source, request.Lines, false, true);");
+        Assert.NotEmpty(EngineOptInProblems(mr2, epoch));
+        Assert.Contains(EngineOptInProblems(mr2, epoch), x => x.Contains("positional request construction") || x.Contains("assignment to a request"));
+        Assert.Contains(EngineOptInProblems(mainLf.Replace(anchor, anchor + "\n        request = request with { Provisional = false };"), epoch), x => x.Contains("assignment to a request"));
+        Assert.Contains(EngineOptInProblems(mainLf.Replace(anchor, anchor + "\n        var r2 = request with { TrackedItemsAccepted = true };"), epoch), x => x.Contains("with-expression that sets the opt-in"));
+        Assert.Contains(EngineOptInProblems(mainLf.Replace("if (f.Tracked && !trackedAccepted)", "if (false && f.Tracked && !trackedAccepted)"), epoch), x => x.Contains("content hash"));   // MR3-like data flow: only the content pin sees it
+        Assert.Contains(EngineOptInProblems(mainLf.Replace("f.Tracked", "(f.Tracked && Zz())"), epoch), x => x.Contains("content hash"));
+        Assert.Empty(EngineOptInProblems(mainLf + "\n// a comment does not change the pinned hash   \n", epoch));           // comments and whitespace are normalised away
+        Assert.Equal(EngineContentHash(main, epoch), EngineContentHash(main.Replace("\n", "\r\n"), epoch));
+        Assert.Contains(EngineOptInProblems(mainLf + "\nclass Zz { }", epoch), x => x.Contains("ReviewedEngineContentHash") && x.Contains("independently reviewed"));   // the failure text tells a maintainer how to re-pin
     }
 }
