@@ -11,4 +11,10 @@
 - ReportDiscoveryService (read-only; one EffectivePermissions read for one company). Ledger family uses the exact ScopeAsync "allowed" rule (company-wide, branch or cost-centre grant) + AlsoAllowedAsync; B-1 families use held-anywhere + Listable; CanExport only for an entry with its own export code and one target holding view AND export (stock). Aggregation, statements, open items never listed.
 - Unit: `dotnet test ... --filter FullyQualifiedName~ReportDiscoveryServiceTests` -> Passed 9, Failed 0, Skipped 0.
 - PG: `bash scripts/test-pg/local-pg-test.sh --class ReportDiscoveryPgTests --expect ReportDiscoveryPgTests=1` -> PASS 1/1, 0 skipped, 0 failed. Runs services as the restricted system runtime role (asserts current_user = runtime role), compares ledger family with LedgerReportManagementService.DefinitionsAsync for 5 users, company isolation.
+## P-B-4 Cheque print source
+- ChequePrintSource (type string "cheque", declared locally; not in PrintDocumentTypes/ExtendedPrintDocumentTypes, not registered). Loads only via ChequeReadService.GetAsync (ConfigResult<ChequeDetail>); any non-OK, id mismatch or empty id -> null (same answer, no label lookups). IsFinal=false always (finality undecided); status text "Not final". Exact amount via PdfReportRenderer.FormatMoney (min 2 decimals, never rounds). No transition note/actor printed. No barcode (cheque number charset not decided).
+- Unit: ChequePrintSourceTests -> Passed 12, Failed 0, Skipped 0.
+- PG: `bash scripts/test-pg/local-pg-test.sh --class ChequePrintSourcePgTests --expect ChequePrintSourcePgTests=1` -> PASS 1/1; asserts current_user is the per-company runtime role; exact 1,234.567; hidden branch / missing permission / foreign company / unknown id / admin preset all null.
+
+## (P-B-2 note)
 - Cost-centre grants not covered by the PG equivalence (would need a journal service); covered by rule parity in code only. NOT RUN.
