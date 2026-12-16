@@ -45,10 +45,14 @@ public static class BankReconciliationReportDocuments
             rows.Add(new ReportRow(ReportRowKind.Detail, 0, [Flag, null, DateOnly.FromDateTime(f.RecordedAtUtc.UtcDateTime), f.Id.ToString(), f.JournalLineId.ToString(), null, null]));
         var header = new List<ReportHeaderLine> { new("معرّف الحساب البنكي", "Bank account id", v.BankAccountId.ToString()) };
         if (v.SessionId is { } sid) header.Add(new("الجلسة", "Session", $"{sid} ({v.SessionState})"));
+        // Truthful notice: the JSON report lists the matches of a named session; this export carries only the unmatched remainders and flags (no match columns are defined).
         var notices = new List<ReportNotice>
         {
-            new("matches_not_listed", "لا يوفّر المحرك قراءة لقائمة مطابقات الجلسة، لذلك لا تتضمن هذه الوثيقة المطابقات؛ الأرقام هي الباقي غير المطابق فقط.",
-                "The engine offers no read that lists a session's matches, so matches are not part of this statement; the figures are the still-unmatched remainders only."),
+            v.MatchesIncluded
+                ? new("matches_not_in_export", "هذه الوثيقة المصدّرة لا تتضمن قائمة المطابقات (تتوفر في تقرير JSON للجلسة)؛ الأرقام هي الباقي غير المطابق فقط.",
+                    "This export does not carry the session's matches (they are in the JSON report); the figures are the still-unmatched remainders only.")
+                : new("matches_not_listed", "لم تُحدَّد جلسة، لذلك لا تتضمن هذه الوثيقة المطابقات؛ الأرقام هي الباقي غير المطابق فقط.",
+                    "No session was named, so matches are not part of this statement; the figures are the still-unmatched remainders only."),
         };
         return new ReportDocument
         {

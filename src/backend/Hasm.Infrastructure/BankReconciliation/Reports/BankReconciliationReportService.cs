@@ -19,16 +19,26 @@ public sealed record BankReconciliationReportView(Guid BankAccountId, Guid? Sess
 /// The difference is computed by the engine's own <see cref="ReconciliationDifference.Compute"/> over the SAME two unmatched lists that are printed, so the figures and the lines always agree. Writes nothing.
 /// The bank account must exist and be a bank account (a read of the cash-account row for existence only; no name, number or branch is returned).
 /// </summary>
-public sealed class BankReconciliationReportService(IReconciliationPort port, IReconciliationPrincipalSource principals, CashAccountService accounts)
+public sealed class BankReconciliationReportService
 {
+    private readonly IReconciliationPort port;
+    private readonly IReconciliationPrincipalSource principals;
+    private readonly Func<Guid, Guid, CancellationToken, Task<bool>> isBankAccount;
+
+    public BankReconciliationReportService(IReconciliationPort port, IReconciliationPrincipalSource principals, CashAccountService accounts)
+        : this(port, principals, async (companyId, id, ct) => await accounts.GetAsync(companyId, id, ct) is { } a && a.Data.Kind == CashAccountKind.Bank) { }
+
+    /// <summary>Test seam (FIN-12 review M-2): the existence-and-kind check of the bank account as a delegate, so the composition can be unit tested without a database.</summary>
+    public BankReconciliationReportService(IReconciliationPort port, IReconciliationPrincipalSource principals, Func<Guid, Guid, CancellationToken, Task<bool>> isBankAccount)
+    { this.port = port; this.principals = principals; this.isBankAccount = isBankAccount; }
+
     public async Task<ConfigResult<BankReconciliationReportView>> ReadAsync(Guid bankAccountId, Guid? sessionId, CancellationToken ct = default)
     {
         var p = principals.Current;
         if (p is null || p.UserId == Guid.Empty || p.CompanyId == Guid.Empty || p.Permissions is null) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.Forbidden, "principal_required");
         if (!p.Permissions.Contains(ReconciliationPermissions.View)) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.Forbidden, "permission_denied");
         if (bankAccountId == Guid.Empty) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.Invalid, "session_invalid");
-        var account = await accounts.GetAsync(p.CompanyId, bankAccountId, ct);
-        if (account is null || account.Data.Kind != CashAccountKind.Bank) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.NotFound, "bank_account_not_found");
+        if (!await isBankAccount(p.CompanyId, bankAccountId, ct)) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.NotFound, "bank_account_not_found");
         string? state = null; var open = false; IReadOnlyList<BankMatchView>? matches = null;
         if (sessionId is { } sid)
         {
