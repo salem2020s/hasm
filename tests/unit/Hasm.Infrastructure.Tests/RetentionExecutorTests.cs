@@ -78,6 +78,11 @@ public sealed class RetentionExecutorTests : IDisposable
         // review H2 of #134: the exact R1 keys retention reads; a rename or a new hold table breaks this test (and the build of the reader) instead of failing open
         Assert.Equal("t_282abaa0", Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map["LegalHold"]);
         Assert.Equal("c_71754c89", Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map["LegalHold.ReleasedAtUtc"]);
+        // company 0084 (migration evidence legal hold): the keys the reader of retention uses for it; a rename breaks this test instead of failing open
+        Assert.Equal("t_fcff1145", Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map["MigrationEvidenceHold"]);
+        Assert.Contains("MigrationEvidenceHold", RetentionService.KnownHoldTables);
+        Assert.Contains($"CREATE TABLE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold.Table} ",
+            Hasm.Infrastructure.SystemDatabase.MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == RetentionService.EvidenceHoldMigrationVersion).Sql);
         var holdTables = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map.Keys.Where(k => !k.Contains('.') && k.Contains("Hold", StringComparison.OrdinalIgnoreCase)).ToHashSet();
         Assert.True(holdTables.SetEquals(RetentionService.KnownHoldTables), string.Join(", ", holdTables));
         Assert.False(RetentionService.UnknownHoldTables());

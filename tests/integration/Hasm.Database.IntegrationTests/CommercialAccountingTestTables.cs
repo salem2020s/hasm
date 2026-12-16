@@ -44,5 +44,26 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateSeal.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076)
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign.Table,   // company 0077
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion.Table,   // company 0077
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionRequest.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolution.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionItem.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringTemplate.Table,   // company 0079
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRunSkip.Table,   // company 0079
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateSource.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateKind.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxSourcedRate.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxAccountClassification.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileRequest.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileVersion.Table,   // company 0083
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceItem.Table,   // company 0084
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold.Table,   // company 0084
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRepresentSetting.Table,   // company 0085
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeCycleTransition.Table,   // company 0085
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeStopMark.Table,   // company 0085
     ];
 }
