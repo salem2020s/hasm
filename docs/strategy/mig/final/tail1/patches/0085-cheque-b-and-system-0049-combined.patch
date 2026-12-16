@@ -1306,14 +1306,16 @@ index 3aba9522f..443446af8 100644
          Assert.Equal(0L, await Count(legacy, Fy.Table));                          // nothing is seeded
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs b/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs
-index 49aa0debc..39ca2f649 100644
+index 49aa0debc..22059216e 100644
 --- a/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs
 +++ b/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs
-@@ -98,6 +98,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
+@@ -98,6 +98,9 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
          $"constraint {CompanySchema.SalesDocumentHeader.Table}.{CompanySchema.SalesDocumentHeader.CkValues}",   // company 0068 (Phase 3.16 S1): the char_length BETWEEN ranges, re-printed after a restore
          $"constraint {CompanySchema.ChequeTransition.Table}.{CompanySchema.ChequeTransition.CkValues}",   // company 0071 (Phase 3.19): the transition-log value CHECK, re-printed after a restore; named, not a broad filter
          $"constraint {CompanySchema.ChequePolicyVersion.Table}.{CompanySchema.ChequePolicyVersion.CkValues}",   // company 0071 (Phase 3.19): the policy-version value CHECK (a BETWEEN range / IN list), re-printed after a restore; named, not a broad filter
 +        $"constraint {CompanySchema.ChequeRepresentSetting.Table}.{CompanySchema.ChequeRepresentSetting.CkValues}",   // company 0085 (cheque forward fix B): the setting value CHECK (a char_length BETWEEN and a regex), re-printed after a restore; named, not a broad filter
++        $"constraint {CompanySchema.ChequeCycleTransition.Table}.{CompanySchema.ChequeCycleTransition.CkValues}",   // company 0085: nested AND groups flattened by the restore (identical operands and order; verified from the full texts of the PG run)
++        $"constraint {CompanySchema.ChequeStopMark.Table}.{CompanySchema.ChequeStopMark.CkValues}",   // company 0085: the same flattening of a nested AND group
      ];
  
      [PostgresRoleFact]
