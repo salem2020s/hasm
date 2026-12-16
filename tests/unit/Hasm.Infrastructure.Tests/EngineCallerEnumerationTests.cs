@@ -637,6 +637,8 @@ public class EngineCallerEnumerationTests
         // L-27/L-29: the generated file defines NuGetPackageRoot only with exactly this condition; any other (or no) condition could move the root
         foreach (Match m in Regex.Matches(msbuild, @"<\s*NuGetPackageRoot\b[^>]*>", RegexOptions.IgnoreCase))
             if (!Regex.IsMatch(m.Value, @"^<NuGetPackageRoot\s+Condition\s*=\s*"" '\$\(NuGetPackageRoot\)' == '' ""\s*>$")) res.Add("NuGetPackageRoot definition that is not the generated conditional form");
+        foreach (Match m in Regex.Matches(msbuild, @"<NuGetPackageRoot\b[^>]*>([^<]*)</NuGetPackageRoot>", RegexOptions.IgnoreCase))
+            if (!Regex.IsMatch(Uri.UnescapeDataString(System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)), @"^(/|[A-Za-z]:[\\/])[^$<>%&]*[\\/]$")) res.Add("NuGetPackageRoot value that is not a plain absolute folder path");
         return res;
     }
 
@@ -839,8 +841,11 @@ public class EngineCallerEnumerationTests
     /// N-6 (review M-27): the engine files declare the opt-in exactly three times (ItemAsync, LockPositionsAsync, LockPositionsInWorkAsync), each with its exact parameter list; the opt-in argument of every ItemAsync and LockPositionsAsync call is pinned; the default-off parameter is checked in
     /// decoded CODE (a comment cannot satisfy it) and bound to the public helper's declaration. A renamed parameter plus a field of the opt-in name (always true) changes a declaration, a parameter list or a call pin.
     /// </summary>
-    internal static IReadOnlyList<string> EngineOptInProblems(string main, string epoch)
+    internal static string RealCostingModel() => File.ReadAllText(Path.Combine(Backend(), "Hasm.Infrastructure", "Costing", "CostingModel.cs"));
+
+    internal static IReadOnlyList<string> EngineOptInProblems(string main, string epoch, string? model = null)
     {
+        model ??= RealCostingModel();
         var problems = new List<string>();
         var decls = OptInDeclarations(main) + OptInDeclarations(epoch);
         if (decls != 3) problems.Add($"engine opt-in declarations: {decls} found, 3 reviewed");
@@ -869,23 +874,33 @@ public class EngineCallerEnumerationTests
             var code = GuardScan.CodeOnly(t);
             if (Regex.IsMatch(code, @"\bCosting(Receipt|Issue|Transfer|Reversal)Request\s*\(")) problems.Add($"{label}: a positional request construction in the engine");
             if (Regex.IsMatch(code, @"\bnew\s+Costing(Receipt|Issue|Transfer|Reversal)Request\b")) problems.Add($"{label}: a request is constructed in the engine");
-            if (Regex.IsMatch(code, @"\bwith\s*\{[^}]*trackedItemsAccepted", RegexOptions.IgnoreCase)) problems.Add($"{label}: a with-expression that sets the opt-in in the engine");
+            foreach (Match w in Regex.Matches(code, @"\bwith\s*\{"))                                                // balanced braces: a nested initializer cannot hide the opt-in (L-32)
+            {
+                int depth = 0, i = w.Index + w.Length - 1; var from = i;
+                for (; i < code.Length; i++) { if (code[i] == '{') depth++; else if (code[i] == '}' && --depth == 0) break; }
+                if (Regex.IsMatch(code[from..Math.Min(i + 1, code.Length)], "trackedItemsAccepted", RegexOptions.IgnoreCase)) problems.Add($"{label}: a with-expression that sets the opt-in in the engine");
+            }
+            if (Regex.IsMatch(code, @"\(\s*[^()]*\brequest\b[^()]*\)\s*=(?![=>])") || Regex.IsMatch(code, @"\b(ref|out)\s+(var\s+)?request\b")) problems.Add($"{label}: a deconstruction, ref or out use of a request parameter in the engine");
             if (Regex.IsMatch(code, @"(?<![\w.])request\s*(\?\?|[|&^+\-*/%]|<<|>>)?=(?![=>])")) problems.Add($"{label}: an assignment to a request parameter in the engine");
         }
         // M-29 (terminating pin): the decoded code of both engine files is pinned by content hash; any change to the engine body trips it (see the failure text)
-        var hash = EngineContentHash(main, epoch);
+        // M-30: the request records are pinned too (content hash below) and may not declare ANY member of the opt-in name besides the four defaulted-off positional parameters
+        var mcode = GuardScan.CodeOnly(model);
+        if (Regex.Matches(mcode, @"trackedItemsAccepted|trackedAccepted", RegexOptions.IgnoreCase).Count != 4 || Regex.Matches(mcode, @"bool TrackedItemsAccepted = false\)").Count != 4) problems.Add("CostingModel.cs: the opt-in appears other than as the four defaulted-off positional record parameters (a body member re-declares it)");
+        var hash = EngineContentHash(main, epoch, model);
         if (hash != ReviewedEngineContentHash) problems.Add($"engine content hash {hash} differs from the reviewed {ReviewedEngineContentHash}. This pin covers EVERY change of Costing/InventoryCostingService*.cs: after an intended change has been independently reviewed (the opt-in default, refusal sites and request handling above all), recompute the value (the actual hash is printed here) and replace ReviewedEngineContentHash in the same reviewed commit.");
         return problems;
     }
 
-    /// <summary>SHA-256 over the whitespace-normalised decoded code (comments, directives and format characters removed, escapes decoded) of the two engine files, in the order main then epoch.</summary>
-    internal static string EngineContentHash(string main, string epoch)
+    /// <summary>SHA-256 over the whitespace-normalised decoded code (comments, directives and format characters removed, escapes decoded; whitespace INSIDE string literals is also collapsed) of the two engine files and CostingModel.cs (the request records), in that order.</summary>
+    internal static string EngineContentHash(string main, string epoch, string? model = null)
     {
+        model ??= RealCostingModel();
         static string N(string t) => Regex.Replace(GuardScan.CodeOnly(t), @"\s+", " ").Trim();
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(N(main) + "\n--\n" + N(epoch)))).ToLowerInvariant();
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(N(main) + "\n--\n" + N(epoch) + "\n--\n" + N(model)))).ToLowerInvariant();
     }
 
-    internal const string ReviewedEngineContentHash = "e9cc1a18160aad076040393cc43d7870d38e7861d6c7f8bb9d2e1a5ce3bcd238";
+    internal const string ReviewedEngineContentHash = "450de7b74fa2844f280a026063dc66eb67ad3a3681dbc23f4c2f018a35c607dc";
 
     [Fact]
     public void The_opt_in_defaults_to_off_on_every_request_and_on_the_position_lock_helper()
@@ -923,6 +938,23 @@ public class EngineCallerEnumerationTests
         Assert.Contains(EngineOptInProblems(mainLf.Replace("f.Tracked", "(f.Tracked && Zz())"), epoch), x => x.Contains("content hash"));
         Assert.Empty(EngineOptInProblems(mainLf + "\n// a comment does not change the pinned hash   \n", epoch));           // comments and whitespace are normalised away
         Assert.Equal(EngineContentHash(main, epoch), EngineContentHash(main.Replace("\n", "\r\n"), epoch));
+        // M-30 (reviewer MM1): a body member re-declaring the opt-in in a request record, and any other change of the records, is refused / hash-pinned
+        var modelLf = RealCostingModel().Replace("\r\n", "\n");
+        var mm1 = modelLf.Replace("public sealed record CostingIssueRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyList<CostingIssueLine> Lines, bool Provisional = false, bool TrackedItemsAccepted = false)\n{", "public sealed record CostingIssueRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyList<CostingIssueLine> Lines, bool Provisional = false, bool TrackedItemsAccepted = false)\n{\n    public bool TrackedItemsAccepted { get; init; } = true;");
+        Assert.NotEqual(modelLf, mm1);
+        Assert.Contains(EngineOptInProblems(main, epoch, mm1), x => x.Contains("re-declares it"));
+        Assert.Contains(EngineOptInProblems(main, epoch, modelLf.Replace("bool Provisional = false, bool TrackedItemsAccepted = false)", "bool Provisional = false, bool TrackedItemsAccepted = true)")), x => x.Contains("re-declares it"));
+        Assert.Contains(EngineOptInProblems(main, epoch, modelLf.Replace("internal EpochWriteScope? EpochScope { get; init; }", "internal EpochWriteScope? EpochScope { get; init; }\n    public int Zz => 1;")), x => x.Contains("content hash"));
+        Assert.Empty(EngineOptInProblems(main, epoch, modelLf + "\n// comment\n"));
+        // L-32: nested-initializer with, deconstruction, ref/out use of the request parameter
+        Assert.Contains(EngineOptInProblems(mainLf.Replace(anchor, anchor + "\n        var r3 = request with { Lines = { x = { TrackedItemsAccepted = true } } };"), epoch), x => x.Contains("with-expression that sets the opt-in"));
+        Assert.Contains(EngineOptInProblems(mainLf.Replace(anchor, anchor + "\n        (request, var zz) = (request with { Provisional = true }, 1);"), epoch), x => x.Contains("deconstruction, ref or out"));
+        Assert.Contains(EngineOptInProblems(mainLf.Replace(anchor, anchor + "\n        Zz(ref request);"), epoch), x => x.Contains("deconstruction, ref or out"));
+        // L-35: the NuGetPackageRoot VALUE must be a plain absolute folder path (a forged gitignored obj file remains near-inherent, see the report)
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\" '$(NuGetPackageRoot)' == '' \">$(Evil)/x/</NuGetPackageRoot></PropertyGroup></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\" '$(NuGetPackageRoot)' == '' \">relative/path/</NuGetPackageRoot></PropertyGroup></Project>"));
+        Assert.Empty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\" '$(NuGetPackageRoot)' == '' \">/root/.nuget/packages/</NuGetPackageRoot></PropertyGroup></Project>"));
+        Assert.Empty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\" '$(NuGetPackageRoot)' == '' \">C:\\Users\\x\\.nuget\\packages\\</NuGetPackageRoot></PropertyGroup></Project>"));
         Assert.Contains(EngineOptInProblems(mainLf + "\nclass Zz { }", epoch), x => x.Contains("ReviewedEngineContentHash") && x.Contains("independently reviewed"));   // the failure text tells a maintainer how to re-pin
     }
 }
