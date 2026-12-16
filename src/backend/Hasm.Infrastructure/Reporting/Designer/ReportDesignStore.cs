@@ -14,7 +14,8 @@ public sealed record ReportDesignVersion(Guid DesignId, int Number, int SchemaVe
 /// </summary>
 public interface IReportDesignStore
 {
-    Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Creates a new PRIVATE design with its version 1. <paramref name="createDisabled"/> (N-9/F6, default false) makes the design exist ONLY in its disabled state: there is no instant, in any transaction, at which a committed design created this way is enabled (an enabled imported design can never remain after a failed import). A design created disabled starts at revision 2 (creation, then the disable of the same atomic step), exactly the revision the former two-call import produced.</summary>
+    Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct, bool createDisabled = false);
     Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> AddVersionAsync(Guid companyId, Guid designId, int expectedRevision, ReportDesignBody body, string canonicalJson, string sha256, Guid author, DateTimeOffset now, CancellationToken ct);
     Task<ConfigResult<ReportDesignHeader>> SetVisibilityAsync(Guid companyId, Guid designId, int expectedRevision, ReportDesignVisibility visibility, CancellationToken ct);
     Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid companyId, Guid designId, int expectedRevision, bool disabled, CancellationToken ct);
@@ -84,13 +85,13 @@ public sealed class InMemoryReportDesignStore : IReportDesignStore
     /// <summary>Mirrors the 0077 delete trigger: report designs are never deleted (disable instead).</summary>
     public void Delete(Guid designId) => throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.NeverDeleted);
 
-    public Task<(ReportDesignHeader, ReportDesignVersion)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct)
+    public Task<(ReportDesignHeader, ReportDesignVersion)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct, bool createDisabled = false)
     {
         lock (gate)
         {
             GuardVersion(body, canonicalJson, sha256);
             var id = Guid.NewGuid();
-            var h = new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, false, 1, 1);
+            var h = new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, createDisabled, 1, createDisabled ? 2 : 1);
             var v = new ReportDesignVersion(id, 1, body.SchemaVersion, canonicalJson, sha256, owner, now);
             headers[id] = h; versions[id] = [v];
             return Task.FromResult((h, v));
