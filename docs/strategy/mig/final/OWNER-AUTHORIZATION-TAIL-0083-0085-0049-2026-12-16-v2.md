@@ -1,0 +1,219 @@
+# Owner authorization TAIL v2: company 0083, 0084, 0085 and system 0049 on the Local base 838cf953 (exact bytes at tree 7f98b140), 2026-12-16
+
+REQUEST ONLY, nothing applied, no authorization is granted by this document. It **SUPERSEDES** `docs/strategy/mig/final/OWNER-AUTHORIZATION-TAIL-0083-0085-0049-2026-12-16.md` (v1). **v1 must NOT be authorized: it is void.**
+
+## Why v1 is superseded (stated plainly)
+v1 pinned tail head `2110aa829a1f0b7afdf7c2c054d57042b38b91f3` (tree `5bfbc62d34264033248737d448ee79a1ea268928`), whose `.github/workflows/backend.yml` DP-02 registry was built on base `ad1ea8f19` (header 3864 to 3920). The authorized Local base is `838cf9537bd7a09cd8658548c2929630f56791cd` (`launch/lb-master-01`, registry header 3880), whose registry already contains four classes that v1's `backend.yml` omits: `RecurringRunLedgerInvariantTests` 5, `ReservationResolutionInvariantTests` 5, `RecurringClaimRaceInvariantTests` 3, `StockLedgerReconcileInvariantTests` 3 (16 facts). Authorizing v1's `backend.yml` ("REPLACE") would have silently removed those four registry lines (a lowering of the DP-02 registry; found by ChatGPT inspection of the v1 request). v2 pins the reconciled tree below, which is the Local base `838cf953` plus the full tail diff `ad1ea8f19..2110aa82` with ONLY `backend.yml` different from the v1 bytes.
+
+Source of every byte of v2: commit `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` (branch `validation/tail-on-lbase`), tree `7f98b1402958da2711855e51ef35850d4751130d`. It authorizes the same scope as v1: company 0083 (migration stage persistence), 0084 (migration evidence retention), 0085 (cheque forward fix B: re-presentation and outgoing Returned/Stopped, default OFF), system 0049 (Migration Analyst preset), with generators, schema dictionaries, runtime-privilege entries, `ApprovedFunctionReplacements` (0085), `ApprovedTriggerSwitches` (system 0049), `PermissionCatalog.cs`, `docs/api-reference/permissions.md`, `ChequeStateMachine.cs`, `RetentionService.cs`, the `backend.yml` DP-02 registry delta and the pinned tests.
+
+**The only authorized byte-string that differs from v1 is `.github/workflows/backend.yml`** (v1 `ea24845ef191...`, 85530 bytes; v2 `555976e6e2c7...`, 85729 bytes). v2 differs from v1 in `backend.yml` by: the four schema-check steps (system 0049, company 0083, 0084, 0085) now sit on the Local base; header `3936` (= 3880 + 18 + 14 + 24; v1 had 3920); the three new classes `MigrationStagePersistenceTests` 18, `MigrationEvidenceTests` 14, `ChequeRepresentOutgoingTests` 24 are appended after the existing LB-NEXT line (the four Local classes stay); the words "NOT YET EXECUTED" are removed from those three comments. The other 62 authorized files are byte-identical to v1 (author re-verified the git blob ids of all 63 file paths: 62 equal, 1 different = `backend.yml`). The patch files are regenerated against the new base (section 4); the patch hashes changed for the three patches that carry `backend.yml` hunks or base-dependent context (0083-protected, 0084-protected, 0085), and the v1 patch `0000-generator-exclusions-0076-0079` is no longer needed (the Local base `838cf953` already contains it; the 5 v2 patches plus the guard patch reproduce the tree without it).
+
+## 0. CURRENT AUTHORIZATION EVIDENCE for 0076-0082 (unchanged from v1)
+- Companies 0076 to 0082 (and the registry bytes `838cf953`, `backend.yml` sha256 prefix `091b61c2`, header 3880) are covered by `docs/strategy/mig/final/OWNER-AUTHORIZATION-0076-0082-FINAL-2026-12-15.md` (branch `claude/mig-0076-0082-final`); per the lead's overnight directive the owner authorized that Decision 1 and the dev base for LB-MASTER-01 as final. The owner's own statement was NOT inspected by the author by command (NOT VERIFIED here); the lead holds the record. This request does not re-ask for 0076-0082 and does not change their bytes. The four Local invariant classes (+16) in `838cf953` are part of that authorized base and are preserved by v2.
+- Numbering (D-671): 0083 stage persistence, 0084 evidence retention, 0085 cheque forward fix B.
+- Files that both requests touch are authorized here as the FINAL bytes at the tree above; for the overlapping files this request REPLACES the bytes of the base `838cf953`.
+
+## 1. Validation evidence (reconciled tree)
+**PLACEHOLDER: the lead fills this section in after the Cloud PG run of the reconciled tree.** Nothing below is a result for the reconciled tree unless stated.
+
+| Evidence | Result | Source |
+|---|---|---|
+| PostgreSQL full suite via `scripts/test-pg/cloud-validate.sh` on the reconciled tree `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` (tree `7f98b140`) | **QUEUED, NOT YET RUN.** Expected harness total **3994 = 3936 (registry sum) + 58 `SafetyGateTests`**. Run id, head SHA, `FULL SUITE PASS` line, shard results: **TO BE FILLED BY THE LEAD** | lead |
+| Hosted CI on the exact head | NOT RUN | none |
+
+Evidence for the PREVIOUS tree only (NOT evidence for the v2 bytes; shown for history; the v2 bytes differ from it in `backend.yml` and in the base): PostgreSQL full suite on `2110aa829a1f0b7afdf7c2c054d57042b38b91f3` (tree `5bfbc62d`, base `ad1ea8f19`), run 1797400369, LOCAL EVIDENCE label, **3978 of 3978 passed**, shards 1 to 8 clean (reported by the lead; the author did not run it).
+
+Evidence run by the author on the reconciled tree `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` (scratch checkout of `2e1233cef2da0b7d1ecff3f8f692cea363de95f0`, builds under `/run/hasm-cloud-pg/heavy-build.lock`):
+| Evidence | Result |
+|---|---|
+| Tree equality: the Local base `838cf9537` + the 6 patches of section 4 (5 authorized + guard) applied in the order `0083-protected-change`, `0083-guard-advisory-lock`, `0083-pins-and-tests`, `0084-protected-change`, `0084-pins-and-tests`, `0085-cheque-b-and-system-0049-combined` (`git apply`, patches read from the committed files) | `git write-tree` = `7f98b1402958da2711855e51ef35850d4751130d` = `git rev-parse 2e1233cef2da0b7d1ecff3f8f692cea363de95f0^{tree}` (EQUAL; author, commands run) |
+| Unit project `tests/unit/Hasm.Infrastructure.Tests` at `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` (`dotnet build` 0 errors; `dotnet test --no-build`) | **7522 passed, 0 failed, 0 skipped** (author). The count is higher than v1's 6689 because the Local base carries more tests. |
+| Generators `--check`, all `tools/schema/company-00*.cjs` and `system-*.cjs` (78 files) at `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` | all pass (author) |
+| Registry sum / source discovery | registry header 3936 (the three added lines 18 + 14 + 24, no theories); harness total 3936 + 58 = 3994 expected (lead recomputes at run) |
+| Independent review of the tail bytes (Opus, adversarial), record `docs/review-records/tail-0083-0085-0049-review-2026-12-16.md` (branch `feature/batch-1-2-cloud`) and delta record `tail-0083-0085-0049-delta-review-2026-12-16.md` (branch `claude/tail-delta-review` @ `9d1d5fe4`) | reviewed head `5c25d0bf` and delta `5c25d0bf..2110aa82`: APPROVED, no Critical/High/Medium. These reviews cover every byte except the v2 `backend.yml` change, which is a registry reconciliation (+16 facts restored from the Local base, header recomputed); an independent check of the v2 `backend.yml` registry by the lead or a reviewer is recommended and NOT recorded by the author |
+
+## 2. Protected files in this request (exact authorized bytes = the file at `2e1233cef2da0b7d1ecff3f8f692cea363de95f0`; section 4 pins each by `commit:path`)
+Protected (CLAUDE.md "Never self-merged" and migration/schema rules, D-254): `.github/workflows/backend.yml`; everything under `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/` and `SystemDatabase/Migrations/`; `tools/schema/**`; `MigrationSafety/ApprovedFunctionReplacements.cs` and `ApprovedTriggerSwitches.cs`; `CompanyRuntimePrivileges.cs`; the generated `CompanySchema*.cs` dictionaries. Not protected but part of the validated set and authorized together: `PermissionCatalog.cs`, `docs/api-reference/permissions.md`, `ChequeStateMachine.cs`, `RetentionService.cs`, and the tests. `tools/verify/**`, `.github/required-checks.json`, CODEOWNERS and CLAUDE.md are NOT touched. The columns give the sha256 prefix of the file at the Local base `838cf953` and in the authorized tree.
+| File | base `838cf953` | authorized `2e1233ce` | Action |
+|---|---|---|---|
+| `.github/workflows/backend.yml` | `091b61c2086b` | `555976e6e2c7` | REPLACE base bytes |
+| `docs/api-reference/permissions.md` | `e747d1b90ce8` | `814f0d3ea760` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs` | `8bd557ba3df6` | `efd65dff09a6` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/Backup/RetentionService.cs` | `004f1ec8badf` | `9dc24fa3d0de` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs` | `18af7d7473ee` | `ef59f5834155` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ChequeRepresentOutgoing.cs` | `(absent)` | `19bc95a2f8cd` | new file |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.MigrationEvidence.cs` | `(absent)` | `6c2288167314` | new file |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.MigrationStage.cs` | `(absent)` | `6b9af895a99b` | new file |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs` | `500895738b9a` | `562b89295ed5` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0083_company_migration_stage.sql` | `(absent)` | `6d4fd67f7d06` | new file |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql` | `(absent)` | `359d27818c9f` | new file |
+| `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0085_company_cheque_represent_outgoing_states.sql` | `(absent)` | `4b80af97a8da` | new file |
+| `src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs` | `2599533a812a` | `d6c1c5eb4d9f` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedFunctionReplacements.cs` | `f6179d3f1d2e` | `d9bb05d520e2` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs` | `61e9476ae677` | `bc5610e53e59` | REPLACE base bytes |
+| `src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/0049_migration_analyst_preset.sql` | `(absent)` | `0b288b1ebbe1` | new file |
+| `tests/integration/Hasm.Database.IntegrationTests/AccessApiTests.cs` | `f4a4d4a504b5` | `2bc4c8f1b582` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/AccessDatabaseTests.cs` | `50e1ba8d9dd8` | `031c24672264` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/BranchTests.cs` | `bc07aa07bea0` | `44ff76261a1c` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/CashPresetRolesTests.cs` | `8a79b01999d7` | `13a869a8ab46` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/ChartTests.cs` | `34a58dcfe939` | `f323c8411b6b` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/ChequeRegisterTests.cs` | `173f5b15d44d` | `b2cbbe80e77e` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs` | `(absent)` | `bf7d59afbf05` | new file |
+| `tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs` | `b504b6864d51` | `7ec0e8fb6b52` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/CommercialDocumentCloserPresetTests.cs` | `95199c628f86` | `5162afe7d887` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs` | `447ab157bc57` | `6be623879ed0` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/CompanyProvisioningTests.cs` | `2d93330dabb0` | `22980deb4ae8` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeIsolationTests.cs` | `94a24d50119b` | `f588af813250` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs` | `fb3a7e6efaa3` | `1e7293380429` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/ExecutionIntegrityTests.cs` | `d3c471053073` | `cb86ef07c486` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/FiscalTests.cs` | `d72b0b16d60c` | `a3596ca29349` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs` | `(absent)` | `8b581b7d909d` | new file |
+| `tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs` | `(absent)` | `0a0c0f11465c` | new file |
+| `tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs` | `a95157132e14` | `2fdcb8ca903e` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs` | `b78133b650bb` | `729ddd570146` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/SystemDatabaseTests.cs` | `ae71d063d63a` | `d20af6d58fc9` | REPLACE base bytes |
+| `tests/integration/Hasm.Database.IntegrationTests/WarehouseTests.cs` | `8e5606065186` | `4d0365f88225` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs` | `39cf1d9a9de8` | `990995aeaba8` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/CashPresetRoleTests.cs` | `19d6a7a3d2d6` | `0d7af2dfccb4` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/ChequeRepresentOutgoingSchemaTests.cs` | `(absent)` | `853ab6be369e` | new file |
+| `tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs` | `d9d0e770ad3d` | `87a54024c1ae` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs` | `079e8dae1433` | `de9ecd0875b6` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/MigrationAnalystPresetTests.cs` | `(absent)` | `d7f1aa150032` | new file |
+| `tests/unit/Hasm.Infrastructure.Tests/MigrationEvidenceSchemaTests.cs` | `(absent)` | `01b1411f6473` | new file |
+| `tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs` | `98950bf06f55` | `8d27005b3f39` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/MigrationStageColumnUpdatePinTests.cs` | `(absent)` | `e869b147ff0f` | new file |
+| `tests/unit/Hasm.Infrastructure.Tests/MigrationStagePersistenceSchemaTests.cs` | `(absent)` | `a0908405a7a6` | new file |
+| `tests/unit/Hasm.Infrastructure.Tests/MigrationTriggerSwitchAllowlistTests.cs` | `da14759400a6` | `57868e5a8ecc` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs` | `07facfc1888c` | `094045489963` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/RetentionExecutorTests.cs` | `a1c138b7329c` | `54e880bcc95e` | REPLACE base bytes |
+| `tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs` | `22bf3ccf0d41` | `75236eac1eaa` | REPLACE base bytes |
+| `tools/schema/company-0024-attachments.cjs` | `f67e62218424` | `ee3c1ed8d92a` | REPLACE base bytes |
+| `tools/schema/company-0028-commercial.cjs` | `84ca6d84d6ce` | `84ca6d84d6ce` | REPLACE base bytes |
+| `tools/schema/company-0030-document-links.cjs` | `cdfc3ffa508e` | `cdfc3ffa508e` | REPLACE base bytes |
+| `tools/schema/company-0046-purchase-foundation.cjs` | `06725d614ff3` | `06725d614ff3` | REPLACE base bytes |
+| `tools/schema/company-0067-receipt-valuation.cjs` | `f168782ffa15` | `f168782ffa15` | REPLACE base bytes |
+| `tools/schema/company-0071-cheque-register.cjs` | `530fbba13c78` | `c76e8338d85a` | REPLACE base bytes |
+| `tools/schema/company-0073-recurring-run-ledger.cjs` | `6fdbc2ec5f16` | `6fdbc2ec5f16` | REPLACE base bytes |
+| `tools/schema/company-0083-migration-stage.cjs` | `(absent)` | `8be926d8ffec` | new file |
+| `tools/schema/company-0084-migration-evidence.cjs` | `(absent)` | `44d1aedfb622` | new file |
+| `tools/schema/company-0085-cheque-represent-outgoing-states.cjs` | `(absent)` | `bda730180740` | new file |
+| `tools/schema/lib-b6-generator.cjs` | `c2d8b5d59a02` | `c2d8b5d59a02` | REPLACE base bytes |
+| `tools/schema/system-0049-migration-analyst-preset.cjs` | `(absent)` | `eb3c92d01aea` | new file |
+
+## 3. Owner decisions required
+- **Decision T2 (this request):** exact-hash authorization of the section 4 bytes (recommended yes, after the Cloud PG run of section 1 is recorded as `FULL SUITE PASS` with the harness total 3994 on `2e1233cef2da0b7d1ecff3f8f692cea363de95f0`). Apply nothing before that record exists; apply as one batch with the dev base.
+- **Decision G (separate, section 3b):** the MigrationGuard `pg_advisory_xact_lock` line, with two exact options.
+
+## 3a. Separation and conditions (none waived)
+- **NOT authorized by this request, SEPARATE items:** (1) the `pg_advisory_xact_lock` guard line: see section 3b (0083 cannot load without it; the validated tree contains it); (2) the snapshot-persistence migration request (`claude/lbm-n2n3`); (3) the system renumbering proposal (0049 preset, then 0050 DR stores, 0051 session revoke reason) and system 0050 to 0055 generally; (4) the Trial counter candidate (provisional 0086, D-569 gated, never activated, not in this tree).
+- **Conditions:** do not apply or merge anything if any validation above fails; any byte change needs a new request; no production activation (all new tables are INERT: nothing writes them in production, the re-presentation setting starts empty and means disabled, no runtime UPDATE/DELETE/TRUNCATE); no posting, journal entry, receivable, payable or bank effect; D-214 and D-569 unchanged; the licensing 0055 trust-on-first-use is not touched; system 0049 grants the preset to nobody.
+- This request authorizes bytes only. Launching Local workers or the dev base is a separate decision of the owner through the runtime.
+
+## 3b. SEPARATE, NOT authorized: the MigrationGuard `pg_advisory_xact_lock` item (Decision G)
+**What it is.** One entry in `MigrationGuard.AllowedSystemFunctions` (`src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs`, the set starting near line 96; the new entry is the line at about 98), one paragraph in `docs/MIGRATION-GUARD.md` and the pinned tests in `MigrationGuardTests.cs`. Company 0083 calls `PERFORM pg_advisory_xact_lock(-9005555585014814909);` twice (lines 138 and 271 of the 0083 SQL) to serialize stage creation against profile version insertion. **Company 0083 cannot load without the entry**: the guard refuses every `pg_` name that is not on the list. The validated tree contains the line; the patch is `0083-guard-advisory-lock.patch` (hash in section 4a). The entry is a protected guard change and is NOT covered by Decision T2.
+
+**Independent review finding L5 (Opus, record `docs/review-records/tail-0083-0085-0049-review-2026-12-16.md` on `origin/feature/batch-1-2-cloud`; Low).** The allowlist admits `pg_advisory_xact_lock` with ANY argument list (including the `int4,int4` overload) anywhere in a migration, while `docs/MIGRATION-GUARD.md` says `(<bigint>)`. Assessment: the entry is sound (exact-name match keeps `_shared`, `pg_try_*` and session-level forms refused; quoted, qualified or uncalled uses refused; a transaction-scoped advisory lock changes no data or catalog and is released at commit or rollback; the only risk is blocking, never corruption). Recommendation: narrow the check to exactly one bigint argument OR align the documentation. The two exact options below are EXTRA patches against `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` (apply AFTER the validated tree, which already contains the entry); they are NOT part of the validated tree and are **NOT VALIDATED: no PostgreSQL run covers them** (they touch no SQL and no database behaviour; the author ran only unit tests for option A, see below). Choose at most one; choosing neither leaves the validated tree (entry with any arguments, documentation saying bigint) as is, which the reviewer rated Low.
+
+- **Option A (narrowed guard, recommended).** After the existing name check, a call of `pg_advisory_xact_lock` must be followed by exactly one integer literal (optionally negative, 1 to 19 digits): regex `\A\s*\(\s*-?\d{1,19}\s*\)` on the scanned text right after the name (new private `SingleBigintArgument()` in `MigrationGuard.cs`); otherwise refused with the message "calls pg_advisory_xact_lock with something other than exactly one integer literal (a single bigint key)". Two arguments, an expression (`hashtextextended(...)`), a cast, a column, a decimal, 20 digits, or no argument are refused; the two real uses in 0083 (a negative 19-digit literal) are accepted. `docs/MIGRATION-GUARD.md` is clarified accordingly. Tests added in `MigrationGuardTests.cs`: a theory of 8 refused forms and a theory of 3 accepted forms. Patch: `guard-option-A-narrow-single-bigint.patch` (3 files, +26/-1). Author-run unit evidence on `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` + option A: build 0 errors; filtered run (MigrationGuard, MigrationStage, MigrationEvidence, ChequeRepresent, MigrationAnalyst, MigrationTriggerSwitch, CompanySchema) 448 passed, 0 failed (includes the existing test that scans every real migration, so 0083 still passes the narrowed guard). The full unit project with option A was NOT run. A byte change of `MigrationGuard.cs`, the doc and the test file means a new hash, not the section 4a reference hash.
+- **Option B (documentation aligned to the matcher).** Only `docs/MIGRATION-GUARD.md` changes: the entry is described as `pg_advisory_xact_lock(...)` and the text says that the guard matches the NAME of a plain call and does not inspect the arguments (the bigint form and the `int4,int4` overload; the only use is 0083 with one bigint literal). No code or test change. Patch: `guard-option-B-docs-aligned.patch` (1 file, 2 lines changed). Not validated beyond `git apply --check` on `2e1233cef2da0b7d1ecff3f8f692cea363de95f0`.
+
+Hashes of the two option patches (reference, NOT authorized, not in the `hashes` block; `git apply --check` succeeded on `2e1233cef2da0b7d1ecff3f8f692cea363de95f0` for both by the author):
+```
+923eab4c4f44de9d2f457ef5e8c6268ded4656a42abf605921f2833e8a1b856a  6946  docs/strategy/mig/final/tail2/patches/guard-option-A-narrow-single-bigint.patch
+3ea82dadf5f71f2ac2116abf9e692a9dcb57347ed336cf7629e36ff6a2d6c74e  2723  docs/strategy/mig/final/tail2/patches/guard-option-B-docs-aligned.patch
+```
+
+## 4. Machine-checked hashes
+Patches (docs branch `claude/mig-tail2`, directory `docs/strategy/mig/final/tail2/patches/`; the v1 patches under `tail1/patches/` are superseded) then the final tree bytes per `commit:path` at `2e1233cef2da0b7d1ecff3f8f692cea363de95f0`. Apply order of the patches on `838cf953`: 0083-protected-change, 0083-guard-advisory-lock (SEPARATE item, section 4a), 0083-pins-and-tests, 0084-protected-change, 0084-pins-and-tests, 0085-cheque-b-and-system-0049-combined.
+```hashes
+c0c037bea65bc0922faf22080a48e88dc38c700c182815e787ca18c2d9978664  78784  docs/strategy/mig/final/tail2/patches/0083-protected-change.patch
+2751d14b34b228d286e35781fe2d9464e34cb654004bef6a4d5e7e8a92bb2889  94595  docs/strategy/mig/final/tail2/patches/0083-pins-and-tests.patch
+a87bdbc77739c8b48db8a1041d3f1760551edacb2a0e2c48962d8df320e45943  50855  docs/strategy/mig/final/tail2/patches/0084-protected-change.patch
+2878abd0ecd66e97bf7fe102370350274d340bf42c4110b0a51b00518850b365  72430  docs/strategy/mig/final/tail2/patches/0084-pins-and-tests.patch
+083db92fa59e83e702f0f5eefc27ebbe060a127c8413ccf25bf88f9ba42571d3  197672  docs/strategy/mig/final/tail2/patches/0085-cheque-b-and-system-0049-combined.patch
+555976e6e2c78406d6be8761db7624cd3cfe9f3df8f01e69285c3c0b3b4f14db  85729  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:.github/workflows/backend.yml
+814f0d3ea760fb120a977953bde3b77ba18507efdb0348d86cdae58140068fc4  33021  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:docs/api-reference/permissions.md
+efd65dff09a6e8462fd651a75ff8a311d06779f3fa0ce60147da61afab2bcbc5  73166  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs
+9dc24fa3d0dec60cafdf1bbe3b849bff3d09516417e2e1d5bb41472f9205bd1e  56961  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/Backup/RetentionService.cs
+ef59f5834155eece84870ba6faed577010e7786b0269fe281d1f04209ebb529e  55740  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs
+19bc95a2f8cd52ee6e22fba65ee5453ea94b7ada8552d32ca30906db190eb25c  8373  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ChequeRepresentOutgoing.cs
+6c22881673149d1c5d33883746571978deb3e955a10e4909f05aedfb4a97152c  6092  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.MigrationEvidence.cs
+6b9af895a99b5cd283c49b22418bf92d7ba9205933f2d0ae453daa7ed5de40a7  13634  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.MigrationStage.cs
+562b89295ed5409ba2cb894d5a7c87f8e1e5bd81fd71fbd2476805be53619a53  7443  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs
+6d4fd67f7d061e548fbc7b842b15c5d7b869a37d61caed470ee9a02ebec15f1b  24736  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0083_company_migration_stage.sql
+359d27818c9f97025f054ba5a2b9107d5301ff07f7aca96902c355f2645b73db  11900  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql
+4b80af97a8daccc4c01fddcf29b389b68218db8fc3198a4640e68c946301f72a  19780  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0085_company_cheque_represent_outgoing_states.sql
+d6c1c5eb4d9f1d09a09ce10b303a749d08cf33eb664c91c96651a9a903ee2164  3471  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs
+d9bb05d520e2f93798ef50b49ac509f5df4e59cbed06e60ddedfc0de59df1bba  5914  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedFunctionReplacements.cs
+bc5610e53e59ce19f79c473e6ac9944a078665fc5aaef50b1bf55b96be1a95ae  9472  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs
+0b288b1ebbe1ea33a98082f72be0e6d348c2231714c88c947cbb73a491316a43  2108  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/0049_migration_analyst_preset.sql
+2bc4c8f1b582d6e3acdeff6e37faaa980260eb6bc32fce0d583becd6d2969e17  44205  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/AccessApiTests.cs
+031c246722647764ed17b2db91961067a0d69ae1d07d7fdfff4702ff51bd1b32  64258  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/AccessDatabaseTests.cs
+44ff76261a1c13cb7cf4e56f59fbbb9570334939d278c74d48e6d89e79d75c04  40526  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/BranchTests.cs
+13a869a8ab4612d2181ee1f1be2699792a2824e6b6dd471d356f8c2c1664dae9  29486  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/CashPresetRolesTests.cs
+f323c8411b6bbeb11d91d9e87aeaa05577339346ecc1df82cd166d6f47d8bc7d  43229  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/ChartTests.cs
+b2cbbe80e77eb99ed86f7a0e59e65c1b715dce3569c073cbbad651cd3e867801  29868  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/ChequeRegisterTests.cs
+bf7d59afbf05c157d50d94cb7e0c9d7b2f8de4b36695ffd49beb68eeb37968ec  33953  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/ChequeRepresentOutgoingTests.cs
+7ec0e8fb6b5298cbd877be257748159c6afd4dd08c4ae3c31e05bebdf3348c4b  8012  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
+5162afe7d88780c92116eb81124c9c9d52cf7f54d035a06445b90097572a2a28  26019  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/CommercialDocumentCloserPresetTests.cs
+6be623879ed081244388732426ab0cd51024239839e5600341542c03f19df3c0  41192  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs
+22980deb4ae82795303a8dfd5defc9eb32f1774d8366153b90b68e5c08c9681d  19070  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/CompanyProvisioningTests.cs
+f588af8132504511bada226afc0d475c6d18ea065ca375a606eed35e549196b7  48001  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeIsolationTests.cs
+1e729338042921b9ee49eae397c4c35eb8aaa5f744a5a543241a6053553624f2  27096  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/CompanyRuntimeTests.cs
+cb86ef07c486fc8d3a1144489f8cfce7ad76dab70a376b6c80845d292da1ce3b  50667  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/ExecutionIntegrityTests.cs
+a3596ca2934943a759203e6416c0771f5ef39433656755366c14218d27ed31ec  59357  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/FiscalTests.cs
+8b581b7d909dc13437f84140cd67cf7679f95b3dd9f684acc0ad50b38c275457  24646  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs
+0a0c0f11465c0dffccb847e78fdcd2720defb18089427d423a34778724923ce6  33024  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs
+2fdcb8ca903efcd893b64e2793326bd7692b4cdad250a21d5f36b163c6fb05aa  20091  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs
+729ddd5701465169b18527dd1c0a2f5fcf95ea0e53e22cdbb9c9795da936f98d  45285  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs
+d20af6d58fc9d5a91c22ca7155c194941e14445dc91e2c9e2fc6e8494a90b88b  7078  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/SystemDatabaseTests.cs
+4d0365f88225fe8999cfc790f349cf58cd2bfca5e067cc9b84f57fd8e7358640  21994  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/integration/Hasm.Database.IntegrationTests/WarehouseTests.cs
+990995aeaba8372afd191a72dcb51c5cd0ffa073553c6cf29be106a4ac80e914  22612  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/AccessModelTests.cs
+0d7af2dfccb4d4d586a36d6ad01718e7e0eb27932caca2c1fd8fae60d886bf69  4959  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/CashPresetRoleTests.cs
+853ab6be369e7d5e4a0779a08387668a8b0156928a9ef5a9536db27a9c69b185  20217  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/ChequeRepresentOutgoingSchemaTests.cs
+87a54024c1aeb48e194e5699cb09026d66c10808864001301859d61c9a286018  39416  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/CompanyConfigurationUnitTests.cs
+de9ecd0875b672e38e079e9b30f2583518dae10f8de60fb9c26f6307d78964da  2957  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/CompanySchemaTests.cs
+d7f1aa1500320b995b615fd97c2c7f119c732bc4b26f6e98b2f0b42c299088a2  3037  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/MigrationAnalystPresetTests.cs
+01b1411f64736779b09dc588794715ceb430143e55ae9f3b6fec68e50acfd43e  7788  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/MigrationEvidenceSchemaTests.cs
+8d27005b3f39c417be6a63830c91ad7d26344079b7a17ebbb76a381484a4b8cc  56120  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+e869b147ff0fcec55d70060b5708d27d5399857d8a6114861764182d2e3c5168  2346  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/MigrationStageColumnUpdatePinTests.cs
+a0908405a7a62be11f50b074cbea3bfa6fe58cd31593f56b82bb7d5eef08ebce  21815  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/MigrationStagePersistenceSchemaTests.cs
+57868e5a8eccec9eced89fa869ed239a82447439723ffe6be9046a31fcb1c41d  11007  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/MigrationTriggerSwitchAllowlistTests.cs
+09404548996356563f9118ea2896e562c7831d639b969ceb04322e69b9409a74  17943  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/PrivilegedAccessTests.cs
+54e880bcc95e252d3b8986aa8d130d1eebe97f5387501be7ab57fc697229192c  41171  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/RetentionExecutorTests.cs
+75236eac1eaac6b9fd1023e2d66fb369bc76863b969b7eca206ebad6730c8f88  16419  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs
+ee3c1ed8d92a349decebfeda14ad0bc2c96efca7f45150e3e66f600ce27cc270  11329  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0024-attachments.cjs
+84ca6d84d6ce2b5ecaee30da025b8ef6badbf8a29d281df3f5600512336c582d  20418  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0028-commercial.cjs
+cdfc3ffa508ea9bf4cd36a1b99e265f7f221232b45231a0532f57598c217fa72  16212  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0030-document-links.cjs
+06725d614ff3b8f0a4a444d4b9e6f8920929fbaebaa75190cf95e186d462b330  21970  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0046-purchase-foundation.cjs
+f168782ffa1547f3e64ac2f835b69e63ce4b3d910d0e9b09da479772c2a78b2c  34952  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0067-receipt-valuation.cjs
+c76e8338d85a0fde93b08c1b9b3717206d060c3e44218acd8d0f18d473f52567  24845  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0071-cheque-register.cjs
+6fdbc2ec5f167077857025fcb0362794486d0fc135334ac5804504d4c0ea2266  6885  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0073-recurring-run-ledger.cjs
+8be926d8ffecc522cf3b427e69b72c768fed6425779599dbeb0a807a018248c0  28879  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0083-migration-stage.cjs
+44d1aedfb622539737baadb73f98e9bf292dbd84dc021a7374970f4b5e2deb00  14406  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0084-migration-evidence.cjs
+bda73018074046761df25d969cae706e979eebf726fb577b6a7de439b82579ae  22977  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/company-0085-cheque-represent-outgoing-states.cjs
+c2d8b5d59a0214c096a29d128baf4531e708be71b51a60059117a0f710e98ee8  5953  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/lib-b6-generator.cjs
+eb3c92d01aea14aea05ad7abc8ecc7423779cca5368b4309698f6ffb539e1ba2  5441  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:tools/schema/system-0049-migration-analyst-preset.cjs
+```
+
+Superseded v1 bytes (verifiable so nobody authorizes them by mistake; every one of them is VOID):
+```void-hashes
+ea24845ef191045eee32c8082e125405eb982449b9ae61f2fabf6b1d25d5455d  85530  2110aa829a1f0b7afdf7c2c054d57042b38b91f3:.github/workflows/backend.yml
+cdaaa81552b6db9ded7ef3da5e40fb71d22471e0eeec10c25410c0677df6b6b0  6324  923cfbb52f1c5dea5726152d4844df347e8b77f7:docs/strategy/mig/final/tail1/patches/0000-generator-exclusions-0076-0079.patch
+30e706ca53b75041fa20d4c843305c5643b3aeda8be163580f5fdaa536ab3c94  78784  923cfbb52f1c5dea5726152d4844df347e8b77f7:docs/strategy/mig/final/tail1/patches/0083-protected-change.patch
+25bc5e1c4a3788b0670acef037b5cd6cf65da95ea2d142595b46987509c1e5f1  52155  923cfbb52f1c5dea5726152d4844df347e8b77f7:docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
+2cab5850cb904b4a07dc9c3da35d50dbb266b309d906098395c5312518b36851  197814  923cfbb52f1c5dea5726152d4844df347e8b77f7:docs/strategy/mig/final/tail1/patches/0085-cheque-b-and-system-0049-combined.patch
+```
+
+## 4a. Reference only, NOT authorized here (separate guard item, Decision G)
+`06227655bf7ec57daa97e34b9be29984e95551f6a33f3d035c4e58f46fb643ec  33707  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs`
+`1e251766377672859fc8e6c542a59eccd4e0f99e78f17d6b496f7978bfddd292  35804  2e1233cef2da0b7d1ecff3f8f692cea363de95f0:docs/MIGRATION-GUARD.md`
+`f68914d9bb6686750fbcb1fb2e4bb247b98ae3aa1a3ef6325edde3fa3f62ad6c  11182  docs/strategy/mig/final/tail2/patches/0083-guard-advisory-lock.patch` (byte-identical to the v1 guard patch)
+
+## 5. Findings carried (listed, NOT fixed here: they are text inside hashed bytes; fixing them is a byte change and needs a new request)
+- **L5** (guard allows any arguments): see section 3b, options A and B.
+- **L6** (inert follow-up): after a re-presentation `ChequeReadService.cs:108` lists only the 0071 log and `ChequeRegisterService.cs:138` writes the 0071 log, which 0085 then refuses; the footprint fact counts rows only. Inert today (setting SELECT-only, empty means disabled); track in the wiring slice.
+- **D1** (delta review, Low, comment text): the 0085 header and DESIGN.md do not yet record that a later cheque-identity migration must rebuild register guard `f_35a92cd5` on the 0085 body.
+- **D2** (delta review, Low, comment text): `ApprovedFunctionReplacements.cs:37` says `f_1f597df0` checks setting, cap and reason; the reason is enforced by CHECK `k_085240f3`.
+- NOT VERIFIED by the author: the PostgreSQL run of the reconciled tree (queued), hosted CI, `ci-guard`, Windows or native behaviour (none involved), the owner's statement behind section 0, the Opus reviewers' own command runs.

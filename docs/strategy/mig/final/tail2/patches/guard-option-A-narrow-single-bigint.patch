@@ -1,0 +1,66 @@
+diff --git a/docs/MIGRATION-GUARD.md b/docs/MIGRATION-GUARD.md
+index cfb9ac6d2..5a745c717 100644
+--- a/docs/MIGRATION-GUARD.md
++++ b/docs/MIGRATION-GUARD.md
+@@ -26,7 +26,7 @@ SQL the lexer cannot read unambiguously is refused: an unterminated construct; a
+ - **System names (default-deny).** Every name that starts with `pg_` is refused wherever it stands in the read text (code, function bodies, string literals), quoted or not, qualified or not: the catalogs (`pg_trigger`, `pg_proc`, ...), the schemas `pg_catalog` and `pg_temp`, and every system function. This is what closes catalog writes through an auto-updatable view (`CREATE VIEW v AS SELECT * FROM pg_trigger; UPDATE v ...`): the view cannot be defined. **No catalog relation is ever allowed**, for reading either. The only exceptions are plain calls (unquoted, unqualified, followed by `(`) of the read-only built-in functions in `MigrationGuard.AllowedSystemFunctions`, pinned by a test:
+   - `pg_current_xact_id()`: the id of the current transaction. The plan-execution migration of Phase 3.8D (PR 48) binds rows to the transaction that wrote them with it (10 uses). It reads only.
+   - `pg_has_role(...)`: a role-membership test, needed by the planned TOTP trigger. It reads only.
+-  - `pg_advisory_xact_lock(<bigint>)`: the TRANSACTION-scoped advisory lock (released at commit or rollback; it changes no data and no catalog). Company migration 0083 (migration stage persistence) serialises stage creation against profile version insertion with it, where no row exists to lock. The session-level `pg_advisory_lock*`, the `_shared` and the `pg_try_*` forms stay refused.
++  - `pg_advisory_xact_lock(<bigint literal>)`: the TRANSACTION-scoped advisory lock (released at commit or rollback; it changes no data and no catalog). Company migration 0083 (migration stage persistence) serialises stage creation against profile version insertion with it, where no row exists to lock. The check accepts exactly ONE integer literal as the argument (optionally negative, at most 19 digits); two arguments (the int4,int4 overload), an expression, a cast, a column or no argument are refused. The session-level `pg_advisory_lock*`, the `_shared` and the `pg_try_*` forms stay refused.
+ 
+   The bare prefix `pg_` with nothing after it is not a name and is accepted: system migration 0001 uses the pattern `'^pg_'` to keep company database names out of the reserved prefix. Adding a function to the list is a change of the guard and follows the same reviewed procedure as an allowlist entry; a catalog relation is never added.
+ - Names are compared part by part (schema, name), never as one dotted string, so a quoted name that contains a dot is not confused with a qualified name.
+diff --git a/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs b/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
+index 2364090de..67d06626c 100644
+--- a/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
++++ b/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
+@@ -88,6 +88,11 @@ public static partial class MigrationGuard
+     [GeneratedRegex(@"\bpg_\w+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+     private static partial Regex SystemName();
+ 
++    // The call of pg_advisory_xact_lock must pass exactly ONE integer literal (a bigint key, optionally negative): the text right after the name is "(", the literal, ")".
++    // Two arguments (the int4,int4 overload), an expression, a column, a cast or an empty list do not match and are refused.
++    [GeneratedRegex(@"\A\s*\(\s*-?\d{1,19}\s*\)", RegexOptions.CultureInvariant)]
++    private static partial Regex SingleBigintArgument();
++
+     /// <summary>
+     /// The ONLY "pg_" names a migration may mention, each as an unquoted, unqualified function call "name(". Read-only built-in
+     /// functions that the queued migrations need; no catalog relation is ever listed, so no view or statement can be built on one.
+@@ -239,6 +244,8 @@ public static partial class MigrationGuard
+             var called = lexed.Scan.AsSpan(m.Index + m.Length).TrimStart().StartsWith("(");
+             if (quoted || qualified || !called || !AllowedSystemFunctions.Contains(m.Value.ToLowerInvariant()))
+                 return Refuse($"mentions the system name {m.Value} (every name starting with pg_ is refused, in code and in strings alike, except a plain call of: {string.Join(", ", AllowedSystemFunctions.Order(StringComparer.Ordinal))}); not allowed.");
++            if (m.Value.Equals("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase) && !SingleBigintArgument().IsMatch(lexed.Scan.Substring(m.Index + m.Length)))
++                return Refuse($"calls {m.Value} with something other than exactly one integer literal (a single bigint key); not allowed.");
+         }
+         if (CopyOrMerge().IsMatch(lexed.Code))
+             return Refuse("contains COPY or MERGE (bulk or conditional data changes, including deletion and file access, that the guard does not judge); not allowed.");
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+index 111941840..3b61698fb 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+@@ -362,6 +362,23 @@ public class MigrationGuardTests
+     [InlineData("-- reads pg_trigger? no: this is a comment\nSELECT 1; /* pg_catalog.pg_proc */")]
+     public void The_allowed_system_functions_are_accepted_as_plain_calls_and_comments_do_not_count(string sql) => P(sql);
+ 
++    [Theory]
++    [InlineData("SELECT pg_advisory_xact_lock(1, 2);")]                                            // the int4,int4 overload
++    [InlineData("SELECT pg_advisory_xact_lock();")]
++    [InlineData("SELECT pg_advisory_xact_lock(hashtextextended('x', 0));")]                        // an expression, not a literal
++    [InlineData("SELECT pg_advisory_xact_lock(1::bigint);")]
++    [InlineData("SELECT pg_advisory_xact_lock(a) FROM t;")]
++    [InlineData("SELECT pg_advisory_xact_lock(1.5);")]
++    [InlineData("SELECT pg_advisory_xact_lock(1 + 1);")]
++    [InlineData("SELECT pg_advisory_xact_lock(12345678901234567890);")]                            // 20 digits: not a bigint literal
++    public void The_advisory_transaction_lock_is_accepted_only_with_exactly_one_integer_literal(string sql) => Assert.Contains("single bigint", Refused(sql));
++
++    [Theory]
++    [InlineData("SELECT pg_advisory_xact_lock(1);")]
++    [InlineData("SELECT pg_advisory_xact_lock ( -9005555585014814909 );")]
++    [InlineData("SELECT PG_ADVISORY_XACT_LOCK(9223372036854775807);")]
++    public void The_advisory_transaction_lock_with_one_integer_literal_is_accepted(string sql) => P(sql);
++
+     [Fact]
+     public void The_list_of_allowed_system_functions_is_pinned_and_no_existing_migration_mentions_a_system_name()
+     {
