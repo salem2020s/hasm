@@ -204,14 +204,23 @@ public class MasterRecurringEditClaimTests
     {
         var store = new InMemoryRecurringTemplateStore(_clock); var runs = new TplRunStore(_clock);
         RecurringTemplateService? svc = null; Task<ConfigResult<RecurringRunClaim>>? racing = null; Guid tid = Guid.Empty; long revisionSeenByClaim = -1;
-        var hooked = new HookRunStore(runs, () => { if (racing is null && tid != Guid.Empty) racing = Task.Run(() => svc!.ClaimAsync(_actor, _company, tid, 0, Today)); return Task.CompletedTask; },
-            () => revisionSeenByClaim = store.GetAsync(tid, default).Result!.Revision);
+        bool claimReachedLedgerInsideEdit = false, insideEdit = false;
+        var hooked = new HookRunStore(runs, async () =>
+        {
+            if (racing is not null || tid == Guid.Empty) return;
+            insideEdit = true;
+            racing = svc!.ClaimAsync(_actor, _company, tid, 0, Today);   // started synchronously: it runs until it must wait for the template lock
+            for (var i = 0; i < 50; i++) await Task.Yield();             // bounded yields, not a time window: a non-excluding implementation reaches the ledger synchronously
+            claimReachedLedgerInsideEdit = revisionSeenByClaim != -1;
+            insideEdit = false;
+        }, () => revisionSeenByClaim = store.GetAsync(tid, default).Result!.Revision);
         svc = new RecurringTemplateService(store, hooked, new RecurringTemplateGate(true), _clock);
         var t = (await svc.CreateAsync(_actor, RecurringTemplateServiceTests.Req(new DateOnly(2026, 10, 1)))).Value!; tid = t.Id;
 
         // the edit's ledger read (inside its lock, after the boundary check) starts a claim on another thread; whatever the scheduling, the claim may only reach the ledger after the edit committed
         var edit = await svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(null, "payload-2"));
         Assert.True(edit.IsOk);
+        Assert.False(claimReachedLedgerInsideEdit, "the claim must not reach the ledger between the boundary check and the replace");
         var claim = await racing!;
         Assert.True(claim.IsOk && claim.Value!.Created);
         Assert.Equal(2, revisionSeenByClaim);   // the claim reached the ledger strictly after the replace committed (no timing window involved)
