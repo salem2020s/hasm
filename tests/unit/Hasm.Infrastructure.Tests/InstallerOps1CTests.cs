@@ -23,10 +23,18 @@ public sealed class InstallerOps1CTests
     private sealed class Files : IInstallConfigFiles
     {
         public readonly Dictionary<string, byte[]> Store = new(StringComparer.OrdinalIgnoreCase);
-        public bool FailRead, CorruptWrite, FailDelete, ThrowAfterCreate;
+        public bool FailRead, CorruptWrite, FailDelete, ThrowAfterCreate, ThrowUnknown, RaceForeign;
+        public int ExistsCalls;
         public readonly List<string> Log = [];
-        public bool Exists(string p) => Store.ContainsKey(p);
-        public void CreateNew(string p, byte[] b) { if (Store.ContainsKey(p)) throw new IOException("exists"); Store[p] = CorruptWrite ? [.. b.Take(b.Length - 3)] : b; Log.Add("create"); if (ThrowAfterCreate) throw new IOException("disk full"); }
+        public bool Exists(string p) { ExistsCalls++; var r = Store.ContainsKey(p); if (RaceForeign && ExistsCalls == 1) Store[p] = [9, 9, 9]; return r; }      // RaceForeign: a foreign file appears right AFTER the pre-check answered "absent"
+        public InstallCreateOutcome CreateNew(string p, byte[] b)
+        {
+            if (Store.ContainsKey(p)) return InstallCreateOutcome.AlreadyExisted;
+            if (ThrowUnknown) throw new IOException("unknown failure");
+            Store[p] = CorruptWrite ? [.. b.Take(b.Length - 3)] : b; Log.Add("create");
+            if (ThrowAfterCreate) throw new InstallPartialCreateException("disk full");
+            return InstallCreateOutcome.Created;
+        }
         public byte[]? ReadAll(string p) => FailRead ? throw new IOException("read") : Store.GetValueOrDefault(p);
         public void Delete(string p) { if (FailDelete) throw new IOException("delete"); Store.Remove(p); Log.Add("delete"); }
     }
@@ -125,6 +133,33 @@ public sealed class InstallerOps1CTests
     }
 
     [Fact]
+    public void M1_a_foreign_file_that_appears_between_the_check_and_the_create_is_never_deleted()
+    {
+        var f = new Files { RaceForeign = true };
+        var r = InstallConfigurator.Apply(Layout, Req(), Passing(), f);
+        Assert.Equal("settings_exists", r.Code); Assert.Equal([(byte)9, 9, 9], f.Store.Values.Single()); Assert.DoesNotContain("delete", f.Log);
+        // an unknown failure with a file present (ownership not proven): kept and reported with its path
+        var g = new Files { ThrowUnknown = true, RaceForeign = true };
+        g.ExistsCalls = 1;                                      // the pre-check passes (absent), then the foreign file exists when the unknown failure is investigated
+        g.Store[Layout.ConfigDir + @"\hasm.settings.json"] = [7];
+        var gr = InstallConfigurator.Apply(Layout, Req(), Passing(), g);
+        Assert.Equal("settings_exists", gr.Code); Assert.Equal([(byte)7], g.Store.Values.Single());
+        // unknown failure, file visible only afterwards: never deleted, named
+        var h = new HookFiles();
+        var hr = InstallConfigurator.Apply(Layout, Req(), Passing(), h);
+        Assert.Equal("settings_write_failed_rollback_failed", hr.Code); Assert.Equal(Layout.ConfigDir + @"\hasm.settings.json", hr.CreatedPath); Assert.Single(h.Store); Assert.False(h.Deleted);
+    }
+
+    private sealed class HookFiles : IInstallConfigFiles
+    {
+        public readonly Dictionary<string, byte[]> Store = new(StringComparer.OrdinalIgnoreCase); public bool Deleted; private int calls;
+        public bool Exists(string p) => ++calls > 1 && Store.ContainsKey(p);
+        public InstallCreateOutcome CreateNew(string p, byte[] b) { Store[p] = [5]; throw new IOException("unknown (a foreign process may have created it)"); }
+        public byte[]? ReadAll(string p) => null;
+        public void Delete(string p) { Deleted = true; Store.Remove(p); }
+    }
+
+    [Fact]
     public void L2_a_denied_rollback_removal_reports_the_left_over_file()
     {
         var f = new Files(); f.Store[@"C:\elsewhere\x.json"] = [1];
@@ -147,13 +182,28 @@ public sealed class InstallerOps1CTests
         Assert.Equal("uninstall_recheck_refused", res.Code); Assert.Contains(Layout.ProgramRoot + @"\backend\lib\a.dll", fs.Files);
     }
 
+    [Fact]
+    public void L_b_an_ancestor_junction_or_an_unknown_fact_at_execution_refuses_and_removes_nothing_further()
+    {
+        foreach (var mode in new[] { "ancestor", "null" })
+        {
+            var (fs, entries) = ProgramTreeWithSentinels();
+            var plan = UninstallPlanner.Build(Layout, entries, false);
+            var target = Layout.ProgramRoot + @"\backend\lib\a.dll";
+            if (mode == "ancestor") fs.AncestorAt = target; else fs.NullAt = target;
+            var res = UninstallExecutor.Run(Layout, plan, fs);
+            Assert.Equal("uninstall_recheck_refused", res.Code); Assert.Contains(target, fs.Files);
+            Assert.Equal(7, fs.Files.Count(f => !f.StartsWith(Layout.ProgramRoot, StringComparison.OrdinalIgnoreCase)));
+        }
+    }
+
     // ---- C25
     private sealed class Fs : IUninstallOps
     {
         public readonly HashSet<string> Files = new(StringComparer.OrdinalIgnoreCase), Dirs = new(StringComparer.OrdinalIgnoreCase);
         public readonly List<string> Log = [];
-        public string? FailOn, ReparseAt;
-        public (bool?, bool?) ProbeReparse(string p) => (p == ReparseAt, false);
+        public string? FailOn, ReparseAt, AncestorAt, NullAt;
+        public (bool?, bool?) ProbeReparse(string p) => p == NullAt ? (null, false) : (p == ReparseAt, p == AncestorAt);
         public void StopService() => Log.Add("stop");
         public void UnregisterService() => Log.Add("unregister");
         public void DeleteFile(string p) { if (p == FailOn) throw new IOException("locked"); Files.Remove(p); Log.Add("f:" + p); }

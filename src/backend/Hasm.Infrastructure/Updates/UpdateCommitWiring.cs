@@ -102,7 +102,7 @@ public sealed class UpdateFileTrustInstaller(string trustFilePath) : IUpdateTrus
 public static class UpdateCommitWiring
 {
     public const string TrustFileKey = "Hasm:Update:TrustFile";
-    public const string TrustFileMissing = "trust_file_not_configured";
+    public const string TrustFileMissing = "trust_file_not_configured", TrustFileUnreadable = "trust_file_unreadable";
 
     public static UpdateCommitPorts Build(string stateDirectory, string? installedTrustFile, IUpdateAuditWriter? audit)
     {
@@ -111,7 +111,10 @@ public static class UpdateCommitWiring
         var first = journal.Read().Records.FirstOrDefault() ?? throw new UpdateApplyException("update_journal_empty");
         var id = first.Detail.Split(';')[0].Replace("id=", "", StringComparison.Ordinal);
         if (!UpdateWorkspace.IsSafeId(id)) throw new UpdateJournalException("journal_corrupt");
-        var installed = UpdateTrust.Parse(File.ReadAllBytes(installedTrustFile));
+        byte[] trustBytes;
+        try { trustBytes = File.ReadAllBytes(installedTrustFile); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new UpdateApplyException(TrustFileUnreadable); }        // L-c: ONLY this read maps to the code
+        var installed = UpdateTrust.Parse(trustBytes);
         var boundVersion = BoundVersion(journal, id);
         return new UpdateCommitPorts(installed, UpdateCandidateTrustFile.Read(Path.GetFullPath(stateDirectory), id, installed, boundVersion ?? "", BoundBuildDigest(journal)), new UpdateFileTrustInstaller(installedTrustFile), audit);
     }
@@ -141,10 +144,10 @@ public static class UpdateCommitWiring
     public static async Task<(UpdateCommitPorts? Ports, string? RefusalCode)> TryBuildAsync(string stateDirectory, string? installedTrustFile, IUpdateAuditWriter? audit, string operatorLogin)
     {
         try { return (Build(stateDirectory, installedTrustFile, audit), null); }
-        catch (Exception ex) when (ex is UpdatePackageException or UpdateApplyException or UpdateJournalException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is UpdatePackageException or UpdateApplyException or UpdateJournalException)
         {
             // R2: the same audited refusal for a missing trust configuration, an empty or unreadable journal and a corrupt journal; the code is the exception's fixed code, never a message or a path
-            var code = ex switch { UpdatePackageException p => p.Code, UpdateApplyException a => a.Code, UpdateJournalException j => j.Code, _ => "trust_file_unreadable" };
+            var code = ex switch { UpdatePackageException p => p.Code, UpdateApplyException a => a.Code, UpdateJournalException j => j.Code, _ => "update_commit_refused" };
             if (audit is not null)
             {
                 try { await audit.WriteAsync(UpdateAuditEvents.UpdateRefused, $"command=update-commit;by={operatorLogin};code={code}", CancellationToken.None); }

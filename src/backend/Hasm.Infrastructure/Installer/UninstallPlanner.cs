@@ -16,7 +16,7 @@ public sealed record UninstallPlan(bool Ok, string Code, IReadOnlyList<Uninstall
 /// <summary>
 /// CLOUD-OPS-1 C25 (E11, design sections 5 and 6): the safe-uninstall PLAN and its executor. Uninstall removes the PROGRAM tree and the service registration and nothing else: config, secrets, data, logs, every database, attachments, the key ring,
 /// licence/activation material and recovery material are preserved (listed in <see cref="UninstallPlan.Preserved"/> as proof). Every path goes through <see cref="PreservationRules.Decide"/> (Uninstall, Remove) when the plan is BUILT and again immediately before it
-/// is EXECUTED; any denial (a path in a preserved area, outside the layout, a reparse point on the leaf or an ancestor, unknown facts) refuses the WHOLE plan before anything is touched. Files go first, then directories deepest first, then the program root; the
+/// is EXECUTED; any denial (a path in a preserved area, outside the layout, a reparse point on the leaf or an ancestor, unknown facts) refuses the WHOLE plan at PLAN time, before anything is touched. At EXECUTION the executor re-checks each action with freshly probed facts and STOPS at the first refusal or failure: earlier program files (and the service) are then already removed, never preserved data. Files go first, then directories deepest first, then the program root; the
 /// service is stopped and unregistered before the files. There is no input that authorises removing preserved data. Running it on a real Windows host (service control, locked files, the program directory) is NOT VERIFIED.
 /// </summary>
 public static class UninstallPlanner

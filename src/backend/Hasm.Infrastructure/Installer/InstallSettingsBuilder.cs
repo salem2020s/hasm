@@ -92,11 +92,16 @@ public static partial class InstallSettingsBuilder
 public interface IInstallConfigFiles
 {
     bool Exists(string path);
-    /// <summary>Creates the file with create-new semantics (throws when anything exists there).</summary>
-    void CreateNew(string path, byte[] bytes);
+    /// <summary>Creates the file with create-new semantics. Returns <see cref="InstallCreateOutcome.AlreadyExisted"/> (nothing written, nothing of this run) when anything exists there. Throws <see cref="InstallPartialCreateException"/> ONLY when this call created the file and then failed (partial write, disk full): the positive proof of ownership. Any other exception leaves ownership UNKNOWN.</summary>
+    InstallCreateOutcome CreateNew(string path, byte[] bytes);
     byte[]? ReadAll(string path);
     void Delete(string path);
 }
+
+public enum InstallCreateOutcome { Created = 0, AlreadyExisted }
+
+/// <summary>Thrown by <see cref="IInstallConfigFiles.CreateNew"/> when this call created the file and then failed: the only signal that allows a rollback removal.</summary>
+public sealed class InstallPartialCreateException(string message) : IOException(message);
 
 public sealed record InstallConfigResult(bool Ok, string Code, string? CreatedPath);
 
@@ -122,13 +127,16 @@ public static class InstallConfigurator
         if (!decision.Allowed) return new(false, "path_" + decision.Code, null);
         if (files.Exists(path)) return new(false, "settings_exists", null);          // never overwritten
 
-        try { files.CreateNew(path, built.Bytes!); }
+        try
+        {
+            if (files.CreateNew(path, built.Bytes!) == InstallCreateOutcome.AlreadyExisted) return new(false, "settings_exists", null);      // lost a race: the file is someone else's and is never touched
+        }
+        catch (InstallPartialCreateException) { return Rollback(layout, files, path, "settings_write_failed"); }                               // positively ours
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // L1: the file was absent before this call (checked above); if it exists now, THIS run created it (partial write, disk full) and it is removed again
-            var partial = false;
-            try { partial = files.Exists(path); } catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { partial = true; }
-            return partial ? Rollback(layout, files, path, "settings_write_failed") : new(false, "settings_write_failed", null);
+            // M1: ownership is UNKNOWN (a foreign file may have appeared between the check and the create): never delete; if something is there, name it
+            bool there; try { there = files.Exists(path); } catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { there = true; }
+            return there ? new(false, "settings_write_failed_rollback_failed", path) : new(false, "settings_write_failed", null);
         }
 
         try

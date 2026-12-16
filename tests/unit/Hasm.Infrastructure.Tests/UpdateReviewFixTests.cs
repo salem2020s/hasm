@@ -202,6 +202,14 @@ public sealed class UpdateReviewFixTests : IDisposable
         var ev = Assert.Single(audit.Events); Assert.Contains("code=trust_file_unreadable", ev.Detail); Assert.DoesNotContain(dir, ev.Detail);
     }
 
+    [Fact]
+    public void L_c_only_the_trust_file_read_maps_to_trust_file_unreadable()
+    {
+        var src = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Updates", "UpdateCommitWiring.cs"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(src, "TrustFileUnreadable\\)").Count);                                        // thrown at exactly one place
+        Assert.Contains("when (ex is UpdatePackageException or UpdateApplyException or UpdateJournalException)", src);                          // no blanket IOException mapping in TryBuildAsync
+    }
+
     private sealed class RecordingAudit : IUpdateAuditWriter
     {
         public List<(short Type, string Detail)> Events { get; } = [];

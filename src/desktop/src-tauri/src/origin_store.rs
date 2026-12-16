@@ -18,11 +18,15 @@ fn temp_suffix(attempt: u32) -> String {
 /// Writes `bytes` to `target` atomically. The temporary file is created new (never overwrites a stranger's file; a name collision retries with a new suffix) and removed again on any failure.
 /// Where portable (Unix) the parent directory is flushed after the rename so the rename itself survives a power loss; on Windows the rename is durable through the file system journal.
 pub fn write_atomic(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_with(target, bytes, temp_suffix)
+}
+
+fn write_atomic_with(target: &Path, bytes: &[u8], suffix: impl Fn(u32) -> String) -> std::io::Result<()> {
     let dir = target.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "no parent"))?;
     let name = target.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "no file name"))?;
     for attempt in 0..8u32 {
         let mut tmp_name = name.to_os_string();
-        tmp_name.push(format!(".{}.tmp", temp_suffix(attempt)));
+        tmp_name.push(format!(".{}.tmp", suffix(attempt)));
         let tmp = dir.join(tmp_name);
         let mut f = match fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
             Ok(f) => f,
@@ -104,6 +108,24 @@ mod tests {
         write_atomic(&f, b"https://one.example.com").unwrap();
         assert_eq!(fs::read(&f).unwrap(), b"https://one.example.com");
         assert_eq!(fs::read(&stale).unwrap(), b"stranger");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_collision_on_the_first_candidate_name_retries_with_the_next_and_keeps_the_foreign_file() {
+        let d = scratch("collide");
+        let f = d.join("backend-origin.txt");
+        let first = d.join("backend-origin.txt.fixed-0.tmp");
+        fs::write(&first, b"stranger").unwrap();
+        write_atomic_with(&f, b"https://one.example.com", |attempt| format!("fixed-{attempt}")).unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"https://one.example.com");
+        assert_eq!(fs::read(&first).unwrap(), b"stranger", "the colliding foreign file is never removed or overwritten");
+        // every candidate taken: gives up with AlreadyExists and leaves the target alone
+        let g = d.join("other.txt");
+        fs::write(d.join("other.txt.same.tmp"), b"x").unwrap();
+        let e = write_atomic_with(&g, b"y", |_| "same".to_string()).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(!g.exists());
         let _ = fs::remove_dir_all(&d);
     }
 
