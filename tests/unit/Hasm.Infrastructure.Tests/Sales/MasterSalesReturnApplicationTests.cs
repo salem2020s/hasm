@@ -12,13 +12,13 @@ public class MasterSalesReturnApplicationTests
     {
         public SalesReturnOriginal? Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, false);
         public SalesReturnAmounts? Snapshot = new(1000m, 150m, 50m);
-        public SalesReturnAmounts Returned = new(0m, 0m, 0m);
+        public SalesReturnAmounts? Returned = new(0m, 0m, 0m);
         public IReadOnlyList<SalesDeliveredIdentity> Delivered = [];
         public IReadOnlyList<SalesSerialFact> Serials = [];
         public int BaseMinorUnits => 2;
         public SalesReturnOriginal? ReadOriginal(Guid c, Guid d, int n) => c == Co ? Original : null;
         public SalesReturnAmounts? ReadOriginalSnapshot(Guid c, Guid d, int n) => Snapshot;
-        public SalesReturnAmounts ReadAlreadyReturned(Guid c, Guid d, int n) => Returned;
+        public SalesReturnAmounts? ReadAlreadyReturned(Guid c, Guid d, int n) => Returned;
         public Guid ReadItemId(Guid c, Guid d, int n) => Item;
         public IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid c, Guid d, int n) => Delivered;
         public IReadOnlyList<SalesLotFact>? Lots = [];
@@ -26,6 +26,24 @@ public class MasterSalesReturnApplicationTests
         public IReadOnlyList<SalesLotFact>? ReadLots(Guid c, Guid i) => Lots;
     }
     private static SalesReturnApplicationRequest Q(decimal qty, params SalesTrackingRow[] rows) => new(Co, Doc, 1, new(Cust, "USD", true, qty), rows);
+
+    [Fact]
+    public void Unknown_cumulative_returns_refuse_with_the_cost_provenance_code_and_are_never_read_as_zero()
+    {
+        var r = new MasterSalesReturnApplication(new Facts { Returned = null }).Plan(Q(3m));
+        Assert.False(r.Accepted); Assert.Null(r.Plan); Assert.Equal(SalesReturnProportionalPlan.CostNotProvable, r.RefusalCode);
+        // the control: a PROVEN zero (nothing returned yet) plans normally, so the refusal above is caused by the null alone
+        Assert.True(new MasterSalesReturnApplication(new Facts { Returned = new(0m, 0m, 0m) }).Plan(Q(3m)).Accepted);
+    }
+
+    [Fact]
+    public void The_quantity_rules_keep_precedence_over_the_cost_provenance_refusal_when_amounts_are_unknown()
+    {
+        var r = new MasterSalesReturnApplication(new Facts { Returned = null }).Plan(Q(11m));   // more than the original 10
+        Assert.Equal(SalesReturnRefusal.QuantityExceedsReturnable, r.RefusalCode);
+        var s = new MasterSalesReturnApplication(new Facts { Snapshot = null }).Plan(Q(11m));
+        Assert.Equal(SalesReturnRefusal.QuantityExceedsReturnable, s.RefusalCode);
+    }
 
     [Fact]
     public void Partial_return_is_proportional_from_the_sealed_snapshot()

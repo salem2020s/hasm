@@ -15,7 +15,7 @@ namespace Hasm.Infrastructure.Sales;
 /// <see cref="SalesReturnSnapshotMapper"/>) or the amounts of earlier returns cannot be derived; the consumer then refuses with its cost-provenance code and the placeholder returned by <see cref="ReadAlreadyReturned"/> is never used.
 /// </summary>
 public sealed class SalesReturnFactsSource(Guid companyId, Guid documentId, int lineNo, SalesReturnOriginal? original, Guid itemId, SalesReturnAmounts? originalSnapshot,
-    IReadOnlyList<SalesDeliveredIdentity> delivered, IReadOnlyList<SalesSerialFact> serials, IReadOnlyList<SalesLotFact>? lots, int baseMinorUnits) : ISalesReturnFactsSource
+    SalesReturnAmounts? alreadyReturned, IReadOnlyList<SalesDeliveredIdentity> delivered, IReadOnlyList<SalesSerialFact> serials, IReadOnlyList<SalesLotFact>? lots, int baseMinorUnits) : ISalesReturnFactsSource
 {
     private bool Is(Guid company, Guid document, int line) => company == companyId && document == documentId && line == lineNo;
 
@@ -23,8 +23,8 @@ public sealed class SalesReturnFactsSource(Guid companyId, Guid documentId, int 
 
     public SalesReturnAmounts? ReadOriginalSnapshot(Guid company, Guid document, int line) => Is(company, document, line) ? originalSnapshot : null;
 
-    /// <summary>Zero amounts ONLY as the placeholder that the consumer cannot use: whenever a return already exists the snapshot is null (its amounts are not stored anywhere), so the plan is refused before this value matters.</summary>
-    public SalesReturnAmounts ReadAlreadyReturned(Guid company, Guid document, int line) => new(0m, 0m, 0m);
+    /// <summary>Null unless the loader PROVED that no earlier return exists (then zero amounts): the amounts of earlier returns are stored nowhere, so with any earlier return they are unknown, never zero. Another company, document or line: null.</summary>
+    public SalesReturnAmounts? ReadAlreadyReturned(Guid company, Guid document, int line) => Is(company, document, line) ? alreadyReturned : null;
 
     public Guid ReadItemId(Guid company, Guid document, int line) => Is(company, document, line) ? itemId : Guid.Empty;
 
@@ -91,10 +91,10 @@ public sealed class SalesReturnFactsLoader(CommercialDocumentService documents, 
                 serials = s ?? [];
                 lots = s is null ? null : await SqlSalesTrackingFactsReader.ReadLotRegisterAsync(conn, null, line.ItemId, ct);
             }
-            return new SalesReturnFactsSource(companyId, documentId, lineNo, original, line.ItemId, snapshot, [], serials, lots, baseMinorUnits);
+            return new SalesReturnFactsSource(companyId, documentId, lineNo, original, line.ItemId, snapshot, q.Returned == 0m ? new SalesReturnAmounts(0m, 0m, 0m) : null, [], serials, lots, baseMinorUnits);   // zero ONLY from the proven fact: the derived returned quantity of the line is exactly 0
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { return null; }
     }
 
-    private static SalesReturnFactsSource Empty(Guid companyId, Guid documentId, int lineNo, int minorUnits) => new(companyId, documentId, lineNo, null, Guid.Empty, null, [], [], null, minorUnits);
+    private static SalesReturnFactsSource Empty(Guid companyId, Guid documentId, int lineNo, int minorUnits) => new(companyId, documentId, lineNo, null, Guid.Empty, null, null, [], [], null, minorUnits);
 }

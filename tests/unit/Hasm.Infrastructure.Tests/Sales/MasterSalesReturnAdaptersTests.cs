@@ -125,7 +125,7 @@ public class MasterSalesReturnAdaptersTests
     private static SalesReturnFactsSource Source(SalesReturnAmounts? snapshot, IReadOnlyList<SalesLotFact>? lots, Guid company, Guid doc, Guid item)
     {
         var original = new SalesReturnOriginal(doc, 1, Guid.NewGuid(), "JOD", true, 2m, 0m, true);
-        return new SalesReturnFactsSource(company, doc, 1, original, item, snapshot, [], [new SalesSerialFact(item, "S1", false, null, null)], lots, 2);
+        return new SalesReturnFactsSource(company, doc, 1, original, item, snapshot, new SalesReturnAmounts(0m, 0m, 0m), [], [new SalesSerialFact(item, "S1", false, null, null)], lots, 2);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class MasterSalesReturnAdaptersTests
     {
         Guid c = Guid.NewGuid(), d = Guid.NewGuid(), i = Guid.NewGuid();
         var original = new SalesReturnOriginal(d, 1, Guid.NewGuid(), "JOD", true, 2m, 0m, false);
-        var source = new SalesReturnFactsSource(c, d, 1, original, i, null, [], [], [], 2);
+        var source = new SalesReturnFactsSource(c, d, 1, original, i, null, new SalesReturnAmounts(0m, 0m, 0m), [], [], [], 2);
         var result = new MasterSalesReturnApplication(source).Plan(new SalesReturnApplicationRequest(c, d, 1, new SalesReturnRequest(original.CustomerId, "JOD", true, 1m), []));
         Assert.False(result.Accepted);
         Assert.Equal(SalesReturnProportionalPlan.CostNotProvable, result.RefusalCode);
@@ -174,12 +174,36 @@ public class MasterSalesReturnAdaptersTests
         Guid c = Guid.NewGuid(), d = Guid.NewGuid(), i = Guid.NewGuid();
         var original = new SalesReturnOriginal(d, 1, Guid.NewGuid(), "JOD", true, 2m, 0m, false);
         var snap = SalesReturnSnapshotMapper.Map(Read(Build()), 1, 0, 2m, 2);
-        var source = new SalesReturnFactsSource(c, d, 1, original, i, snap, [], [], [], 2);
+        var source = new SalesReturnFactsSource(c, d, 1, original, i, snap, new SalesReturnAmounts(0m, 0m, 0m), [], [], [], 2);
         var result = new MasterSalesReturnApplication(source).Plan(new SalesReturnApplicationRequest(c, d, 1, new SalesReturnRequest(original.CustomerId, "JOD", true, 1m), []));
         Assert.True(result.Accepted);
         Assert.Equal(9m, result.Plan!.Amounts.Net);
         Assert.Equal(1.44m, result.Plan.Amounts.Tax);
         Assert.Equal(1m, result.Plan.Amounts.Discount);
+    }
+
+    [Fact]
+    public void Already_returned_is_answered_only_for_the_own_line_and_is_null_when_earlier_returns_are_unproven()
+    {
+        Guid c = Guid.NewGuid(), d = Guid.NewGuid(), i = Guid.NewGuid();
+        var original = new SalesReturnOriginal(d, 1, Guid.NewGuid(), "JOD", true, 2m, 1m, false);
+        var proven = new SalesReturnFactsSource(c, d, 1, original, i, new SalesReturnAmounts(18m, 2.88m, 2m), new SalesReturnAmounts(0m, 0m, 0m), [], [], [], 2);
+        Assert.Equal(new SalesReturnAmounts(0m, 0m, 0m), proven.ReadAlreadyReturned(c, d, 1));
+        Assert.Null(proven.ReadAlreadyReturned(c, d, 2)); Assert.Null(proven.ReadAlreadyReturned(Guid.NewGuid(), d, 1));
+        var unknown = new SalesReturnFactsSource(c, d, 1, original, i, null, null, [], [], [], 2);
+        Assert.Null(unknown.ReadAlreadyReturned(c, d, 1));
+    }
+
+    [Fact]
+    public void Unknown_cumulative_returns_refuse_with_the_cost_code_even_when_the_snapshot_is_proved_and_never_plan()
+    {
+        Guid c = Guid.NewGuid(), d = Guid.NewGuid(), i = Guid.NewGuid();
+        var original = new SalesReturnOriginal(d, 1, Guid.NewGuid(), "JOD", true, 2m, 1m, false);
+        var snap = SalesReturnSnapshotMapper.Map(Read(Build()), 1, 0, 2m, 2);
+        var source = new SalesReturnFactsSource(c, d, 1, original, i, snap, null, [], [], [], 2);
+        var r = new MasterSalesReturnApplication(source).Plan(new SalesReturnApplicationRequest(c, d, 1, new SalesReturnRequest(original.CustomerId, "JOD", true, 1m), []));
+        Assert.False(r.Accepted); Assert.Null(r.Plan);
+        Assert.Equal(SalesReturnProportionalPlan.CostNotProvable, r.RefusalCode);
     }
 
     // ---- authorities ----
