@@ -32,7 +32,8 @@ public sealed class SqlReservationStore(Guid companyId, CompanyDatabaseResolver 
     {
         var m = e.MessageText ?? "";
         if (m.Contains("starts active at revision 1", StringComparison.Ordinal)) return ReservationRules.StartsActiveRevisionOne;
-        if (m.Contains("not in the future", StringComparison.Ordinal) && m.Contains("creation", StringComparison.Ordinal)) return ReservationRules.CreationNotInFuture;
+        if (m.Contains("release time", StringComparison.Ordinal)) return ReservationRules.ReleaseTimeInvalid;   // before the creation-time test: this message also mentions "not in the future" and "creation"
+        if (m.Contains("creation time of a reservation is not in the future", StringComparison.Ordinal)) return ReservationRules.CreationNotInFuture;
         if (m.Contains("already expired", StringComparison.Ordinal)) return ReservationRules.AlreadyExpired;
         if (m.Contains("only an active goods item", StringComparison.Ordinal)) return ReservationRules.OnlyActiveGoods;
         if (m.Contains("tracked items", StringComparison.Ordinal)) return ReservationRules.TrackedNotReservable;
@@ -41,10 +42,9 @@ public sealed class SqlReservationStore(Guid companyId, CompanyDatabaseResolver 
         if (m.Contains("advances by one", StringComparison.Ordinal)) return ReservationRules.RevisionAdvancesByOne;
         if (m.Contains("is final", StringComparison.Ordinal)) return ReservationRules.FinalState;
         if (m.Contains("at or after its expiry", StringComparison.Ordinal)) return ReservationRules.ExpiredBeforeDue;
-        if (m.Contains("release time", StringComparison.Ordinal)) return ReservationRules.ReleaseTimeInvalid;
         if (m.Contains("released or marked expired only", StringComparison.Ordinal)) return ReservationRules.OnlyReleaseOrExpire;
         if (m.Contains("never deleted", StringComparison.Ordinal)) return ReservationRules.NeverDeleted;
-        return e.SqlState == PostgresErrorCodes.CheckViolation ? (e.ConstraintName == R.CkState ? ReservationRules.ShapeCheck : ReservationRules.ShapeCheck) : "database_guard";
+        return e.SqlState == PostgresErrorCodes.CheckViolation ? ReservationRules.ShapeCheck : "database_guard";
     }
 
     public async Task<T> WithPositionLockAsync<T>(Guid itemId, Guid warehouseId, Func<IReservationPosition, Task<T>> work, CancellationToken ct)
