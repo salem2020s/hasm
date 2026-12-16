@@ -3,6 +3,7 @@ using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.Identity;
 using Npgsql;
 using Ev = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
+using A = Hasm.Infrastructure.SystemDatabase.SystemSchema.IdentityAnchor;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
 using UT = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserTag;
 
@@ -172,5 +173,25 @@ public class IdentityReviewedTaggingTests : RestrictedRuntimeIdentityTestBase
         var second = await Report();
         Assert.Equal(IdentityAuditReport.MismatchTagRemoved, second.Entries.Single(e => e.UserId == reviewed).Disposition);
         Assert.Equal("disposition_not_applicable", (await Tag(second.Hash, $"{reviewed} accept confirmed in person again today")).Refusal);
+    }
+
+    [PostgresRoleFact]
+    public async Task A_junk_anchor_flood_that_buries_the_valid_anchor_makes_a_stripped_row_not_eligible_and_one_accept_line_cannot_bless_the_replaced_password()
+    {
+        await StartRestricted();
+        var victim = (await NewUser("victim")).Id;                                                                           // keyed creation: a valid anchor exists
+        Assert.Equal(1, await OwnerSql($"UPDATE {U.Table} SET {UT.KeyId} = NULL, {UT.Tag} = NULL, {U.PasswordHash} = @h WHERE {U.Id} = @i", ("h", Passwords.Hash("Attacker-Chosen-Passphrase-1")), ("i", victim)));
+        await OwnerSql($"ALTER TABLE {A.Table} DISABLE TRIGGER {A.TrCurrentRevision}; " +
+            $"INSERT INTO {A.Table} ({A.Id},{A.Kind},{A.SubjectId},{A.Revision},{A.KeyId},{A.Tag},{A.CreatedAtUtc}) SELECT gen_random_uuid(),1,@s,g,'k1',decode(repeat('ab',32),'hex'),now() FROM generate_series(1,{IdentityAnchors.ScanLimit + 5}) g; " +
+            $"ALTER TABLE {A.Table} ENABLE TRIGGER {A.TrCurrentRevision};", ("s", victim));
+        await using (var conn = new NpgsqlConnection(OwnerConnection))
+        {
+            await conn.OpenAsync();
+            Assert.True((await IdentityAnchors.ReadBoundAsync(conn, null, Keys, IdentityAnchors.KindUser, victim, default)).Unknown);   // the precondition: the bound is Unknown
+        }
+        var report = await Report();
+        Assert.Equal(IdentityAuditReport.MismatchTagRemoved, report.Entries.Single(e => e.UserId == victim).Disposition);
+        Assert.Equal("disposition_not_applicable", (await Tag(report.Hash, $"{victim} accept the owner confirmed this account")).Refusal);
+        Assert.False(await IsTagged(victim));
     }
 }

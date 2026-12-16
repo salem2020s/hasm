@@ -30,6 +30,9 @@ Classes: (a) executable now, (b) blocked on an owner decision, (c) needs migrati
 ## Review round 1 (record on `origin/claude/p41-review-1`, reviewed head bbd43b73): all findings fixed, see REVIEW-REQUEST-2.md
 H-1, M-1, M-2, M-3, L-1..L-7 fixed in source; new open questions: **Q-3** how the rollback bound (newest valid anchor) of users who did not change since a rotation is carried to the active key before the previous key is retired (needs an owner decision; possibly a migration); **Q-4** whether a dedicated audit code for re-tagging should be allocated (none was invented; code 1340 shared).
 
+## Review round 2 (record on `origin/claude/p41-review-2`, reviewed head ac1c29b8): M-4, L-9, L-10, L-11 fixed, see REVIEW-REQUEST-3.md
+**L-8 (recorded, NOT changed, outside this slice):** `UserIntegrity.ChangeAsync` re-tags a VALID row under the active key without reading the anchor bound, so a stale once-valid row written back and then touched by a keyed change is moved to the active key below its bound. It is a PREREQUISITE of Q-3: the Q-3 resolution must cover `ChangeAsync` (bound check under the lock, or refuse retirement while any row is below its bound) before any previous key is retired. Nothing in this slice retires a key. Abort and `summary_not_audited` paths of `identity-retag` still have no seam (not tested).
+
 ## Open questions (the exact asks; none re-asked elsewhere)
 * Q-1 (B2): for an installation upgraded to identity integrity whose ONLY administrator row is untagged, which recovery is approved: (i) a new offline command that resets the password and sets `EnrolmentRequired` for an UNTAGGED administrator, tagging it in the same transaction under the named operator's MFA proof, or (ii) re-running `bootstrap-admin`-style creation of a new administrator and disabling the old row? The agent did not invent either.
 * Q-2 (B3): disposition policy for a row whose tag does not verify (owner-only repair command vs. disable and recreate).
@@ -52,12 +55,12 @@ The phase is NOT complete. Stated honestly: it cannot be completed by agent work
 
 ## Proposed register edits (for the lead; shared registers not edited here)
 * `docs/DECISIONS.md` (routine, D-048): reviewed tagging format (`<user id> accept <reason>`, 10..200 chars, administrators never tagged by the command); retag leaves anchors under previous keys (explanation in IDENTITY-INTEGRITY-PLAN section 17).
-* PostgreSQL expected-count registry (DP-02 bookkeeping, `backend.yml`, protected file, lead only): `IdentityReviewedTaggingTests` 6, `IdentityRotationTests` 6 (compiled; NOT RUN; confirm by discovery).
+* PostgreSQL expected-count registry (DP-02 bookkeeping, `backend.yml`, protected file, lead only): `IdentityReviewedTaggingTests` 7, `IdentityRotationTests` 7 (compiled; NOT RUN; confirm by discovery).
 * INTEGRATION-STATUS 4.1 row: S-2c part 2 and S-4 built (migration-free), Q-1/Q-2 recorded.
 
 ## Verification so far (real)
 * `dotnet build` Hasm.Admin and Hasm.Database.IntegrationTests: 0 errors.
-* `dotnet test` Hasm.Infrastructure.Tests, filter Identity|Emergency|UpdateOpenMarkerGuard|PrivilegeRouting|ApprovalFrameworkUnit: 185 passed, 0 failed (after review round 1) (includes the new `IdentityDispositionsTests`, the command-classification pin D1 and the existing refusal pins).
+* `dotnet test` Hasm.Infrastructure.Tests, filter Identity|Emergency|UpdateOpenMarkerGuard|PrivilegeRouting|ApprovalFrameworkUnit: 188 passed, 0 failed (after review round 2; includes 3 CLI wiring tests) (includes the new `IdentityDispositionsTests`, the command-classification pin D1 and the existing refusal pins).
 * NOT RUN: all PostgreSQL facts, Windows, full unit suite, `tools/verify`.
 
 ## Next concrete action

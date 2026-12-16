@@ -46,6 +46,9 @@ public sealed record IdentityRetagResult(string? Refusal, int Retagged, int Alre
 /// </summary>
 public static class IdentityRotation
 {
+    /// <summary>Pseudo key id in <see cref="IdentityKeyUsage.AnchorBoundByKey"/> for users whose bound is Unknown (a junk-anchor flood): they are never "unreferenced".</summary>
+    public const string UnknownBound = "(unknown bound)";
+
     public static async Task<(IdentityKeyUsage Usage, IReadOnlyDictionary<string, int> SessionsByKey, IReadOnlyDictionary<string, int> ChallengesByKey)> ReadUsageAsync(string connectionString, IdentityKeys keys, TimeProvider clock, CancellationToken ct = default)
     {
         var active = keys.Active();
@@ -70,7 +73,8 @@ public static class IdentityRotation
         var anchorBound = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var uid in userIds)
         {
-            var key = await NewestValidAnchorKeyAsync(conn, tx, keys, uid, ct);
+            var bound = await IdentityAnchors.ReadBoundAsync(conn, tx, keys, IdentityAnchors.KindUser, uid, ct);                   // ONE bound reader (review L-10)
+            var key = bound.Unknown ? UnknownBound : bound.KeyId;
             if (key is not null) anchorBound[key] = anchorBound.GetValueOrDefault(key) + 1;
         }
         var sessions = await CountByKeyAsync(conn, tx, $"SELECT {SI.KeyId}, count(*) FROM {S.Table} WHERE {S.RevokedAtUtc} IS NULL AND {S.AbsoluteExpiresAtUtc} > @now AND {SI.KeyId} IS NOT NULL AND {SI.KeyId} <> @a GROUP BY {SI.KeyId}", now, active.Id, ct);
@@ -83,21 +87,6 @@ public static class IdentityRotation
         }
         var usage = new IdentityKeyUsage(active.Id, accepted, users, untagged, underActive, other, invalid, sessions.Values.Sum(), challenges.Values.Sum(), liveUntagged, anchorBound);
         return (usage, sessions, challenges);
-    }
-
-    /// <summary>The key id of the newest anchor of the user whose tag verifies under an accepted key (the one that holds the rollback bound), or null.</summary>
-    private static async Task<string?> NewestValidAnchorKeyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IdentityKeys keys, Guid userId, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand($"SELECT {A.Revision},{A.KeyId},{A.Tag} FROM {A.Table} WHERE {A.Kind} = @k AND {A.SubjectId} = @s ORDER BY {A.Revision} DESC LIMIT {IdentityAnchors.ScanLimit}", conn, tx);
-        cmd.Parameters.AddWithValue("k", IdentityAnchors.KindUser);
-        cmd.Parameters.AddWithValue("s", userId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct))
-        {
-            var keyId = r.GetString(1);
-            if (keys.FindAccepted(keyId) is { } key && IdentityKeys.Equal(IdentityAnchors.Tag(keys, key, IdentityAnchors.KindUser, userId, r.GetInt64(0)), (byte[])r.GetValue(2))) return keyId;
-        }
-        return null;
     }
 
     private static async Task<Dictionary<string, int>> CountByKeyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, DateTimeOffset now, string activeId, CancellationToken ct)
@@ -129,6 +118,8 @@ public static class IdentityRotation
                 sb.Append($"  key {id}: STILL REFERENCED (run identity-retag until it reports completion, and wait for the live sessions and challenges above to end; a row that identity-retag skipped as below its anchor bound still names the key and must be investigated).\n");
             else
                 sb.Append($"  key {id}: no live user row, session or challenge references it. Evidence only: retiring a key still needs the independent approval (encryption.key.retire) and the key-retirement report over every backup root.\n");
+            if (u.AnchorBoundUnder(UnknownBound) > 0 && id == candidates[0])
+                sb.Append($"  WARNING {u.AnchorBoundUnder(UnknownBound)} user(s) have an UNKNOWN anchor bound (anchors above their record fill the scan window without a valid one): investigate before any key is retired.\n");
             if (u.AnchorBoundUnder(id) > 0)
                 sb.Append($"  key {id}: WARNING {u.AnchorBoundUnder(id)} user(s) have their newest valid anchor (the rollback bound of owner decision OD-4) under this key; once it is retired those anchors are ignored and that bound is lost for them, so this is NOT an unreferenced key until the owner decides how the bound is carried over (open question Q-3).\n");
         }

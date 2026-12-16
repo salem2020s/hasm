@@ -4,6 +4,7 @@ using Npgsql;
 using Ev = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
 using UI = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserIntegrity;
+using A = Hasm.Infrastructure.SystemDatabase.SystemSchema.IdentityAnchor;
 using UT = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserTag;
 
 namespace Hasm.Database.IntegrationTests;
@@ -164,5 +165,25 @@ public class IdentityRotationTests : RestrictedRuntimeIdentityTestBase
         Assert.Equal("operator_required", (await IdentityRotation.RetagUsersAsync(OwnerConnection, rotating, Clock, Audit, null)).Refusal);
         Assert.Equal("operator_required", (await IdentityRotation.RetagUsersAsync(OwnerConnection, rotating, Clock, Audit, " ")).Refusal);
         Assert.Equal("k1", (await Load((await Scalar<Guid>($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = 'alice'")))).KeyId);
+    }
+
+    [PostgresRoleFact]
+    public async Task A_row_with_an_unknown_anchor_bound_is_not_re_signed_and_the_usage_report_lists_it()
+    {
+        await StartRestricted();
+        var user = await NewUser("alice");
+        await OwnerSql($"ALTER TABLE {A.Table} DISABLE TRIGGER {A.TrCurrentRevision}; " +
+            $"INSERT INTO {A.Table} ({A.Id},{A.Kind},{A.SubjectId},{A.Revision},{A.KeyId},{A.Tag},{A.CreatedAtUtc}) SELECT gen_random_uuid(),1,@s,g,'k1',decode(repeat('ab',32),'hex'),now() FROM generate_series(1,{IdentityAnchors.ScanLimit + 5}) g; " +
+            $"ALTER TABLE {A.Table} ENABLE TRIGGER {A.TrCurrentRevision};", ("s", user.Id));
+        Rotate();
+        var rotating = new IdentityKeys(ring, ["k1"]);
+        var run = await IdentityRotation.RetagUsersAsync(OwnerConnection, rotating, Clock, Audit, "ops.rotator");
+        Assert.Equal(0, run.Retagged);
+        Assert.Equal(1, run.BelowAnchor);
+        Assert.False(run.Completed);
+        Assert.Equal("k1", (await Load(user.Id)).KeyId);
+        var (usage, sessions, challenges) = await IdentityRotation.ReadUsageAsync(OwnerConnection, rotating, Clock);
+        Assert.Equal(1, usage.AnchorBoundUnder(IdentityRotation.UnknownBound));                                              // one bound reader: the Unknown user is visible in the per-key anchor warning
+        Assert.Contains("UNKNOWN anchor bound", IdentityRotation.Render(usage, sessions, challenges));
     }
 }
