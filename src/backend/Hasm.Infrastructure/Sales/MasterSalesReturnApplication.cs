@@ -8,7 +8,8 @@ public interface ISalesReturnFactsSource
     SalesReturnOriginal? ReadOriginal(Guid companyId, Guid documentId, int lineNo);
     /// <summary>The original line's SEALED snapshot amounts (net, tax, discount in base currency); null when the approved snapshot cannot be read (cost provenance missing).</summary>
     SalesReturnAmounts? ReadOriginalSnapshot(Guid companyId, Guid documentId, int lineNo);
-    SalesReturnAmounts ReadAlreadyReturned(Guid companyId, Guid documentId, int lineNo);
+    /// <summary>The cumulative amounts of EARLIER returns of the line; null when they cannot be read or derived (NEVER "nothing returned yet": an unknown cumulative is refused by the application with <c>sales_return_cost_not_provable</c>, it is never read as zero). A zero-valued answer is allowed only from a PROVEN fact that no earlier return exists.</summary>
+    SalesReturnAmounts? ReadAlreadyReturned(Guid companyId, Guid documentId, int lineNo);
     Guid ReadItemId(Guid companyId, Guid documentId, int lineNo);
     IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid companyId, Guid documentId, int lineNo);
     IReadOnlyList<SalesSerialFact> ReadSerials(Guid companyId, Guid itemId);
@@ -81,7 +82,14 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
         else if (q.TrackingRows.Count > 0) return SalesReturnApplicationResult.Refuse(SalesReturnLineageRefusal.RowsOnUntrackedOriginal);
 
         var snapshot = facts.ReadOriginalSnapshot(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo);
-        var plan = SalesReturnProportionalPlan.Plan(amountsOriginal, q.Return, snapshot ?? new SalesReturnAmounts(0m, 0m, 0m), facts.ReadAlreadyReturned(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo), facts.BaseMinorUnits, snapshot is not null);
+        var alreadyReturned = facts.ReadAlreadyReturned(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo);
+        if (snapshot is null || alreadyReturned is null)
+        {
+            // Unknown sealed amounts or unknown cumulative returns are NEVER replaced by zero and never reach the plan. The quantity rules keep their precedence (the same eligibility check the plan runs first).
+            var elig = SalesReturnEligibilityCheck.Check(amountsOriginal, q.Return);
+            return SalesReturnApplicationResult.Refuse(elig.Eligible ? SalesReturnProportionalPlan.CostNotProvable : elig.RefusalCode!);
+        }
+        var plan = SalesReturnProportionalPlan.Plan(amountsOriginal, q.Return, snapshot, alreadyReturned, facts.BaseMinorUnits, true);
         return plan.Accepted ? new(new SalesReturnApplicationPlan(plan.Amounts!, plan.IsFinalReturn, movements), null) : SalesReturnApplicationResult.Refuse(plan.RefusalCode!);
     }
 }
