@@ -24,6 +24,9 @@ public sealed class UpdateWindowLockHolder(IUpdateWindowLocks locks) : IAsyncDis
     public int HeldCount => held.Count;
     public IReadOnlyList<UpdateWindowLockKind> HeldKinds => held.Select(h => h.Kind).ToList();
 
+    /// <summary>The currently held lock of <paramref name="kind"/>, or null (C04: the pre-update backup runs on the held backup-run session).</summary>
+    public IUpdateWindowLock? Held(UpdateWindowLockKind kind) => held.FirstOrDefault(h => h.Kind == kind);
+
     /// <summary>All or nothing, in enum order: when any lock is busy (or fails) the ones already taken are released and the step fails with <see cref="BusyCode"/>.</summary>
     public async Task AcquireAllAsync(CancellationToken ct)
     {

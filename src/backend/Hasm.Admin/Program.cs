@@ -185,6 +185,11 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
     "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
+    "update-health" => args.Length == 1,                                                    // CLOUD-OPS-1 C10: the new binary's read-only health mode
+    "update-resume" => Hasm.Admin.Commands.UpdateResumeCommand.IsValid(args),               // CLOUD-OPS-1 C11 (REQUEST-006)
+    "update-commit" => Hasm.Admin.Commands.UpdateCommitCommand.IsValid(args),               // CLOUD-OPS-1 C12 (REQUEST-007)
+    "update-release" => Hasm.Admin.Commands.UpdateReleaseCommand.IsValid(args),
+    "migrate-database" => UpdateTrialDatabaseCommand.IsValid(args),   // CLOUD-OPS-1 C07: the NEW tool's database-explicit mode, restricted to owned trial copies
     "update-status" or "update-apply" or "update-rollback" => Hasm.Infrastructure.Updates.UpdateApplyCommands.IsValid(args),   // Phase 4.4 (LW-M1): usage parsing lives with the logic
     "update-preflight" => ParseUpdatePreflightArgs(),
     "layout-check" => ParseLayoutCheckArgs(),
@@ -236,9 +241,38 @@ var auditOptions = AuditOptions.FromConfiguration(configuration);
 // Phase 4.4 (LW-M1 engine; CT-1 database steps): update-status is read-only. update-apply and update-rollback are INERT by default: without the explicit activation switch Hasm__Update__ApplyEnabled=true (set by the installer phase 4.5, never by default)
 // the ports stay null and both refuse (update_apply_not_wired) before any change. With it, the real ports are built after the database configuration is loaded (UpdateCommandAsync below); the D-232 named MFA-verified administrator and
 // the independent approval are consumed BEFORE any change.
+// CLOUD-OPS-1 C01 (REQUEST-001, D-175 step 2): FIRST gate before any command dispatch: while an update is open every mutating command refuses and changes nothing; the state directory comes from configuration, never from an argument.
+var commandStateDir = command switch
+{
+    "update-apply" or "update-rollback" => UpdateApplyCommands.StateDirOf(args),
+    "update-resume" => UpdateForwardResume.Parse(args)?.StateDir,
+    "update-commit" or "update-release" => UpdateCommitRelease.Parse(args)?.StateDir,
+    _ => null,
+};
+if (UpdateMarkerCommandGate.Evaluate(command, configuration[UpdateMarkerCommandGate.StateDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal), configuration[UpdateMarkerCommandGate.ChildOfKey], commandStateDir) is { } markerRefusal)
+{
+    Console.Error.WriteLine($"Refused: {markerRefusal}. Nothing was changed.");
+    return Failed;
+}
+// CLOUD-OPS-1 C02 (REQUEST-001 F-2): the report and export commands that write an operator-chosen file refuse a path inside the update state or installation tree BEFORE anything is created.
+var outputPathOfCommand = command switch
+{
+    "support-bundle" => bundleOutDir,
+    "identity-audit-report" => args.Length >= 3 ? args[2] : null,
+    "encryption-key-retirement-report" or "backup-retention-plan" => planJson,
+    "audit-export" => auditExportArgs?.OutPath,
+    "audit-copy" => auditCopyArgs?.Destination,
+    _ => null,
+};
+if (UpdateOutputPathCommandGate.Evaluate(command, outputPathOfCommand, configuration[UpdateMarkerCommandGate.StateDirectoryKey], configuration[UpdateOutputPathCommandGate.InstallDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal)) is { } outputRefusal)
+{
+    Console.Error.WriteLine($"Refused: {outputRefusal}. Nothing was written.");
+    return Failed;
+}
 var updateGate = UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName]);
-var updateWired = command is "update-apply" or "update-rollback" && updateGate.Wire;
-if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is { } notReady)
+var updateOwnCommand = command is "update-apply" or "update-rollback" or "update-resume" or "update-commit" or "update-release";
+var updateWired = updateOwnCommand && updateGate.Wire;
+if (updateOwnCommand && updateGate.RefusalCode is { } notReady)
 {
     // fail closed (review M-4 of CT-1): the switch is refused, with the list, while a prerequisite of the apply is unbuilt; nothing is read or changed
     Console.Error.WriteLine($"Refused: {notReady}. Hasm__Update__ApplyEnabled cannot be used until these are built: {string.Join(", ", UpdateApplyReadiness.UnbuiltPrerequisites)}. Nothing was changed.");
@@ -246,6 +280,13 @@ if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is 
 }
 if (Hasm.Infrastructure.Updates.UpdateApplyCommands.Commands.Contains(command) && !updateWired)
     return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);
+if (!updateWired)
+{
+    // C11/C12: not reachable while the switch is off: each refuses update_apply_not_wired before anything is read
+    if (command == "update-resume") return Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports: null);
+    if (command == "update-commit") return Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, ports: null);
+    if (command == "update-release") return Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, ports: null);
+}
 
 if (command == "audit-keygen")
 {
@@ -1062,38 +1103,46 @@ try
             {
                 var preTrust = UpdateTrust.Parse(File.ReadAllBytes(updateTrustFile!));
                 var verified = UpdatePackageVerifier.VerifyFile(args[1], preTrust, updateEnv);
-                var live = await UpdateLiveFactsReader.ReadAsync(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
-                var report = UpdateJournalPreflight.Evaluate(verified.Manifest, live);
-                var findings = report.Findings.ToList();
-                var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
-                // Check 5 (database part): the database admin may create databases, the role admin may create roles. An unreadable fact is a refusal.
-                var privs = await UpdateLivePreflightReader.ReadAdminPrivilegesAsync(options.BuildSystemConnectionString(admin: true), options.BuildRoleAdminConnectionString(), CancellationToken.None);
-                findings.AddRange(UpdateAdminPrivilegeCheck.Evaluate(privs).Findings);
-                // Check 6 (snapshot only: the trial migration that would be compared against is not built). The roles must at least be readable.
-                var roleNames = await UpdateLivePreflightReader.RuntimeRoleNamesAsync(options, registry, CancellationToken.None);
-                var roles = await UpdateLivePreflightReader.ReadRolesAsync(options.BuildRoleAdminConnectionString(), roleNames, CancellationToken.None);
-                if (roles is null) findings.Add(new("role_snapshot_unreadable", "roles"));
-                // Check 7 runs only when the install directory is stated (the updater cannot guess where the new version goes); otherwise it is reported as NOT run.
-                var spaceRun = updateInstallDir is not null;
-                if (spaceRun)
-                {
-                    var sizes = await UpdateLivePreflightReader.ReadDatabaseSizesAsync(options, registry, CancellationToken.None);
-                    var payload = UpdateLivePreflightReader.PayloadBytes(verified.Manifest);
-                    var free = UpdateLivePreflightReader.FreeBytes(updateInstallDir!);
-                    // The free space of the database host is never visible through SQL: it always needs the typed acknowledgement (D-173 check 7, split model).
-                    var space = sizes is null || payload is null || free is null ? null : new SpaceFacts(sizes, payload.Value, free.Value, null, updateDbSpaceAck);
-                    findings.AddRange(UpdateSpaceCheck.Evaluate(space).Findings);
-                }
+                // CLOUD-OPS-1 C05 (REQUEST-003): the SAME runner the apply re-runs (D-175 step 1); the findings are exactly its findings, in check order
+                var preResult = await UpdatePreflightRunner.RunAsync(new LiveUpdatePreflightFacts(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true))), verified.Manifest, updateInstallDir, updateDbSpaceAck, CancellationToken.None);
+                var findings = preResult.Findings.ToList();
+                var spaceRun = preResult.SpaceChecked;
                 foreach (var f in findings) Console.Error.WriteLine($"Refused: {f.Code} ({f.Tag}).");
                 var ok = findings.Count == 0;
                 Console.WriteLine(ok
-                    ? $"Preflight ok for package version {verified.Manifest.Version}: {live.Count} database(s); checks 3, 5 (database part) and 6 (snapshot readable only)" + (spaceRun ? " and 7" : "; check 7 NOT run (no --install-dir)") + ". Trial migration was NOT run. Nothing was changed."
+                    ? $"Preflight ok for package version {verified.Manifest.Version}: {preResult.LiveDatabases} database(s); checks 3, 5 (database part) and 6 (snapshot readable only)" + (spaceRun ? " and 7" : "; check 7 NOT run (no --install-dir)") + ". Trial migration was NOT run. Nothing was changed."
                     : "Preflight refused. Nothing was changed.");
                 return ok ? Ok : Failed;
             }
             catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is NpgsqlException) { Console.Error.WriteLine("Refused: database_unreachable. Nothing was changed."); return Failed; }
+        }
+        case "update-health":
+        {
+            // CLOUD-OPS-1 C10 (REQUEST-005): READ-ONLY health mode of THIS binary (the NEW tool during the health step): the configuration validated above, the audit options valid, the system database reachable. Prints a stable word only.
+            try
+            {
+                auditOptions.EnsureValid(requireActiveKey: false, requireCheckpoints: false);
+                await using var healthConn = new NpgsqlConnection(options.BuildSystemConnectionString(admin: true));
+                await healthConn.OpenAsync();
+                await using var one = new NpgsqlCommand("SELECT 1", healthConn);
+                if (await one.ExecuteScalarAsync() is not 1) { Console.Error.WriteLine("Refused: health_database_unreachable."); return Failed; }
+                Console.WriteLine("healthy");
+                return Ok;
+            }
+            catch (Exception) { Console.Error.WriteLine("Refused: health_check_failed. Nothing was changed."); return Failed; }
+        }
+        case "migrate-database":
+        {
+            // CLOUD-OPS-1 C07 (REQUEST-004): migrates ONE owned trial copy through the approved migration path; every refusal happens before the target is connected
+            var trialArgs = UpdateTrialDatabaseCommand.Parse(args)!;
+            await using var trialOps = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), new PgBackupTool(options));
+            var refusal = await UpdateTrialDatabaseCommand.RunAsync(trialArgs, n => trialOps.DatabaseExistsAsync(n, CancellationToken.None), (n, id) => trialOps.IsOwnedByUpdateAsync(n, id, CancellationToken.None),
+                async (n, kind) => await new MigrationRunner(options.BuildCompanyAdminConnectionString(n)) { AllowSuperuser = options.AllowSuperuserMigrationAccount }.ApplyAsync(kind == UpdateTargetKind.System ? MigrationScript.LoadEmbedded() : MigrationScript.LoadEmbeddedCompany()));
+            if (refusal is not null) { Console.Error.WriteLine($"Refused: {refusal}. The live databases were not touched."); return Failed; }
+            Console.WriteLine("Trial copy migrated.");
+            return Ok;
         }
         case "migrate-companies":
         {
@@ -1351,6 +1400,29 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
         var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
         var systemConnection = options.BuildSystemConnectionString(admin: true);
         await using var ops = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(systemConnection), new PgBackupTool(options));
+        if (args[0] is "update-commit" or "update-release")
+        {
+            // C12 (REQUEST-007): the named administrator proves the second factor BEFORE anything is read or changed (D-232 pattern, like update-apply)
+            var named = UpdateCommitRelease.Parse(args)!;
+            var mfaCode = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(mfaCode))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted. Nothing was changed."); return Failed; }
+                mfaCode = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var keyRing = new FileKekRing(EncryptionOptions.FromConfiguration(configuration));
+            var idKeys = new IdentityKeys(keyRing);
+            await using var idStore = new IdentityStore(systemConnection, TimeProvider.System, trail, idKeys);
+            await using var mfa = new MfaStore(systemConnection, TimeProvider.System, trail, new TotpSecretProtector(keyRing), keys: idKeys);
+            var (who, why) = await new OperatorMfaProof(systemConnection, idKeys, new MfaVerifier(mfa, new MfaAttemptLimiter(idStore, TimeProvider.System), TimeProvider.System), TimeProvider.System).ProveAsync(named.Operator, mfaCode);
+            if (who is null) { Console.Error.WriteLine($"Refused: {why ?? "operator_proof_required"}. Nothing was changed."); return Failed; }
+            var writer = new SystemStreamUpdateAuditWriter(systemConnection, trail);
+            return args[0] == "update-commit"
+                ? Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, UpdateCommitWiring.Build(named.StateDir, configuration[UpdateCommitWiring.TrustFileKey], writer))
+                : Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, new UpdateReleasePorts(ops, writer));
+        }
+        // CLOUD-OPS-1 C03/C04: ONE holder per apply or rollback; disposed in the finally below (after a ForwardFailed the locks stay held until then, by design)
+        await using var windowLocks = new UpdateWindowLockHolder(new NpgsqlUpdateWindowLocks(options));
         IUpdateApprovalGate gate = new RefusingUpdateApprovalGate("approval_required");
         IUpdatePreUpdateBackup backup = new DelegateUpdatePreUpdateBackup(_ => Task.FromResult<string?>(null));
         if (args[0] == "update-apply")
@@ -1379,12 +1451,15 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
             backup = new DelegateUpdatePreUpdateBackup(async ct =>
             {
                 var material = BackupGuard.Resolve(backupOptions) == BackupProtection.Encrypted ? BackupMaterialLoader.Load(backupOptions) : null;
-                var (report, _) = await new BackupRunService(options, AttachmentOptions.FromConfiguration(configuration), EncryptionOptions.FromConfiguration(configuration), protectedDirectories: protectedDirs).RunAsync(backupRoot, material, ct);
+                // C04: the window already holds the backup run lock on its own session; the backup runs ON that session (a second lock from another session would be refused run_in_progress)
+                var heldRun = windowLocks.Held(UpdateWindowLockKind.BackupRun) as UpdateWindowSessionLock ?? throw new UpdateApplyException("window_locks_unavailable");
+                var service = new BackupRunService(options, AttachmentOptions.FromConfiguration(configuration), EncryptionOptions.FromConfiguration(configuration), protectedDirectories: protectedDirs);
+                var (report, _) = await heldRun.WithConnectionAsync(conn => service.RunOnHeldLockAsync(backupRoot, conn, material, ct));
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null);
-        return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops)), new UpdateHealthProofsAdapter(new UpdateToolRunner(), new StoredAuditKeyIdsReader(options, new CompanyRegistry(systemConnection)), keyId => new FileAuditKeyRing(auditOptions).Find(keyId) is not null), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : args[0] == "update-resume" ? UpdateForwardResume.Parse(args)?.StateDir : null, UpdateApplyCommands.DbSpaceAckOf(args));
+        return args[0] == "update-resume" ? Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports) : UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
     catch (Exception ex) when (ex is UpdateApplyException or UpdateJournalException) { Console.Error.WriteLine($"Refused: {(ex as UpdateApplyException)?.Code ?? (ex as UpdateJournalException)!.Code}. Nothing was changed."); return Failed; }

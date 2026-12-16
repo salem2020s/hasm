@@ -2,7 +2,8 @@ namespace Hasm.Infrastructure.Updates;
 
 /// <summary>The ports the installer phase (4.5) supplies; until then nothing creates this, so <c>update-apply</c> and <c>update-rollback</c> refuse (<c>update_apply_not_wired</c>). Every list is optional and ordered as in D-175.</summary>
 public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHealthCheck Health, IReadOnlyList<IUpdateStep> Quiesce, IReadOnlyList<IUpdateStep> Copies, IReadOnlyList<IUpdateStep> Migrate, Func<UpdateRunContext, CancellationToken, Task>? OnApplied = null,
-    IReadOnlyList<IUpdateStep>? Reopen = null, IUpdateApprovalGate? Approval = null, IUpdateAuditWriter? Audit = null, UpdateWindowLockHolder? WindowLocks = null)
+    IReadOnlyList<IUpdateStep>? Reopen = null, IUpdateApprovalGate? Approval = null, IUpdateAuditWriter? Audit = null, UpdateWindowLockHolder? WindowLocks = null,
+    IUpdatePreflightFacts? PreflightFacts = null, string? DatabaseSpaceAcknowledgement = null, IReadOnlyList<IUpdateStep>? Trial = null)
 {
     /// <summary>D-175 order: marker, stage (verify and extract), quiesce, pre-update backup, copies, install, switch, migrate, health, applied, reopen (forward only).</summary>
     public IReadOnlyList<IUpdateStep> Plan() => WindowLocks is null ? CorePlan() :
@@ -12,7 +13,7 @@ public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHeal
 
     private IReadOnlyList<IUpdateStep> CorePlan() =>
     [
-        UpdateFileSteps.OpenMarker(), UpdateFileSteps.Stage(), .. Quiesce, UpdateFileSteps.PreUpdateBackup(Backup), .. Copies,
+        UpdateFileSteps.OpenMarker(), UpdateFileSteps.Stage(), .. (PreflightFacts is null ? Array.Empty<IUpdateStep>() : [UpdatePreflightSteps.Rerun(PreflightFacts, DatabaseSpaceAcknowledgement)]), .. Quiesce, .. (Trial ?? []), UpdateFileSteps.PreUpdateBackup(Backup), .. Copies,
         UpdateFileSteps.InstallSideBySide(), UpdateFileSteps.SwitchPointer(), .. Migrate, UpdateFileSteps.HealthCheck(Health), UpdateFileSteps.PointOfNoReturn(OnApplied), .. (Reopen ?? []),
     ];
 }
@@ -27,7 +28,7 @@ public static class UpdateApplyCommands
     public const int Ok = 0, Failed = 1, Usage = 2;
     public static readonly IReadOnlySet<string> Commands = new HashSet<string> { "update-status", "update-apply", "update-rollback" };
 
-    private sealed record Parsed(string? Package, string? Trust, string? StateDir, string? InstallDir, string? Platform, string? InstalledVersion, string? Operator = null, Guid? Approval = null, string? BackupRoot = null);
+    private sealed record Parsed(string? Package, string? Trust, string? StateDir, string? InstallDir, string? Platform, string? InstalledVersion, string? Operator = null, Guid? Approval = null, string? BackupRoot = null, string? DbSpaceAck = null);
 
     /// <summary>A platform is ONE path segment (L-7): it is joined into <c>payload/&lt;platform&gt;</c>, so separators, dots-only and long values are refused.</summary>
     public static bool IsSafePlatform(string? p) => p is { Length: > 0 and <= 32 } && p.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && p.Trim('.').Length > 0;
@@ -37,7 +38,7 @@ public static class UpdateApplyCommands
 
     private static Parsed? Parse(string[] args)
     {
-        string? package = null, trust = null, state = null, install = null, platform = null, version = null, operatorLogin = null, backupRoot = null; Guid? approval = null;
+        string? package = null, trust = null, state = null, install = null, platform = null, version = null, operatorLogin = null, backupRoot = null, spaceAck = null; Guid? approval = null;
         var i = 1;
         if (args[0] == "update-apply") { if (args.Length < 2 || args[1].StartsWith("--", StringComparison.Ordinal)) return null; package = args[1]; i = 2; }
         for (; i < args.Length; i += 2)
@@ -52,6 +53,7 @@ public static class UpdateApplyCommands
                 case "--installed-version": if (version is not null) return null; version = args[i + 1]; break;
                 case "--operator": if (operatorLogin is not null || args[0] != "update-apply" || string.IsNullOrWhiteSpace(args[i + 1])) return null; operatorLogin = args[i + 1]; break;
                 case "--backup-root": if (backupRoot is not null || args[0] != "update-apply" || !Path.IsPathFullyQualified(args[i + 1])) return null; backupRoot = args[i + 1]; break;
+                case "--db-space-ack": if (spaceAck is not null || args[0] != "update-apply" || string.IsNullOrWhiteSpace(args[i + 1])) return null; spaceAck = args[i + 1]; break;
                 case "--approval": if (approval is not null || args[0] != "update-apply" || !Guid.TryParse(args[i + 1], out var g) || g == Guid.Empty) return null; approval = g; break;
                 default: return null;
             }
@@ -66,12 +68,15 @@ public static class UpdateApplyCommands
                 break;
             default: return null;
         }
-        return new Parsed(package, trust, state, install, platform, version, operatorLogin, approval, backupRoot);
+        return new Parsed(package, trust, state, install, platform, version, operatorLogin, approval, backupRoot, spaceAck);
     }
 
     /// <summary>The absolute backup root of the pre-update backup run (D-174) named on an <c>update-apply</c> command line; null when absent.</summary>
     /// <summary>The state directory named on any of the three command lines; null when the arguments are not valid.</summary>
     public static string? StateDirOf(string[] args) => args.Length > 0 && Commands.Contains(args[0]) ? Parse(args)?.StateDir : null;
+
+    /// <summary>The typed acknowledgement of the database host free space (D-173 check 7) named on an <c>update-apply</c> command line; null when absent.</summary>
+    public static string? DbSpaceAckOf(string[] args) => args.Length > 0 && args[0] == "update-apply" ? Parse(args)?.DbSpaceAck : null;
 
     public static string? BackupRootOf(string[] args) => args.Length > 0 && args[0] == "update-apply" ? Parse(args)?.BackupRoot : null;
 
@@ -79,7 +84,7 @@ public static class UpdateApplyCommands
 
     public static int Run(string[] args, TextWriter output, TextWriter error, UpdateApplyPorts? ports = null)
     {
-        if (!IsValid(args)) { error.WriteLine("Usage: update-status --state-dir <abs> | update-apply <package> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs>   (all paths absolute)"); return Usage; }
+        if (!IsValid(args)) { error.WriteLine("Usage: update-status --state-dir <abs> | update-apply <package> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--db-space-ack <text>] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs>   (all paths absolute)"); return Usage; }
         var p = Parse(args)!;
         try
         {
@@ -98,7 +103,7 @@ public static class UpdateApplyCommands
     }
 
     /// <summary>The steps before the copies changed nothing durable: such a failure is <c>UpdateRefused</c>; any later one is <c>UpdateRolledBack</c> (D-176). Written AFTER the state is settled, so no audit write sits between the copies and the outcome.</summary>
-    private static readonly HashSet<string> BeforeCopies = ["open-marker", "stage", UpdateDatabaseSteps.QuiesceName, UpdateDatabaseSteps.StartedName, "pre-update-backup"];
+    internal static readonly HashSet<string> BeforeCopies = [UpdateWindowLockSteps.AcquireName, "open-marker", "stage", UpdatePreflightSteps.Name, UpdateTrialSteps.Name, UpdateDatabaseSteps.QuiesceName, UpdateDatabaseSteps.StartedName, "pre-update-backup"];
 
     private static void AuditRolledBack(UpdateApplyPorts ports, UpdateApplyJournal journal, string id, TextWriter e)
     {

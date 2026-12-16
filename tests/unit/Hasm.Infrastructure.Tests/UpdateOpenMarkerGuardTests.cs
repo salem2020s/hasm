@@ -153,19 +153,47 @@ public sealed class UpdateOpenMarkerGuardTests : IDisposable
     }
 
     [Fact]
-    public void Pins_the_CURRENT_wiring_state_no_command_calls_the_guard_yet_PENDING_CLOUD()
+    public void C01_every_GuardRequired_command_is_refused_by_the_gate_while_an_update_is_open_and_nothing_else_is()
     {
-        // Changes deliberately when Cloud wires a command: it moves from PendingCommands to WiredCommands with its refusal test.
-        Assert.Empty(UpdateOpenMarkerGuard.WiredCommands);
-        Assert.Equal(UpdateOpenMarkerGuard.GuardRequired, UpdateOpenMarkerGuard.PendingCommands);
-        var root = RepositoryRoot();
-        var program = File.ReadAllText(Path.Combine(root, "src", "backend", "Hasm.Admin", "Program.cs"));
-        Assert.DoesNotContain("UpdateOpenMarkerGuard", program);
-        foreach (var f in Directory.EnumerateFiles(Path.Combine(root, "src", "backend", "Hasm.Infrastructure"), "*.cs", SearchOption.AllDirectories))
+        var marker = Path.Combine(dir, UpdateFileSteps.MarkerName);
+        File.WriteAllText(marker, "abc123\n");
+        foreach (var c in UpdateOpenMarkerGuard.GuardRequired)
         {
-            if (f.Contains(Path.DirectorySeparatorChar + "Updates" + Path.DirectorySeparatorChar)) continue;
-            Assert.DoesNotContain("UpdateOpenMarkerGuard", File.ReadAllText(f));
+            Assert.Equal("update_in_progress", UpdateMarkerCommandGate.Evaluate(c, dir, false));
+            Assert.Equal("update_in_progress", UpdateMarkerCommandGate.Evaluate(c, dir, true));
         }
+        foreach (var c in UpdateOpenMarkerGuard.ReadOnly.Keys.Concat(UpdateOpenMarkerGuard.UpdateOwn.Keys)) Assert.Null(UpdateMarkerCommandGate.Evaluate(c, dir, true));
+        Assert.Null(UpdateMarkerCommandGate.Evaluate("not-a-command", dir, true));
+        Assert.Equal("abc123\n", File.ReadAllText(marker));                                   // the marker is never taken over or removed
+        File.Delete(marker);
+        foreach (var c in UpdateOpenMarkerGuard.GuardRequired) Assert.Null(UpdateMarkerCommandGate.Evaluate(c, dir, true));
+    }
+
+    [Fact]
+    public void C01_gate_is_fail_closed_for_unreadable_relative_or_missing_state_when_the_switch_is_on()
+    {
+        var file = Path.Combine(dir, "afile"); File.WriteAllText(file, "x");
+        Assert.Equal("update_state_unreadable", UpdateMarkerCommandGate.Evaluate("backup-run", file, false));
+        Assert.Equal("update_state_unreadable", UpdateMarkerCommandGate.Evaluate("backup-run", "relative/state", false));
+        Assert.Equal("update_state_dir_not_configured", UpdateMarkerCommandGate.Evaluate("backup-run", null, true));
+        Assert.Equal("update_state_dir_not_configured", UpdateMarkerCommandGate.Evaluate("backup-run", "  ", true));
+        Assert.Null(UpdateMarkerCommandGate.Evaluate("backup-run", null, false));              // no update state configured: nothing to protect
+        Assert.Null(UpdateMarkerCommandGate.Evaluate("backup-status", null, true));            // read-only is never refused here
+    }
+
+    [Fact]
+    public void C01_Program_cs_runs_the_gate_before_ANY_command_dispatch_and_the_state_directory_is_from_configuration()
+    {
+        var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
+        var gate = program.IndexOf("UpdateMarkerCommandGate.Evaluate(command, configuration[UpdateMarkerCommandGate.StateDirectoryKey]", StringComparison.Ordinal);
+        Assert.True(gate > 0);
+        // mutation check: the gate must precede the first dispatch of every kind (if-chain commands, update commands, the switch)
+        foreach (var later in new[] { "if (command == \"audit-keygen\")", "UpdateApplyCommands.Run(args", "HasmDatabaseOptions.FromConfiguration(configuration)", "switch (command)", "if (command == \"encryption-keygen\")", "if (command == \"support-bundle\")" })
+            Assert.True(gate < program.IndexOf(later, StringComparison.Ordinal), later);
+        Assert.Equal(UpdateOpenMarkerGuard.GuardRequired, UpdateOpenMarkerGuard.WiredCommands);
+        Assert.Empty(UpdateOpenMarkerGuard.PendingCommands);
+        Assert.DoesNotContain("UpdateOpenMarkerGuard.Require(args", program);                      // never a free argument
+        Assert.DoesNotContain("update_open_marker_in_other_commands", UpdateApplyReadiness.UnbuiltPrerequisites);
     }
 
     private static string RepositoryRoot()

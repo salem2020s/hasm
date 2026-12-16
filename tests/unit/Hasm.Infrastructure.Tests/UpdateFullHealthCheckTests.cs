@@ -46,7 +46,7 @@ public sealed class UpdateFullHealthCheckTests : IDisposable
         public bool ThrowOnAudit;
         public readonly List<string> Calls = [];
         public Task<UpdateHealthProof> CatalogPrivilegesAsync(IReadOnlyList<UpdateDbTarget> t, CancellationToken ct) { Calls.Add("catalog"); return Task.FromResult(Catalog!); }
-        public Task<UpdateHealthProof> AuditHeadsAsync(IReadOnlyList<UpdateDbTarget> t, CancellationToken ct) { Calls.Add("audit"); if (ThrowOnAudit) throw new InvalidOperationException("db"); return Task.FromResult(Audit!); }
+        public Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext c, IReadOnlyList<UpdateDbTarget> t, CancellationToken ct) { Calls.Add("audit"); if (ThrowOnAudit) throw new InvalidOperationException("db"); return Task.FromResult(Audit!); }
         public Task<UpdateHealthProof> KeyIdsAsync(IReadOnlyList<UpdateDbTarget> t, CancellationToken ct) { Calls.Add("keys"); return Task.FromResult(Keys!); }
         public Task<UpdateHealthProof> NewBinaryHealthAsync(UpdateRunContext c, CancellationToken ct) { Calls.Add("binary"); return Task.FromResult(Binary!); }
     }

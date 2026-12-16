@@ -139,6 +139,11 @@ The arguments of the closed commands are validated by `ClosedBackupCommands.Pars
 | `update-status` | `update-status --state-dir <abs>` | 0, 1 | READ-ONLY (`:84`) |
 | `update-apply` | `update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>]` | 0, 1 | holds the exclusive state lock and refuses `update_apply_not_wired` until the installer phase supplies the ports (`:84`) |
 | `update-rollback` | `update-rollback --state-dir <abs> --install-dir <abs>` | 0, 1 | holds the exclusive state lock and refuses `update_apply_not_wired` until the installer phase supplies the ports (`:84`) |
+| `update-resume` | `update-resume --state-dir <abs> --install-dir <abs>` | 0, 1 | forward resume after the point of no return only; refuses `update_apply_not_wired` while the activation switch is off |
+| `update-commit` | `update-commit --state-dir <abs> --operator <administrator-login>` | 0, 1 | named MFA-verified administrator; installs the successor trust list atomically; refuses `update_apply_not_wired` while the switch is off |
+| `update-release` | `update-release --state-dir <abs> --operator <administrator-login>` | 0, 1 | named MFA-verified administrator; drops only this update's marked copies, archives the journal by rename; refuses `update_apply_not_wired` while the switch is off |
+| `update-health` | `update-health` | 0, 1 | READ-ONLY health probe of this binary (configuration valid, system database reachable) |
+| `migrate-database` | `migrate-database --database <trial name> --kind system\|company --update-id <id>` | 0, 1 | migrates ONE owned `hupdt` trial copy of an update; refuses every other name before connecting |
 | `layout-check` | `layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>]` | 0, 1 | READ-ONLY: validates the installer layout paths and, with a plain-data ACL snapshot, the least-privilege ACL allow-list; no OS ACL call, writes nothing (`:32`) |
 | `support-bundle` | `support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin]` | 0, 1 | support bundle; the usage text gives no further description (`:176`, `:208`) |
 

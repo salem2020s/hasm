@@ -121,6 +121,30 @@ public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
         }
     }
 
+    private sealed class NoProofs : IUpdateHealthProofs
+    {
+        public Task<UpdateHealthProof> CatalogPrivilegesAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> KeyIdsAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> NewBinaryHealthAsync(UpdateRunContext context, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+    }
+
+    private sealed class NoFacts : IUpdatePreflightFacts
+    {
+        public Task<IReadOnlyList<LiveDatabaseFacts>> ReadLiveFactsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<AdminPrivilegeFacts?> ReadAdminPrivilegesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<RoleFacts>?> ReadRuntimeRolesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DatabaseSize>?> ReadDatabaseSizesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public long? PayloadBytes(UpdateManifest manifest) => throw new NotSupportedException();
+        public long? FreeBytes(string directory) => throw new NotSupportedException();
+    }
+
+    private sealed class NoLocks : IUpdateWindowLocks
+    {
+        private sealed class L(UpdateWindowLockKind k) : IUpdateWindowLock { public UpdateWindowLockKind Kind => k; public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
+        public Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct) => Task.FromResult<IUpdateWindowLock?>(new L(kind));
+    }
+
     private sealed class Gate : IUpdateApprovalGate { public Task<string?> ClaimAsync(UpdateApprovalContext context, CancellationToken ct) => Task.FromResult<string?>(null); }
     private sealed class Backup : IUpdatePreUpdateBackup { public Task<string> RunAsync(CancellationToken ct) => Task.FromResult("run-1"); }
     private sealed class Healthy(bool ok) : IUpdateHealthCheck { public Task<bool> CheckAsync(UpdateRunContext c, CancellationToken ct) => Task.FromResult(ok); }
@@ -133,7 +157,7 @@ public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
         Track(id, f);
         var state = Path.Combine(Path.GetTempPath(), "hasm-ct1-" + id);
         var audit = new SystemStreamUpdateAuditWriter(f.Ops.BuildSystemConnectionString(admin: true), Audit);
-        var ports = await UpdateDatabasePorts.CreateAsync(f.Db, migrator, new Backup(), audit, new Gate());
+        var ports = await UpdateDatabasePorts.CreateAsync(f.Db, migrator, new Backup(), audit, new Gate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!), new NoProofs());
         // the database part of the plan (no package is staged here: the file steps have their own tests)
         IReadOnlyList<IUpdateStep> plan = [.. ports.Quiesce, .. ports.Copies, .. ports.Migrate, UpdateFileSteps.HealthCheck(new Healthy(healthy)), UpdateFileSteps.PointOfNoReturn(ports.OnApplied), .. ports.Reopen!];
         var journal = new UpdateApplyJournal(state);
