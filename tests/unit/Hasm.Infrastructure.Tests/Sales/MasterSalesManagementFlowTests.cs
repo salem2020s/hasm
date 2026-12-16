@@ -48,8 +48,11 @@ public class MasterSalesManagementFlowTests
     }
 
     [Fact]
-    public void The_store_save_path_routes_the_representative_through_the_seal()
+    public void STRUCTURAL_PIN_ONLY_the_save_path_source_still_names_the_seal_and_the_draft_gate_code()
     {
+        // F3 / M10: this is a source-text pin, NOT behavioural protection. The seal refusal on SaveHeaderAsync is unreachable behind the existing GateAsync (which already refuses every non-Draft document with
+        // document_not_draft), so disabling the seal call does not change behaviour and no unit test can observe it. The behavioural proof is the PostgreSQL test requested from Cloud in
+        // docs/evidence/lb-next/n6/REQUEST-sales-pg-seal-test.md (no Sales PostgreSQL test path is in the admission).
         var d = new DirectoryInfo(AppContext.BaseDirectory);
         while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "src", "backend"))) d = d.Parent;
         var text = File.ReadAllText(Path.Combine(d!.FullName, "src", "backend", "Hasm.Infrastructure", "Sales", "SalesDocumentService.cs"));

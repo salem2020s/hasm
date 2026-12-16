@@ -26,7 +26,9 @@ public sealed class PreparedDesignExport(DesignRunOutput run, ReportDocument doc
 /// <summary>
 /// M-RPT-07: authorized export of a report-design run. The ONLY data path is <see cref="ReportDesignService.RunAsync"/> (run permission, visibility, disabled flag, base-report permission by the producer for the RUNNING user); the filter
 /// overrides are the run's and are validated there, the result is exported as it is and the design is NEVER run a second time with other filters. The neutral grid of <see cref="ReportExportModel"/> (exact decimals, typed dates, AR/EN titles) is built for
-/// the spreadsheet formats only: its text-cell neutralisation is a spreadsheet concern and is not applied to PDF. The bilingual "Total" label cell is resolved to the requested language. Files are produced by the existing renderers through
+/// the spreadsheet formats only: its text-cell neutralisation is a spreadsheet concern and is not applied to PDF.
+/// F13 LIMIT (verified, not a functional defect): <see cref="ExportAsync"/> hands the neutral <see cref="ReportDocument"/> to the existing renderers; the grid is a VALIDATION artefact (cell-type support, row limit, exact decimals) that
+/// <see cref="PrepareAsync"/> exposes to callers and that ExportAsync does not feed to a renderer. The shipped files therefore get their spreadsheet text-cell neutralisation from the existing renderers, not from the grid; no new renderer exists here. The bilingual "Total" label cell is resolved to the requested language. Files are produced by the existing renderers through
 /// the existing export contract (no new renderer). Over <c>maxRows</c> the export is refused, never truncated. INERT: not registered, no route.
 /// </summary>
 public sealed class MasterReportExportService(ReportDesignService designs, IReportDocumentExporter exporter, int maxRows = ReportDesignEngine.DefaultMaxRows)
