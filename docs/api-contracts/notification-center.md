@@ -27,6 +27,7 @@ Status: implemented on `feature/3.13-nc-local` (D-576, plan `docs/PHASE-NOTIFICA
 | `retention_policy` | attachment-retention policy drafts (`kind` = `retention_policy`, `number` = version, `documentDate` = effective from; no reject route) | `POST /api/v1/company/attachment-retention/policies/{id}/approve` | `/company/attachment-retention` |
 | `low_stock` | alert source (not an approval) | none | `/inventory/stock-balances` |
 | `cheque_due` | alert source (not an approval): one alert per open cheque due soon or overdue | none | `/cheques` |
+| `receivable_due` | alert source (not an approval): one alert per open receivable or payable item overdue or due within 7 days (ADDED 2026-12-16, backend only, INERT until a receivable or payable document type is registered; the frontend renderer is Codex territory and must handle this source before types are registered) | none | `/accounting/receivables` |
 
 Deep links have the form `<existing screen route>/<id>`; the screens do not route the `/<id>` segment yet (S6 adds it). The UI must verify the exact decide route against the source's existing screen code; the inbox never decides. After an own decision the client re-polls the summary. A deep link re-runs authorization on open (the source screen's own GET); an inaccessible or deleted document shows the neutral "not available" message (FR-NC-11).
 
@@ -62,7 +63,7 @@ Same query and body as the inbox. Items the caller created or submitted (through
 
 ## `GET /api/v1/company/inbox/alerts`
 
-Query: `source` (optional, `low_stock` or `cheque_due`), `offset`, `limit` (max 200).
+Query: `source` (optional, `low_stock`, `cheque_due` or `receivable_due`), `offset`, `limit` (max 200).
 
 ```json
 { "items": [ { "source": "low_stock", "key": "<itemId N>:<warehouseId N>", "link": "/inventory/stock-balances",
@@ -80,6 +81,14 @@ Cheque due (`source: "cheque_due"`) = exactly the rows of `GET /api/v1/company/c
   "fields": { "chequeId": "<guid>", "status": "overdue | dueSoon", "daysToDue": "-3", "direction": "Incoming | Outgoing",
               "state": "Portfolio | Deposited | UnderCollection | Collected | Returned | Cancelled | Endorsed",
               "branchId": "<guid>", "bankName": "…", "chequeNumber": "…", "partyId": "<guid> | null", "currency": "USD", "amount": "1500.00", "dueDate": "2026-12-20 | null" } }
+```
+
+Receivable due (`source: "receivable_due"`, ADDED 2026-12-16) = the rows of `GET /api/v1/company/receivables/open-items` (both `kind=receivable` and `kind=payable`) for the caller (branch-scoped `company.receivables.view`; open items only; an item with no due date never alerts; one bounded page per kind is read and a longer list whose last row is still inside the 7 day horizon is reported in `truncated`; due date first). While no receivable or payable document type is registered (production today) the source returns nothing. `key` = document id (32 hex, no dashes); `link` = `/accounting/receivables`. All `fields` values are strings (or null):
+
+```json
+{ "source": "receivable_due", "key": "<documentId N>", "link": "/accounting/receivables",
+  "fields": { "documentId": "<guid>", "kind": "receivable | payable", "status": "overdue | dueSoon", "daysToDue": "-3", "docType": "…", "number": "INV-1 | null",
+              "partyId": "<guid>", "branchId": "<guid>", "currency": "JOD", "openAmount": "100.250", "dueDate": "2026-12-20" } }
 ```
 
 `status` is `overdue` when `daysToDue` < 0, else `dueSoon`. Nothing is stored; derived on every request.

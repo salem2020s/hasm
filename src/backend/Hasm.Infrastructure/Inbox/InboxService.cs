@@ -109,7 +109,7 @@ public sealed class InboxService(AccessService access, IEnumerable<IApprovalInbo
     internal async Task<InboxList<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
         var r = await FanOutAsync(alerts, s => s.Key, (s, t) => s.AlertsAsync(userId, companyId, eff, t), ct);
-        return r with { Items = [.. r.Items.OrderBy(a => a.Source, StringComparer.Ordinal).ThenBy(a => a.Source == InboxSources.Cheque ? string.Empty : a.Key, StringComparer.Ordinal)] };   // sources order by source; a cheque alert keeps the due-soon route's own (stable) order: earliest due first, then number, then id; the other sources sort by key
+        return r with { Items = [.. r.Items.OrderBy(a => a.Source, StringComparer.Ordinal).ThenBy(a => a.Source is InboxSources.Cheque or InboxSources.ReceivableDue ? string.Empty : a.Key, StringComparer.Ordinal)] };   // sources order by source; a cheque alert keeps the due-soon route's own (stable) order: earliest due first, then number, then id; the other sources sort by key
     }
 
     /// <summary>A stable digest of the current alert set (sources and keys): the client stores it in <see cref="SeenKey"/> when the user has seen the alerts; a changed set makes them unread again.</summary>

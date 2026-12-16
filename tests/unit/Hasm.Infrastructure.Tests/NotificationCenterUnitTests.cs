@@ -219,6 +219,28 @@ public class NotificationCenterUnitTests
         Assert.Equal("12.500", soon.Fields["amount"]); Assert.Equal("2026-12-10", soon.Fields["dueDate"]); Assert.Null(soon.Fields["partyId"]);
     }
 
+    [Fact]
+    public void NC_S7_the_receivable_due_alert_has_a_stable_id_a_status_by_day_and_the_existing_screen_link()
+    {
+        var doc = Guid.NewGuid(); var party = Guid.NewGuid(); var branch = Guid.NewGuid();
+        var item = new Hasm.Infrastructure.Receivables.OpenItem(doc, "sales_invoice", "INV-1", party, branch, "JOD", new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 10), 120.500m, 20.250m);
+        var today = new DateOnly(2026, 12, 12);
+        var overdue = ReceivablesDueAlertSource.ToAlert(Hasm.Infrastructure.Receivables.ReceivablesReadService.Receivable, item, today);
+        var soon = ReceivablesDueAlertSource.ToAlert(Hasm.Infrastructure.Receivables.ReceivablesReadService.Payable, item, new DateOnly(2026, 12, 10));
+        Assert.Equal(doc.ToString("N"), overdue.Key); Assert.Equal(InboxSources.ReceivableDue, overdue.Source); Assert.Equal("/accounting/receivables", overdue.Link);
+        Assert.Equal("overdue", overdue.Fields["status"]); Assert.Equal("-2", overdue.Fields["daysToDue"]); Assert.Equal("receivable", overdue.Fields["kind"]);
+        Assert.Equal("dueSoon", soon.Fields["status"]); Assert.Equal("0", soon.Fields["daysToDue"]); Assert.Equal("payable", soon.Fields["kind"]);
+        Assert.Equal("100.250", soon.Fields["openAmount"]); Assert.Equal("2026-12-10", soon.Fields["dueDate"]); Assert.Equal("INV-1", soon.Fields["number"]);
+    }
+
+    [Fact]
+    public async Task Alerts_keep_the_due_date_order_of_the_receivable_source_like_the_cheque_source()
+    {
+        var svc = new InboxService(null!, [], [new FakeAlertSource(InboxSources.ReceivableDue, "ff", "11", "aa"), new FakeAlertSource(InboxSources.Cheque, "z", "a")], null, TimeProvider.System);
+        var r = await svc.AlertsAsync(Guid.NewGuid(), Guid.NewGuid(), null!, default);
+        Assert.Equal(["cheque_due:z", "cheque_due:a", "receivable_due:ff", "receivable_due:11", "receivable_due:aa"], r.Items.Select(a => a.Source + ":" + a.Key));
+    }
+
     private sealed class FakeAlertSource(string key, params string[] keys) : IInboxAlertSource
     {
         public string Key => key;
