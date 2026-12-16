@@ -3,6 +3,7 @@
 | slice | status | evidence |
 |---|---|---|
 | M2-REC-00 | DONE (local, runtime role) | see below |
+| M2-REC-01a | DONE | Master2RecurringDraftSeams.cs; Master2RecurringDraftSeamsTests 12/12 (unit). Mutation: actor default returning success failed 2 tests; reverted. Defaults refuse `recurring_payload_source_not_registered` / `recurring_draft_actor_not_registered`; `RecurringDraftSeamCaller` refuses null/empty args before the seam call and invalid answers/throws fail closed. PayloadRef never parsed. |
 
 ## M2-REC-00
 - `SqlRecurringTemplateStore.ReplaceCoreAsync` now SETs only the runtime-granted mutable columns (payload ref, end date, pause columns, revision, updated by/at). The row is read in the same transaction first; a frozen-column change is refused in C# (`RecurringTemplateRules.FrozenColumns`) before the UPDATE. Lock modes and order unchanged (first statement of the unit is the row lock).
