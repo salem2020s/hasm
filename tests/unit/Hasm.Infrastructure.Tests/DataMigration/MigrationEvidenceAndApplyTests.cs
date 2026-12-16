@@ -196,6 +196,70 @@ public sealed class MigrationEvidenceAndApplyTests
     }
 
     [Fact]
+    public async Task A_refused_apply_reserves_nothing_from_the_counter()
+    {
+        var kinds = new[] { MigrationContentKind.EffectiveHistoryTransaction };
+        // default policy (apply not authorized): the stage machine refuses, the counter is never touched
+        var (rig, s, plan) = await ApprovedStage(false);
+        var c1 = new FakeCounter(CounterDecision.Allowed);
+        Assert.Contains("apply_not_authorized", (await new MigrationApplyOrchestrator(rig.Stages(false), rig.Store, rig.Unit, c1).ApplyAsync(Company, s.Id, Applier, s.Revision, plan, ApplyEv(Passing()), kinds)).Refusals);
+        Assert.Equal((0, 0), (c1.Calls, c1.TotalConsumed));
+        // duty separation: the approver never applies, nothing reserved
+        var (rig2, s2, plan2) = await ApprovedStage(true);
+        rig2.Perms.Grant(Checker, MigrationPermissions.Apply);
+        var c2 = new FakeCounter(CounterDecision.Allowed);
+        Assert.Contains("duty_separation_violation", (await new MigrationApplyOrchestrator(rig2.Stages(true), rig2.Store, rig2.Unit, c2).ApplyAsync(Company, s2.Id, Checker, s2.Revision, plan2, ApplyEv(Passing()), kinds)).Refusals);
+        Assert.Equal((0, 0), (c2.Calls, c2.TotalConsumed));
+        // plan hash mismatch: nothing reserved
+        var c3 = new FakeCounter(CounterDecision.Allowed);
+        Assert.Equal(["plan_changed_since_approval"], (await new MigrationApplyOrchestrator(rig2.Stages(true), rig2.Store, rig2.Unit, c3).ApplyAsync(Company, s2.Id, Applier, s2.Revision, plan2 with { ContentHash = "x" }, ApplyEv(Passing()), kinds)).Refusals);
+        Assert.Equal((0, 0), (c3.Calls, c3.TotalConsumed));
+    }
+
+    [Fact]
+    public async Task A_plan_of_another_analysis_with_a_valid_content_hash_is_refused_and_reserves_nothing()
+    {
+        // review L-1 (mutation D4): the plan is internally intact (its content hash is recomputed over the foreign analysis hash) but is NOT the plan the stage froze
+        var (rig, s, plan) = await ApprovedStage(true);
+        var foreign = plan with { AnalysisPlanHash = "another-analysis-plan-hash" };
+        foreign = foreign with { ContentHash = OpeningPlanBuilder.Rehash(foreign) };
+        Assert.Equal(foreign.ContentHash, OpeningPlanBuilder.Rehash(foreign));
+        var counter = new FakeCounter(CounterDecision.Allowed);
+        var r = await new MigrationApplyOrchestrator(rig.Stages(true), rig.Store, rig.Unit, counter).ApplyAsync(Company, s.Id, Applier, s.Revision, foreign, ApplyEv(Passing()), [MigrationContentKind.EffectiveHistoryTransaction]);
+        Assert.Equal(["plan_changed_since_approval"], r.Refusals);
+        Assert.Equal((0, 0, 0), (rig.Unit.Executions, counter.Calls, counter.TotalConsumed));
+    }
+
+    [Fact]
+    public async Task A_failed_unit_releases_the_reservation_and_a_resume_counts_the_transactions_exactly_once()
+    {
+        var (rig, s, plan) = await ApprovedStage(true);
+        var counter = new FakeCounter(CounterDecision.Allowed);
+        var orch = new MigrationApplyOrchestrator(rig.Stages(true), rig.Store, rig.Unit, counter);
+        var three = new[] { MigrationContentKind.EffectiveHistoryTransaction, MigrationContentKind.EffectiveHistoryTransaction, MigrationContentKind.EffectiveHistoryTransaction };
+        rig.Unit.FailBeforeCommit = true;
+        Assert.Equal(["apply_unit_failed"], (await orch.ApplyAsync(Company, s.Id, Applier, s.Revision, plan, ApplyEv(Passing()), three)).Refusals);
+        Assert.Equal((3, 1, 0), (counter.LastCount, counter.Releases, counter.TotalConsumed));   // the real transaction count was reserved, then given back
+        Assert.Equal(MigrationStageState.Approved, rig.Store.Stages[s.Id].State);
+        rig.Unit.FailBeforeCommit = false;                                                       // resume: the same call again
+        Assert.True((await orch.ApplyAsync(Company, s.Id, Applier, s.Revision, plan, ApplyEv(Passing()), three)).IsOk);
+        Assert.Equal((2, 1, 3), (counter.Calls, counter.Releases, counter.TotalConsumed));      // exactly 3 consumed once, not 6
+        // an applied stage is immutable: a rerun never reaches the counter
+        Assert.Equal(["opening_data_immutable"], (await orch.ApplyAsync(Company, s.Id, Applier, s.Revision, plan, ApplyEv(Passing()), three)).Refusals);
+        Assert.Equal(2, counter.Calls);
+    }
+
+    [Fact]
+    public async Task A_refused_counter_inside_the_unit_leaves_the_stage_approved_and_writes_nothing()
+    {
+        var (rig, s, plan) = await ApprovedStage(true);
+        var limited = new FakeCounter(CounterDecision.LimitReached);
+        var r = await new MigrationApplyOrchestrator(rig.Stages(true), rig.Store, rig.Unit, limited).ApplyAsync(Company, s.Id, Applier, s.Revision, plan, ApplyEv(Passing()), [MigrationContentKind.EffectiveHistoryTransaction]);
+        Assert.Equal(["trial_limit_reached"], r.Refusals);
+        Assert.Equal((0, 0, MigrationStageState.Approved), (rig.Unit.Executions, limited.Releases, rig.Store.Stages[s.Id].State));
+    }
+
+    [Fact]
     public async Task Duty_separation_and_stage_scope_still_hold_through_the_orchestrator()
     {
         var (rig, s, plan) = await ApprovedStage(true);

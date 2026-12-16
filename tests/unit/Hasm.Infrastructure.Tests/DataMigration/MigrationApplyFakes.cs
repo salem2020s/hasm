@@ -45,8 +45,17 @@ internal sealed class FakeProfile(MigrationDutyProfile? value) : IMigrationDutyP
 
 internal sealed class FakeCounter(CounterDecision decision) : ITrialCounterGate
 {
-    public int Calls; public int LastCount;
-    public Task<CounterDecision> ReserveAsync(Guid companyId, Guid stageId, int countedTransactions, CancellationToken ct = default) { Calls++; LastCount = countedTransactions; return Task.FromResult(decision); }
+    public int Calls; public int LastCount; public int Releases;
+    /// <summary>Counted transactions currently consumed per stage (idempotent per stage, like the port contract).</summary>
+    public readonly Dictionary<Guid, int> Consumed = [];
+    public int TotalConsumed => Consumed.Values.Sum();
+    public Task<CounterDecision> ReserveAsync(Guid companyId, Guid stageId, int countedTransactions, CancellationToken ct = default)
+    {
+        Calls++; LastCount = countedTransactions;
+        if (decision == CounterDecision.Allowed) Consumed[stageId] = countedTransactions;
+        return Task.FromResult(decision);
+    }
+    public Task ReleaseAsync(Guid companyId, Guid stageId, CancellationToken ct = default) { Releases++; Consumed.Remove(stageId); return Task.CompletedTask; }
 }
 
 /// <summary>Models the atomic unit: the plan is staged and becomes visible ONLY when the stage commit returns true; a throw or a false commit leaves nothing written.</summary>

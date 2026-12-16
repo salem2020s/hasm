@@ -42,3 +42,9 @@ Caught first time (8): OpeningPlan unit-not-base; Stage prepare permission; Stag
 SURVIVED the existing tests (4), now handled: (1) OpeningPlan `analysis_not_passed` (redundant with the hash check): new fact, mutant now caught; (2) OpeningPlan duplicate source ref inside one kind: new fact, caught; (3) MigrationStageService company check when the store forgets the scope: new fact, caught; (4) OpeningPlan `analysis_files_mismatch` template-equality: EQUIVALENT mutant (the template kind check runs first and a file hash maps to exactly one template), left as is. New tests: DataMigration/MigrationGuardMutationTests (3).
 
 Full runs on this branch head (after the merge of the integration head and every change above): Hasm.Infrastructure.Tests Passed 7665, Failed 0, Skipped 0; Hasm.Api.Tests Passed 477, Failed 0, Skipped 0. PostgreSQL facts NOT run (lead): CompanyMigrationCalendarReaderFacts 7, AggregationExportGateTests 1 (new class: registry line request needed), plus the 53 LW-M14 facts of DATA-08.
+
+### Review fixes (data-3: M-1, L-1..L-3)
+- M-1: `ITrialCounterGate` now has `ReleaseAsync` and a documented contract (ReserveAsync idempotent per stage; called only after the plan-hash check and the stage-machine decision, inside the apply unit; released when the unit does not commit). A refused or failed apply never consumes Trial transactions; a resume does not double count; `countedTransactions` is the number of counted transactions (one entry per transaction). Inert seam only (no implementation, no DI, no route).
+- L-1: the plan-to-stage binding is pinned by a fact with a correctly rehashed plan of another analysis (mutation D4 now fails).
+- L-2: Arabic title of the aggregation document is now "تجميع ميزان المراجعة (عملة أساسية واحدة)" (aggregation is not consolidation, D-217).
+- L-3: DATA-04 501 gate pinned without a database (AggregationExportGateUnitTests; mutation D1 now fails).

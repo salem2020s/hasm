@@ -32,7 +32,7 @@ public static class AggregationReportDocuments
             : new List<ReportNotice>();
         return new ReportDocument
         {
-            ReportId = ReportId, TitleAr = "تجميع ميزان المراجعة (عملة موحدة)", TitleEn = "Trial balance aggregation (single base currency)", BaseCurrency = v.BaseCurrency,
+            ReportId = ReportId, TitleAr = "تجميع ميزان المراجعة (عملة أساسية واحدة)", TitleEn = "Trial balance aggregation (single base currency)", BaseCurrency = v.BaseCurrency,
             Header = [ReportRangeText.Line("الفترة", "Period", v.From, v.To), new("عدد الشركات", "Companies", v.Companies.Count.ToString(CultureInfo.InvariantCulture))],
             Columns = Columns, RowCount = rows.Count, Rows = ct => ToAsync(rows, ct),
             FiltersSummary = $"from={D(v.From)};to={D(v.To)};companies={v.Companies.Count};partial={v.HasPartialScope}", Notices = notices,
