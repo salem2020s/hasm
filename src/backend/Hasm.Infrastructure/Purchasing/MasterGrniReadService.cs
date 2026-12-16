@@ -40,6 +40,8 @@ public sealed class MasterGrniReadService(IGrniReadSource source, string baseCur
         Guid? effective = supplierId;
         if (supplierId is Guid s && scope.SupplierIds is not null && !scope.SupplierIds.Contains(s)) items = [];
         var page = GrniOpenItemQuery.Run(items, effective, null, offset, limit);
+        // F8: a supplier-scoped caller learns only whether the company identity holds and which stable codes apply; the company-wide ledger balance, register total, difference and pending count are never disclosed to it
+        if (scope.SupplierIds is not null) close = close with { Reconciliation = new GrniReconciliation(0m, 0m, 0m, close.Reconciliation.Holds), PendingEntries = 0 };
         return ConfigResult<GrniOpenItemsReport>.Ok(new(page, close));
     }
 }

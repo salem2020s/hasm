@@ -40,6 +40,33 @@ public class MasterSupplierClearingApplicationTests
         Assert.Empty(r.ProjectedStates);
     }
 
+    private sealed class UnknownTaxFacts(IClearingFactsReader inner) : IClearingFactsReader, IClearingTaxFactsStatus
+    {
+        public bool ExpectedTaxKnown => false;
+        public IReadOnlyList<ReceiptLineFacts> ReadReceiptFacts(IReadOnlyCollection<(Guid ReceiptDocumentId, int LineNo)> keys) => inner.ReadReceiptFacts(keys);
+        public IReadOnlyList<ReceiptRecognitionFact> ReadReceiptRecognition(IReadOnlyCollection<Guid> ids) => inner.ReadReceiptRecognition(ids);
+    }
+
+    private sealed class FixedTax(decimal tax, string? evidence = "EV-1") : IExpectedTaxSource
+    {
+        public ExpectedTaxResult Resolve(ExpectedTaxRequest r) => new(tax, evidence, null);
+    }
+
+    [Fact]
+    public void Unknown_expected_tax_never_becomes_an_accepted_zero_tax_transaction()
+    {
+        var reg = Reg(out var doc);
+        // the untaxed-looking invoice would pass the service gate on its own; with facts that cannot know the tax it is refused
+        var refused = new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m));
+        Assert.False(refused.Accepted);
+        Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, refused.RefusalCode);
+        Assert.True(new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).Accepted);   // authoritative in-memory facts keep the E-2 untaxed path
+        // an evidenced source answer equal to the invoice tax is accepted; a different answer or an answer without evidence is refused
+        Assert.True(new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new FixedTax(0m)).Plan(Q(doc, 10m, 1000m)).Accepted);
+        Assert.Equal(ExpectedTaxRefusal.DiffersFromExpectedSource, new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new FixedTax(5m)).Plan(Q(doc, 10m, 1000m)).RefusalCode);
+        Assert.Equal(ExpectedTaxRefusal.SourceAnswerUnusable, new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new FixedTax(0m, null)).Plan(Q(doc, 10m, 1000m)).RefusalCode);
+    }
+
     [Fact]
     public void Missing_tax_evidence_is_refused()
     {

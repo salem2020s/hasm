@@ -15,8 +15,11 @@ namespace Hasm.Infrastructure.Purchasing;
 /// RECOGNITION: no sealed link from a receipt line to its recognition journal exists (see the E-5 note of <see cref="ClearingDatePolicy"/>), so the recognition date and period are reported as unknown and the date rule refuses (receipt_recognition_unknown) instead of guessing.
 /// INERT: not registered.
 /// </summary>
-public sealed class SqlSupplierInvoiceClearingReader(NpgsqlConnection connection, NpgsqlTransaction? transaction = null) : IClearingFactsReader
+public sealed class SqlSupplierInvoiceClearingReader(NpgsqlConnection connection, NpgsqlTransaction? transaction = null) : IClearingFactsReader, IClearingTaxFactsStatus
 {
+    /// <summary>False: the 0 in the facts is a placeholder, not "no tax" (no approved source, Q-TAX). <see cref="MasterSupplierClearingApplication"/> then requires a resolved source answer for every line.</summary>
+    public bool ExpectedTaxKnown => false;
+
     private const string GoodsReceiptType = "goods_receipt";
     private const short ApprovedStatus = 3;
 

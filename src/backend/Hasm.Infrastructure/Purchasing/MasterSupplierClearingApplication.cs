@@ -9,6 +9,12 @@ public sealed record ClearingApplicationResult(SupplierInvoiceClearingPlan? Plan
     public static ClearingApplicationResult Refuse(string code, int? line = null) => new(null, code, line, []);
 }
 
+/// <summary>A facts reader that states whether its expected-tax facts are authoritative. A reader that cannot know them (no approved tax source exists) reports false, and its zero is then NOT a statement that no tax applies.</summary>
+public interface IClearingTaxFactsStatus
+{
+    bool ExpectedTaxKnown { get; }
+}
+
 /// <summary>
 /// M-PUR-03: the application-level supplier-invoice clearing PLAN. It composes the existing <see cref="SupplierInvoiceClearingService"/> (receipt facts read through <see cref="IClearingFactsReader"/>, never request totals; the expected-tax seam
 /// <see cref="IExpectedTaxSource"/> and the fail-closed partial-invoice policy E-7 untouched) with the B2 <see cref="SupplierInvoiceClearingState"/> model: for the accepted plan it derives the state every touched receipt line will have after the append
@@ -23,6 +29,19 @@ public sealed class MasterSupplierClearingApplication(IClearingFactsReader facts
     public ClearingApplicationResult Plan(SupplierInvoiceClearingRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // unknown tax must never become an accepted zero-tax transaction: when the facts reader cannot know the expected tax (the SQL reader: no approved source exists), EVERY line needs a resolved, evidenced source answer that equals the invoice tax,
+        // even an invoice that declares no tax at all (the gate of the service skips lines that look untaxed, which is only sound when the receipt facts are authoritative)
+        if (facts is IClearingTaxFactsStatus { ExpectedTaxKnown: false })
+            foreach (var l in request.Invoice.Lines)
+            {
+                ExpectedTaxResult? a;
+                try { a = taxSource.Resolve(new(l.ReceiptDocumentId, l.ReceiptLineNo, null, l.BaseNet, l.BaseTax, request.TaxPoint)); }
+                catch (Exception) { return ClearingApplicationResult.Refuse(ExpectedTaxRefusal.SourceAnswerUnusable); }
+                if (a is null) return ClearingApplicationResult.Refuse(ExpectedTaxRefusal.SourceAnswerUnusable);
+                if (!a.Resolved) return ClearingApplicationResult.Refuse(a.RefusalCode ?? ExpectedTaxRefusal.SourceNotConfigured, l.InvoiceLineNo);
+                if (a.ExpectedTax < 0m || string.IsNullOrWhiteSpace(a.EvidenceRef)) return ClearingApplicationResult.Refuse(ExpectedTaxRefusal.SourceAnswerUnusable, l.InvoiceLineNo);
+                if (a.ExpectedTax != l.BaseTax) return ClearingApplicationResult.Refuse(ExpectedTaxRefusal.DiffersFromExpectedSource, l.InvoiceLineNo);
+            }
         var plan = _service.Plan(request);
         if (!plan.Accepted) return ClearingApplicationResult.Refuse(plan.RefusalCode!, plan.RefusedLine);
         var p = plan.Plan!;

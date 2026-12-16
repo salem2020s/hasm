@@ -41,6 +41,18 @@ public class MasterGrniReadServiceTests
     }
 
     [Fact]
+    public async Task A_supplier_scoped_caller_never_receives_company_wide_amounts_or_counts()
+    {
+        var src = new Src(new([L(S1, 100m), L(S2, 50m)], 140m, 3));
+        var svc = new MasterGrniReadService(src, "USD");
+        var scoped = (await svc.OpenItemsAsync(Co, new GrniReadScope(true, new HashSet<Guid> { S1 }), null, 0, 10)).Value!.Close;
+        Assert.False(scoped.Clear); Assert.Contains(GrniCloseCodes.IdentityBroken, scoped.Codes);   // the verdict and codes are still reported
+        Assert.Equal((0m, 0m, 0m, 0), (scoped.Reconciliation.LedgerBalance, scoped.Reconciliation.RegisterOpenValue, scoped.Reconciliation.Difference, scoped.PendingEntries));
+        var full = (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!.Close;               // a company-wide caller keeps the figures
+        Assert.Equal((140m, 150m, 3), (full.Reconciliation.LedgerBalance, full.Reconciliation.RegisterOpenValue, full.PendingEntries));
+    }
+
+    [Fact]
     public async Task Forbidden_invalid_paging_and_inconsistency_are_refused_or_reported()
     {
         var src = new Src(new([L(S1, 100m, "EUR")], 0m, 0));

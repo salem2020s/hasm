@@ -156,6 +156,7 @@ public class MasterSupplierClearingSqlTests : MasterSupplierClearingFixtureBase
         Assert.Equal((f.R.Doc, 1, 10m, 100m, 0m, 0m, 0m, 0m), (one.ReceiptDocumentId, one.LineNo, one.QuantityReceived, one.RetainedValuation, one.QuantityAlreadyCleared, one.AmountAlreadyCleared, one.QuantityReturned, one.ExpectedTax));
         Assert.Equal("jod", one.CurrencyCode.ToLowerInvariant());
         Assert.Null(one.TaxId);
+        Assert.False(reader.ExpectedTaxKnown);   // the 0 above is a placeholder: the application refuses until a tax source resolves
         var recognition = Assert.Single(reader.ReadReceiptRecognition([f.R.Doc, f.R.Doc]));
         Assert.Null(recognition.EffectiveDate);   // no sealed receipt-to-journal link: unknown, so the E-5 date rule refuses
         Assert.Equal(ClearingDateRefusal.ReceiptRecognitionUnknown, ClearingDatePolicy.Evaluate(Day2(), new ClearingPeriod(Day2(), Day2(), true), [recognition]).RefusalCode);
