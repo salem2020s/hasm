@@ -59,11 +59,11 @@ internal static class GuardScan
         while (c.I < t.Length)
         {
             var ch = t[c.I];
-            if (ch == '/' && c.I + 1 < t.Length && t[c.I + 1] == '/') { while (c.I < t.Length && t[c.I] != '\n') c.I++; continue; }
+            if (ch == '/' && c.I + 1 < t.Length && t[c.I + 1] == '/') { while (c.I < t.Length && !IsNl(t[c.I])) c.I++; continue; }
             if (ch == '/' && c.I + 1 < t.Length && t[c.I + 1] == '*') { var e = t.IndexOf("*/", c.I + 2, StringComparison.Ordinal); c.I = e < 0 ? t.Length : e + 2; c.Emit(' ', false); continue; }
             if (ch == '#' && !inHole && AtLineStart(t, c.I))
             {
-                var e = c.I; while (e < t.Length && t[e] != '\n') e++;
+                var e = c.I; while (e < t.Length && !IsNl(t[e])) e++;
                 c.Directives.Add(t[c.I..e].TrimEnd('\r'));
                 c.Emit(' ', false);                                      // N-6 (M-24): the directive TEXT never reaches the scanned code (it stays in Directives); both branches of #if/#else remain code, and tokens on either side become adjacent
                 c.I = e; continue;
@@ -71,7 +71,7 @@ internal static class GuardScan
             if (ch == '\'')
             {
                 var j = c.I + 1; if (j < t.Length && t[j] == '\\') j++; j++;
-                while (j < t.Length && t[j] != '\'' && t[j] != '\n') j++;
+                while (j < t.Length && t[j] != '\'' && !IsNl(t[j])) j++;
                 var end = Math.Min(j + 1, t.Length);
                 for (var k = c.I; k < end; k++) c.Emit(t[k], true, bare: false);
                 c.Bare.Append("''"); c.I = end; continue;
@@ -107,7 +107,11 @@ internal static class GuardScan
         decoded = char.ConvertFromUtf32((int)v); length = 2 + digits; return true;
     }
 
-    private static bool AtLineStart(string t, int i) { for (var k = i - 1; k >= 0; k--) { if (t[k] == '\n') return true; if (t[k] != ' ' && t[k] != '\t' && t[k] != '\r') return false; } return true; }
+    /// <summary>N-6 (review M-26): the C# line terminators are LF, CR, U+0085, U+2028 and U+2029; any of them ends a // comment, a directive line and a char literal.</summary>
+    private static bool IsNl(char ch) => ch is '\n' or '\r' or '\u0085' or '\u2028' or '\u2029';
+
+    /// <summary>A directive may be preceded by any whitespace (form feed, vertical tab, no-break and other Zs spaces included) since the previous line terminator.</summary>
+    private static bool AtLineStart(string t, int i) { for (var k = i - 1; k >= 0; k--) { if (IsNl(t[k])) return true; if (!char.IsWhiteSpace(t[k])) return false; } return true; }
 
     private static bool StartsString(string t, int i) { var j = i; while (j < t.Length && (t[j] == '$' || t[j] == '@')) j++; return j < t.Length && t[j] == '"'; }
 
