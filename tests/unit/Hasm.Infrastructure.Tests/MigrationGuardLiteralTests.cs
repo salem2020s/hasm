@@ -77,6 +77,11 @@ public class MigrationGuardLiteralTests
         """DO 'BEGIN CREATE FUNCTION g() RETURNS int AS ''x'' LANGUAGE c; END';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'SELECT set\_config(1)';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'SET sear\ch_path = x';""",
+        // ---- a literal is a body wherever the statement says so: after AS inside a nested body, and anywhere in a CREATE FUNCTION / DO statement (stricter on purpose, a data literal there is read as code)
+        """DO $$ BEGIN CREATE FUNCTION g() RETURNS void AS 'EXECUTE c' LANGUAGE sql; END $$;""",
+        """CREATE VIEW v AS 'EXECUTE c';""",
+        """CREATE FUNCTION f(x text DEFAULT 'EXECUTE c') RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;""",
+        """CREATE FUNCTION f(x text DEFAULT E'COP\Y t') RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;""",
         // ---- string continuation (adjacent literals across a line break are ONE literal for the server)
         "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS 'DR'\n'OP TABLE t';",
         "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS 'DR' -- c\n'OP TABLE t';",
@@ -95,6 +100,9 @@ public class MigrationGuardLiteralTests
         """SELECT E'\U0001';""",
         """SELECT E'\U00110000';""",
         """SELECT U&'\00';""",
+        """SELECT U&'\00A';""",
+        """SELECT U&'\+00062';""",
+        """SELECT U&'\006';""",
         """SELECT U&'\+0000';""",
         """SELECT U&'\D83D';""",
         """SELECT U&'\xyz1';""",
