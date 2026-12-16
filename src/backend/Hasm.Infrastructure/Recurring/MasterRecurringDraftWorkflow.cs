@@ -119,6 +119,9 @@ public interface IRecurringAlertSink
 /// <summary>
 /// M-REC-06: observer that turns engine events into <see cref="RecurringAlert"/>s with the existing builder. One alert per (template, cycle, kind) however often the event repeats; the event detail
 /// (a failure reason) is deliberately dropped, so no exception text or secret can reach an alert. Never throws.
+/// F11 LIMIT (open): the suppression set is PROCESS-LOCAL. It is not durable deduplication: after a restart (or in a second process) the same cycle event is published again, and the set grows with the number of distinct
+/// (template, cycle, kind) keys seen by the process. Keys are never evicted, because eviction would let a duplicate alert through; the durable fix is deduplication at the notification sink by the stable
+/// <see cref="RecurringAlert.DedupKey"/>, which needs an authorized durable notification sink (none exists in the admitted scope: Cloud request, see docs/evidence/lb-next/n1/PROGRESS.md).
 /// </summary>
 public sealed class RecurringAlertObserver(IRecurringAlertSink sink) : IRecurringRunObserver
 {

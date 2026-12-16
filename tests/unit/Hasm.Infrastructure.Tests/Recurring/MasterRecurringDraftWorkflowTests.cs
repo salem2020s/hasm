@@ -157,5 +157,17 @@ public class MasterRecurringDraftWorkflowTests
         Assert.Equal(RecurringCycleResult.Failed, pass.Cycles.Single().Result);
     }
 
+    /// <summary>F11: the suppression is process-local, NOT durable. A new observer instance (a restart) publishes the same cycle again, which is why durable deduplication by DedupKey belongs to the notification sink (open Cloud dependency).</summary>
+    [Fact] public void Alert_suppression_is_process_local_and_a_restart_publishes_the_same_cycle_again()
+    {
+        var sink = new AlertSink(); var id = Guid.NewGuid();
+        var first = new RecurringAlertObserver(sink);
+        first.Observe(RecurringCycleEvent.Failed, _company, id, 2, null); first.Observe(RecurringCycleEvent.Failed, _company, id, 2, null);
+        Assert.Single(sink.Alerts);   // within one process the repeat is suppressed
+        new RecurringAlertObserver(sink).Observe(RecurringCycleEvent.Failed, _company, id, 2, null);
+        Assert.Equal(2, sink.Alerts.Count);
+        Assert.Equal(sink.Alerts[0].DedupKey, sink.Alerts[1].DedupKey);   // the stable key a durable sink would deduplicate on
+    }
+
     private sealed class ThrowingSink : IRecurringAlertSink { public void Publish(RecurringAlert a) => throw new InvalidOperationException("sink down"); }
 }
