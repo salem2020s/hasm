@@ -9,6 +9,8 @@ public static class ExtendedPrintDocumentTypes
     public const string Stocktake = "stocktake";
     public const string CashTransfer = "cash_transfer";
     public const string CommercialDocument = "commercial_document";
+    /// <summary>Read-only cheque print source (M3 wiring). Never final (see <c>ChequePrintSource</c>); not a standard-template type.</summary>
+    public const string Cheque = "cheque";
 }
 
 /// <summary>One printable family added next to the merged journal and voucher sources. Loads AS THE USER through the family's management service (its own permission and scope apply); null for a document the user may not see, a missing one, or one that is not of this type.</summary>

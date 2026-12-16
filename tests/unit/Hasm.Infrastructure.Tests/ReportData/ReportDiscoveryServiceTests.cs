@@ -33,6 +33,18 @@ public sealed class ReportDiscoveryServiceTests
     }
 
     [Fact]
+    public async Task L1_an_inert_grant_never_lists_a_report_but_an_exercisable_one_does()
+    {
+        // company.receivables.view is branch level: a warehouse assignment cannot exercise it, so it lists nothing
+        Assert.Empty(await Run(Grant(ScopeKind.Warehouse, WarehouseA, PermissionCatalog.Codes.ReceivablesView)));
+        Assert.Equal(["receivables-ageing", "payables-ageing"], Ids(await Run(Grant(ScopeKind.Branch, BranchA, PermissionCatalog.Codes.ReceivablesView))));
+        Assert.Equal(["receivables-ageing", "payables-ageing"], Ids(await Run(Grant(ScopeKind.Company, null, PermissionCatalog.Codes.ReceivablesView))));
+        // company.stockbalance.view is warehouse level: a branch assignment is inert, a warehouse one is not
+        Assert.Empty(await Run(Grant(ScopeKind.Branch, BranchA, PermissionCatalog.Codes.StockBalanceView, PermissionCatalog.Codes.StockBalanceExport)));
+        Assert.Equal(["stock-valuation"], Ids(await Run(Grant(ScopeKind.Warehouse, WarehouseA, PermissionCatalog.Codes.StockBalanceView, PermissionCatalog.Codes.StockBalanceExport))));
+    }
+
+    [Fact]
     public async Task Ledger_family_follows_the_existing_rule_with_a_separate_export_flag()
     {
         var view = await Run(Grant(ScopeKind.Company, null, PermissionCatalog.Codes.LedgerReportsView));
@@ -110,7 +122,8 @@ public sealed class ReportDiscoveryServiceTests
         var before = ReportDefinitionCatalog.Combined.Count;
         _ = ReportDiscoveryService.Entries;
         Assert.Equal(before, ReportDefinitionCatalog.Combined.Count);
-        Assert.DoesNotContain(ReportDefinitionCatalog.Combined, d => ReportDiscoveryService.Entries.Any(e => e.Definition.Id == d.Id));
+        // only the stock valuation is registered in the catalogue (it passes the lint); the other B-1 reports stay out of it (permission decision)
+        Assert.Equal(["stock-valuation"], [.. ReportDefinitionCatalog.Combined.Where(d => ReportDiscoveryService.Entries.Any(e => e.Definition.Id == d.Id)).Select(d => d.Id)]);
     }
 
     [Fact]

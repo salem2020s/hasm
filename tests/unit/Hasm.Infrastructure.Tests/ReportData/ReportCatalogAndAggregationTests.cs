@@ -24,6 +24,8 @@ public sealed class ReportCatalogAndAggregationTests
         Assert.Equal(["bank-reconciliation"], ids["bank-reconciliation"]);
         Assert.Equal(["numbering-continuity", "numbering-register"], ids["numbering"]);
         Assert.Equal(["tracking-balances", "tracking-expiry-register", "tracking-trace"], ids["tracking"]);
+        Assert.Equal(["stock-valuation"], ids["stock"]);
+        Assert.Equal(8, ids.Count);   // receivables, cheque and aggregation stay unregistered (permission decision)
     }
 
     [Fact]

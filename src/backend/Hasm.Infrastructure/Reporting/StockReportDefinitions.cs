@@ -6,7 +6,7 @@ namespace Hasm.Infrastructure.Reporting;
 /// <summary>
 /// B-1: report-definition metadata of the existing stock valuation export (<c>GET /api/v1/company/stock-balances/valuation</c>). The route and <see cref="StockValuationReportService"/> require BOTH
 /// <see cref="PermissionCatalog.Codes.StockBalanceView"/> and <see cref="PermissionCatalog.Codes.StockBalanceExport"/> per warehouse; both are real catalogue codes, so this family satisfies the catalog lint.
-/// It is a separate list and is not registered in <see cref="ReportDefinitionCatalog"/> (Cloud request).
+/// It is registered in <see cref="ReportDefinitionCatalog.Families"/> (the only B-1 family that passes the lint).
 /// </summary>
 public static class StockReportDefinitions
 {

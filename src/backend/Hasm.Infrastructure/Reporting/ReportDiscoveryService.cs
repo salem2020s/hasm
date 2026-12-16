@@ -32,8 +32,13 @@ public sealed class ReportDiscoveryService
     private static bool LedgerAllowed(EffectivePermissions eff, string code) =>
         eff.Has(code, ScopeTarget.Company) || eff.Grants.Any(g => g.ScopeId is not null && g.Scope is ScopeKind.Branch or ScopeKind.CostCenter && g.Permissions.Contains(code));
 
-    /// <summary>"Held anywhere": the semantics of the receivables, cheque and stock services (a code in any active grant of this company).</summary>
-    private static bool HeldAnywhere(EffectivePermissions eff, string code) => !string.IsNullOrWhiteSpace(code) && eff.HeldPermissionCodes.Contains(code);
+    /// <summary>
+    /// "Held for an exercisable target" (review L-1 decision): the code is held company-wide, or by a grant whose scope the code's resource can actually exercise (<see cref="EffectivePermissions.Has"/> on that grant's own target).
+    /// An inert grant (for example a warehouse assignment of a branch-level code) does NOT list a report: the sibling routes would answer 200 with an empty scope for it, so listing it only advertises an empty report.
+    /// Strictly narrower than the sibling "held anywhere" gates: it can hide a report, never expose one the route would refuse.
+    /// </summary>
+    private static bool HeldAnywhere(EffectivePermissions eff, string code) =>
+        !string.IsNullOrWhiteSpace(code) && (eff.Has(code, ScopeTarget.Company) || eff.Grants.Any(g => g.ScopeId is not null && g.Permissions.Contains(code) && eff.Has(code, new ScopeTarget(g.Scope, g.ScopeId))));
 
     /// <summary>True when ONE target holds both codes (the stock valuation needs view AND export for the same warehouse); company-wide holding of both covers every target.</summary>
     private bool BothOnOneTarget(EffectivePermissions eff, string a, string b)

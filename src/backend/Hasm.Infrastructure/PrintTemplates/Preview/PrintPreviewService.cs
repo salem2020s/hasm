@@ -77,7 +77,7 @@ public sealed class PrintPreviewService
 
     /// <summary>
     /// Adds the mark to the top and the bottom of EVERY page. Fixed paper (A4, A5): the marks sit in the margins (the baselines are 2 points inside the page edge zone) and the content must not overlap them. The continuous thermal roll has
-    /// margins of only 8 points, so the content is moved down by a fixed strip and the page grows by two strips that hold the marks. Anything that cannot be guaranteed (mark wider than the page, overlap, unknown operation, roll too long) is refused.
+    /// margins of only 8 points, so the content is moved down by a fixed strip and the page grows by two strips that hold the marks. Anything that cannot be guaranteed (mark wider than the page, overlap, unknown operation, a roll whose page plus the two strips would exceed the maximum continuous height: <c>preview_roll_too_long</c>) is refused.
     /// </summary>
     private static (PrintLayoutResult? Layout, string? Error) Mark(PrintLayoutResult layout, PrintLayoutOptions options)
     {
@@ -91,6 +91,7 @@ public sealed class PrintPreviewService
         foreach (var p in layout.Pages)
         {
             var height = p.Height + 2 * strip;
+            if (geo.Continuous && height > PrintPageGeometry.MaxContinuousHeight) return (null, "preview_roll_too_long");   // L-4: the two mark strips would push a full-length roll above the engine's own maximum
             var topBase = geo.Continuous ? strip - 3f : geo.MarginTop - 2f;
             var bottomBase = height - 3f;
             var topBand = (Y0: topBase - MarkSize * Ascent, Y1: topBase + MarkSize * Descent);

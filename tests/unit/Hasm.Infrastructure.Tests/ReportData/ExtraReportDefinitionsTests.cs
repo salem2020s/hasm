@@ -20,7 +20,10 @@ public sealed class ExtraReportDefinitionsTests
         Assert.Equal(["receivables-ageing", "payables-ageing", "receivables-statement", "payables-statement", "receivables-open-items", "payables-open-items", "stock-valuation", "cheque-register", "aggregation-trial-balance"],
             Everything.Select(e => e.Definition.Id));
         Assert.Equal(Everything.Count, Everything.Select(e => e.Definition.Id).Distinct(StringComparer.Ordinal).Count());
-        Assert.Empty(Everything.Select(e => e.Definition.Id).Intersect(ReportDefinitionCatalog.Combined.Select(d => d.Id), StringComparer.OrdinalIgnoreCase));
+        // the stock family is registered in the catalogue itself; every other B-1 id must not collide with any other family
+        var others = ReportDefinitionCatalog.Families.Where(f => f.Name != StockReportDefinitions.Family).SelectMany(f => f.Definitions).Select(d => d.Id);
+        Assert.Empty(Everything.Select(e => e.Definition.Id).Intersect(others, StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(["stock-valuation"], Everything.Select(e => e.Definition.Id).Intersect(ReportDefinitionCatalog.Combined.Select(d => d.Id), StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
     [Fact]

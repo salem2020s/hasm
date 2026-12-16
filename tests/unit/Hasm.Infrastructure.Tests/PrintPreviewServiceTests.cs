@@ -126,6 +126,18 @@ public sealed class PrintPreviewServiceTests
     }
 
     [Fact]
+    public void A_thermal_roll_at_the_maximum_continuous_height_is_refused_and_never_exceeds_the_cap()
+    {
+        // ten maximum-length paragraphs on the narrow 58 mm roll are taller than the 14400 pt cap: the layout engine caps the page, the two mark strips would exceed it
+        var text = string.Concat(Enumerable.Repeat("WWWWWWWWWW ", 450));
+        var body = "{\"v\":1,\"nodes\":[" + string.Join(",", Enumerable.Repeat("{\"t\":\"el\",\"tag\":\"p\",\"nodes\":[{\"t\":\"text\",\"text\":\"" + text + "\"}]}", 9)) + "]}";
+        var r = Run(body, false, PaperSize.Thermal, 58);
+        Assert.False(r.IsOk, "pages=" + r.Pages + " issues=" + string.Join(",", r.Issues));
+        Assert.Equal("preview_roll_too_long", r.Error);
+        Assert.Null(r.Pdf);
+    }
+
+    [Fact]
     public void Oversized_bodies_dictionaries_and_inputs_are_refused_before_any_work()
     {
         Assert.Equal("preview_template_invalid", Run(new string('x', PrintPreviewService.MaxBodyChars + 1)).Error);

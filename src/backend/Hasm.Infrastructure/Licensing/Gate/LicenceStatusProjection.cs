@@ -13,6 +13,17 @@ public sealed record LicenceStatusView(string Model, string State, string Capabi
 
 public static class LicenceStatusProjection
 {
+    /// <summary>
+    /// N-1 (M3 wiring): the advisory-alert snapshot of a status view. Pure mapping of figures the status view already carries (state, model, read-only and posting flags, limits, usage, notice CODES): no identifier, key, token, parameter value or
+    /// free text is copied, nothing is read, written or decided here. <see cref="StatusNotice.Params"/> are deliberately dropped.
+    /// </summary>
+    public static Hasm.Infrastructure.Alerts.LicenceAlertSnapshot ToAlertSnapshot(LicenceStatusView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return new(view.State, view.Model, view.ReadOnly, view.PostingAllowed, view.Limits.TrialTransactions, view.Usage.TrialTransactions, view.Limits.Users, view.Usage.EnabledUsers,
+            view.Limits.Companies, view.Usage.Companies, [.. view.Notices.Select(n => n.Code)]);
+    }
+
     public static LicenceStatusView Build(LicenceSnapshot? state, UsageSnapshot? usage, TrialReconciliation? reconciliation = null, IOverLimitSelectionSource? selection = null)
     {
         // no state or no usage: the most restrictive honest answer (nothing is hidden: reads stay allowed, writes are not)
