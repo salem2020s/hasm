@@ -362,6 +362,44 @@ public class MigrationGuardTests
     [InlineData("-- reads pg_trigger? no: this is a comment\nSELECT 1; /* pg_catalog.pg_proc */")]
     public void The_allowed_system_functions_are_accepted_as_plain_calls_and_comments_do_not_count(string sql) => P(sql);
 
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock(9223372036854775808);")]                              // bigint max + 1
+    [InlineData("SELECT pg_advisory_xact_lock(-9223372036854775809);")]                             // bigint min - 1
+    [InlineData("SELECT pg_advisory_xact_lock(99999999999999999999);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1.0);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1e3);")]
+    [InlineData("SELECT pg_advisory_xact_lock(0x10);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1_000);")]
+    [InlineData("SELECT pg_advisory_xact_lock(+1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(- 1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(--1);")]
+    [InlineData("SELECT pg_advisory_xact_lock((1));")]
+    [InlineData("SELECT pg_advisory_xact_lock(1::bigint);")]
+    [InlineData("SELECT pg_advisory_xact_lock(CAST(1 AS bigint));")]
+    [InlineData("SELECT pg_advisory_xact_lock(1, 2);")]
+    [InlineData("SELECT pg_advisory_xact_lock();")]
+    [InlineData("SELECT pg_advisory_xact_lock(hashtextextended('x', 0));")]
+    [InlineData("SELECT pg_advisory_xact_lock(abs(1));")]
+    [InlineData("SELECT pg_advisory_xact_lock(a) FROM t;")]
+    [InlineData("SELECT pg_advisory_xact_lock($1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1 + 1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1 /* c */);")]
+    [InlineData("SELECT pg_advisory_xact_lock(/* c */ 1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1 -- c\n);")]
+    [InlineData("SELECT pg_advisory_xact_lock(\u0661);")]                                          // non-ASCII digit
+    public void The_advisory_transaction_lock_is_accepted_only_with_exactly_one_bigint_literal(string sql) => Assert.Contains("single bigint key", Refused(sql));
+
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock(0);")]
+    [InlineData("SELECT pg_advisory_xact_lock(-1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(9223372036854775807);")]
+    [InlineData("SELECT pg_advisory_xact_lock(-9223372036854775808);")]
+    [InlineData("SELECT pg_advisory_xact_lock ( -9005555585014814909 );")]
+    [InlineData("SELECT PG_ADVISORY_XACT_LOCK(0007);")]
+    [InlineData("SELECT 1; -- pg_advisory_xact_lock(1, 2) is only mentioned in a comment\nSELECT 2;")]
+    public void The_advisory_transaction_lock_with_one_bigint_literal_is_accepted(string sql) => P(sql);
+
     [Fact]
     public void The_list_of_allowed_system_functions_is_pinned_and_no_existing_migration_mentions_a_system_name()
     {
