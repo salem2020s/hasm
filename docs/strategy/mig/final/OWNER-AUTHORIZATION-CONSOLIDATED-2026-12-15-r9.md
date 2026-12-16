@@ -29,7 +29,7 @@ The other test files changed by that commit (BranchTests, ChartTests, CompanyCon
 ## 3. Exact registry numbers (reconciled; sums computed from the files, not from the documents)
 - Registry in `.github/workflows/backend.yml`: integration head 3772 (632 classes); `r8-run-a` 3773 (632); `r8-run-b` header 3864 = sum of the 649 per-class lines (no duplicates).
 - Harness expected total for `r8-run-b`: **3922** = 3864 registered + **58** executed facts of `SafetyGateTests`, which every shard filter includes and the registry does not list. Shards 530 / 409 / 493 / 477 / 473 / 513 / 495 / 532 = 3922; classes 79+79+82+81+81+83+82+82 = 649. (The r7 shard-6 TRX of 513 was real; the earlier '532' for shard 6 was a transcription of shard 8.) The r8 document's `3864` is the registry header; `3922` is the harness number; both are right.
-- TAIL-1 adds `MigrationStagePersistenceTests` 18 (17 + 1 role) and `MigrationEvidenceTests` 12 (10 + 2): registry header 3864 to **3894**, harness expected **3952** (3894 + 58). Counts are by source discovery of the final tree; verified by the PostgreSQL run only after it passes.
+- TAIL-1 adds `MigrationStagePersistenceTests` 18 (17 + 1 role) and `MigrationEvidenceTests` 14 (12 + 2, incl. 2 PG facts for the retention reader `ReadEvidenceHoldCodeAsync`): registry header 3864 to **3896**, harness expected **3954** (3896 + 58). Counts are by source discovery of the final tree; verified by the PostgreSQL run only after it passes.
 
 ## 4. Tests executed on the final tested tree (`claude/mig-tail-work`, see section 5), no PostgreSQL
 Unit project `Hasm.Infrastructure.Tests`: 6674 passed, 0 failed, 0 skipped (Release). Integration project: compiled, 0 errors, not executed. Every `tools/schema/company-00*.cjs --check` passes. Patch series applies cleanly in order to `ad1ea8f198dc00171863f346588b929d473dbb7a` (r8-run-b) and reproduces the tested tree except the registry lines.
@@ -82,8 +82,8 @@ aaef09edb4bf7c3291f9c8e207fe837b9978bd145d889da0e0d14cbaea24d953  33788  docs/st
 541c959414d244e85703cc0bf50136b749149d79d842f1579df4e65919a44f48  4506  docs/strategy/mig/final/company/CHAIN-ANCHOR-CHECK-2026-12-15.md
 b9ad4e6d3780e87df4e8aa3c87ea81915789f791814ef527a68ec381924f84ed  2691  docs/strategy/mig/final/company-tail/0083-cheque-identity-key.DRAFT-NOT-READY.md
 9777aa6a2e1e0db466271bbc87b8b401b994576c9fdc04d364fa7882e196576c  3026  docs/strategy/mig/final/company-tail/0084-cheque-represent-outgoing-states.DRAFT-NOT-READY.md
-1b297524e1d9c5a1be9b9c12e8adb00ad2f9ba79de676a2fcdfd0b07e077ebb6  2263  docs/strategy/mig/final/company-tail/0085-stage-persistence-m4b.DRAFT-NOT-READY.md
-128b1bfbc2c6efc885e35d59cb94285080e25f4770319ab6756c01d520a10923  2016  docs/strategy/mig/final/company-tail/0086-migration-evidence-retention-m8.DRAFT-NOT-READY.md
+d2800f11df75956f28803da17ed0ee5fa3ff300fc0250e42a598718d1c8d8110  2599  docs/strategy/mig/final/company-tail/0085-stage-persistence-m4b.DRAFT-NOT-READY.md
+da9d2bf43de698ee1cef5df0ffa9baa5f8120f1cfdb38af33ca5a1ad2274417e  2352  docs/strategy/mig/final/company-tail/0086-migration-evidence-retention-m8.DRAFT-NOT-READY.md
 0ea1a3cb49f48374381915248157409113ba757cf3eee9957c8813377b6ab9b0  13914  docs/strategy/mig/final/company-tail/0087_company_trial_counter.sql.draft
 0b288b1ebbe1ea33a98082f72be0e6d348c2231714c88c947cbb73a491316a43  2108  docs/strategy/mig/final/system/0049_migration_analyst_preset.sql.candidate
 8ec77fc009ea5233bc883440a2abba8dd15e907e3905e0526e7832673993cfb3  5450  docs/strategy/mig/final/system/0049-protected-changes.patch.draft
@@ -101,8 +101,8 @@ cdaaa81552b6db9ded7ef3da5e40fb71d22471e0eeec10c25410c0677df6b6b0  6324  docs/str
 f68914d9bb6686750fbcb1fb2e4bb247b98ae3aa1a3ef6325edde3fa3f62ad6c  11182  docs/strategy/mig/final/tail1/patches/0083-guard-advisory-lock.patch
 0e3c3305b098e78e011d225b91733e8e95352f57dd17b3447f7365fcccbac13e  92840  docs/strategy/mig/final/tail1/patches/0083-pins-and-tests.patch
 30e706ca53b75041fa20d4c843305c5643b3aeda8be163580f5fdaa536ab3c94  78784  docs/strategy/mig/final/tail1/patches/0083-protected-change.patch
-0710786482b6531d34b9345164761a2897c984f10fe91bf883a804a8ac688123  65803  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
-95367540586dcb8f9ae46bdaeea99659430822aae91edfd556c5bdee2d583acd  47672  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
+eb08d0f72abe29ceee15788bee93db14f07cd33d6acee987ab5ca9cc18d259c1  69187  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
+b3b139893a3d29e6ac3299b495c2366e4334e52d5e8caeed46803790c3def007  51553  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
 6d4fd67f7d061e548fbc7b842b15c5d7b869a37d61caed470ee9a02ebec15f1b  24736  docs/strategy/mig/final/tail1/generated/0083_company_migration_stage.sql.candidate
 b78052fcc18c321aad55a5224a0db3d397b599337cac2f661f56efa2436c7ede  11599  docs/strategy/mig/final/tail1/generated/0084_company_migration_evidence.sql.candidate
 6c22881673149d1c5d33883746571978deb3e955a10e4909f05aedfb4a97152c  6092  docs/strategy/mig/final/tail1/generated/CompanySchema.MigrationEvidence.cs.candidate

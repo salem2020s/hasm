@@ -21,7 +21,7 @@ Stage persistence (was 0085 provisional) becomes **0083** and evidence retention
 - NOT RUN: any PostgreSQL fact (stage 17 PostgresFact + 1 PostgresRoleFact; evidence 10 + 2), the hosted CI, `ci-guard`, independent review of the combined package. The lead runs them via `scripts/test-pg/cloud-validate.sh` against `claude/mig-tail-work` `724c1a1c9` (its `backend.yml` carries the registry lines below; header total 3864 to 3894).
 
 ## 5. Registry request (DP-02, raise-only, NOT applied)
-Add after the last chain line of the registry: `"MigrationStagePersistenceTests": 18, "MigrationEvidenceTests": 12`; header total +30 (base 3864 gives 3894; recompute from the actual base). Counts are source discovery; the lead corrects a line if execution differs.
+Add after the last chain line of the registry: `"MigrationStagePersistenceTests": 18, "MigrationEvidenceTests": 12`; header total +32 (base 3864 gives 3896; recompute from the actual base). Counts are source discovery; the lead corrects a line if execution differs.
 
 ## 6. Decisions genuinely needed from the owner (each with a recommended default)
 1. Guard allow-list entry for the transaction-scoped advisory lock (section 2.1): recommended YES.
@@ -34,8 +34,8 @@ cdaaa81552b6db9ded7ef3da5e40fb71d22471e0eeec10c25410c0677df6b6b0  6324  docs/str
 f68914d9bb6686750fbcb1fb2e4bb247b98ae3aa1a3ef6325edde3fa3f62ad6c  11182  docs/strategy/mig/final/tail1/patches/0083-guard-advisory-lock.patch
 0e3c3305b098e78e011d225b91733e8e95352f57dd17b3447f7365fcccbac13e  92840  docs/strategy/mig/final/tail1/patches/0083-pins-and-tests.patch
 30e706ca53b75041fa20d4c843305c5643b3aeda8be163580f5fdaa536ab3c94  78784  docs/strategy/mig/final/tail1/patches/0083-protected-change.patch
-0710786482b6531d34b9345164761a2897c984f10fe91bf883a804a8ac688123  65803  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
-95367540586dcb8f9ae46bdaeea99659430822aae91edfd556c5bdee2d583acd  47672  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
+eb08d0f72abe29ceee15788bee93db14f07cd33d6acee987ab5ca9cc18d259c1  69187  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
+b3b139893a3d29e6ac3299b495c2366e4334e52d5e8caeed46803790c3def007  51553  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
 6d4fd67f7d061e548fbc7b842b15c5d7b869a37d61caed470ee9a02ebec15f1b  24736  docs/strategy/mig/final/tail1/generated/0083_company_migration_stage.sql.candidate
 b78052fcc18c321aad55a5224a0db3d397b599337cac2f661f56efa2436c7ede  11599  docs/strategy/mig/final/tail1/generated/0084_company_migration_evidence.sql.candidate
 6c22881673149d1c5d33883746571978deb3e955a10e4909f05aedfb4a97152c  6092  docs/strategy/mig/final/tail1/generated/CompanySchema.MigrationEvidence.cs.candidate

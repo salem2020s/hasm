@@ -1,7 +1,8 @@
 diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+index dd8961943..99529b7b0 100644
 --- a/.github/workflows/backend.yml
 +++ b/.github/workflows/backend.yml
-@@ -161,6 +161,8 @@
+@@ -161,6 +161,8 @@ jobs:
          run: node tools/schema/company-0082-audit-upload-evidence.cjs --check
        - name: Verify the company 0083 (migration stage persistence, Phase 3.27 M4b) generated schema is current
          run: node tools/schema/company-0083-migration-stage.cjs --check
@@ -10,8 +11,29 @@ diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
        - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
          run: node --test tools/loadtest/tests/smoke.test.js
        - run: dotnet restore src/backend/Hasm.slnx
+@@ -346,7 +348,7 @@ jobs:
+ 
+ 
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+-        name: Registry of the expected PostgreSQL test counts (3864 tests, checked per class by the gates above)
++        name: Registry of the expected PostgreSQL test counts (3896 tests, checked per class by the gates above)
+         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
+         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
+         env:
+@@ -676,6 +678,10 @@ jobs:
+                 # DP-02 addendum 2026-12-15 (raise-only): seven PostgreSQL classes found unregistered by whole-assembly discovery; counts equal discovery and source ([PostgresFact], no theories) = 25. Validation branch only.
+                 "EmergencyAccountDatabaseTests": 13, "ControlConfigurationReaderTests": 3, "MigrationReferenceDataReaderTests": 3, "AllocationOpenGateTests": 2, "AllocationWriteSeamTests": 1, "ChequeWriteSeamTests": 1, "CashPostingD214QaTests": 4,
+                 # Validation branch r6-run-b ONLY (DP-02 raise-only, not merged): classes of pg-tests-0077-0082 (34), qr7-guard (19), resv-resolution (11), n4 (11) and the Local LB classes already in the integration tree (15); counts equal source discovery ([PostgresFact]/[PostgresRoleFact], no theories). AllocationOpenGateTests 1 -> 2 comes from pg-tests-local-v2-m1.
+-                "Chain0077ReportDesignerTests": 3, "Chain0077ReportDesignerRuntimeRoleTests": 1, "Chain0078ReservationTests": 8, "Chain0078ReservationRuntimeRoleTests": 1, "Chain0079RecurringTemplateTests": 3, "Chain0079RecurringTemplateRuntimeRoleTests": 1, "ReversalDimensionGuardTests": 8, "Chain0081FxRateSourceTests": 7, "Chain0081FxRateSourceRuntimeRoleTests": 1, "Chain0082AuditEvidenceIndexTests": 1, "EntityLookupPostgresTests": 11, "OfflineDraftDatabaseTests": 6, "ReservationPostingGuardFacts": 17, "ReservationPostingGuardCompensationFacts": 2, "ReservationResolutionStoreFacts": 11, "StatementSourceDatabaseTests": 5, "UpdateTrialMigrationDatabaseTests": 4
++                "Chain0077ReportDesignerTests": 3, "Chain0077ReportDesignerRuntimeRoleTests": 1, "Chain0078ReservationTests": 8, "Chain0078ReservationRuntimeRoleTests": 1, "Chain0079RecurringTemplateTests": 3, "Chain0079RecurringTemplateRuntimeRoleTests": 1, "ReversalDimensionGuardTests": 8, "Chain0081FxRateSourceTests": 7, "Chain0081FxRateSourceRuntimeRoleTests": 1, "Chain0082AuditEvidenceIndexTests": 1, "EntityLookupPostgresTests": 11, "OfflineDraftDatabaseTests": 6, "ReservationPostingGuardFacts": 17, "ReservationPostingGuardCompensationFacts": 2, "ReservationResolutionStoreFacts": 11, "StatementSourceDatabaseTests": 5, "UpdateTrialMigrationDatabaseTests": 4,
++                # Company 0083 migration stage persistence (DP-02 raise-only; counts by source discovery of [PostgresFact]/[PostgresRoleFact], no theories: 17 + 1 = 18; NOT YET EXECUTED, the lead verifies them with cloud-validate.sh and corrects a line if discovery differs)
++                "MigrationStagePersistenceTests": 18,
++                # Company 0084 migration evidence retention (DP-02 raise-only; source discovery: 12 [PostgresFact] + 2 [PostgresRoleFact] = 14; NOT YET EXECUTED)
++                "MigrationEvidenceTests": 14
+             }
+         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
 diff --git a/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs b/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs
-index 9d2d81a1a..d37915e31 100644
+index 9d2d81a1a..71a0073d6 100644
 --- a/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs
 +++ b/src/backend/Hasm.Infrastructure/Backup/RetentionService.cs
 @@ -9,6 +9,7 @@ using Npgsql;
@@ -22,43 +44,45 @@ index 9d2d81a1a..d37915e31 100644
  using H = Hasm.Infrastructure.SystemDatabase.SystemSchema.BackupLegalHold;
  using P = Hasm.Infrastructure.SystemDatabase.SystemSchema.BackupRetentionPin;
  using ST = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Settings;
-@@ -322,13 +323,34 @@ public sealed class RetentionService
+@@ -322,13 +323,36 @@ public sealed class RetentionService
                  }
                  catch (NpgsqlException) { holdCode = "hold_check_failed"; }
              }
-+            // company 0084 (Phase 3.27 M8): the migration evidence legal hold (append-only place/release events per stage). A stage whose NEWEST event is a place keeps every run (attachment_hold), the same fail-closed reading as
-+            // the Phase R hold; a company below that migration level has no table and no hold; a missing table at that level or later, or an unreadable one, keeps everything (hold_check_failed)
-+            if (holdCode is null)
-+            {
-+                try
-+                {
-+                    await using var exists = new NpgsqlCommand($"SELECT to_regclass('public.{MEH.Table}') IS NOT NULL", db);
-+                    if ((bool)(await exists.ExecuteScalarAsync(ct))!)
-+                    {
-+                        await using var active = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {MEH.Table} y WHERE y.{MEH.Action} = 1 AND y.{MEH.Seq} = (SELECT max(z.{MEH.Seq}) FROM {MEH.Table} z WHERE z.{MEH.StageId} = y.{MEH.StageId}))", db);
-+                        if ((bool)(await active.ExecuteScalarAsync(ct))!) holdCode = "attachment_hold";
-+                    }
-+                    else
-+                    {
-+                        await using var level = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.MigrationJournalTable} WHERE version >= @v)", db);
-+                        level.Parameters.AddWithValue("v", EvidenceHoldMigrationVersion);
-+                        if ((bool)(await level.ExecuteScalarAsync(ct))!) holdCode = "hold_check_failed";
-+                    }
-+                }
-+                catch (NpgsqlException) { holdCode = "hold_check_failed"; }
-+            }
++            if (holdCode is null) holdCode = await ReadEvidenceHoldCodeAsync(db, EvidenceHoldMigrationVersion, null, ct);
              return new RetentionCompany(companyId, true, zone, years, holdCode);
          }
          catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or InvalidCastException) { return new RetentionCompany(companyId, false, null, []); }
      }
  
++    /// <summary>
++    /// company 0084 (Phase 3.27 M8): the migration evidence legal hold (append-only place/release events per stage). A stage whose NEWEST event is a place keeps every run (attachment_hold), the same fail-closed
++    /// reading as the Phase R hold; a company below the migration level that creates the table has no table and no hold; a missing table at that level or later, or an unreadable one, keeps everything
++    /// (hold_check_failed). Returns null when there is no active hold. The level is a parameter so a PostgreSQL fact can prove the below-level branch without editing the journal.
++    /// </summary>
++    internal static async Task<string?> ReadEvidenceHoldCodeAsync(NpgsqlConnection db, int tableMigrationVersion, NpgsqlTransaction? tx, CancellationToken ct)
++    {
++        try
++        {
++            await using var exists = new NpgsqlCommand($"SELECT to_regclass('public.{MEH.Table}') IS NOT NULL", db, tx);
++            if ((bool)(await exists.ExecuteScalarAsync(ct))!)
++            {
++                await using var active = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {MEH.Table} y WHERE y.{MEH.Action} = 1 AND y.{MEH.Seq} = (SELECT max(z.{MEH.Seq}) FROM {MEH.Table} z WHERE z.{MEH.StageId} = y.{MEH.StageId}))", db, tx);
++                return (bool)(await active.ExecuteScalarAsync(ct))! ? "attachment_hold" : null;
++            }
++            await using var level = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.MigrationJournalTable} WHERE version >= @v)", db, tx);
++            level.Parameters.AddWithValue("v", tableMigrationVersion);
++            return (bool)(await level.ExecuteScalarAsync(ct))! ? "hold_check_failed" : null;
++        }
++        catch (NpgsqlException) { return "hold_check_failed"; }
++    }
++
      /// <summary>The company-schema hold tables retention reads (review H2 of #134); any OTHER table whose logical name contains "Hold" trips the fail-closed tripwire.</summary>
 -    internal static readonly IReadOnlySet<string> KnownHoldTables = new HashSet<string>(StringComparer.Ordinal) { "LegalHold" };
 +    internal static readonly IReadOnlySet<string> KnownHoldTables = new HashSet<string>(StringComparer.Ordinal) { "LegalHold", "MigrationEvidenceHold" };
  
      /// <summary>The company migration that creates the Phase R LegalHold table (derived from the embedded scripts, never a fixed number).</summary>
      internal static int LegalHoldMigrationVersion => legalHoldMigration.Value;
-@@ -336,6 +358,12 @@ public sealed class RetentionService
+@@ -336,6 +360,12 @@ public sealed class RetentionService
      private static readonly Lazy<int> legalHoldMigration = new(() =>
          Hasm.Infrastructure.SystemDatabase.MigrationScript.LoadEmbeddedCompany().First(s => s.Sql.Contains($"CREATE TABLE {LH.Table} ", StringComparison.Ordinal)).Version);
  

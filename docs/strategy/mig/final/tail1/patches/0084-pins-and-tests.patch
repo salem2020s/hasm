@@ -268,14 +268,14 @@ index 24cc6c1f7..3aba9522f 100644
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs b/tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs
 new file mode 100644
-index 000000000..4f06a49d8
+index 000000000..a9a975a03
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,234 @@
 +// CANDIDATE PostgreSQL facts for company migration 0084 (migration evidence retention). Destination once authorized:
 +// tests/integration/Hasm.Database.IntegrationTests/MigrationEvidenceTests.cs (extends B6TestBase of B6DraftMigrationTests.cs: PrepareB6, Sql<T>, Scalar, FailMessage, AsRuntime). NO Skip.
 +// NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED. Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh.
-+// Expected counts to register (DP-02): 10 [PostgresFact] + 2 [PostgresRoleFact] = 12, counts from source discovery (the race fact opens runtime-role connections, so it is a [PostgresRoleFact]).
++// Expected counts to register (DP-02): 12 [PostgresFact] + 2 [PostgresRoleFact] = 14, counts from source discovery (the race fact opens runtime-role connections, so it is a [PostgresRoleFact]).
 +// Prerequisite: migration 0083 (stage tables) is part of the same database; a stage reaches Prepared through the 0083 conventions (event FIRST, then the stage UPDATE, in one transaction; helpers repeated below).
 +// The first PostgreSQL run must check every refusal TEXT asserted here against the real message (the texts are the ones of the candidate SQL).
 +using System.Data;
@@ -314,6 +314,51 @@ index 000000000..4f06a49d8
 +        $"INSERT INTO {Ei.Table} ({Ei.Id},{Ei.StageId},{Ei.Role},{Ei.TemplateCode},{Ei.AttachmentId},{Ei.RecordedBy}) VALUES ('{id}','{stage}',{role},{(template is null ? "NULL" : $"'{template}'")},'{attachment}','{U1}')";
 +    private static string Hold(Guid stage, int action, Guid actor, string reason = "court order") => $"INSERT INTO {Eh.Table} ({Eh.Id},{Eh.StageId},{Eh.Action},{Eh.Actor},{Eh.Reason}) VALUES ('{Guid.NewGuid()}','{stage}',{action},'{actor}','{reason}')";
 +    private async Task<(Guid Item, Guid Att)> Evidence(Guid stage, int role = 1, string? template = "opening_trial_balance") { var a = Guid.NewGuid(); var i = Guid.NewGuid(); Assert.Null(await FailMessage(RC, Att(a, stage), Item(i, stage, a, role, role == 1 ? template : null))); return (i, a); }
++
++    private async Task<string?> HoldCode(int level = 84)
++    {
++        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
++        await conn.OpenAsync();
++        return await Hasm.Infrastructure.Backup.RetentionService.ReadEvidenceHoldCodeAsync(conn, level, null, CancellationToken.None);
++    }
++
++    [PostgresFact] public async Task The_retention_reader_keeps_every_run_only_while_the_newest_event_of_some_stage_is_a_place()
++    {
++        await PrepareB6();
++        Assert.Null(await HoldCode());                                                                                  // no event at all: no hold
++        var s1 = await PreparedStage(); var s2 = await PreparedStage();
++        Assert.Null(await FailMessage(RC, Hold(s1, 1, U1)));
++        Assert.Equal("attachment_hold", await HoldCode());                                                              // newest event of s1 is a place
++        Assert.Null(await FailMessage(RC, Hold(s2, 1, U1)));
++        Assert.Null(await FailMessage(RC, Hold(s1, 2, U2)));
++        Assert.Equal("attachment_hold", await HoldCode());                                                              // s1 released but s2 still placed: still held
++        Assert.Null(await FailMessage(RC, Hold(s2, 2, U2)));
++        Assert.Null(await HoldCode());                                                                                  // every stage released: no hold
++        Assert.Null(await FailMessage(RC, Hold(s1, 1, U1)));
++        Assert.Equal("attachment_hold", await HoldCode());                                                              // place again after a release
++    }
++
++    [PostgresFact] public async Task The_retention_reader_fails_closed_for_an_unreadable_or_missing_hold_table_and_ignores_a_company_below_the_migration_level()
++    {
++        await PrepareB6();
++        Assert.Null(await HoldCode());
++        await using var admin = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
++        await admin.OpenAsync();
++        async Task Exec(string sql) { await using var cmd = new NpgsqlCommand(sql, admin); await cmd.ExecuteNonQueryAsync(); }
++        // missing table at migration level 84 or later: hold_check_failed; below the level (a level above every journal row): no hold
++        await Exec($"ALTER TABLE {Eh.Table} RENAME TO t_renamed_for_fact");
++        try
++        {
++            Assert.Equal("hold_check_failed", await Hasm.Infrastructure.Backup.RetentionService.ReadEvidenceHoldCodeAsync(admin, 84, null, CancellationToken.None));
++            Assert.Null(await Hasm.Infrastructure.Backup.RetentionService.ReadEvidenceHoldCodeAsync(admin, 100000, null, CancellationToken.None));
++        }
++        finally { await Exec($"ALTER TABLE t_renamed_for_fact RENAME TO {Eh.Table}"); }
++        // unreadable table (the reader's own query fails): hold_check_failed
++        await Exec($"ALTER TABLE {Eh.Table} RENAME COLUMN {Eh.Action} TO c_renamed_for_fact");
++        try { Assert.Equal("hold_check_failed", await Hasm.Infrastructure.Backup.RetentionService.ReadEvidenceHoldCodeAsync(admin, 84, null, CancellationToken.None)); }
++        finally { await Exec($"ALTER TABLE {Eh.Table} RENAME COLUMN c_renamed_for_fact TO {Eh.Action}"); }
++        Assert.Null(await HoldCode());
++    }
 +
 +    [PostgresFact] public async Task An_evidence_item_copies_hash_size_plan_and_digest_from_the_attachment_and_the_stage_and_never_trusts_the_caller()
 +    {
