@@ -11,29 +11,35 @@ using CP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompensationPlan;
 using CX = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompensationPlanExecution;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
+using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
 using RGU = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReplayGrantUse;
 
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
 /// Phase 3.8D workstream CI (executor plan section 4): the REAL <see cref="CompensationJournalWriter"/> inside <see cref="CompensationPlanExecutor"/> against real PostgreSQL through the real runtime role with the
-/// TEST-ONLY INSERT grant. INERT: the writer is constructed only by these tests (the executor stays unregistered, no caller). The scenario is the one of the storage tests: a posted receipt (10 pieces, 100.00 on
-/// 10 March) and a posted issue (4 pieces on 12 March, 10.00 each); the approved back-dated receipt (10 pieces, 200.00 on 11 March) re-costs the issue to 15.00, so the plan has TWO compensation lines (Dr cost of goods
-/// 20.00 / Cr inventory 20.00, dated 12 March at the issue's original period and branch). EXPECTED COUNTS: 1 journal (one date), 2 journal lines, 1 link row, 1 execution, 1 grant use.
-/// Written by the phase owner; NOT RUN by the author (PostgreSQL validation is the lead's, through scripts/test-pg/cloud-validate.sh).
+/// TEST-ONLY INSERT grant. INERT: the writer is constructed only by these tests (the executor stays unregistered, no caller). Scenario: a posted receipt (10 pieces, 100.00 on 10 March) and posted issues of the item
+/// (10.00 each); the approved back-dated receipt (10 pieces, 200.00 on 11 March) re-costs every later issue to 15.00. One issue of 4 pieces on 12 March: TWO plan lines (Dr cost of goods 20.00 / Cr inventory 20.00, dated
+/// 12 March). Two issues of 2 pieces (12 and 13 March): FOUR plan lines (two pairs of 10.00). Ruling CI-Q2: ONE journal per affected original posting.
+/// EXPECTED COUNTS per fact are in the comments; written by the phase owner; NOT RUN by the author (PostgreSQL validation is the lead's, through scripts/test-pg/cloud-validate.sh).
+/// Facts: (1) single-issue execution: 1 journal, 2 lines, 1 link row, X8 pin, ledgers reconcile, posting the drafts leaves the close probe silent, a repeat creates nothing; (2) two issues on two dates: 2 journals, 4 lines,
+/// 2 link rows (buckets 1 and 2); (3) the application guard on linked drafts; (4) refusal inside the writer (code asserted) rolls everything back and the same execution then succeeds; (5) the close probe: the NEW
+/// clause is the only blocker (ledgers aligned by a balancing manual entry), deleting the clause fails the fact.
 /// </summary>
 public class CompensationJournalWriterTests : CompensationPlanTestBase
 {
+    private const string KeyLike = "stock-compensation:%";
+
     private CompensationPlanExecutor RealWriterExecutor() =>
         new(RealResolver(), Rbac, RuntimeTx, new CostFlowSnapshotService(RealResolver(), Rbac, null), Cost, Posting, Clock, new CompensationJournalWriter(new JournalService(RealResolver(), RuntimeTx, Clock)));
 
-    private async Task<(StoredCompensationPlan Plan, UserRecord Executor, ReplayExecutionGrantInput Grant)> ArrangeWithLines()
+    private async Task<(StoredCompensationPlan Plan, UserRecord Executor, ReplayExecutionGrantInput Grant)> Arrange(params (decimal Quantity, string Date)[] issues)
     {
         await PrepareRuntime(executorGrant: true);
         await PostJournal(await ReceiveDoc(Avg, 10m, 100m, "2026-03-10"));
-        await PostJournal(await IssueDoc(Avg, 4m, "2026-03-12"));
-        var (doc, input, plan) = await Proposed(await PlanUser());
-        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}'"));
+        foreach (var (quantity, date) in issues) await PostJournal(await IssueDoc(Avg, quantity, date));
+        var (_, input, plan) = await Proposed(await PlanUser());
+        Assert.Equal(issues.Length * 2L, await Sql<long>($"SELECT count(*) FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}'"));
         plan = Ok(await Approval().ApproveAsync((await ApproverUser()).Id, Company.Id, plan.Id, plan.Revision));
         var executor = await PlanMember(PlannerPermissions, [PermissionCatalog.Codes.CompensationPlansExecute]);
         var load = await new CostFlowSnapshotService(Resolver, Rbac).LoadAsync(Admin.Id, Company.Id, Avg.Id, [input.WarehouseId]);
@@ -45,65 +51,124 @@ public class CompensationJournalWriterTests : CompensationPlanTestBase
         return (plan, executor, new ReplayExecutionGrantInput(g.Id, g.KeyId, plan.Id, executor.Id, g.Signer, g.NotBefore, g.NotAfter, g.Epoch, g.Attestation, g.Signature));
     }
 
+    private static readonly FiscalPeriodView March = new(Guid.NewGuid(), Guid.NewGuid(), 3, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31), FiscalPeriodState.Open, null, 1);
+
+    private async Task<bool> ProbeBlocks()
+    {
+        await using var conn = await Resolver.OpenAsync(Company.Id); await using var tx = await conn.BeginTransactionAsync();
+        return await new InventoryValuationPeriodCloseProbe().HasBlockersAsync(Company.Id, March, conn, tx, default);
+    }
+
+    private Task<Guid> LinkedJournal(int bucket) => Sql<Guid>($"SELECT {CJ.JournalEntryId} FROM {CJ.Table} WHERE {CJ.BucketNo} = {bucket}");
+
     [PostgresRoleFact]
     public async Task A_plan_with_compensation_lines_executes_and_writes_one_linked_draft_system_journal_equal_to_the_plan_lines()
     {
-        var (plan, executor, grant) = await ArrangeWithLines();
+        var (plan, executor, grant) = await Arrange((4m, "2026-03-12"));
         var postedJournals = await Digest(JE.Table, $"x.{JE.Status} = 4");                                  // the originals (posted by the arrangement)
+        Assert.False(await ProbeBlocks());                                                                   // untouched company: nothing linked, the extended probe is silent
         var view = Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
         Assert.False(view.Replayed);
         var key = $"stock-compensation:{plan.Id:D}:1";
-        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'"));
-        // one link row, to that journal, bucket 1, of this execution
+        // EXPECTED: 1 journal under the key, 1 link row to it (bucket 1, this execution), 2 journal lines, 1 execution, 1 grant use
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} LIKE '{KeyLike}'"));
         Assert.Equal(1L, await Rows(CJ.Table));
-        Assert.Equal(await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'"), await Sql<Guid>($"SELECT {CJ.JournalEntryId} FROM {CJ.Table} WHERE {CJ.ExecutionId} = '{view.ExecutionId}' AND {CJ.BucketNo} = 1"));
-        // an ordinary DRAFT (status 1) of the SYSTEM source (2), dated at the issue's original date, originated by the executing user, never posted, no number yet
-        Assert.Equal((short)1, await Sql<short>($"SELECT {JE.Status} FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'"));
-        Assert.Equal((short)2, await Sql<short>($"SELECT {JE.Source} FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'"));
-        Assert.Equal(new DateTime(2026, 3, 12), await Sql<DateTime>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'"));
-        Assert.Equal(executor.Id, await Sql<Guid>($"SELECT {JE.CreatedBy} FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'"));
-        // the journal's lines equal the plan's lines as a multiset (account, branch, debit, credit): 2 lines, 20.00 each side
-        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {JL.Table} l JOIN {JE.Table} j ON j.{JE.Id} = l.{JL.Entry} WHERE j.{JE.SourceKey} = '{key}'"));
-        Assert.Equal(0L, await Sql<long>(
-            $"SELECT count(*) FROM (SELECT {CL.AccountId} a, {CL.BranchId} b, {CL.Debit} d, {CL.Credit} c FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' " +
-            $"EXCEPT ALL SELECT l.{JL.Account}, l.{JL.Branch}, l.{JL.BaseDebit}, l.{JL.BaseCredit} FROM {JL.Table} l JOIN {JE.Table} j ON j.{JE.Id} = l.{JL.Entry} WHERE j.{JE.SourceKey} = '{key}') x"));
-        Assert.Equal(CompensationPlanStore.Executed, await PlanStatus(plan.Id));
-        Assert.Equal(1L, await Rows(CX.Table));
-        Assert.Equal(1L, await Rows(RGU.Table));
-        Assert.Equal(postedJournals, await Digest(JE.Table, $"x.{JE.Status} = 4"));                          // every original posted journal is byte-identical (D-044: originals untouched)
+        var id = await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.SourceKey} = '{key}'");
+        Assert.Equal(id, await Sql<Guid>($"SELECT {CJ.JournalEntryId} FROM {CJ.Table} WHERE {CJ.ExecutionId} = '{view.ExecutionId}' AND {CJ.BucketNo} = 1"));
+        // an ordinary DRAFT (1) of the SYSTEM source (2) dated at the issue's original date, originated by the executing user, never posted, no number yet
+        Assert.Equal(((short)1, (short)2, new DateTime(2026, 3, 12), executor.Id), (await Sql<short>($"SELECT {JE.Status} FROM {JE.Table} WHERE {JE.Id} = '{id}'"), await Sql<short>($"SELECT {JE.Source} FROM {JE.Table} WHERE {JE.Id} = '{id}'"),
+            await Sql<DateTime>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.Id} = '{id}'"), await Sql<Guid>($"SELECT {JE.CreatedBy} FROM {JE.Table} WHERE {JE.Id} = '{id}'")));
+        // X8 structural pin (executor plan section 9, amended): every journal carrying the compensation key prefix is of the system source and linked to an execution; and no linked journal lacks the prefix
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} LIKE '{KeyLike}' AND ({JE.Source} <> 2 OR {JE.Id} NOT IN (SELECT {CJ.JournalEntryId} FROM {CJ.Table}))"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {CJ.Table} c JOIN {JE.Table} j ON j.{JE.Id} = c.{CJ.JournalEntryId} WHERE j.{JE.SourceKey} NOT LIKE '{KeyLike}' OR j.{JE.Source} <> 2"));
+        // the journal's lines equal the plan's lines as a multiset (account, branch, debit, credit), in BOTH directions: 2 lines, 20.00 each side
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {JL.Table} WHERE {JL.Entry} = '{id}'"));
+        var fromPlan = $"SELECT {CL.AccountId} a, {CL.BranchId} b, {CL.Debit} d, {CL.Credit} c FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}'";
+        var fromJournal = $"SELECT {JL.Account} a, {JL.Branch} b, {JL.BaseDebit} d, {JL.BaseCredit} c FROM {JL.Table} WHERE {JL.Entry} = '{id}'";
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM (({fromPlan}) EXCEPT ALL ({fromJournal})) x"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM (({fromJournal}) EXCEPT ALL ({fromPlan})) x"));
+        Assert.Equal((CompensationPlanStore.Executed, 1L, 1L), (await PlanStatus(plan.Id), await Rows(CX.Table), await Rows(RGU.Table)));
+        Assert.Equal(postedJournals, await Digest(JE.Table, $"x.{JE.Status} = 4"));                          // every original posted journal is byte-identical (D-044)
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        // LEDGER TOTALS AFTER POSTING: the executor's event posting journal and the compensation journal are posted; the cost ledger and the general ledger then agree and the extended close probe is silent
+        await PostJournalEntry(await Sql<Guid>($"SELECT {SP.JournalEntryId} FROM {SP.Table} WHERE {SP.Id} = '{view.PostingId}'"));
+        await PostJournalEntry(id);
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        Assert.False(await ProbeBlocks());
+        // IDEMPOTENT: executing again returns the execution and writes nothing (journals, links, executions: unchanged counts 1, 1, 1)
+        var again = Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
+        Assert.True(again.Replayed);
+        Assert.Equal((1L, 1L, 1L), (await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} LIKE '{KeyLike}'"), await Rows(CJ.Table), await Rows(CX.Table)));
     }
 
     [PostgresRoleFact]
-    public async Task A_refusal_of_the_journal_service_rolls_the_whole_execution_back_and_leaves_the_plan_approved()
+    public async Task Two_issues_on_two_dates_give_two_journals_one_per_original_posting_dated_at_their_own_operation()
     {
-        var (plan, executor, grant) = await ArrangeWithLines();
-        // the cost-of-goods account of the plan lines becomes unusable (inactive): the journal service refuses the draft, the execution rolls back, nothing remains
+        var (plan, executor, grant) = await Arrange((2m, "2026-03-12"), (2m, "2026-03-13"));
+        var view = Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
+        // EXPECTED: 2 journals (keys :1 and :2, dates 12 and 13 March), 4 journal lines (2 each), 2 link rows (buckets 1, 2) of this execution
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} LIKE '{KeyLike}'"));
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {CJ.Table} WHERE {CJ.ExecutionId} = '{view.ExecutionId}'"));
+        Assert.Equal((new DateTime(2026, 3, 12), new DateTime(2026, 3, 13)), (await Sql<DateTime>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.SourceKey} = 'stock-compensation:{plan.Id:D}:1'"), await Sql<DateTime>($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.SourceKey} = 'stock-compensation:{plan.Id:D}:2'")));
+        Assert.Equal(4L, await Sql<long>($"SELECT count(*) FROM {JL.Table} l JOIN {JE.Table} j ON j.{JE.Id} = l.{JL.Entry} WHERE j.{JE.SourceKey} LIKE '{KeyLike}'"));
+        Assert.Equal(new[] { 2L, 2L }, new[] { await Sql<long>($"SELECT count(*) FROM {JL.Table} WHERE {JL.Entry} = '{await LinkedJournal(1)}'"), await Sql<long>($"SELECT count(*) FROM {JL.Table} WHERE {JL.Entry} = '{await LinkedJournal(2)}'") });
+        // each journal is filed in the branch of the ORIGINAL posting's journal header
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {CJ.Table} c JOIN {JE.Table} j ON j.{JE.Id} = c.{CJ.JournalEntryId} WHERE j.{JE.Branch} NOT IN (SELECT o.{JE.Branch} FROM {SP.Table} p JOIN {JE.Table} o ON o.{JE.Id} = p.{SP.JournalEntryId} WHERE p.{SP.DocType} = 2)"));
+    }
+
+    [PostgresRoleFact]
+    public async Task A_linked_compensation_draft_cannot_be_edited_or_returned_to_draft_but_can_be_cancelled()
+    {
+        var (plan, executor, grant) = await Arrange((4m, "2026-03-12"));
+        Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
+        var id = await LinkedJournal(1);
+        var journals = new JournalService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Clock);
+        var view = (await journals.GetAsync(Company.Id, id))!;
+        var edit = await journals.UpdateDraftAsync(Admin.Id, Company.Id, id, view.Header.Revision, new JournalInput(view.Header.EntryDate, "edited", view.Header.BranchId,
+            [.. view.Lines.Select(l => new JournalLineInput(l.AccountId, null, null, l.BaseDebit > 0m ? l.BaseDebit + 1m : null, l.BaseCredit > 0m ? l.BaseCredit + 1m : null, l.BranchId, null, null, null))], null), false);
+        Assert.Equal((ConfigStatus.Conflict, "compensation_journal_protected"), (edit.Status, edit.Code));
+        var submitted = Ok(await journals.SubmitAsync(Admin.Id, Company.Id, id, view.Header.Revision));
+        var withdraw = await journals.WithdrawAsync(Admin.Id, Company.Id, id, submitted.Header.Revision);
+        Assert.Equal((ConfigStatus.Conflict, "compensation_journal_protected"), (withdraw.Status, withdraw.Code));
+        var unchanged = (await journals.GetAsync(Company.Id, id))!;
+        Assert.Equal(view.Lines.Select(l => (l.AccountId, l.BaseDebit, l.BaseCredit)), unchanged.Lines.Select(l => (l.AccountId, l.BaseDebit, l.BaseCredit)));
+        Assert.True(unchanged.Header.Status is JournalStatus.Approved or JournalStatus.PendingApproval);
+    }
+
+    [PostgresRoleFact]
+    public async Task A_refusal_of_the_journal_service_in_the_writer_rolls_the_whole_execution_back_and_the_same_execution_then_succeeds()
+    {
+        var (plan, executor, grant) = await Arrange((4m, "2026-03-12"));
         var account = await Sql<Guid>($"SELECT {CL.AccountId} FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' AND {CL.Debit} > 0 LIMIT 1");
         await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = false WHERE {CompanySchema.Account.Id} = '{account}'");
-        var before = (await Rows(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table));
+        var before = (await Digest(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table), await Digest(CompanySchema.CostEntry.Table), await Digest(SP.Table));
         var result = await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant);
-        Assert.False(result.IsOk);
-        Assert.Equal(before, (await Rows(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table)));
+        // the refusal is the journal service's own (an inactive account on a line), reached AFTER the epoch was written inside the transaction and rolled back with it
+        Assert.Equal((ConfigStatus.Invalid, "validation_failed"), (result.Status, result.Code));
+        Assert.Equal(before, (await Digest(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table), await Digest(CompanySchema.CostEntry.Table), await Digest(SP.Table)));
         Assert.Equal(CompensationPlanStore.Approved, await PlanStatus(plan.Id));
+        // nothing else changed: re-activating the account makes the SAME grant and plan execute, so the refusal came from the writer's journal creation and nothing else
+        await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = true WHERE {CompanySchema.Account.Id} = '{account}'");
+        Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
+        Assert.Equal(1L, await Rows(CJ.Table));
     }
 
     [PostgresRoleFact]
-    public async Task The_close_probe_blocks_while_a_compensation_journal_is_cancelled_and_stays_silent_for_an_untouched_company()
+    public async Task The_new_probe_clause_alone_blocks_the_close_when_a_linked_compensation_journal_is_cancelled_and_the_ledgers_agree()
     {
-        var (plan, executor, grant) = await ArrangeWithLines();
-        var period = new FiscalPeriodView(Guid.NewGuid(), Guid.NewGuid(), 3, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31), FiscalPeriodState.Open, null, 1);
-        var probe = new InventoryValuationPeriodCloseProbe();
-        Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
-        var id = await Sql<Guid>($"SELECT {CJ.JournalEntryId} FROM {CJ.Table} LIMIT 1");
-        var draft = await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{id}'");
-        // the pending draft already blocks (the cost ledger is ahead of the general ledger): the existing behaviour, unchanged
-        await using (var conn = await Resolver.OpenAsync(Company.Id)) await using (var tx = await conn.BeginTransactionAsync())
-            Assert.True(await probe.HasBlockersAsync(Company.Id, period, conn, tx, default));
-        // cancelling it: the extended check names it (and the ledger difference stays): still blocked
-        var cancelled = await new JournalService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Clock).CancelAsync(Admin.Id, Company.Id, id, draft);
+        var (plan, executor, grant) = await Arrange((4m, "2026-03-12"));
+        Assert.False(await ProbeBlocks());                                                                   // untouched: silent
+        var view = Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
+        var id = await LinkedJournal(1);
+        // align the general ledger with the cost ledger WITHOUT the compensation journal: post the event's journal and a balancing manual entry equal to the compensation (Dr cost of goods / Cr inventory 20.00)
+        await PostJournalEntry(await Sql<Guid>($"SELECT {SP.JournalEntryId} FROM {SP.Table} WHERE {SP.Id} = '{view.PostingId}'"));
+        var compensation = (await Journal.GetAsync(Company.Id, id))!;
+        var manual = Ok(await Journal.CreateDraftAsync(Admin.Id, Company.Id, new JournalInput(compensation.Header.EntryDate, "manual balancing", compensation.Header.BranchId,
+            [.. compensation.Lines.Select(l => new JournalLineInput(l.AccountId, null, null, l.BaseDebit > 0m ? l.BaseDebit : null, l.BaseCredit > 0m ? l.BaseCredit : null, l.BranchId, null, null, null))], null), false));
+        await PostJournalEntry(manual.Header.Id);
+        Assert.False(await ProbeBlocks());                                                                   // ledgers agree, the compensation draft is merely pending: not a blocker of THIS probe
+        var cancelled = await Journal.CancelAsync(Admin.Id, Company.Id, id, compensation.Header.Revision);
         Assert.True(cancelled.IsOk, cancelled.Code);
-        await using (var conn = await Resolver.OpenAsync(Company.Id)) await using (var tx = await conn.BeginTransactionAsync())
-            Assert.True(await probe.HasBlockersAsync(Company.Id, period, conn, tx, default));
+        Assert.True(await ProbeBlocks());                                                                    // ONLY the new clause can answer true here: deleting it fails this fact
     }
 }

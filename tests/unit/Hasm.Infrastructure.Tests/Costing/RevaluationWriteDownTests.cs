@@ -23,7 +23,7 @@ public class RevaluationWriteDownTests
         Assert.Empty(r.Layers);
         Assert.Equal(0m, RevaluationWriteDown.Average(10m, 100m, 12m, 2).WriteDown);        // above cost: nothing (write-up unavailable, RQ-6)
         Assert.Equal(0m, RevaluationWriteDown.Average(10m, 100m, 10m, 2).WriteDown);        // equal: nothing
-        Assert.Equal(0m, RevaluationWriteDown.Average(0m, 0m, 5m, 2).WriteDown);
+        Assert.Equal("nothing_to_revalue", Assert.Throws<CostingException>(() => RevaluationWriteDown.Average(0m, 0m, 5m, 2)).Code);   // contract section 13: no stock, nothing to revalue
     }
 
     [Fact]
@@ -68,28 +68,86 @@ public class RevaluationWriteDownTests
     }
 
     [Fact]
-    public void Properties_hold_for_a_deterministic_sweep_of_layer_sets()
+    public void Review_counterexample_M1_an_exact_tie_goes_to_the_older_layer_not_the_smaller_share()
     {
-        var rng = new Random(380);
-        for (var n = 0; n < 2000; n++)
+        // layers (1, 79.00), (1, 37.00), (1, 7.00), (1, 97.00), (132, 0.00) at u = 1.00: T = 136.00, V = 220.00, W = 84.00, E = 216.00; exact shares 30.333.., 14, 2.333.., 37.333.., 0:
+        // layers 1, 3 and 4 tie on the remainder 1/3; contract 9.2 step 3 gives the one missing minor unit to the OLDEST (layer 1)
+        var r = RevaluationWriteDown.Fifo([L(1m, 79m), L(1m, 37m), L(1m, 7m), L(1m, 97m), L(132m, 0m)], 1.00m, 2);
+        Assert.Equal((136m, 84m), (r.Target, r.WriteDown));
+        Assert.Equal([30.34m, 14.00m, 2.33m, 37.33m, 0m], r.Layers.Select(x => x.WriteDown));
+        Assert.Equal([48.66m, 23.00m, 4.67m, 59.67m, 0m], r.Layers.Select(x => x.NewAmount));
+    }
+
+    // an independent reference in whole minor units with plain integer remainders (long: the sweep amounts are small)
+    private static long[] Reference(long[] amountUnits, long[] targetUnits, long w)
+    {
+        var excess = amountUnits.Zip(targetUnits, (a, t) => Math.Max(0, a - t)).ToArray();
+        var e = excess.Sum(); w = Math.Min(w, e);
+        var shares = new long[excess.Length]; var rem = new long[excess.Length];
+        for (var i = 0; i < shares.Length; i++) { if (e == 0) break; shares[i] = w * excess[i] / e; rem[i] = w * excess[i] % e; }
+        var missing = (int)(w - shares.Sum());
+        foreach (var i in Enumerable.Range(0, shares.Length).Where(i => excess[i] > 0).OrderByDescending(i => rem[i]).ThenBy(i => i).Take(missing)) shares[i]++;
+        return shares;
+    }
+
+    [Fact]
+    public void Exact_arithmetic_sweep_matches_an_independent_integer_reference_including_every_tie_and_the_properties()
+    {
+        var rng = new Random(381); var ties = 0;
+        for (var n = 0; n < 6000; n++)
         {
             var count = rng.Next(1, 9);
-            var layers = Enumerable.Range(0, count).Select(_ => L(rng.Next(1, 20) / 4m, rng.Next(1, 4000) / 100m)).ToArray();
-            var u = rng.Next(1, 3000) / 1000m;
+            var tieProne = n % 2 == 1;                                                                                  // odd cases: equal quantities and near-equal amounts, so exact remainder ties are common
+            var layers = Enumerable.Range(0, count).Select(_ => tieProne ? L(1m, (100 + rng.Next(0, 5)) / 100m) : L(rng.Next(0, 20) / 4m, rng.Next(0, 4000) / 100m)).ToArray();
+            if (layers.All(l => l.Quantity == 0m)) continue;
+            var u = tieProne ? 1m + rng.Next(0, 5) / 1000m : rng.Next(1, 3000) / 1000m;
             var r = RevaluationWriteDown.Fifo(layers, u, 2);
-            var v = layers.Sum(l => l.Amount);
-            Assert.True(r.WriteDown >= 0m && r.WriteDown <= Math.Max(0m, v - r.Target) + 0m);
-            Assert.Equal(r.WriteDown, r.Layers.Sum(x => x.WriteDown));                                               // shares add up to exactly W
+            var q = layers.Where(l => l.Quantity > 0m).Sum(l => l.Quantity); var v = layers.Where(l => l.Quantity > 0m).Sum(l => l.Amount);
+            Assert.Equal(RevaluationWriteDown.Target(q, u, 2), r.Target);
+            Assert.True(r.WriteDown <= Math.Max(0m, v - r.Target));                                                           // W never above V - T
+            Assert.Equal(r.WriteDown, r.Layers.Sum(x => x.WriteDown));                                                        // shares add up to exactly W
+            var amountUnits = layers.Select(l => l.Quantity > 0m ? (long)(l.Amount * 100m) : 0L).ToArray();
+            var targetUnits = layers.Select(l => (long)(RevaluationWriteDown.Target(l.Quantity, u, 2) * 100m)).ToArray();
+            var reference = Reference(amountUnits, targetUnits, Math.Max(0, amountUnits.Sum() - (long)(r.Target * 100m)));
+            Assert.Equal(reference, r.Layers.Select(x => (long)(x.WriteDown * 100m)));                                          // identical to the exact reference, ties included
+            var excess = amountUnits.Zip(targetUnits, (a, t) => Math.Max(0, a - t)).ToArray(); var e = excess.Sum();
+            if (e > 0) { var wu = (long)(r.WriteDown * 100m); ties += Enumerable.Range(0, count).Where(i => excess[i] > 0 && wu * excess[i] % e != 0).GroupBy(i => wu * excess[i] % e).Count(g => g.Count() > 1); }
             for (var i = 0; i < count; i++)
             {
                 var own = RevaluationWriteDown.Target(layers[i].Quantity, u, 2);
                 Assert.True(r.Layers[i].WriteDown >= 0m);
-                Assert.True(r.Layers[i].WriteDown <= Math.Max(0m, layers[i].Amount - own));                           // never above the excess
-                Assert.True(r.Layers[i].NewAmount >= Math.Min(layers[i].Amount, own));                                // never below the own target (nor raised)
-                Assert.True(r.Layers[i].NewAmount <= layers[i].Amount);
+                if (layers[i].Quantity == 0m) { Assert.Equal((0m, layers[i].Amount), (r.Layers[i].WriteDown, r.Layers[i].NewAmount)); continue; }   // not cycled
+                Assert.True(r.Layers[i].WriteDown <= Math.Max(0m, layers[i].Amount - own));                                    // never above the excess
+                Assert.True(r.Layers[i].NewAmount >= Math.Min(layers[i].Amount, own) && r.Layers[i].NewAmount <= layers[i].Amount);
             }
-            Assert.True(r.Layers.SequenceEqual(RevaluationWriteDown.Fifo(layers, u, 2).Layers));                                 // deterministic
         }
+        Assert.True(ties > 200, "the sweep must exercise exact remainder ties; saw " + ties);
+    }
+
+    [Fact]
+    public void Large_amounts_are_exact_and_never_overflow()
+    {
+        var r = RevaluationWriteDown.Fifo([L(1m, 3e20m), L(1m, 3e20m), L(1m, 3e20m)], 1m, 2);       // each layer 3e20 against target 1: 3e20 - 1 excess
+        Assert.Equal(3e20m * 3 - 3m, r.WriteDown + 0m);
+        Assert.Equal(r.WriteDown, r.Layers.Sum(x => x.WriteDown));
+        Assert.Equal(3e20m - 1m, RevaluationWriteDown.Average(1m, 3e20m, 1m, 2).WriteDown);
+    }
+
+    [Fact]
+    public void A_layer_without_quantity_is_not_cycled_and_a_position_without_quantity_is_refused()
+    {
+        var r = RevaluationWriteDown.Fifo([L(0m, 5m), L(10m, 100m)], 8.5m, 2);
+        Assert.Equal([0m, 15m], r.Layers.Select(x => x.WriteDown));
+        Assert.Equal([5m, 85m], r.Layers.Select(x => x.NewAmount));
+        Assert.Equal("nothing_to_revalue", Assert.Throws<CostingException>(() => RevaluationWriteDown.Fifo([L(0m, 0m)], 1m, 2)).Code);
+        Assert.Equal("nothing_to_revalue", Assert.Throws<CostingException>(() => RevaluationWriteDown.Fifo([], 1m, 2)).Code);
+    }
+
+    [Fact]
+    public void A_unit_value_with_more_than_ten_decimals_is_refused()
+    {
+        Assert.Equal("revaluation_input_invalid", Assert.Throws<CostingException>(() => RevaluationWriteDown.Average(1m, 1m, 0.12345678901m, 2)).Code);
+        Assert.Equal(0.12m, RevaluationWriteDown.Target(1m, 0.1234567890m, 2));
     }
 
     [Theory]

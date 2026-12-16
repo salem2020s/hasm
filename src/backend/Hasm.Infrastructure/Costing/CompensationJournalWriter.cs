@@ -4,6 +4,8 @@ using Npgsql;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompensationPlanLine;
 using CJ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompensationPlanExecutionJournal;
 using CX = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompensationPlanExecution;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
 
 namespace Hasm.Infrastructure.Costing;
 
@@ -25,9 +27,10 @@ internal sealed class CompensationJournalWriter(JournalService journals) : IComp
         if (lines.Count != lineCount) throw new CostingException("compensation_line_count_mismatch");
         if (lineCount == 0) return;
         var actor = await ExecutorAsync(work, executionId, ct);
-        foreach (var bucket in CompensationJournalBuckets.Group(planId, lines))
+        foreach (var bucket in CompensationJournalBuckets.Group(planId, lines, await HeaderBranchesAsync(work, lines, ct)))
         {
-            var input = new JournalInput(bucket.Date, $"Stock replay compensation {planId:D} #{bucket.BucketNo}", bucket.BranchId,
+            var input = new JournalInput(bucket.Date, $"Stock replay compensation {planId:D} #{bucket.BucketNo}"   // English-only like every server-written journal description (cash vouchers, year-end closing)
+                , bucket.BranchId,
                 [.. bucket.Lines.Select(l => new JournalLineInput(l.AccountId, null, null, l.Debit > 0m ? l.Debit : null, l.Credit > 0m ? l.Credit : null, l.BranchId, null, null, null))], null);
             var view = await journals.CreateInWorkAsync(work, actor, input, false, DocumentSource.Automatic, bucket.SourceKey, ct);   // JournalService.Abort propagates: the executor maps it and rolls back
             if (view.Header.Status != JournalStatus.Draft || view.Header.Source != DocumentSource.Automatic || view.Header.SourceKey != bucket.SourceKey || view.Header.EntryDate != bucket.Date)
@@ -37,6 +40,17 @@ internal sealed class CompensationJournalWriter(JournalService journals) : IComp
             q.Parameters.AddWithValue("x", executionId); q.Parameters.AddWithValue("b", bucket.BucketNo); q.Parameters.AddWithValue("j", view.Header.Id);
             await q.ExecuteNonQueryAsync(ct);
         }
+    }
+
+    /// <summary>The branch of the header of each affected ORIGINAL posting's journal (the compensation journal is filed in the same branch as the entry it corrects).</summary>
+    private static async Task<Dictionary<Guid, Guid>> HeaderBranchesAsync(CompanyAuditedWork work, List<CompensationLine> lines, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, Guid>();
+        await using var q = new NpgsqlCommand($"SELECT p.{SP.Id}, j.{JE.Branch} FROM {SP.Table} p JOIN {JE.Table} j ON j.{JE.Id} = p.{SP.JournalEntryId} WHERE p.{SP.Id} = ANY(@ids)", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("ids", lines.Select(l => l.PostingId).Distinct().ToArray());
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) result[r.GetGuid(0)] = r.GetGuid(1);
+        return result;
     }
 
     private static async Task<List<CompensationLine>> ReadLinesAsync(CompanyAuditedWork work, Guid planId, CancellationToken ct)

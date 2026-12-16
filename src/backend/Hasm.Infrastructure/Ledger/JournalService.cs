@@ -274,6 +274,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
             await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): the dependents of a delivery's recognition journal, right after the journal row lock, before any other step
             await VoucherOwnedEntryProtection.GuardAsync(work, id, ct);   // S2b: an entry a cash voucher owns is changed only through the voucher's reverse action
+            await CompensationJournalProtection.GuardAsync(work, id, ct);   // 3.8D (T2 4.8): a compensation journal of a replay execution is not edited before posting
             if (cur.Status != JournalStatus.Draft) throw new Abort(ConfigStatus.Conflict, "entry_not_draft");
             if (cur.Type == JournalType.Reversal) throw new Abort(ConfigStatus.Conflict, "reversal_not_editable");   // a reversal mirrors its original exactly
             var ctx = await PrepareHeaderAsync(work, input, ct);
@@ -325,6 +326,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
             await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): the dependents of a delivery's recognition journal, right after the journal row lock, before any other step
             if (cur.Status is not (JournalStatus.PendingApproval or JournalStatus.Approved)) throw new Abort(ConfigStatus.Conflict, "entry_not_submitted");
+            await CompensationJournalProtection.GuardAsync(work, id, ct);   // 3.8D (T2 4.8): no return to draft of a compensation journal
             await ReturnToDraftAsync(work, cur, ct);
             await RecordAsync(work, LedgerAuditEvents.JournalReturnedToDraft, actor, id, JournalEventKind.ReturnedToDraft, cur.Revision + 1, "withdrawn", ct);
             return (await LoadViewAsync(work.Connection, work.Transaction, id, false, ct))!;
