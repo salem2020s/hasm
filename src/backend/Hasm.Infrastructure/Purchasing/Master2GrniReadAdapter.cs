@@ -1,3 +1,5 @@
+using Hasm.Infrastructure.Ledger;
+
 namespace Hasm.Infrastructure.Purchasing;
 
 /// <summary>
@@ -8,6 +10,14 @@ public interface IGrniReadSession : IAsyncDisposable
 {
     IClearingFactsReader ClearingReader { get; }
     Task<IReadOnlyList<(Guid ReceiptDocumentId, int LineNo)>> ReceiptLineKeysAsync(CancellationToken ct);
+}
+
+/// <summary>
+/// A read session that can also read the company trial balance on the SAME connection and transaction (M-04). The composition implements it over <c>LedgerReportService.TrialBalanceAsync(connection, transaction, scope, includeZero, ct)</c>.
+/// </summary>
+public interface IGrniLedgerReadSession : IGrniReadSession
+{
+    Task<TrialBalanceView> TrialBalanceAsync(Guid companyId, ReportScope scope, bool includeZero, CancellationToken ct);
 }
 
 public interface IGrniReadSessionFactory
@@ -24,7 +34,7 @@ public sealed class Master2GrniReadRefusedException(string code) : Exception(cod
 /// <summary>
 /// M2-PUR-01b: <see cref="IGrniReadSource"/> composing the receipt lines with their retained valuation, the cleared and returned quantities and amounts of the clearing register (one session: one connection and transaction) and the ledger facts of
 /// <see cref="Master2GrniLedgerFactsReader"/> into ONE read per company. Nothing is zeroed, inferred or omitted: a receipt key without a register fact, a foreign or unexpected fact, an unreadable source or a ledger fact that cannot be read refuses the whole read with a stable code
-/// (<see cref="Master2GrniReadRefusedException"/>; <see cref="TryReadAsync"/> returns the code instead). The ledger read is the existing company-scoped report read and does not share the session transaction. Company-bound, read only, INERT.
+/// (<see cref="Master2GrniReadRefusedException"/>; <see cref="TryReadAsync"/> returns the code instead). When the session implements <see cref="IGrniLedgerReadSession"/> the ledger facts are read on the session's connection and transaction; otherwise the existing company-scoped report read is used on its own connection (not snapshot-consistent). Company-bound, read only, INERT.
 /// </summary>
 public sealed class Master2GrniReadAdapter(IGrniReadSessionFactory sessions, Master2GrniLedgerFactsReader ledger, TimeProvider? clock = null) : IGrniReadSource
 {
@@ -46,6 +56,8 @@ public sealed class Master2GrniReadAdapter(IGrniReadSessionFactory sessions, Mas
     {
         if (companyId == Guid.Empty) return (null, RequestInvalid);
         IReadOnlyList<GrniReceiptLine> lines;
+        Master2GrniLedgerFactsResult? ledgerFacts = null;
+        var asOf = DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
         IGrniReadSession session;
         try { session = await sessions.BeginAsync(companyId, ct); }
         catch (OperationCanceledException) { throw; }
@@ -69,12 +81,16 @@ public sealed class Master2GrniReadAdapter(IGrniReadSessionFactory sessions, Mas
    // a receipt line without an authoritative register fact is never omitted or zeroed
                 if (seen.Count != expected.Count) return (null, ReceiptFactMissing);   // a receipt line without an authoritative register fact is never omitted or zeroed
                 lines = mapped;
+                // M-04: a session that can read the ledger does so INSIDE its own transaction, so register and ledger figures share one snapshot
+                if (session is IGrniLedgerReadSession ledgerSession)
+                    ledgerFacts = await ledger.ReadAsync(companyId, asOf, (c, scope, zero, token) => ledgerSession.TrialBalanceAsync(c, scope, zero, token), ct);
             }
             catch (OperationCanceledException) { throw; }
             catch { return (null, SourceUnreadable); }
         }
 
-        var ledgerFacts = await ledger.ReadAsync(companyId, DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime), ct);
+        // a session without the ledger seam falls back to the existing report read on its own connection (NOT snapshot-consistent; the production composition must supply IGrniLedgerReadSession before R-M2-02 wiring)
+        ledgerFacts ??= await ledger.ReadAsync(companyId, asOf, ct);
         if (!ledgerFacts.IsOk) return (null, ledgerFacts.RefusalCode);
         return (new GrniReadFacts(lines, ledgerFacts.Facts!.LedgerBalanceCreditPositive, ledgerFacts.Facts.PendingPurchaseAccountingEntries), null);
     }

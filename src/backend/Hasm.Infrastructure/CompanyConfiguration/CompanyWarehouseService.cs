@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.CompanyDatabase;
+using Hasm.Infrastructure.Costing;
 using Npgsql;
 using NpgsqlTypes;
 using W = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse;
@@ -153,6 +154,13 @@ public sealed class CompanyWarehouseService(
             {
                 open.Parameters.AddWithValue("w", id);
                 if (await open.ExecuteScalarAsync(ct) is not null) throw new Abort(null, ConfigStatus.Conflict, "warehouse_has_open_documents");
+            }
+            // Contract 4.6 (Part B M-1): no active reservation may remain on a deactivated warehouse. The warehouse row is already locked FOR UPDATE above and the reservation path reads it FOR SHARE, so a creation either committed before this check
+            // (and is seen here) or waits for this transaction and then refuses on the inactive warehouse. Active = the stored predicate at the transaction instant (same as the availability reads).
+            await using (var held = new NpgsqlCommand($"SELECT 1 FROM {SqlReservedStockReader.Table} WHERE {SqlReservedStockReader.Warehouse} = @w AND {SqlReservedStockReader.ActivePredicate} LIMIT 1", work.Connection, work.Transaction))
+            {
+                held.Parameters.AddWithValue("w", id);
+                if (await held.ExecuteScalarAsync(ct) is not null) throw new Abort(null, ConfigStatus.Conflict, "warehouse_has_active_reservations");
             }
             return await ToggleAsync(work, actor, current, false, ConfigAuditEvents.WarehouseDeactivated, "warehouse deactivated", ct);
         }, ct);

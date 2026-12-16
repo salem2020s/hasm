@@ -56,7 +56,7 @@ public sealed class MasterSalesDraftWorkflow(IQuotationReader quotations, ISales
         if (!plan.Accepted) return ConfigResult<CommercialDocumentView>.Fail(ConfigStatus.Conflict, plan.RefusalCode!);
         var p = plan.Plan!;
         var input = new CommercialDocumentInput(SalesDocumentTypes.SalesOrder, p.Header.BranchId, p.Header.CustomerId, p.Header.CurrencyCode, documentDate, (int)mode, p.Header.ReferenceText, idempotencyKey,
-            [.. p.Lines.Select(l => new CommercialLineInput(l.ItemId, null, l.Quantity, null))]);
+            [.. p.Lines.Select(l => new CommercialLineInput(l.ItemId, l.UnitId, l.Quantity, null))]);
         return await drafts.CreateDraftAsync(actor, companyId, input, ct);
     }
 

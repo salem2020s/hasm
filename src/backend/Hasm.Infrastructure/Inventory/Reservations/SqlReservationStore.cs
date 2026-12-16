@@ -131,7 +131,9 @@ public sealed class SqlReservationStore(Guid companyId, CompanyDatabaseResolver 
 
         public async Task<bool> WarehouseIsActiveAsync(CancellationToken ct)
         {
-            await using var q = Cmd($"SELECT {CompanySchema.Warehouse.IsActive} FROM {CompanySchema.Warehouse.Table} WHERE {CompanySchema.Warehouse.Id} = @w");
+            // FOR SHARE (Part B M-1): serializes with warehouse deactivation, which holds the same row FOR UPDATE. A creation that read "active" keeps the share lock until this unit commits, so a concurrent deactivation waits and then sees the reservation;
+            // a deactivation that committed first is waited for here and the re-evaluated row reads inactive.
+            await using var q = Cmd($"SELECT {CompanySchema.Warehouse.IsActive} FROM {CompanySchema.Warehouse.Table} WHERE {CompanySchema.Warehouse.Id} = @w FOR SHARE");
             q.Parameters.AddWithValue("w", warehouse);
             return await q.ExecuteScalarAsync(ct) is true;
         }

@@ -36,8 +36,12 @@ public sealed class Master2GrniLedgerFactsReader(GrniAccountIdentityRead account
     public const string RequestInvalid = "grni_ledger_request_invalid";
     private static readonly DateOnly Epoch = new(1900, 1, 1);
 
-    public async Task<Master2GrniLedgerFactsResult> ReadAsync(Guid companyId, DateOnly asOf, CancellationToken ct)
+    public Task<Master2GrniLedgerFactsResult> ReadAsync(Guid companyId, DateOnly asOf, CancellationToken ct) => ReadAsync(companyId, asOf, trialBalance, ct);
+
+    /// <summary>Same read with the trial balance supplied by the caller (M-04 seam): the caller binds it to ITS connection and transaction so the ledger figure shares the snapshot of its other reads. The account identity and pending-entry reads stay the injected ones.</summary>
+    public async Task<Master2GrniLedgerFactsResult> ReadAsync(Guid companyId, DateOnly asOf, GrniTrialBalanceRead trialBalance, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(trialBalance);
         if (companyId == Guid.Empty || asOf < Epoch) return Master2GrniLedgerFactsResult.Refuse(RequestInvalid);
         Guid? account;
         try { account = await accountIdentity(companyId, ct); }

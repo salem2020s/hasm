@@ -53,9 +53,24 @@ public sealed class LedgerReportService(CompanyDatabaseResolver resolver)
     {
         var conn = await resolver.OpenAsync(companyId, ct);
         var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        return (conn, tx, await ReadBaseCurrencyAsync(conn, tx, ct));
+    }
+
+    private static async Task<string> ReadBaseCurrencyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
         await using var q = new NpgsqlCommand($"SELECT {CompanySchema.CompanyCurrency.Code} FROM {CompanySchema.CompanyCurrency.Table} WHERE {CompanySchema.CompanyCurrency.IsBase}", conn, tx);
         var code = (await q.ExecuteScalarAsync(ct)) as string ?? "";
-        return (conn, tx, code.Trim());
+        return code.Trim();
+    }
+
+    /// <summary>
+    /// The same trial balance read on the CALLER's connection and transaction (M-04 seam: lets a caller read ledger facts snapshot-consistently with its other reads). The caller owns the connection, the transaction, its isolation level and its disposal;
+    /// nothing is opened, committed or disposed here, and the connection must already be the company's database (the caller resolved it).
+    /// </summary>
+    public async Task<TrialBalanceView> TrialBalanceAsync(NpgsqlConnection conn, NpgsqlTransaction tx, ReportScope scope, bool includeZero, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(conn); ArgumentNullException.ThrowIfNull(tx); ArgumentNullException.ThrowIfNull(scope);
+        return await TrialBalanceCoreAsync(conn, tx, await ReadBaseCurrencyAsync(conn, tx, ct), scope, includeZero, ct);
     }
 
     private static void BindScope(NpgsqlParameterCollection p, ReportScope s)
