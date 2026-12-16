@@ -1,0 +1,153 @@
+--- a/docs/roadmap-evidence.json
++++ b/docs/roadmap-evidence.json
+@@ -5320,5 +5320,150 @@
+    "native Windows/Tauri",
+    "slice mapping of the M2 delivery"
+   ]
++ },
++ "progressReading": {
++  "_comment": "Data for the progress readings rendered by tools/roadmap/generate.js into docs/ROADMAP.md. Every figure is copied from docs/PROGRESS-REPORT-2026-12-16.md sections 1.1 and 3.3 (ESTIMATE where that report says so); the generator computes nothing except the check that each class column sums to the fixed denominator.",
++  "verifiedAt": "2026-12-16",
++  "sourceReport": "docs/PROGRESS-REPORT-2026-12-16.md",
++  "denominator": 55,
++  "trees": [
++   {
++    "id": "main",
++    "label": "origin/main",
++    "sha": "e1da17897"
++   },
++   {
++    "id": "integration",
++    "label": "Cloud integration branch (origin/feature/batch-1-2-cloud; no hosted CI)",
++    "sha": "0c0d7b5ac"
++   },
++   {
++    "id": "local",
++    "label": "Local deliveries (union of origin/local/*, origin/launch/*; LW-V3 not integrated, unmapped to slices)",
++    "sha": "same as integration"
++   }
++  ],
++  "scopeNote": "The 359-slice metrics (T = 350 register slices + 9 LW-M14 slices) cover the previously incomplete phases only (29 coding phases), not the entire product; the 24 complete phases are outside T. The 24 of 55 activated-phase count (43.6 %) is kept as the historical metric.",
++  "historicalMetric": {
++   "text": "24 of 55 phases fully activated = 43.6 % (unchanged since 2026-11-20; binary, activation-only)",
++   "main": "24/55 = 43.6 %",
++   "integration": "24/55 = 43.6 %",
++   "local": "24/55 = 43.6 %"
++  },
++  "dimensions": [
++   {
++    "name": "1 Backend implementation",
++    "formula": "(S1+S2+S3+S4+0.5 S5)/T",
++    "values": {
++     "main": "64.5 %",
++     "integration": "68.7 %",
++     "local": "68.7 % (LW-V3 not measurable per slice)"
++    }
++   },
++   {
++    "name": "2 Frontend implementation",
++    "formula": "UI register about 46 units, about 10 delivered (ESTIMATE)",
++    "values": {
++     "main": "about 21.7 % (ESTIMATE)",
++     "integration": "21.7 % lower bound, 58.7 % upper bound; central NOT MEASURABLE",
++     "local": "same as integration"
++    }
++   },
++   {
++    "name": "3 Integration and wiring",
++    "formula": "(S1+S2+0.5 S3)/T",
++    "values": {
++     "main": "51.4 %",
++     "integration": "53.5 %",
++     "local": "53.5 %"
++    }
++   },
++   {
++    "name": "4 Feature activation",
++    "formula": "S1/T",
++    "values": {
++     "main": "12.5 %",
++     "integration": "12.5 %",
++     "local": "12.5 %"
++    }
++   },
++   {
++    "name": "5 Testing and validation",
++    "formula": "fixed credit table of report section 3.2",
++    "values": {
++     "main": "38.3 %",
++     "integration": "39.3 %",
++     "local": "39.3 %"
++    }
++   },
++   {
++    "name": "6 Commercial release readiness",
++    "formula": "sections met of docs/RELEASE1-ACCEPTANCE.md",
++    "values": {
++     "main": "0 % (0 of 10)",
++     "integration": "0 % (0 of 10)",
++     "local": "0 % (0 of 10)"
++    }
++   }
++  ],
++  "overall": {
++   "label": "Weighted overall (fixed lifecycle credits, equal weights)",
++   "main": "38.5 %",
++   "integration": "40.1 %",
++   "local": "40.1 %",
++   "range": "33.5 % to 47.8 % (main) and 34.8 % to 50.3 % (integration)"
++  },
++  "classCounts": {
++   "classes": [
++    "Fully implemented, activated, validated",
++    "Implemented + wired but gated",
++    "Implemented but unwired",
++    "Delivered but not integrated",
++    "In progress",
++    "Not implemented",
++    "Technically blocked",
++    "Owner-blocked",
++    "Awaiting final validation"
++   ],
++   "main": [
++    24,
++    13,
++    8,
++    0,
++    1,
++    2,
++    1,
++    5,
++    1
++   ],
++   "integration": [
++    24,
++    14,
++    9,
++    0,
++    1,
++    1,
++    1,
++    4,
++    1
++   ],
++   "local": [
++    24,
++    14,
++    9,
++    0,
++    1,
++    1,
++    1,
++    4,
++    1
++   ]
++  },
++  "notVerified": [
++   "hosted CI of the integration head",
++   "native Windows/Tauri",
++   "slice mapping of the M2 delivery and of MASTER-03 (credit for MASTER-03 not yet included)",
++   "percentages are indicative, plus or minus about 10 points"
++  ]
+  }
+ }

@@ -1,0 +1,43 @@
+--- a/tools/roadmap/generate.js
++++ b/tools/roadmap/generate.js
+@@ -112,6 +112,31 @@
+ `;
+ emit("RELEASE1-TRACEABILITY.md", t);
+ 
++// ---------- progress readings (data only: docs/roadmap-evidence.json "progressReading"; no figure is written here) ----------
++function progressReadingBlock() {
++  const ev = JSON.parse(fs.readFileSync(OUT + "roadmap-evidence.json", "utf8"));
++  const pr = ev.progressReading;
++  if (!pr) return ""; // block absent: nothing is rendered (output unchanged)
++  const ir = ev.integrationReading || {};
++  const T = pr.trees, cc = pr.classCounts;
++  T.forEach(t => { const sum = cc[t.id].reduce((a, b) => a + b, 0); if (cc.classes.length !== cc[t.id].length || sum !== pr.denominator) { console.error("progressReading: class counts of " + t.id + " sum to " + sum + ", expected " + pr.denominator); process.exit(1); } });
++  const row = cells => "| " + cells.join(" | ") + " |";
++  const head = (first) => [row([first, ...T.map(t => esc(t.label) + " `" + t.sha + "`")]), row(["---", ...T.map(() => "---")])];
++  const lines = [];
++  lines.push(`**Progress reading ${pr.verifiedAt} (source: [${path.basename(pr.sourceReport)}](${path.basename(pr.sourceReport)}); evidence: \`docs/roadmap-evidence.json\` blocks \`progressReading\` and \`integrationReading\`; the 2026-12-13 readings below are kept as history):** ${esc(pr.scopeNote)}`, "");
++  lines.push("Historical metric (kept, fixed denominator " + pr.denominator + "): " + esc(pr.historicalMetric.text) + ".", "");
++  lines.push(...head("Dimension (slice basis, previously incomplete phases only)"));
++  pr.dimensions.forEach(d => lines.push(row([esc(d.name) + " (" + esc(d.formula) + ")", ...T.map(t => esc(d.values[t.id]))])));
++  lines.push(row([esc(pr.overall.label), ...T.map(t => esc(pr.overall[t.id]))]));
++  lines.push(row(["Historical metric (phases)", ...T.map(t => esc(pr.historicalMetric[t.id]))]), "");
++  lines.push("Overall range under the alternative fixed credit tables: " + esc(pr.overall.range) + ".", "");
++  lines.push(...head("Phase class (all " + pr.denominator + " phases)"));
++  cc.classes.forEach((c, i) => lines.push(row([esc(c), ...T.map(t => String(cc[t.id][i]))])));
++  lines.push(row(["Sum", ...T.map(t => String(cc[t.id].reduce((a, b) => a + b, 0)))]), "");
++  if (ir.entries) lines.push("Source-verified slice moves on the integration branch (" + ir.entries.length + " entries, `integrationReading`, ref `" + ir.ref + "` at `" + ir.sha + "`, verified " + ir.verifiedAt + "): " + ir.entries.map(e => e.phase + "/" + e.id + " " + e.mainClass + " to " + e.integrationClass).map(esc).join("; ") + ".", "");
++  lines.push("NOT VERIFIED: " + pr.notVerified.map(esc).join("; ") + ".", "");
++  return lines.join("\n") + "\n";
++}
+ // ---------- ROADMAP.md ----------
+ const appendix = fs.readFileSync(path.join(__dirname, "appendix-a.md"), "utf8").replace(/\r\n/g, "\n").trimEnd();
+ // Owner-approved workstream outside the numbered phases (W1-W4, D-285); emitted before the ambiguities section.
+@@ -125,7 +150,7 @@
+ 
+ Status words: *merged* = on \`main\` with CI green on the pull request head (checked against GitHub); *built* = on a branch only; *planned* = nothing exists. "Accepted" (final release acceptance) is reserved for Phase 5.3; "Verified but not activated" below means merged under the merge gates but unreachable in production.
+ 
+-**Progress reading 2026-12-13 refresh (main \`152851e2\`, Batch D PR #796 merged; per-phase table, source-code corrections, diff and forecasts in [ROADMAP-RECONCILIATION-2026-12-13.md](ROADMAP-RECONCILIATION-2026-12-13.md) section 16; earlier readings kept as history):** slice basis over 29 incomplete coding phases (estimates, equal weights, T = 328: 165 merged, 1 implemented unmerged (3.12 Q3=B branch), 162 remaining): implementation about 50.6 percent, integration about 50.3 percent, activation about 7.6 percent (aggregation endpoint reachable), release readiness 0 of 7 gates. Phases by mechanical threshold: complete 24, nearly complete (>= 80 percent) 1 (4.3), partial 27, unstarted 3 (3.25, 4.7, 5.3). Remaining coding about 405 / 745 / 1,685 agent-hours (optimistic / realistic / conservative; plus or minus 50 percent). Most merged-since-12-11 engines are code-complete but UNWIRED (no HTTP surface, no activation); LW-M6 (active, nothing delivered) and LW-M4 (not on origin) are not counted. 
++${progressReadingBlock()}**Progress reading 2026-12-13 refresh (main \`152851e2\`, Batch D PR #796 merged; per-phase table, source-code corrections, diff and forecasts in [ROADMAP-RECONCILIATION-2026-12-13.md](ROADMAP-RECONCILIATION-2026-12-13.md) section 16; earlier readings kept as history):** slice basis over 29 incomplete coding phases (estimates, equal weights, T = 328: 165 merged, 1 implemented unmerged (3.12 Q3=B branch), 162 remaining): implementation about 50.6 percent, integration about 50.3 percent, activation about 7.6 percent (aggregation endpoint reachable), release readiness 0 of 7 gates. Phases by mechanical threshold: complete 24, nearly complete (>= 80 percent) 1 (4.3), partial 27, unstarted 3 (3.25, 4.7, 5.3). Remaining coding about 405 / 745 / 1,685 agent-hours (optimistic / realistic / conservative; plus or minus 50 percent). Most merged-since-12-11 engines are code-complete but UNWIRED (no HTTP surface, no activation); LW-M6 (active, nothing delivered) and LW-M4 (not on origin) are not counted. 
+ 
+ **Progress reading 2026-12-13 late (main \`1ecefbaa\`; per-phase table, method and forecasts in [ROADMAP-RECONCILIATION-2026-12-13.md](ROADMAP-RECONCILIATION-2026-12-13.md) sections 12-15; supersedes the 2026-12-13 early reading below, older readings kept as history):** slice basis over 29 incomplete coding phases (estimates, equal weights, T = 325: 152 merged, 9 implemented unmerged in Batch D PR #796 or on a branch, 164 remaining): implementation about 49.5 percent, integration about 46.8 percent, activation about 7.4 percent, release readiness 0 of 7 gates. Phases by mechanical threshold: complete 24, nearly complete (implementation >= 80 percent) 1 (4.3), partial 27, unstarted 3 (3.25, 4.7, 5.3). Remaining coding about 410 / 754 / 1,706 agent-hours (optimistic / realistic / conservative; plus or minus 50 percent). Code-complete but awaiting CI/merge/activation (PR #796, LW-M4 locally, Local SDK broker and multi-agent launcher) is distinguished from genuinely unimplemented slices in the reconciliation section 12.1. 
+ 
