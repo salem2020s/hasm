@@ -890,7 +890,7 @@ def package_paths(task):
     return root+'ADMISSION.json', root+'ASSIGNMENT.md', 'docs/evidence/'+task+'/'
 
 def exact_path(p):
-    if not isinstance(p,str) or not SAFE_REL.fullmatch(p) or PROTECTED_RE.search(p): return False
+    if not isinstance(p,str) or '..' in p or not SAFE_REL.fullmatch(p) or PROTECTED_RE.search(p): return False
     return all(c not in ('','.','..') and not c.startswith('.') and not c.endswith('.') and not re.fullmatch(r'(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?',c,re.I) for c in p.split('/'))
 
 def package_path_ok(p):
