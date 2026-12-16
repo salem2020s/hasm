@@ -25,9 +25,7 @@
     "docs/user-guide/M3-OPERATIONS-AR.md",
     "docs/admin-guide/M3-BACKUP-OPERATIONS-EN.md",
     "docs/admin-guide/M3-BACKUP-OPERATIONS-AR.md",
-    "docs/runbooks/linux/M3-UPGRADE-ROLLBACK-DRAFT.md",
-    "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs",
-    "docs/runbooks/linux/M3-HEALTH-ACCEPTANCE.md"
+    "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs"
   ],
   "edit_existing": [],
   "phases": [
@@ -173,22 +171,6 @@
       ]
     },
     {
-      "id": "P-M3-LNX-01",
-      "title": "Upgrade/rollback staging draft",
-      "paths": [
-        "docs/runbooks/linux/M3-UPGRADE-ROLLBACK-DRAFT.md"
-      ],
-      "acceptance": [
-        "Meet M3-LNX-01 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
-      ],
-      "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
-      ],
-      "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
-      ]
-    },
-    {
       "id": "P-M3-LNX-02",
       "title": "Uncovered static Linux invariant",
       "paths": [
@@ -196,22 +178,6 @@
       ],
       "acceptance": [
         "Meet M3-LNX-02 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
-      ],
-      "requirements": [
-        "Final base and path/reservation check; no existing-file edits, no activation."
-      ],
-      "admission_evidence": [
-        "Pending lead review and exact-base validation; not a clearance."
-      ]
-    },
-    {
-      "id": "P-M3-LNX-03",
-      "title": "Health acceptance draft",
-      "paths": [
-        "docs/runbooks/linux/M3-HEALTH-ACCEPTANCE.md"
-      ],
-      "acceptance": [
-        "Meet M3-LNX-03 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
       ],
       "requirements": [
         "Final base and path/reservation check; no existing-file edits, no activation."
