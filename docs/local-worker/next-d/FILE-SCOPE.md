@@ -1,6 +1,6 @@
 # Exact candidate file scope (NOT A RESERVATION)
 
-All are proposed new regular text files. Check each path absent in final base, protected-path policy, and current reservations/active branch diffs. No edits to existing product files; evidence is confined to new docs/evidence/lb-master-03/**. The active machine allow-list remains empty until final pin. Blocked candidates must not be added to launch scope unless separately cleared. No glob for product code.
+All are proposed new regular text files. Check each path absent in final base, protected-path policy, and current reservations/active branch diffs. No edits to existing product files; evidence is confined to new docs/evidence/lb-master-03-full/**. The active machine allow-list remains empty until final pin. Blocked candidates must not be added to launch scope unless separately cleared. No glob for product code.
 
 | Slice | State | Candidate path |
 |---|---|---|
