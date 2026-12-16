@@ -25,6 +25,25 @@ public class MasterRecurringReadServiceTests
 
     private async Task<RecurringTemplate> Make(DateOnly start) => (await _svc.CreateAsync(_actor, RecurringTemplateServiceTests.Req(start))).Value!;
 
+    private sealed class Authority(bool yes) : IRecurringReadAuthority { public int Calls; public Task<bool> MayReadAsync(Guid a, Guid c, CancellationToken ct) { Calls++; return Task.FromResult(yes); } }
+
+    [Fact] public async Task The_actor_entry_points_deny_without_an_actor_or_an_independent_authority_grant_before_any_read()
+    {
+        var t = await Make(new DateOnly(2026, 12, 20));
+        MasterRecurringReadService Svc(IRecurringReadAuthority? a) => new(_store, _svc.GuardedRunStore, new RecurringTemplateGate(true), _clock, a);
+        var yes = new Authority(true); var no = new Authority(false);
+        foreach (var (svc, actor) in new (MasterRecurringReadService, Guid)[] { (Svc(null), _actor), (Svc(no), _actor), (Svc(yes), Guid.Empty) })
+        {
+            var h = await svc.HistoryForActorAsync(actor, _company, t.Id, 0, 10);
+            var f = await svc.ForecastForActorAsync(actor, _company, t.Id, 3);
+            Assert.Equal((ConfigStatus.Forbidden, MasterRecurringReadService.ReadNotAuthorized), (h.Status, h.Code));
+            Assert.Equal((ConfigStatus.Forbidden, MasterRecurringReadService.ReadNotAuthorized), (f.Status, f.Code));
+        }
+        Assert.Equal(0, yes.Calls);   // an anonymous actor never even reaches the authority
+        Assert.True((await Svc(yes).HistoryForActorAsync(_actor, _company, t.Id, 0, 10)).IsOk);
+        Assert.True((await Svc(yes).ForecastForActorAsync(_actor, _company, t.Id, 3)).IsOk);
+    }
+
     [Fact] public async Task Gate_off_refuses_and_unknown_or_empty_ids_are_not_found()
     {
         var off = new MasterRecurringReadService(_store, _runs, new RecurringTemplateGate(), _clock);
