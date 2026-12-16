@@ -12,3 +12,12 @@
 Replaced the atomic path by "plan under lock, store-level replace after release": test `A_claim_that_wins_in_the_old_check_to_replace_gap_can_no_longer_coexist_with_an_applied_payload_edit` FAILED (246 pass / 1 fail); guard restored: 247 pass. Note `A_claim_that_arrives_between...` (blocking-hook test) did NOT fail under that mutation, so it is a complementary lock-blocking test, not the discriminating one.
 ## Risks
 SQL stores unimplemented (Local); PG facts for Local to add are listed in the specs (no PG run here). Snapshot persistence blocked on owner migration authorization.
+
+## Review round 1 (Opus, 23486256: changes requested) - fixes
+- H-1: port now takes an explicit `RecurringTemplateLockMode` (Edit: edit/skip/plan, SQL FIRST statement FOR NO KEY UPDATE before the ledger read; Claim: claim/retry, no conflicting lock, ledger's own FOR SHARE serialises). Claim-mode units refuse ReplaceAsync/AddSkipAsync. Ledger does not join the unit transaction (IRecurringRunStore cannot express it). SPEC rewritten, labelled UNVERIFIED-ON-PG, with the 7 PG facts. In-memory serialises both modes with one semaphore (stricter, sound).
+- M-1: company-less UpdateAsync removed; tests moved to the company overload.
+- L-1: vacuous HookRunStore test deleted (GapStore test is the discriminating one, re-verified below). L-2: revision compared first. L-3: non-reentrancy documented on the port. L-4: REQUEST/spec/doc text corrected (draft-time write, two triggers, claimed_by on retry, text+CHECK, FK to template table).
+- New tests: Claim_mode_unit_cannot_replace_or_skip..., Service_claim_retry_use_claim_mode_and_edit_skip_use_edit_mode, A_stale_revision_is_a_precondition_failure....
+## Tests (after merging origin/local/lb-next 053becf)
+Recurring namespace: 249 passed, 0 failed, 0 skipped. Whole Hasm.Infrastructure.Tests: 7666 passed, 1 failed, 0 skipped: `ReportDesignerFormulaTests.No_floating_point_and_no_io_surface_in_the_designer_sources` ("SqlReportDesignStore.cs contains Npgsql"), caused by Local's file arriving with the merge of 053becf, not by this branch (no file of it touched); Local/lead to resolve.
+Mutation (round 1) not re-run on the changed code: the GapStore test still guards the same path (store-level replace after the lock is never called by the company overload).

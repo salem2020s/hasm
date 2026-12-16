@@ -61,7 +61,7 @@ public sealed class InMemoryRecurringTemplateStore(TimeProvider? clock = null) :
         finally { sem.Release(); }
     }
 
-    public async Task<T> WithTemplateLockAsync<T>(Guid templateId, Func<IRecurringTemplateUnit, Task<T>> work, CancellationToken ct)
+    public async Task<T> WithTemplateLockAsync<T>(Guid templateId, RecurringTemplateLockMode mode, Func<IRecurringTemplateUnit, Task<T>> work, CancellationToken ct)
     {
         var sem = _locks.GetOrAdd(templateId, _ => new SemaphoreSlim(1, 1));
         await sem.WaitAsync(ct);
@@ -69,7 +69,7 @@ public sealed class InMemoryRecurringTemplateStore(TimeProvider? clock = null) :
         {
             List<RecurringSkip> before; RecurringTemplate? rowBefore;
             lock (_gate) { before = _skips.Values.Where(x => x.TemplateId == templateId).ToList(); rowBefore = _templates.GetValueOrDefault(templateId); }
-            try { return await work(new Unit(this, templateId, _clock.GetUtcNow())); }
+            try { return await work(new Unit(this, templateId, mode, _clock.GetUtcNow())); }
             catch
             {
                 // the unit only writes skips of THIS template (locked): restore exactly those
@@ -85,15 +85,18 @@ public sealed class InMemoryRecurringTemplateStore(TimeProvider? clock = null) :
 
     public Task DeleteAsync(Guid id, CancellationToken ct) => throw new RecurringTemplateRuleViolationException(RecurringTemplateRules.NeverDeleted);
 
-    private sealed class Unit(InMemoryRecurringTemplateStore s, Guid id, DateTimeOffset now) : IRecurringTemplateUnit
+    private sealed class Unit(InMemoryRecurringTemplateStore s, Guid id, RecurringTemplateLockMode mode, DateTimeOffset now) : IRecurringTemplateUnit
     {
         public DateTimeOffset NowUtc => now;
+        public RecurringTemplateLockMode Mode => mode;
+        private void NeedEdit() { if (mode != RecurringTemplateLockMode.Edit) throw new InvalidOperationException("this template unit was opened for a claim, not for an edit"); }
         public Task<RecurringTemplate?> GetAsync(CancellationToken ct) { lock (s._gate) return Task.FromResult(s._templates.GetValueOrDefault(id)); }
         public Task<bool> IsSkippedAsync(int cycleIndex, CancellationToken ct) { lock (s._gate) return Task.FromResult(s._skips.ContainsKey((id, cycleIndex))); }
         public Task<ConfigResult<RecurringTemplate>> ReplaceAsync(RecurringTemplate next, long expectedRevision, CancellationToken ct) =>
-            next.Id != id ? throw new RecurringTemplateRuleViolationException(RecurringTemplateRules.FrozenColumns) : Task.FromResult(s.ReplaceLocked(next, expectedRevision));
+            mode != RecurringTemplateLockMode.Edit ? throw new InvalidOperationException("this template unit was opened for a claim, not for an edit") : next.Id != id ? throw new RecurringTemplateRuleViolationException(RecurringTemplateRules.FrozenColumns) : Task.FromResult(s.ReplaceLocked(next, expectedRevision));
         public Task<bool> AddSkipAsync(RecurringSkip skip, CancellationToken ct)
         {
+            NeedEdit();
             lock (s._gate)
             {
                 if (skip.TemplateId != id || !s._templates.ContainsKey(id)) throw new RecurringTemplateRuleViolationException(RecurringTemplateRules.SkipUnknownTemplate);

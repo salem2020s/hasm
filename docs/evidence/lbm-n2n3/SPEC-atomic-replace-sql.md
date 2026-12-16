@@ -1,21 +1,25 @@
-# SPEC: atomic template replace in the SQL template store (N-3) - for Claude Local (owner of the SQL stores)
+# SPEC (UNVERIFIED-ON-PG): atomic template replace in the SQL template store (N-3), for Claude Local (owner of the SQL stores)
 
-LOCAL/CLOUD EVIDENCE, data not authority. Contract: `IRecurringTemplateUnit.ReplaceAsync(next, expectedRevision, ct)` (added on claude/lbm-n2n3). Reference: `InMemoryRecurringTemplateStore` (`ReplaceLocked`).
+Derived by reading 0073/0079 SQL and `RecurringRunLedgerService`; NOT executed on PostgreSQL. Data, not authority. Contract: `IRecurringTemplateStore.WithTemplateLockAsync(templateId, RecurringTemplateLockMode mode, work, ct)` and `IRecurringTemplateUnit.ReplaceAsync` (claude/lbm-n2n3). Reference: `InMemoryRecurringTemplateStore`.
 
-## Semantics
-1. `WithTemplateLockAsync(templateId, work)` opens ONE company-scoped transaction and takes the 0079 template row lock (`SELECT ... FOR NO KEY UPDATE`-compatible with the claim's FOR SHARE ordering already used; the unit's replace is an UPDATE of that same row, so no lock upgrade across a second transaction).
-2. `unit.ReplaceAsync` runs on the SAME connection/transaction, never opens its own: `UPDATE template SET end_date, payload_ref, revision, updated_by, updated_at, ... WHERE id=@id AND revision=@expected`. Zero rows: SELECT the row; absent -> `ConfigStatus.NotFound` / `RecurringTemplateCodes.NotFound`; present -> `PreconditionFailed` / `RevisionMismatch` carrying the current revision. Do not catch the 0079 trigger exceptions: frozen-column change, revision not +1, CHECK/pause shape must surface as `RecurringTemplateRuleViolationException` (map the SQLSTATE/message like the existing `ReplaceAsync`).
-3. The edit service reads the run ledger (company-scoped, `IRecurringRunStore.ListAsync`) INSIDE the same work delegate before `unit.ReplaceAsync`. Because the claim takes the template row FOR SHARE in its own transaction and the replace is an UPDATE (conflicts with FOR SHARE), a claim that committed before the lock is seen by the check; a claim that arrives later blocks until commit of the edit and then reads the new content. READ COMMITTED is sufficient; the ledger read must be a new statement after the lock is held (not before BEGIN, not from a cache).
-4. Fail closed: any exception in the work rolls the whole unit back (replace included). A refused boundary check returns before `ReplaceAsync` is called (no write, no revision bump). Existing codes: `EditBlockedByClaimedCycle` (`recurring_template_edit_blocked_by_claimed_cycle`, Conflict), `RevisionMismatch`, `NotFound`, validation `Invalid`.
-5. The store-level `IRecurringTemplateStore.ReplaceAsync` stays (used by pause/resume and the legacy no-company overload); the company-scoped `RecurringTemplateService.UpdateAsync(actor, companyId, ...)` never calls it.
+## Why the mode is explicit (review H-1)
+`RecurringRunLedgerService` opens its OWN connection and transaction for `ClaimAsync` and `ListAsync`. The 0079 claim trigger f_bb3eb383 (and retry trigger f_cec5ebd1) take the template row `FOR SHARE` inside THAT transaction; the skip trigger f_9c9bd4a9 takes it `FOR NO KEY UPDATE`. FOR SHARE and FOR NO KEY UPDATE conflict. Two unit-wide choices are both wrong: (a) every unit FOR NO KEY UPDATE: a service claim runs inside its unit and calls the ledger, whose INSERT waits on the unit's own lock while the unit waits for the ledger: an undetectable application-level deadlock on every claim. (b) every unit FOR SHARE: an edit's ledger read (another connection, committed rows only) misses an in-flight claim, its UPDATE then waits for the claim to commit and re-checks only `revision = @expected`, so the edit lands while the cycle is Claimed; two concurrent edits both hold FOR SHARE and UPDATE: 40P01.
+Chosen design: the port carries the mode; the ledger does NOT join the unit transaction (`IRecurringRunStore` cannot express that).
 
-## Tests Local should write (PostgreSQL, class per registry rules)
-- unit replace commits with the transaction; revision +1 and updated columns stored.
-- unit replace then thrown exception: row unchanged (revision, payload).
-- stale expected revision -> PreconditionFailed with current revision; unknown id -> NotFound.
-- frozen column change / revision skip inside the unit -> RecurringTemplateRuleViolationException (trigger).
-- two-connection race: connection A holds the lock and has passed the boundary check; connection B claims cycle 0 (blocks); A replaces and commits; B then completes and sees the new payload. Reverse order: B claims and commits first; A's check refuses with EditBlockedByClaimedCycle and the row is unchanged.
-- paused/resume still use the store-level replace and are unaffected.
-Expected: no migration; no new columns.
+## Modes
+- `Edit` (used by `UpdateAsync` company overload, `SkipAsync`, `PlanEditAsync`): the SQL unit's FIRST statement is `SELECT 1 FROM <template> WHERE id=@id FOR NO KEY UPDATE` (no row: the unit sees no template; no lock needed). Only then may the work read the ledger. An in-flight claim (holds FOR SHARE, uncommitted) makes this statement wait; after its commit the ledger read sees the Claimed row, so the boundary check refuses. A claim starting after the lock blocks in its trigger until the edit commits and then reads the new content. Two edits queue on the same lock (second then sees the new revision: PreconditionFailed, no 40P01). `unit.ReplaceAsync` and `unit.AddSkipAsync` are allowed only in this mode; in `Claim` mode throw `InvalidOperationException` (in-memory reference does).
+- `Claim` (used by `ClaimAsync`, `RetryAsync` and the guarded run store's retry): the SQL unit takes NO row lock of its own (plain read of the template for the paused/rule checks; the 0079 triggers remain the authoritative paused/skipped guard and take FOR SHARE in the ledger's transaction). Claims are serialised against edits and skips only through that FOR SHARE vs the edit's FOR NO KEY UPDATE.
+- The unit lock is not re-entrant: no nested `WithTemplateLockAsync`, no store-level `ReplaceAsync` inside a unit (Edit mode holds a row lock in the unit's transaction; the store-level replace would use another connection and wait on it).
 
-Run PG facts only through `scripts/test-pg/local-pg-test.sh` (Local) or `cloud-validate.sh` (Cloud).
+## `unit.ReplaceAsync(next, expectedRevision)`
+Same connection and transaction as the unit: `UPDATE <template> SET end_date, payload_ref, revision, updated_by, updated_at WHERE id=@id AND revision=@expected`. Zero rows: SELECT; absent -> `NotFound`/`RecurringTemplateCodes.NotFound`; present -> `PreconditionFailed`/`RevisionMismatch` with the current revision. Do not catch 0079 trigger exceptions (frozen column, revision +1, CHECK) : surface `RecurringTemplateRuleViolationException`. Any exception rolls the unit back (replace included). The service compares the revision first, so a stale caller gets PreconditionFailed before Invalid/Blocked. Codes: `recurring_template_edit_blocked_by_claimed_cycle` (Conflict), `RevisionMismatch`, `NotFound`.
+Pause/resume keep the store-level `ReplaceAsync` (its own transaction; UPDATE conflicts with in-flight claims' FOR SHARE, as intended). No migration, no new column.
+
+## PG facts Local should write (class per registry rules; run via local-pg-test.sh / cloud-validate.sh)
+1. A service claim through the SQL Claim-mode unit completes (no self-deadlock) and returns Created.
+2. A claim in flight (ledger transaction holding FOR SHARE, not yet committed) before the edit's lock: the edit waits, then is refused with EditBlockedByClaimedCycle; template row unchanged.
+3. Two concurrent edits of the same template and revision: exactly one Ok, one PreconditionFailed, no SQLSTATE 40P01.
+4. Edit holds the lock after its boundary check; a claim of cycle 0 blocks, edit commits, claim then completes and reads the new payload.
+5. Unit replace commits with the transaction (revision +1); a unit that replaces and throws leaves the row unchanged; stale revision -> PreconditionFailed with current revision; unknown id -> NotFound; frozen-column change and revision skip -> RecurringTemplateRuleViolationException.
+6. Claim-mode unit `ReplaceAsync`/`AddSkipAsync` throws InvalidOperationException before any SQL.
+7. Skip (Edit mode) of a cycle with a claimed run is refused; claim of a skipped cycle is refused (existing behaviour unchanged).

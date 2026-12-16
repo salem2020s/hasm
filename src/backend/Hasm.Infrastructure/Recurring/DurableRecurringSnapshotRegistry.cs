@@ -4,7 +4,7 @@ namespace Hasm.Infrastructure.Recurring;
 
 /// <summary>
 /// N-2 storage port for the cycle snapshot hash: ONE insert-only row per (template, cycle), written once, never updated or deleted. The SQL implementation needs a new table that the authorized 0073/0079 schemas do not have
-/// (see docs/evidence/lbm-n2n3/REQUEST-snapshot-persistence-migration.md); until that migration is authorized nothing implements it except the in-memory reference below. The write must run in the claim's company-scoped transaction.
+/// (see docs/evidence/lbm-n2n3/REQUEST-snapshot-persistence-migration.md); until that migration is authorized nothing implements it except the in-memory reference below. The write happens at draft time on the company connection.
 /// </summary>
 public interface IRecurringSnapshotLedger
 {
