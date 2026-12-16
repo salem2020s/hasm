@@ -99,7 +99,7 @@ public class MasterReservationWarehouseDeactivationRaceTests : NegativeStockTest
         await using var _c = conn; await using var _t = tx;
         var create = Task.Run(() => svc.CreateAsync(user, Company.Id, Req("w04")));
         Assert.True(await StillWaiting(create), "the creation must block on the warehouse row lock held by the deactivation");
-        await using (var off = new Npgsql.NpgsqlCommand($"UPDATE {WH.Table} SET {WH.IsActive} = false WHERE {WH.Id} = @w", conn, tx)) { off.Parameters.AddWithValue("w", W1.Id); await off.ExecuteNonQueryAsync(); }
+        await using (var off = new Npgsql.NpgsqlCommand($"UPDATE {WH.Table} SET {WH.IsActive} = false, {WH.ActivationEpoch} = {WH.ActivationEpoch} + 1, {WH.Revision} = {WH.Revision} + 1 WHERE {WH.Id} = @w", conn, tx)) { off.Parameters.AddWithValue("w", W1.Id); await off.ExecuteNonQueryAsync(); }
         await tx.CommitAsync();
         var r = await create.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal((ConfigStatus.Conflict, ReservationCodes.WarehouseNotActive), (r.Status, r.Code));
