@@ -38,3 +38,7 @@ Mutation runs: NOT YET RUN (will be run once builds are released).
 ## Review fixes: executed evidence (head after this commit)
 Targeted filter (Update, PrivilegeRouting, ApprovalRouting, AdminCli, SupportBundle): 435 passed, 0 failed. FULL Hasm.Infrastructure.Tests: 6765 passed, 0 failed, 0 skipped. Integration project compiles (0 errors, not run).
 Mutations (each reverted): H1 id comparison removed: KILLED (H1 test); M1 mismatch check removed: KILLED (M1 test); M3 BeforeCopies entry removed: KILLED (M3 test); M2 signature verification removed: first SURVIVED (the tamper test used an invalid key id and threw for another reason), test strengthened with a real generated key, then KILLED.
+
+## Group B on claude/cloud-ops-1-b
+
+- C18 DONE (source+fakes): `Alerts/AlertDispatchComposition.cs` composes AlertChannel + SmtpAlertSender + AlertDispatchWorker from `Hasm:Alerts:Smtp:*`; inert unless Enabled is exactly "true"; enabled-but-incomplete refuses with fixed codes (no values); credentials only via owner-only `Hasm:Alerts:SecretFile` (FileSecretSource). Not wired into Api/Admin (host decision, remains gated). Tests: AlertDispatchCompositionTests 9 passed; mutation (gate relaxed) KILLED (3 failures). NOT VERIFIED: real SMTP server (SystemNetSmtpTransport STARTTLS only), Windows secret-file ACLs.
