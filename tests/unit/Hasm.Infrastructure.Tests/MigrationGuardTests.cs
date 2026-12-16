@@ -577,6 +577,7 @@ public class MigrationGuardTests
                 "0027_company_customer_groups.sql:f_4fab1a41", "0027_company_customer_groups.sql:f_86f87c19",
                 "0029_company_commercial_approval.sql:f_7d3cbe20", "0029_company_commercial_approval.sql:f_bc72c55d",
                 "0061_company_tracking_reassignment.sql:f_b19bfe10",   // owner decision D-485 (OQ-7 option (a)): the ONE entry guard function of migration 0056, replaced by 0061 (independent security and database-integrity review)
+                "0085_company_cheque_represent_outgoing_states.sql:f_35a92cd5", "0085_company_cheque_represent_outgoing_states.sql:f_a2f1151a", "0085_company_cheque_represent_outgoing_states.sql:f_de1c4b3e",
             },
             allowed.Select(a => $"{a.Migration}:{a.Function}").Order(StringComparer.Ordinal));
     }
