@@ -1,15 +1,14 @@
 # METRICS (LOCAL EVIDENCE)
 
-Unit project Hasm.Infrastructure.Tests, full run at the final commit: 7637 passed, 0 failed, 0 skipped. No PostgreSQL test was run (N-1); nothing here is PG evidence.
+Unit project Hasm.Infrastructure.Tests, full run: 7684 total, 7680 passed, 0 skipped, 4 failed (protected guard tests, N-6; one since fixed and re-run green with the Reservation filter: 67 passed).
 
-| phase | new test class | tests |
+| phase | PostgreSQL class (real PG, strict) | tests |
 |---|---|---|
-| P-REC | MasterRecurringDraftWorkflowTests / ReadServiceTests / EditClaimTests / LifecycleTests | 10 / 6 / 7 / 7 |
-| P-RPT | MasterReportAuthorizationFlowTests / PortableServiceTests / FormulaFlowTests / ExportFlowTests | 7 / 6 / 8 / 7 |
-| P-RES | MasterReservationReadModelTests / QueryFlowTests / LifecycleTests / AuditFlowTests | 6 / 5 / 7 / 4 |
-| P-FXS | MasterFxClosingRateReadTests / ClassificationFlowTests | 7 / 6 |
-| P-PUR | MasterSupplierClearingApplicationTests / GrniReadServiceTests / PurchaseReturnApplicationTests / LandedCostApplicationTests / PurchaseModeFlowTests | 5 / 4 / 5 / 5 / 4 |
-| P-SAL | DraftWorkflow / FulfilmentService / InvoiceBoundFlow / ReturnApplication / TrackingFlow / ManagementFlow / ApprovalPreparation | see n6 (Sales namespace total 147) |
+| P-RPT | MasterReportDesignerSqlTests | 7 |
+| P-RES | MasterReservationSqlStoreTests / MasterReservationResolutionSqlTests | 7 / 4 |
+| P-FXS | MasterFxRateSourceSqlTests | 6 |
+| P-PUR | MasterSupplierClearingSqlTests | 7 |
+| P-QA | Master{Report,Reservation,Fx,SupplierClearing}*InvariantTests | 3 / 4 / 3 / 3 |
 
-Namespace totals: Recurring 233, Reporting 206, Reservations 229, FxRates 133, Purchasing 140, Sales 147 (each includes pre-existing tests), 0 skipped.
-Mutation proofs: not run (the new refusals are covered by focused negative tests; no safe in-scope mutation harness was exercised).
+New unit classes since the last report: MasterFxSettlementPreparationTests 5, MasterFxRemeasurementPreparationTests 6, MasterReportStoreContractTests 3, MasterReservationStoreContractTests 15, MasterFxStoreContractTests 18.
+Earlier unit classes unchanged (see n1..n6). Mutation proofs: settlement residual branch (2 tests failed, reverted); disposable-database trigger mutants in the report, reservation and FX PG classes.

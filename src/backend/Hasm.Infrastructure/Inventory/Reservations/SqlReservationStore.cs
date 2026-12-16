@@ -234,7 +234,7 @@ public sealed class SqlReservationStore(Guid companyId, CompanyDatabaseResolver 
                     if (await r.ReadAsync(ct)) released = Read(r);
                 }
                 if (released is null) throw new NothingWritten<StockReservation?>(null);
-                await w.AppendAuditAsync(SqlReservationResolutionStore.ToEvent(audit), ct);   // state and audit commit or roll back together
+                await w.AppendAuditAsync(ToEvent(audit), ct);   // state and audit commit or roll back together
                 return released;
             }, ct);
         }
