@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "task": "lb-master-03-full",
+  "status": "PREPARED_NOT_ADMITTED",
+  "assignment_sha256": "",
+  "scope": [
+    "docs/evidence/lb-master-03-full/**",
+    "src/backend/Hasm.Infrastructure/Reporting/ReceivablesReportDefinitions.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/StockReportDefinitions.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/ChequeAndAggregationReportDefinitions.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/ReportData/ExtraReportDefinitionsTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/ReportDiscoveryService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/ReportData/ReportDiscoveryServiceTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reporting/ReportDiscoveryPgTests.cs",
+    "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintSampleData.cs",
+    "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintPreviewService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/PrintPreviewServiceTests.cs",
+    "src/backend/Hasm.Infrastructure/PrintTemplates/CommercialSources/ChequePrintSource.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/ChequePrintSourceTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/ChequePrintSourcePgTests.cs",
+    "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertEvaluator.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Master3/Master3RestorePhysicalNamingPgTests.cs",
+    "docs/user-guide/M3-OPERATIONS-EN.md",
+    "docs/user-guide/M3-OPERATIONS-AR.md",
+    "docs/admin-guide/M3-BACKUP-OPERATIONS-EN.md",
+    "docs/admin-guide/M3-BACKUP-OPERATIONS-AR.md",
+    "docs/runbooks/linux/M3-UPGRADE-ROLLBACK-DRAFT.md",
+    "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs",
+    "docs/runbooks/linux/M3-HEALTH-ACCEPTANCE.md"
+  ],
+  "edit_existing": [],
+  "phases": [
+    {
+      "id": "P-B-1",
+      "title": "Report metadata",
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/ReceivablesReportDefinitions.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/StockReportDefinitions.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/ChequeAndAggregationReportDefinitions.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/ReportData/ExtraReportDefinitionsTests.cs"
+      ],
+      "acceptance": [
+        "Meet B-1 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-B-2",
+      "title": "Authorized report discovery",
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/ReportDiscoveryService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/ReportData/ReportDiscoveryServiceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reporting/ReportDiscoveryPgTests.cs"
+      ],
+      "acceptance": [
+        "Meet B-2 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "B-1",
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-B-3",
+      "title": "Synthetic non-sealing print preview",
+      "paths": [
+        "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintSampleData.cs",
+        "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintPreviewService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/PrintPreviewServiceTests.cs"
+      ],
+      "acceptance": [
+        "Meet B-3 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-B-4",
+      "title": "Cheque print source",
+      "paths": [
+        "src/backend/Hasm.Infrastructure/PrintTemplates/CommercialSources/ChequePrintSource.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/ChequePrintSourceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/ChequePrintSourcePgTests.cs"
+      ],
+      "acceptance": [
+        "Meet B-4 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-B-6",
+      "title": "Advisory operational alert evaluation",
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertEvaluator.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs"
+      ],
+      "acceptance": [
+        "Meet B-6 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-M3-QA-03",
+      "title": "Restore physical-name gap",
+      "paths": [
+        "tests/integration/Hasm.Database.IntegrationTests/Master3/Master3RestorePhysicalNamingPgTests.cs"
+      ],
+      "acceptance": [
+        "Meet M3-QA-03 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-M3-DOC-01",
+      "title": "Bilingual user guide gaps",
+      "paths": [
+        "docs/user-guide/M3-OPERATIONS-EN.md",
+        "docs/user-guide/M3-OPERATIONS-AR.md"
+      ],
+      "acceptance": [
+        "Meet M3-DOC-01 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-M3-DOC-02",
+      "title": "Bilingual admin guide gaps",
+      "paths": [
+        "docs/admin-guide/M3-BACKUP-OPERATIONS-EN.md",
+        "docs/admin-guide/M3-BACKUP-OPERATIONS-AR.md"
+      ],
+      "acceptance": [
+        "Meet M3-DOC-02 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-M3-LNX-01",
+      "title": "Upgrade/rollback staging draft",
+      "paths": [
+        "docs/runbooks/linux/M3-UPGRADE-ROLLBACK-DRAFT.md"
+      ],
+      "acceptance": [
+        "Meet M3-LNX-01 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-M3-LNX-02",
+      "title": "Uncovered static Linux invariant",
+      "paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs"
+      ],
+      "acceptance": [
+        "Meet M3-LNX-02 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    },
+    {
+      "id": "P-M3-LNX-03",
+      "title": "Health acceptance draft",
+      "paths": [
+        "docs/runbooks/linux/M3-HEALTH-ACCEPTANCE.md"
+      ],
+      "acceptance": [
+        "Meet M3-LNX-03 acceptance in SLICES-A/B and binding RECONCILIATION corrections; actual evidence required."
+      ],
+      "requirements": [
+        "Final base and path/reservation check; no existing-file edits, no activation."
+      ],
+      "admission_evidence": [
+        "Pending lead review and exact-base validation; not a clearance."
+      ]
+    }
+  ],
+  "capabilities": [],
+  "lead_reservation_record": ""
+}
