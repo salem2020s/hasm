@@ -1,0 +1,75 @@
+diff --git a/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs b/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs
+index 8764bf914..7524a9076 100644
+--- a/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs
++++ b/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs
+@@ -8,7 +8,8 @@ public interface ISalesReturnFactsSource
+     SalesReturnOriginal? ReadOriginal(Guid companyId, Guid documentId, int lineNo);
+     /// <summary>The original line's SEALED snapshot amounts (net, tax, discount in base currency); null when the approved snapshot cannot be read (cost provenance missing).</summary>
+     SalesReturnAmounts? ReadOriginalSnapshot(Guid companyId, Guid documentId, int lineNo);
+-    SalesReturnAmounts ReadAlreadyReturned(Guid companyId, Guid documentId, int lineNo);
++    /// <summary>The cumulative amounts of EARLIER returns of the line; null when they cannot be read or derived (NEVER "nothing returned yet": an unknown cumulative is refused by the application with <c>sales_return_cost_not_provable</c>, it is never read as zero). A zero-valued answer is allowed only from a PROVEN fact that no earlier return exists.</summary>
++    SalesReturnAmounts? ReadAlreadyReturned(Guid companyId, Guid documentId, int lineNo);
+     Guid ReadItemId(Guid companyId, Guid documentId, int lineNo);
+     IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid companyId, Guid documentId, int lineNo);
+     IReadOnlyList<SalesSerialFact> ReadSerials(Guid companyId, Guid itemId);
+@@ -81,7 +82,14 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
+         else if (q.TrackingRows.Count > 0) return SalesReturnApplicationResult.Refuse(SalesReturnLineageRefusal.RowsOnUntrackedOriginal);
+ 
+         var snapshot = facts.ReadOriginalSnapshot(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo);
+-        var plan = SalesReturnProportionalPlan.Plan(amountsOriginal, q.Return, snapshot ?? new SalesReturnAmounts(0m, 0m, 0m), facts.ReadAlreadyReturned(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo), facts.BaseMinorUnits, snapshot is not null);
++        var alreadyReturned = facts.ReadAlreadyReturned(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo);
++        if (snapshot is null || alreadyReturned is null)
++        {
++            // Unknown sealed amounts or unknown cumulative returns are NEVER replaced by zero and never reach the plan. The quantity rules keep their precedence (the same eligibility check the plan runs first).
++            var elig = SalesReturnEligibilityCheck.Check(amountsOriginal, q.Return);
++            return SalesReturnApplicationResult.Refuse(elig.Eligible ? SalesReturnProportionalPlan.CostNotProvable : elig.RefusalCode!);
++        }
++        var plan = SalesReturnProportionalPlan.Plan(amountsOriginal, q.Return, snapshot, alreadyReturned, facts.BaseMinorUnits, true);
+         return plan.Accepted ? new(new SalesReturnApplicationPlan(plan.Amounts!, plan.IsFinalReturn, movements), null) : SalesReturnApplicationResult.Refuse(plan.RefusalCode!);
+     }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs
+index da29d0f7d..8e2c73d2a 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs
+@@ -12,13 +12,13 @@ public class MasterSalesReturnApplicationTests
+     {
+         public SalesReturnOriginal? Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, false);
+         public SalesReturnAmounts? Snapshot = new(1000m, 150m, 50m);
+-        public SalesReturnAmounts Returned = new(0m, 0m, 0m);
++        public SalesReturnAmounts? Returned = new(0m, 0m, 0m);
+         public IReadOnlyList<SalesDeliveredIdentity> Delivered = [];
+         public IReadOnlyList<SalesSerialFact> Serials = [];
+         public int BaseMinorUnits => 2;
+         public SalesReturnOriginal? ReadOriginal(Guid c, Guid d, int n) => c == Co ? Original : null;
+         public SalesReturnAmounts? ReadOriginalSnapshot(Guid c, Guid d, int n) => Snapshot;
+-        public SalesReturnAmounts ReadAlreadyReturned(Guid c, Guid d, int n) => Returned;
++        public SalesReturnAmounts? ReadAlreadyReturned(Guid c, Guid d, int n) => Returned;
+         public Guid ReadItemId(Guid c, Guid d, int n) => Item;
+         public IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid c, Guid d, int n) => Delivered;
+         public IReadOnlyList<SalesLotFact>? Lots = [];
+@@ -27,6 +27,24 @@ public class MasterSalesReturnApplicationTests
+     }
+     private static SalesReturnApplicationRequest Q(decimal qty, params SalesTrackingRow[] rows) => new(Co, Doc, 1, new(Cust, "USD", true, qty), rows);
+ 
++    [Fact]
++    public void Unknown_cumulative_returns_refuse_with_the_cost_provenance_code_and_are_never_read_as_zero()
++    {
++        var r = new MasterSalesReturnApplication(new Facts { Returned = null }).Plan(Q(3m));
++        Assert.False(r.Accepted); Assert.Null(r.Plan); Assert.Equal(SalesReturnProportionalPlan.CostNotProvable, r.RefusalCode);
++        // the control: a PROVEN zero (nothing returned yet) plans normally, so the refusal above is caused by the null alone
++        Assert.True(new MasterSalesReturnApplication(new Facts { Returned = new(0m, 0m, 0m) }).Plan(Q(3m)).Accepted);
++    }
++
++    [Fact]
++    public void The_quantity_rules_keep_precedence_over_the_cost_provenance_refusal_when_amounts_are_unknown()
++    {
++        var r = new MasterSalesReturnApplication(new Facts { Returned = null }).Plan(Q(11m));   // more than the original 10
++        Assert.Equal(SalesReturnRefusal.QuantityExceedsReturnable, r.RefusalCode);
++        var s = new MasterSalesReturnApplication(new Facts { Snapshot = null }).Plan(Q(11m));
++        Assert.Equal(SalesReturnRefusal.QuantityExceedsReturnable, s.RefusalCode);
++    }
++
+     [Fact]
+     public void Partial_return_is_proportional_from_the_sealed_snapshot()
+     {
