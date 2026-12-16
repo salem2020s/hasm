@@ -60,6 +60,7 @@ public static class BankReconciliationReportEndpoints
                 ledgerLines = v.UnmatchedLedgerLines.Where(l => l.Currency == d.Currency).Select(l => new { id = l.Id, date = l.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), remainingAmount = Lw14Http.Dec(l.RemainingAmount), reference = l.Reference }).ToList(),
             }).ToList(),
             openFlags = v.OpenFlags.Select(ReconciliationApiBodies.Flag).ToList(),
+            matches = v.Matches?.Select(m => new { id = m.Id, statementLineId = m.StatementLineId, journalLineId = m.JournalLineId, matchedAmount = Lw14Http.Dec(m.MatchedAmount), matchedAtUtc = m.MatchedAtUtc }).ToList(),
         });
     }
 }

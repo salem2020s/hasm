@@ -20,6 +20,7 @@ public class ReconciliationReopenWorkflowTests
         public ReconciliationEvidence? GetClosedEvidence(Guid id) => Ev;
         public string? GetStoredSeal(Guid id) => Seal;
         public ReopenRequest? Get(Guid id) => Rs.GetValueOrDefault(id);
+        public bool HasExecutedRequest(Guid id) => Rs.Values.Any(r => r.SessionId == id && r.Status == ReopenRequestStatus.Executed);
         public bool HasLiveRequest(Guid id, DateTimeOffset now) => Rs.Values.Any(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved && r.ExpiresAtUtc > now);
         public void ExpireStale(Guid id, DateTimeOffset now) { foreach (var r in Rs.Values.Where(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved && r.ExpiresAtUtc <= now).ToList()) Rs[r.Id] = r with { Status = ReopenRequestStatus.Expired }; }
         public bool TryInsert(ReopenRequest r) { if (HasLiveRequest(r.SessionId, DateTimeOffset.MinValue)) return false; Rs[r.Id] = r; return true; }
@@ -178,5 +179,26 @@ public class ReconciliationReopenWorkflowTests
         var cat = Hasm.Infrastructure.Access.PermissionCatalog.Default.All.Select(x => x.Code).ToHashSet();
         Assert.DoesNotContain(ReconciliationReopenPermissions.RequestReopen, cat);
         Assert.DoesNotContain(ReconciliationReopenPermissions.ApproveReopen, cat);
+    }
+
+    [Fact] public void Fin14_superseded_session_cannot_be_reopened_a_second_time_and_creates_no_second_successor()
+    {
+        var p = new Port(); var w = Wf(p);
+        var r = w.Request(A, Req, S, Reason).Request!;
+        Assert.True(w.Decide(B, Appr, r.Id, true, "ok").Ok);
+        Assert.True(w.Execute(A, Req, r.Id).Ok);
+        var again = w.Request(A, Req, S, Reason);
+        Assert.False(again.Ok); Assert.Equal("session_superseded", again.Error);
+        Assert.Equal(1, p.Successors);
+        Assert.Single(p.Rs);                                             // nothing inserted by the refused request
+        Assert.Contains(p.Log, e => e.Event == "reopen_refused" && e.Detail == "session_superseded");
+    }
+
+    [Fact] public void Fin14_a_rejected_or_cancelled_request_does_not_supersede_the_session()
+    {
+        var p = new Port(); var w = Wf(p);
+        var r = w.Request(A, Req, S, Reason).Request!;
+        Assert.True(w.Decide(B, Appr, r.Id, false, "no").Ok);
+        Assert.True(w.Request(A, Req, S, Reason).Ok);                    // a later request is still allowed
     }
 }

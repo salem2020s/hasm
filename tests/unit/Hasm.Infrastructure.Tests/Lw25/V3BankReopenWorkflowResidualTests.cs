@@ -30,6 +30,7 @@ public sealed class V3BankReopenWorkflowResidualTests
         public ReconciliationEvidence? GetClosedEvidence(Guid id) => Ev;
         public string? GetStoredSeal(Guid id) => Seal;
         public ReopenRequest? Get(Guid id) => Rs.GetValueOrDefault(id);
+        public bool HasExecutedRequest(Guid id) => Rs.Values.Any(r => r.SessionId == id && r.Status == ReopenRequestStatus.Executed);
         public bool HasLiveRequest(Guid id, DateTimeOffset now) => Rs.Values.Any(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved && r.ExpiresAtUtc > now);
         public void ExpireStale(Guid id, DateTimeOffset now) { foreach (var r in Rs.Values.Where(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved && r.ExpiresAtUtc <= now).ToList()) Rs[r.Id] = r with { Status = ReopenRequestStatus.Expired }; }
         public bool TryInsert(ReopenRequest r) { if (HasLiveRequest(r.SessionId, DateTimeOffset.MinValue)) return false; Rs[r.Id] = r; return true; }

@@ -46,6 +46,8 @@ public interface IReconciliationPort
     Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long expectedRevision, CancellationToken ct);
     Task<IReadOnlyList<StatementLine>> UnmatchedStatementLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct);
     Task<IReadOnlyList<LedgerCandidate>> UnmatchedLedgerLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct);
+    /// <summary>FIN-12: the active matches of one session of one bank account (scope applied by the read itself).</summary>
+    Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct);
 }
 
 /// <summary>Adapter of the PostgreSQL service to the port. No logic.</summary>
@@ -64,6 +66,7 @@ public sealed class BankReconciliationServicePort(BankReconciliationService s) :
     public Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long expectedRevision, CancellationToken ct) => s.CloseSessionAsync(actor, companyId, sessionId, expectedRevision, ct);
     public Task<IReadOnlyList<StatementLine>> UnmatchedStatementLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct) => s.UnmatchedStatementLinesAsync(companyId, bankAccountId, ct);
     public Task<IReadOnlyList<LedgerCandidate>> UnmatchedLedgerLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct) => s.UnmatchedLedgerLinesAsync(companyId, bankAccountId, ct);
+    public Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct) => s.ListMatchesAsync(companyId, bankAccountId, sessionId, ct);
 }
 
 public sealed record ReconciliationReview(ReconciliationSessionView Session, int NewFlags, int OpenFlags);

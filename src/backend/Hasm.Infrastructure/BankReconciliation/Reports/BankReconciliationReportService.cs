@@ -6,12 +6,12 @@ namespace Hasm.Infrastructure.BankReconciliation.Reports;
 /// <summary>
 /// The reconciliation statement of ONE bank account as the merged engine computes it (no new accounting): per currency the difference, the still-unmatched statement lines, the still-unmatched ledger lines, and the open reversal flags of the account.
 /// <see cref="SessionState"/> is the state of the optional session named by the caller.
-/// The engine has no read that lists the matches of a session, so the matches are NOT part of this report (<see cref="MatchesIncluded"/> is always false; recorded in NEEDS.md).
+/// When a session is named, its ACTIVE matches are listed (FIN-12, closes LW-M14 N-E-1) and <see cref="MatchesIncluded"/> is true; without a session no matches are read and it is false (never a misleading "included" with an empty list).
 /// </summary>
 public sealed record BankReconciliationReportView(Guid BankAccountId, Guid? SessionId, string? SessionState, bool SessionIsOpen, IReadOnlyList<CurrencyDifference> Differences,
-    IReadOnlyList<StatementLine> UnmatchedStatementLines, IReadOnlyList<LedgerCandidate> UnmatchedLedgerLines, IReadOnlyList<BankMatchFlagView> OpenFlags)
+    IReadOnlyList<StatementLine> UnmatchedStatementLines, IReadOnlyList<LedgerCandidate> UnmatchedLedgerLines, IReadOnlyList<BankMatchFlagView> OpenFlags, IReadOnlyList<BankMatchView>? Matches = null)
 {
-    public bool MatchesIncluded => false;
+    public bool MatchesIncluded => Matches is not null;
 }
 
 /// <summary>
@@ -29,13 +29,14 @@ public sealed class BankReconciliationReportService(IReconciliationPort port, IR
         if (bankAccountId == Guid.Empty) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.Invalid, "session_invalid");
         var account = await accounts.GetAsync(p.CompanyId, bankAccountId, ct);
         if (account is null || account.Data.Kind != CashAccountKind.Bank) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.NotFound, "bank_account_not_found");
-        string? state = null; var open = false;
+        string? state = null; var open = false; IReadOnlyList<BankMatchView>? matches = null;
         if (sessionId is { } sid)
         {
             var session = await port.GetSessionAsync(p.CompanyId, sid, ct);
             if (session is null || session.BankAccountId != bankAccountId) return ConfigResult<BankReconciliationReportView>.Fail(ConfigStatus.NotFound, "session_not_found");
             state = ReconciliationStateMachine.StateOf(session).ToString().ToLowerInvariant();
             open = session.IsOpen;
+            matches = [.. (await port.ListMatchesAsync(p.CompanyId, bankAccountId, sid, ct)).OrderBy(m => m.MatchedAtUtc).ThenBy(m => m.Id)];
         }
         var statement = await port.UnmatchedStatementLinesAsync(p.CompanyId, bankAccountId, ct);
         var ledger = await port.UnmatchedLedgerLinesAsync(p.CompanyId, bankAccountId, ct);
@@ -44,6 +45,6 @@ public sealed class BankReconciliationReportService(IReconciliationPort port, IR
         return ConfigResult<BankReconciliationReportView>.Ok(new BankReconciliationReportView(bankAccountId, sessionId, state, open, differences,
             [.. statement.OrderBy(l => l.Currency, StringComparer.Ordinal).ThenBy(l => l.Date).ThenBy(l => l.Id)],
             [.. ledger.OrderBy(l => l.Currency, StringComparer.Ordinal).ThenBy(l => l.Date).ThenBy(l => l.Id)],
-            [.. flags.OrderBy(f => f.RecordedAtUtc).ThenBy(f => f.Id)]));
+            [.. flags.OrderBy(f => f.RecordedAtUtc).ThenBy(f => f.Id)], matches));
     }
 }
