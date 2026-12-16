@@ -131,7 +131,7 @@ public class MigrationEvidenceTests : B6TestBase
         await PrepareB6(); var s = await PreparedStage(); var (i, _) = await Evidence(s);
         Assert.Contains("append-only", M(await FailMessage(RC, $"UPDATE {Ei.Table} SET {Ei.SizeBytes}=1 WHERE {Ei.Id}='{i}'")));
         Assert.Contains("append-only", M(await FailMessage(RC, $"DELETE FROM {Ei.Table} WHERE {Ei.Id}='{i}'")));
-        Assert.Contains("never deleted or truncated", M(await FailMessage(RC, $"TRUNCATE {Ei.Table}")));      // no table references the item table, so the lone TRUNCATE reaches the trigger
+        Assert.Contains("never deleted or truncated", M(await FailMessage(RC, $"TRUNCATE {Ei.Table} CASCADE")));      // no table references the item table, so the lone TRUNCATE reaches the trigger
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Ei.Table}"));
     }
     [PostgresFact] public async Task An_attachment_of_kind_migration_evidence_can_never_be_removed_at_any_isolation_level_but_its_key_can_be_rewrapped_and_other_kinds_are_unaffected()
@@ -187,7 +187,7 @@ public class MigrationEvidenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Hold(s, 1, U1))); Assert.Null(await FailMessage(RC, Hold(s, 2, U2))); Assert.Null(await FailMessage(RC, Hold(s, 1, U1)));
         Assert.Equal("1,2,3", await Sql<string>($"SELECT string_agg({Eh.Seq}::text, ',' ORDER BY {Eh.Seq}) FROM {Eh.Table} WHERE {Eh.StageId}='{s}'"));
         foreach (var stmt in new[] { $"UPDATE {Eh.Table} SET {Eh.Reason}='x'", $"DELETE FROM {Eh.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
-        Assert.Contains("never deleted or truncated", M(await FailMessage(RC, $"TRUNCATE {Eh.Table}")));
+        Assert.Contains("never deleted or truncated", M(await FailMessage(RC, $"TRUNCATE {Eh.Table} CASCADE")));
         // a hold may be placed on a stage in any state, including a Draft without evidence
         var draft = Guid.NewGuid(); Assert.Null(await FailMessage(RC, NewStage(draft))); Assert.Null(await FailMessage(RC, Hold(draft, 1, U1)));
     }

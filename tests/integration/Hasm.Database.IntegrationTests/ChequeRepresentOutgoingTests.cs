@@ -212,7 +212,7 @@ public class ChequeRepresentOutgoingTests : B6TestBase
         var twice = await NewCheque(2);
         var mark2 = mark.Replace(a.ToString(), twice.ToString());
         Assert.Contains(Sm.Pk, M(await FailMessage(RC, [.. Old(twice, 2, 0, 5), mark2, mark2])));
-        foreach (var stmt in new[] { $"UPDATE {Sm.Table} SET {Sm.Reason}='x'", $"DELETE FROM {Sm.Table}", $"TRUNCATE {Sm.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+        foreach (var stmt in new[] { $"UPDATE {Sm.Table} SET {Sm.Reason}='x'", $"DELETE FROM {Sm.Table}", $"TRUNCATE {Sm.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
         // a cancellation committed earlier cannot be marked later (the mark belongs to the transaction of the cancellation)
         var b = await NewCheque(2); await Run(Old(b, 2, 0, 5));
         Assert.Contains("transaction of the cancellation", M(await FailMessage(RC, mark.Replace(a.ToString(), b.ToString()))));

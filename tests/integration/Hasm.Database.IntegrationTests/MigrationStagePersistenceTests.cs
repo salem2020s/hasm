@@ -51,7 +51,7 @@ public class MigrationStagePersistenceTests : B6TestBase
     {
         await PrepareB6(); var (id, _) = await StageIn(3);
         Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.StageId}='{id}'"));
-        foreach (var stmt in new[] { $"UPDATE {Ev.Table} SET {Ev.Note}='x'", $"DELETE FROM {Ev.Table}", $"TRUNCATE {Ev.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+        foreach (var stmt in new[] { $"UPDATE {Ev.Table} SET {Ev.Note}='x'", $"DELETE FROM {Ev.Table}", $"TRUNCATE {Ev.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
     }
 
     [PostgresFact] public async Task A_stage_change_needs_its_event_an_event_needs_its_stage_change_and_several_transitions_of_one_stage_may_share_a_transaction()
@@ -209,7 +209,7 @@ public class MigrationStagePersistenceTests : B6TestBase
         Assert.Equal(P, await Sql<Guid>($"SELECT {Vr.RequestedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
         Assert.Equal(A, await Sql<Guid>($"SELECT {Vr.DecidedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
         Assert.NotNull(await FailMessage(RC, Ver(2, 2, 1, r)));                                                                                 // one version per request
-        foreach (var stmt in new[] { $"UPDATE {Vr.Table} SET {Vr.Profile}=1", $"DELETE FROM {Vr.Table}", $"TRUNCATE {Vr.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+        foreach (var stmt in new[] { $"UPDATE {Vr.Table} SET {Vr.Profile}=1", $"DELETE FROM {Vr.Table}", $"TRUNCATE {Vr.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
     }
 
     [PostgresFact] public async Task Origin_two_is_refused_for_every_profile_and_with_or_without_a_request_and_origin_one_without_a_request_is_refused()
@@ -331,8 +331,8 @@ public class MigrationStagePersistenceTests : B6TestBase
 
     private async Task AssertTruncateRefused(string tables)
     {
-        var m = M(await FailMessage(RC, $"TRUNCATE {tables}"));
-        Assert.DoesNotContain("foreign key", m);                                                                                                  // the trigger path is really reached
+        var m = M(await FailMessage(RC, $"TRUNCATE {tables} CASCADE"));
+        Assert.DoesNotContain("foreign key", m);                                                                                                  // CASCADE: the foreign-key check of a table referenced by a table outside the list (0084 evidence, other registers) is passed and the BEFORE TRUNCATE guard is really reached
         Assert.True(m.Contains("never deleted") || m.Contains("append-only"), m);
     }
     /// <summary>Waits until some session waits for an advisory lock (no fixed delay).</summary>
