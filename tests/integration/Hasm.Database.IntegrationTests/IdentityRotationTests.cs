@@ -1,0 +1,112 @@
+using Hasm.Infrastructure.Identity;
+using Hasm.Infrastructure.Security;
+using Npgsql;
+using Ev = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
+using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
+using UT = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserTag;
+
+namespace Hasm.Database.IntegrationTests;
+
+/// <summary>
+/// Identity integrity S-4 (plan section 8, owner decision OD-6) against real PostgreSQL: the read-only key usage report and the controlled re-tagging of the user rows from a previous accepted key to the active key.
+/// The re-tagging verifies each row first (an untagged or tampered row is counted and never blessed), changes no covered field and no security revision, is idempotent, reports observable completion, and after it a
+/// strict ring (no previous key) still honours every row. Written for the lead's class-exact run (NOT RUN by the author). Role-capable disposable cluster only.
+/// </summary>
+public class IdentityRotationTests : RestrictedRuntimeIdentityTestBase
+{
+    private string OwnerConnection => Options.BuildSystemConnectionString(admin: true);
+
+    private async Task<int> OwnerSql(string sql, params (string Name, object? Value)[] parameters)
+    {
+        await using var conn = new NpgsqlConnection(OwnerConnection);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        foreach (var (name, value) in parameters) cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task<UserRow> Load(Guid id)
+    {
+        await using var conn = new NpgsqlConnection(OwnerConnection);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        return (await UserRow.LoadAsync(conn, tx, id, false, default))!;
+    }
+
+    private void Rotate() { ring.Add("k2", System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)); ring.Activate("k2"); }
+
+    [PostgresRoleFact]
+    public async Task The_usage_report_names_every_row_still_under_the_old_key_and_retagging_moves_them_without_changing_a_field_or_a_revision()
+    {
+        await StartRestricted();
+        var alice = await NewUser("alice"); var bob = await NewUser("bob");
+        var before = await Load(alice.Id);
+        Rotate();
+        var rotating = new IdentityKeys(ring, ["k1"]);
+        var (usage, _, _) = await IdentityRotation.ReadUsageAsync(OwnerConnection, rotating, Clock);
+        Assert.Equal("k2", usage.ActiveKeyId);
+        Assert.Equal(2, usage.UsersUnderOtherKeys);
+        Assert.Equal(2, usage.UsersByOtherKey["k1"]);
+        Assert.False(usage.NoLiveReferenceTo("k1", new Dictionary<string, int>(), new Dictionary<string, int>()));
+        Assert.Contains("STILL REFERENCED", IdentityRotation.Render(usage, new Dictionary<string, int>(), new Dictionary<string, int>()));
+
+        var run = await IdentityRotation.RetagUsersAsync(OwnerConnection, rotating, Clock, Audit);
+        Assert.True(run.Completed);
+        Assert.Equal(2, run.Retagged);
+        var after = await Load(alice.Id);
+        Assert.Equal("k2", after.KeyId);
+        Assert.Equal(before with { KeyId = "k2", Tag = after.Tag }, after);                                                // only the key id and the tag changed: no covered field, not the revision
+        Assert.True(after.IsValid(new IdentityKeys(ring)));                                                                 // a STRICT ring (no previous key) honours it now
+        Assert.NotEqual(before.Tag, after.Tag);
+        var (done, sessions, challenges) = await IdentityRotation.ReadUsageAsync(OwnerConnection, rotating, Clock);
+        Assert.Equal(0, done.UsersUnderOtherKeys);
+        Assert.True(done.NoLiveReferenceTo("k1", sessions, challenges));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.Detail} LIKE 'identity-retag: 2 user(s) re-tagged under key k2%'"));
+        _ = bob;
+    }
+
+    [PostgresRoleFact]
+    public async Task Retagging_is_idempotent_never_blesses_a_tampered_or_untagged_row_and_reports_it_as_not_completed()
+    {
+        await StartRestricted();
+        var good = await NewUser("good"); var tampered = await NewUser("tampered"); var legacy = await NewUser("legacy");
+        Assert.Equal(1, await OwnerSql($"UPDATE {U.Table} SET {U.IsIdentityAdministrator} = true WHERE {U.Id} = @i", ("i", tampered.Id)));   // a write without the key: the tag no longer verifies
+        Assert.Equal(1, await OwnerSql($"UPDATE {U.Table} SET {UT.KeyId} = NULL, {UT.Tag} = NULL WHERE {U.Id} = @i", ("i", legacy.Id)));
+        Rotate();
+        var rotating = new IdentityKeys(ring, ["k1"]);
+        var first = await IdentityRotation.RetagUsersAsync(OwnerConnection, rotating, Clock, Audit);
+        Assert.Equal(1, first.Retagged);
+        Assert.Equal(1, first.InvalidNotRetagged);
+        Assert.Equal(1, first.Untagged);
+        Assert.Equal(1, first.Remaining);                                                                                    // the tampered row still names k1
+        Assert.False(first.Completed);
+        Assert.Equal("k1", (await Load(tampered.Id)).KeyId);
+        Assert.False((await Load(tampered.Id)).IsValid(rotating));                                                           // never blessed
+        Assert.Null((await Load(legacy.Id)).Tag);
+        Assert.Equal("k2", (await Load(good.Id)).KeyId);
+        var second = await IdentityRotation.RetagUsersAsync(OwnerConnection, rotating, Clock, Audit);
+        Assert.Equal(0, second.Retagged);
+        Assert.Equal(1, second.AlreadyActive);
+        Assert.False(second.Completed);
+    }
+
+    [PostgresRoleFact]
+    public async Task Retagging_without_a_previous_key_is_refused_and_a_concurrent_change_is_never_overwritten()
+    {
+        await StartRestricted();
+        var alice = await NewUser("alice");
+        var strict = new IdentityKeys(ring);
+        Assert.Equal("no_previous_key_configured", (await IdentityRotation.RetagUsersAsync(OwnerConnection, strict, Clock, Audit)).Refusal);
+        Rotate();
+        var rotating = new IdentityKeys(ring, ["k1"]);
+        // the application changes the user (revision bump, re-tag under the active key) before the retag runs: the row is simply already current
+        await using var store = RuntimeStore(rotating);
+        await store.UpdatePasswordHashAsync(alice.Id, Passwords.Hash("Replacement-Passphrase-3"), passwordChanged: true);
+        var revision = (await Load(alice.Id)).Revision;
+        var run = await IdentityRotation.RetagUsersAsync(OwnerConnection, rotating, Clock, Audit);
+        Assert.Equal(0, run.Retagged);
+        Assert.Equal(1, run.AlreadyActive);
+        Assert.Equal(revision, (await Load(alice.Id)).Revision);
+        Assert.True((await Load(alice.Id)).IsValid(new IdentityKeys(ring)));
+    }
+}

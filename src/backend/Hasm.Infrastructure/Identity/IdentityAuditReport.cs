@@ -7,7 +7,7 @@ using Npgsql;
 namespace Hasm.Infrastructure.Identity;
 
 /// <summary>One line of the identity audit report: a user row and what the authenticated audit chain says about it.</summary>
-public sealed record IdentityReportEntry(Guid UserId, string Login, string Disposition, string Tag, string Detail)
+public sealed record IdentityReportEntry(Guid UserId, string Login, string Disposition, string Tag, string Detail, string Digest = "")
 {
     /// <summary>What the audit chain can say about the password hash: nothing (no event carries it). Every user needs an explicit recorded disposition before tagging (owner decision OD-3; the tagging command of S-2c part 2 refuses without it).</summary>
     public const string PasswordHashSupport = "NOT_SUPPORTED_BY_EVENTS_DISPOSITION_REQUIRED";
@@ -116,7 +116,7 @@ public static class IdentityAuditReport
                 digests[row.Id] = Convert.ToHexStringLower(row.ReportDigest());                                    // everything the user tag covers, in the hash (not printed)
                 var tag = keys is null ? "unknown" : row.Tag is null ? "untagged" : row.IsValid(keys) ? "valid" : "invalid";
                 var emergency = row.IsEmergency ? " emergency=True" : "";                                                // printed only when set, so the report of every other row is unchanged
-                if (!net.TryGetValue(row.Id, out var n) || !n.Created) { entries.Add(new(row.Id, row.Login, OrphanNoCreationEvent, tag, $"administrator={row.IsAdministrator}{emergency}")); continue; }
+                if (!net.TryGetValue(row.Id, out var n) || !n.Created) { entries.Add(new(row.Id, row.Login, OrphanNoCreationEvent, tag, $"administrator={row.IsAdministrator}{emergency}", digests[row.Id])); continue; }
                 string disposition = Matched; string detail = $"administrator={row.IsAdministrator} state={row.State} mfa={row.MfaState}{emergency}";
                 if (row.IsEmergency != n.Emergency) { disposition = MismatchEmergency; detail += row.IsEmergency ? " no audit event supports the emergency flag" : " the emergency flag was cleared without an audit event"; }
                 else if (n.Administrator != row.IsAdministrator) { disposition = MismatchAdministrator; detail += $" events say administrator={n.Administrator}"; }
@@ -129,7 +129,7 @@ public static class IdentityAuditReport
                     if (restoreSeen && row.MfaState == (short)MfaState.RecoveryRequired && n.Mfa == (short)MfaState.Enrolled) { disposition = MatchedAfterRestore; detail += " (a restore event explains RecoveryRequired)"; }
                     else { disposition = MismatchMfa; detail += $" events say mfa={n.Mfa}"; }
                 }
-                entries.Add(new(row.Id, row.Login, disposition, tag, detail));
+                entries.Add(new(row.Id, row.Login, disposition, tag, detail, digests[row.Id]));
             }
         }
 

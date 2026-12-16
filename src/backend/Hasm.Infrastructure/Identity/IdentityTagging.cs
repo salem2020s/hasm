@@ -46,4 +46,5 @@ internal static class IdentityTagging
         await audit.CommitAsync(tx, receipt, ct);
         return new Result(tagged, already, refusedEmergency);
     }
+
 }

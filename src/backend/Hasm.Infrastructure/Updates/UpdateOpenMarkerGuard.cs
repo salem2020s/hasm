@@ -20,7 +20,7 @@ public static class UpdateOpenMarkerGuard
         ["approval-show"] = "prints a stored request; changes nothing",
         ["audit-verify"] = "read-only verification", ["audit-readiness"] = "no database or audit write and no checkpoint appended; creates the checkpoint directory (owner-only) when ABSENT, writes then deletes one probe file per stream, opens each existing checkpoint file for write WITHOUT writing a byte (the same check every audited write runs) and deletes stale probe files older than one hour; no installation or update state", ["audit-export"] = "no database write (least-privilege reader); writes one NEW owner-only export file, never overwrites",
         ["audit-export-verify"] = "offline verification of an export file; no database", ["audit-copy"] = "copies an export to a NEW file; no database, no installation state",
-        ["audit-retention-report"] = "read-only report", ["audit-retention-preview"] = "read-only preview", ["identity-audit-report"] = "no database or audit write; an optional --out writes (with --overwrite replaces) one owner-only report file",
+        ["audit-retention-report"] = "read-only report", ["audit-retention-preview"] = "read-only preview", ["identity-verify"] = "read-only key usage report: no database or audit write, nothing printed but counts and key ids", ["identity-audit-report"] = "no database or audit write; an optional --out writes (with --overwrite replaces) one owner-only report file",
         ["encryption-key-retirement-report"] = "no database or audit write, no key material written; an optional --json writes one owner-only report file", ["backup-retention-preview"] = "no database, nothing written or deleted",
         ["backup-hold-list"] = "reads the hold table; no write, no audit", ["backup-status"] = "read-only status", ["tracking-precheck"] = "read-only queries on the company database; no write, no audit", ["postgres-preflight"] = "read-only preflight",
         ["key-rotation-check"] = "read-only dry run", ["layout-check"] = "read-only installer layout validation", ["support-bundle"] = "writes one NEW diagnostics file; no database, no installation state",
@@ -42,7 +42,7 @@ public static class UpdateOpenMarkerGuard
     public static IReadOnlyList<string> GuardRequired { get; } =
     [
         "init-system-db", "migrate-companies", "register-company", "provision-company", "grant-system-runtime", "grant-company-runtime", "grant-company-admin", "grant-first-approver",
-        "bootstrap-admin", "bootstrap-second-admin", "mfa-dr-reset", "acknowledge-tracking-quantity-only", "activate-tracking", "identity-tag", "update-preflight",
+        "bootstrap-admin", "bootstrap-second-admin", "mfa-dr-reset", "acknowledge-tracking-quantity-only", "activate-tracking", "identity-tag", "identity-retag", "update-preflight",
         "audit-keygen", "encryption-keygen", "backup-recovery-keygen", "backup-signing-keygen",
         "approval-request", "approval-approve", "approval-request-access", "update-approval-request",
         "emergency-approval-request", "emergency-create", "emergency-activate", "emergency-deactivate", "emergency-rotate",
