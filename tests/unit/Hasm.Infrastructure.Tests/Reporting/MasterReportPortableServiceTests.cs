@@ -94,6 +94,49 @@ public class MasterReportPortableServiceTests
 
     private const string RevisionMismatch = "stale_revision";
 
+    /// <summary>A store whose disable step fails (the failure path of the two-call import).</summary>
+    private sealed class DisableFails(IReportDesignStore inner, int failures) : IReportDesignStore
+    {
+        public int Attempts;
+        public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid c, Guid o, ReportDesignBody b, string j, string h, DateTimeOffset n, CancellationToken ct) => inner.CreateAsync(c, o, b, j, h, n, ct);
+        public Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> AddVersionAsync(Guid c, Guid d, int r, ReportDesignBody b, string j, string h, Guid a, DateTimeOffset n, CancellationToken ct) => inner.AddVersionAsync(c, d, r, b, j, h, a, n, ct);
+        public Task<ConfigResult<ReportDesignHeader>> SetVisibilityAsync(Guid c, Guid d, int r, ReportDesignVisibility v, CancellationToken ct) => inner.SetVisibilityAsync(c, d, r, v, ct);
+        public Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid c, Guid d, int r, bool x, CancellationToken ct) => ++Attempts <= failures ? Task.FromResult(ConfigResult<ReportDesignHeader>.Fail(ConfigStatus.Conflict, "store_unavailable")) : inner.SetDisabledAsync(c, d, r, x, ct);
+        public Task<ReportDesignHeader?> GetAsync(Guid c, Guid d, CancellationToken ct) => inner.GetAsync(c, d, ct);
+        public Task<ReportDesignVersion?> GetVersionAsync(Guid c, Guid d, int? n, CancellationToken ct) => inner.GetVersionAsync(c, d, n, ct);
+        public Task<IReadOnlyList<ReportDesignHeader>> ListAsync(Guid c, CancellationToken ct) => inner.ListAsync(c, ct);
+        public Task<IReadOnlyList<ReportDesignVersion>> ListVersionsAsync(Guid c, Guid d, CancellationToken ct) => inner.ListVersionsAsync(c, d, ct);
+    }
+
+    private (MasterReportPortableService Portable, DisableFails Store) WithFailingDisable(int failures)
+    {
+        var failing = new DisableFails(_store, failures);
+        var svc = new ReportDesignService(failing, _access, new ReportProducerRegistry([new Producer()]), _audit, TimeProvider.System);
+        return (new MasterReportPortableService(svc), failing);
+    }
+
+    [Fact] public async Task A_failed_disable_never_reports_a_clean_import_and_names_the_created_design_for_recovery()
+    {
+        var h = await Saved(Body()); var pkg = (await _portable.ExportAsync(Owner, CoA, h.Id, null, default)).Value!;
+        var (portable, failing) = WithFailingDisable(failures: 99);
+        var r = await portable.ImportAsync(Owner, CoB, pkg, default);
+        Assert.False(r.IsOk); Assert.Equal(MasterReportPortableService.ImportCreatedNotDisabled, r.Code); Assert.Equal(2, failing.Attempts);   // first attempt plus one retry
+        var orphan = Assert.Single(await _store.ListAsync(CoB, default));
+        Assert.Equal(orphan.Id, r.Value.Header.Id);                              // the failure result tells the caller which design needs recovery
+        Assert.False(orphan.Disabled); Assert.Equal(ReportDesignVisibility.Private, orphan.Visibility);   // honest: it is private but still enabled (non-atomic, F6 stays open)
+        var recovered = await _svc.SetDisabledAsync(Owner, CoB, orphan.Id, orphan.Revision, true, default);   // recovery with the reported identity works
+        Assert.True(recovered.IsOk, recovered.Code);
+    }
+
+    [Fact] public async Task One_transient_disable_failure_is_retried_and_the_import_then_succeeds_disabled()
+    {
+        var h = await Saved(Body()); var pkg = (await _portable.ExportAsync(Owner, CoA, h.Id, null, default)).Value!;
+        var (portable, failing) = WithFailingDisable(failures: 1);
+        var r = await portable.ImportAsync(Owner, CoB, pkg, default);
+        Assert.True(r.IsOk, r.Code); Assert.True(r.Value.Header.Disabled); Assert.Equal(2, failing.Attempts);
+        Assert.True((await _store.GetAsync(CoB, r.Value.Header.Id, default))!.Disabled);
+    }
+
     [Fact] public async Task Compare_is_a_deterministic_read_of_two_versions_of_one_visible_design()
     {
         var h = await Saved(Body("v1")); var h2 = (await _svc.NewVersionAsync(Owner, CoA, h.Id, h.Revision, Body("v2", "number", "credit"), default)).Value.Header;
