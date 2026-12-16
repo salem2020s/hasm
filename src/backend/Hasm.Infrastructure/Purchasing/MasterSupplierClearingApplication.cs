@@ -16,6 +16,17 @@ public interface IClearingTaxFactsStatus
 }
 
 /// <summary>
+/// The EXPLICIT establishment that the wrapped reader's expected-tax facts are authoritative (review N1). Expected tax is unknown unless a reader says so: a plain <see cref="IClearingFactsReader"/> (including a decorator around an
+/// unknown-tax reader) is never treated as known. Compose this only around a reader whose receipt rows really carry the authoritative tax; it must never wrap an unknown-tax reader (such as the SQL reader today).
+/// </summary>
+public sealed class EstablishedTaxFacts(IClearingFactsReader inner) : IClearingFactsReader, IClearingTaxFactsStatus
+{
+    public bool ExpectedTaxKnown => true;
+    public IReadOnlyList<ReceiptLineFacts> ReadReceiptFacts(IReadOnlyCollection<(Guid ReceiptDocumentId, int LineNo)> keys) => inner.ReadReceiptFacts(keys);
+    public IReadOnlyList<ReceiptRecognitionFact> ReadReceiptRecognition(IReadOnlyCollection<Guid> ids) => inner.ReadReceiptRecognition(ids);
+}
+
+/// <summary>
 /// M-PUR-03: the application-level supplier-invoice clearing PLAN. It composes the existing <see cref="SupplierInvoiceClearingService"/> (receipt facts read through <see cref="IClearingFactsReader"/>, never request totals; the expected-tax seam
 /// <see cref="IExpectedTaxSource"/> and the fail-closed partial-invoice policy E-7 untouched) with the B2 <see cref="SupplierInvoiceClearingState"/> model: for the accepted plan it derives the state every touched receipt line will have after the append
 /// (Uncleared / PartiallyCleared / Cleared / FinalResidualCleared) and refuses when the projected register would be inconsistent. Exactly ONE accounting-only plan comes out per eligible invoice (one journal, one set of register rows). It creates no stock,
@@ -31,7 +42,8 @@ public sealed class MasterSupplierClearingApplication(IClearingFactsReader facts
         ArgumentNullException.ThrowIfNull(request);
         // unknown tax must never become an accepted zero-tax transaction: when the facts reader cannot know the expected tax (the SQL reader: no approved source exists), EVERY line needs a resolved, evidenced source answer that equals the invoice tax,
         // even an invoice that declares no tax at all (the gate of the service skips lines that look untaxed, which is only sound when the receipt facts are authoritative)
-        if (facts is IClearingTaxFactsStatus { ExpectedTaxKnown: false })
+        // review N1: DEFAULT DENY. Only a reader that explicitly reports ExpectedTaxKnown == true is authoritative; a reader without the status (e.g. a plain decorator) is unknown
+        if (facts is not IClearingTaxFactsStatus { ExpectedTaxKnown: true })
             foreach (var l in request.Invoice.Lines)
             {
                 ExpectedTaxResult? a;

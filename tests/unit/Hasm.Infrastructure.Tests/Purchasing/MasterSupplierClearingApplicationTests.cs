@@ -23,7 +23,7 @@ public class MasterSupplierClearingApplicationTests
     public void Final_untaxed_invoice_gives_one_plan_and_projects_the_final_residual_state()
     {
         var reg = Reg(out var doc);
-        var r = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m));
+        var r = new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m));
         Assert.True(r.Accepted);
         var s = Assert.Single(r.ProjectedStates);
         Assert.Equal(ReceiptLineClearingState.FinalResidualCleared, s.State);
@@ -34,7 +34,7 @@ public class MasterSupplierClearingApplicationTests
     public void Partial_invoice_is_refused_with_the_e7_code_and_nothing_is_projected()
     {
         var reg = Reg(out var doc);
-        var r = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 4m, 400m));
+        var r = new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 4m, 400m));
         Assert.False(r.Accepted);
         Assert.Equal(ClearingServiceRefusal.PartialInvoicePolicyNotVerified, r.RefusalCode);
         Assert.Empty(r.ProjectedStates);
@@ -60,25 +60,46 @@ public class MasterSupplierClearingApplicationTests
         var refused = new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m));
         Assert.False(refused.Accepted);
         Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, refused.RefusalCode);
-        Assert.True(new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).Accepted);   // authoritative in-memory facts keep the E-2 untaxed path
+        Assert.True(new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).Accepted);   // explicitly established facts keep the E-2 untaxed path
         // an evidenced source answer equal to the invoice tax is accepted; a different answer or an answer without evidence is refused
         Assert.True(new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new FixedTax(0m)).Plan(Q(doc, 10m, 1000m)).Accepted);
         Assert.Equal(ExpectedTaxRefusal.DiffersFromExpectedSource, new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new FixedTax(5m)).Plan(Q(doc, 10m, 1000m)).RefusalCode);
         Assert.Equal(ExpectedTaxRefusal.SourceAnswerUnusable, new MasterSupplierClearingApplication(new UnknownTaxFacts(reg), new FixedTax(0m, null)).Plan(Q(doc, 10m, 1000m)).RefusalCode);
     }
 
+    private sealed class PlainDecorator(IClearingFactsReader inner) : IClearingFactsReader
+    {
+        public IReadOnlyList<ReceiptLineFacts> ReadReceiptFacts(IReadOnlyCollection<(Guid ReceiptDocumentId, int LineNo)> keys) => inner.ReadReceiptFacts(keys);
+        public IReadOnlyList<ReceiptRecognitionFact> ReadReceiptRecognition(IReadOnlyCollection<Guid> ids) => inner.ReadReceiptRecognition(ids);
+    }
+
+    /// <summary>Review N1: the unknown-tax protection is default-deny, not opt-in. A plain decorator that hides the status interface cannot turn an unknown-tax reader into an accepted zero-tax plan.</summary>
+    [Fact]
+    public void A_plain_decorator_around_an_unknown_tax_reader_cannot_produce_an_accepted_zero_tax_plan()
+    {
+        var reg = Reg(out var doc);
+        var hidden = new PlainDecorator(new UnknownTaxFacts(reg));
+        var refused = new MasterSupplierClearingApplication(hidden, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m));
+        Assert.False(refused.Accepted); Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, refused.RefusalCode);
+        Assert.False(new MasterSupplierClearingApplication(new PlainDecorator(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).Accepted);   // missing status never means known zero
+        Assert.Equal(ExpectedTaxRefusal.DiffersFromExpectedSource, new MasterSupplierClearingApplication(hidden, new FixedTax(5m)).Plan(Q(doc, 10m, 1000m)).RefusalCode);   // the authorized tax-source validation still applies
+        Assert.True(new MasterSupplierClearingApplication(hidden, new FixedTax(0m)).Plan(Q(doc, 10m, 1000m)).Accepted);                  // evidenced source answer equal to the invoice tax
+        Assert.True(new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).Accepted);   // explicitly established zero tax is legitimate
+        Assert.Empty(reg.Rows);
+    }
+
     [Fact]
     public void Missing_tax_evidence_is_refused()
     {
         var tax = Guid.NewGuid(); var reg = Reg(out var doc, tax: 150m, taxId: tax);
-        var r = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m, 150m));
+        var r = new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m, 150m));
         Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, r.RefusalCode);
     }
 
     [Fact]
     public void Unknown_receipt_and_value_difference_are_refused_by_the_real_service()
     {
-        var reg = Reg(out var doc); var app = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource());
+        var reg = Reg(out var doc); var app = new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg), new UnconfiguredExpectedTaxSource());
         Assert.Equal(ClearingDateRefusal.ReceiptRecognitionUnknown, app.Plan(Q(Guid.NewGuid(), 10m, 1000m)).RefusalCode);
         Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, app.Plan(Q(doc, 10m, 1000.01m)).RefusalCode);
     }
@@ -107,7 +128,7 @@ public class MasterSupplierClearingApplicationTests
         foreach (var net in new[] { 100m, 600m, 1000m, 1000.01m })
         {
             var f = new ReceiptLineFacts(doc, 1, Sup, "USD", null, 10m, retained, 0m, null, qCleared, aCleared, 0m, qRet, aRet, 0m);
-            var r = new MasterSupplierClearingApplication(new OneLine(f), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, qty, net));
+            var r = new MasterSupplierClearingApplication(new EstablishedTaxFacts(new OneLine(f)),new UnconfiguredExpectedTaxSource()).Plan(Q(doc, qty, net));
             if (r.Accepted) { accepted++; Assert.All(r.ProjectedStates, s => Assert.True(Enum.IsDefined(s.State))); }
             else
             {
@@ -121,8 +142,8 @@ public class MasterSupplierClearingApplicationTests
     [Fact]
     public void Plan_rows_append_once_and_a_second_plan_from_the_same_facts_is_refused_on_replan()
     {
-        var reg = Reg(out var doc); var app = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource());
-        var p = app.Plan(Q(doc, 10m, 1000m)).Plan!;
+        var reg = Reg(out var doc); var app = new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg), new UnconfiguredExpectedTaxSource());
+        var p =app.Plan(Q(doc, 10m, 1000m)).Plan!;
         Assert.True(reg.Append(p.ToRows(Guid.NewGuid()), p.Snapshots).Appended);
         Assert.Equal(SupplierInvoiceRefusal.QuantityExceedsReceived, app.Plan(Q(doc, 10m, 1000m)).RefusalCode);
     }

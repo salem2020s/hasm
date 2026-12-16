@@ -12,7 +12,7 @@ public class MasterPurchaseModeFlowTests
     private static readonly IReadOnlySet<PurchaseInvoiceMode> Both = new HashSet<PurchaseInvoiceMode> { PurchaseInvoiceMode.Direct, PurchaseInvoiceMode.Separate };
 
     private static MasterPurchaseModeApplication App(IReadOnlySet<PurchaseInvoiceMode> modes, InMemoryClearingRegister reg, Func<Guid, bool>? isDirect = null) =>
-        new(modes, isDirect ?? (_ => false), new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()));
+        new(modes, isDirect ?? (_ => false), new MasterSupplierClearingApplication(new EstablishedTaxFacts(reg),new UnconfiguredExpectedTaxSource()));
 
     private static DirectInvoiceApplicationRequest D(decimal tax = 0m, Guid? taxId = null, bool adj = false) =>
         new(new(Sup, "USD", null, 2, 0m, 0m, [new(Guid.NewGuid(), 2m, 100m, tax, taxId, new ResolvedPurchaseInventoryAccount(Inv1))]),
