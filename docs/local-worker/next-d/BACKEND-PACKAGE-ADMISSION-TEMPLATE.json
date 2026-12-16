@@ -36,13 +36,16 @@
       ],
       "acceptance": [
         "Use actual ReportDefinition metadata, verified existing report IDs/columns and real route permission codes; no new codes, no catalog edits.",
-        "Validate duplicates, known view/export permissions, columns and parameters, supported formats. Missing export code means explicit view-only gap; aggregation export remains unavailable until DP-01. Do not invent a permission to satisfy catalog checks."
+        "Validate duplicates, known view/export permissions, columns and parameters, supported formats. Missing export code means explicit view-only gap; aggregation export remains unavailable until DP-01. Do not invent a permission to satisfy catalog checks.",
+        "Cheque-register has view permission only; aggregation has no registered export code. Represent unavailable export separately, do not claim catalog lint passes for an intentionally unwired view-only family; hold registration and any missing view permission as Cloud requests. Never substitute ledger or unrelated permission.",
+        "Open-items builder does not apply its printed asOf/party/branch filters: pass only preauthorized, already filtered current items and today's as-of date; no historical claim. Existing open-items export tests are absent from this base. Record coverage and add only scoped metadata/builder assertions in the admitted test.",
+        "Cover catalog detector branches parameters_empty, parameter_duplicate, column_duplicate, second_permission_unknown, second_permission_empty and export_permission_unknown in the new admitted test where relevant; do not edit the existing catalog/test. Aggregation company ID label stays as-is."
       ],
       "requirements": [
         "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
       ]
     },
     {
@@ -55,14 +58,15 @@
       ],
       "acceptance": [
         "Read-only authorized discovery using existing permission semantics including AlsoAllowedAsync; no listing beyond the caller's authorized scope; deterministic results and separate CanExport.",
-        "Equivalence with LedgerReportService.DefinitionsAsync for ledger family; runtime-role PostgreSQL fact through existing strict wrapper; no route or DI edits."
+        "Equivalence with LedgerReportService.DefinitionsAsync for ledger family; runtime-role PostgreSQL fact through existing strict wrapper; no route or DI edits.",
+        "For a view-only or unavailable export, CanExport must be false even if another permission is held. Do not list a report with no verified view authority; do not activate or register any family that cannot satisfy the existing catalog contract."
       ],
       "requirements": [
         "P-B-1 metadata contract",
         "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
       ]
     },
     {
@@ -81,7 +85,7 @@
         "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
       ]
     },
     {
@@ -100,7 +104,7 @@
         "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
       ]
     },
     {
@@ -120,7 +124,7 @@
         "Existing approved Local mechanism, exact reviewed base, reservation verification; no existing-file edits or activation."
       ],
       "admission_evidence": [
-        "Base candidate b83fc1f6c8d79fff322954a01633900af378f6b1; BASE-RECORD.md at 4bc400410da4477ef0576ba29763aedf2a046eab; independent approval and final pin pending."
+        "Source base b83fc1f6c8d79fff322954a01633900af378f6b1 independently APPROVED (0C/0H/0M/5L); review docs/review-records/lbm-03-base-review-2026-12-16.md at 61aa59018bb6. Final runtime compatibility, reservation record and launch pin remain pending."
       ]
     }
   ],
