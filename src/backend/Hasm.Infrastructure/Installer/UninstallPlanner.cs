@@ -64,7 +64,7 @@ public interface IUninstallOps
 
 public sealed record UninstallResult(bool Ok, string Code, int Done);
 
-public static class UninstallExecutor
+public static class UninstallRunner
 {
     /// <summary>Executes a prepared plan. Each file or directory action re-checks the preservation rules first; a re-check failure stops at once (what was removed is program files only).</summary>
     public static UninstallResult Run(InstallLayout layout, UninstallPlan plan, IUninstallOps ops)

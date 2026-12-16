@@ -178,7 +178,7 @@ public sealed class InstallerOps1CTests
         var (fs, entries) = ProgramTreeWithSentinels();
         var plan = UninstallPlanner.Build(Layout, entries, false);
         fs.ReparseAt = Layout.ProgramRoot + @"\backend\lib\a.dll";
-        var res = UninstallExecutor.Run(Layout, plan, fs);
+        var res = UninstallRunner.Run(Layout, plan, fs);
         Assert.Equal("uninstall_recheck_refused", res.Code); Assert.Contains(Layout.ProgramRoot + @"\backend\lib\a.dll", fs.Files);
     }
 
@@ -191,7 +191,7 @@ public sealed class InstallerOps1CTests
             var plan = UninstallPlanner.Build(Layout, entries, false);
             var target = Layout.ProgramRoot + @"\backend\lib\a.dll";
             if (mode == "ancestor") fs.AncestorAt = target; else fs.NullAt = target;
-            var res = UninstallExecutor.Run(Layout, plan, fs);
+            var res = UninstallRunner.Run(Layout, plan, fs);
             Assert.Equal("uninstall_recheck_refused", res.Code); Assert.Contains(target, fs.Files);
             Assert.Equal(7, fs.Files.Count(f => !f.StartsWith(Layout.ProgramRoot, StringComparison.OrdinalIgnoreCase)));
         }
@@ -231,7 +231,7 @@ public sealed class InstallerOps1CTests
         var plan = UninstallPlanner.Build(Layout, entries, serviceRegistered: true);
         Assert.True(plan.Ok, plan.Code);
         Assert.Equal(UninstallActionKind.StopService, plan.Actions[0].Kind); Assert.Equal(UninstallActionKind.UnregisterService, plan.Actions[1].Kind);
-        var res = UninstallExecutor.Run(Layout, plan, fs);
+        var res = UninstallRunner.Run(Layout, plan, fs);
         Assert.True(res.Ok, res.Code);
         Assert.Empty(fs.Files.Where(f => f.StartsWith(Layout.ProgramRoot, StringComparison.OrdinalIgnoreCase))); Assert.Empty(fs.Dirs);              // program tree gone, deepest directories first (a non-empty directory would have thrown)
         Assert.Equal(sentinels, fs.Files.OrderBy(x => x, StringComparer.Ordinal).ToList());                                                           // every sentinel survived
@@ -254,7 +254,7 @@ public sealed class InstallerOps1CTests
         Assert.StartsWith("uninstall_refused_", UninstallPlanner.Build(Layout, [.. entries, new ProgramEntry(Layout.ProgramRoot + @"\x", false, false, true)], true).Code);
         Assert.StartsWith("uninstall_refused_", UninstallPlanner.Build(Layout, [.. entries, new ProgramEntry(Layout.ProgramRoot + @"\y", null, false, false)], true).Code);
         Assert.Equal(11, fs.Files.Count); Assert.Empty(fs.Log);
-        Assert.Equal("uninstall_refused_x", UninstallExecutor.Run(Layout, UninstallPlan.Refused("uninstall_refused_x"), fs).Code);
+        Assert.Equal("uninstall_refused_x", UninstallRunner.Run(Layout, UninstallPlan.Refused("uninstall_refused_x"), fs).Code);
     }
 
     [Fact]
@@ -262,12 +262,12 @@ public sealed class InstallerOps1CTests
     {
         var (fs, entries) = ProgramTreeWithSentinels();
         fs.FailOn = Layout.ProgramRoot + @"\backend\lib\a.dll";
-        var res = UninstallExecutor.Run(Layout, UninstallPlanner.Build(Layout, entries, false), fs);
+        var res = UninstallRunner.Run(Layout, UninstallPlanner.Build(Layout, entries, false), fs);
         Assert.False(res.Ok); Assert.Equal("uninstall_step_failed", res.Code);
         Assert.Equal(7, fs.Files.Count(f => !f.StartsWith(Layout.ProgramRoot, StringComparison.OrdinalIgnoreCase)));                                    // all seven sentinels
         // a hand-built plan naming a preserved path is refused by the executor itself (defence in depth)
         var evil = new UninstallPlan(true, "uninstall_plan_ready", [new(UninstallActionKind.RemoveProgramFile, Layout.DataDir + @"\attachments\a.enc")], []);
         var fs2 = new Fs(); fs2.Files.Add(Layout.DataDir + @"\attachments\a.enc");
-        Assert.Equal("uninstall_recheck_refused", UninstallExecutor.Run(Layout, evil, fs2).Code); Assert.Single(fs2.Files);
+        Assert.Equal("uninstall_recheck_refused", UninstallRunner.Run(Layout, evil, fs2).Code); Assert.Single(fs2.Files);
     }
 }
