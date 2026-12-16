@@ -33,6 +33,7 @@ public sealed record SalesReturnApplicationResult(SalesReturnApplicationPlan? Pl
 public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
 {
     public const string LineageMismatch = "sales_return_original_lineage_mismatch";
+    public const string ExpiryPolicyUndecided = "sales_return_expiry_policy_undecided";
 
     public SalesReturnApplicationResult Plan(SalesReturnApplicationRequest q)
     {
@@ -49,6 +50,10 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
             var lineage = SalesReturnLineagePlanner.Plan(original, q.Return, itemId, facts.ReadDeliveredIdentities(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo), q.TrackingRows, facts.ReadSerials(q.CompanyId, itemId));
             if (!lineage.Accepted) return SalesReturnApplicationResult.Refuse(lineage.RefusalCode!);
             movements = lineage.Plan!.Movements;
+            // Whether expired stock may re-enter by return is undecided: a returned serial that carries an expiry date fails closed.
+            var returned = movements.Where(m => m.Serial is not null).Select(m => m.Serial!).ToHashSet(StringComparer.Ordinal);
+            if (returned.Count > 0 &&facts.ReadSerials(q.CompanyId, itemId).Any(s => s.ExpiresOn is not null && returned.Contains(s.Serial)))
+                return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
             amountsOriginal = original with { IsTracked = false };   // lineage has validated the identities; the proportional split is a quantity rule
         }
         else if (q.TrackingRows.Count > 0) return SalesReturnApplicationResult.Refuse(SalesReturnLineageRefusal.RowsOnUntrackedOriginal);

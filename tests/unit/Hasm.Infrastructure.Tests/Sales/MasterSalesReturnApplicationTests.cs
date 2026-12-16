@@ -70,4 +70,14 @@ public class MasterSalesReturnApplicationTests
         Assert.Equal(SalesReturnLineageRefusal.ExceedsDelivered, new MasterSalesReturnApplication(new Facts { Original = f.Original, Delivered = [new("L1", null, 10m, 9m)] }).Plan(Q(2m, new SalesTrackingRow("L1", null, 2m))).RefusalCode);
         Assert.Equal(SalesTrackedRefusal.TrackingRowsRequired, app.Plan(Q(2m)).RefusalCode);
     }
+
+    [Fact]
+    public void Returned_serial_with_an_expiry_date_fails_closed_because_the_policy_is_undecided()
+    {
+        var orig = new SalesReturnOriginal(Doc, 1, Cust, "USD", true, 1m, 0m, true);
+        var withExpiry = new Facts { Original = orig, Delivered = [new(null, "S1", 1m, 0m)], Serials = [new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), new DateOnly(2030, 1, 1))] };
+        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, new MasterSalesReturnApplication(withExpiry).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).RefusalCode);
+        var noExpiry = new Facts { Original = orig, Delivered = [new(null, "S1", 1m, 0m)], Serials = [new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), null)] };
+        Assert.True(new MasterSalesReturnApplication(noExpiry).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).Accepted);
+    }
 }
