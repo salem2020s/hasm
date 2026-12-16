@@ -249,6 +249,33 @@ public sealed class MigrationEvidenceAndApplyTests
         Assert.Equal(2, counter.Calls);
     }
 
+    /// <summary>Models a racing second apply of the same stage: it runs to completion (and commits) inside the first apply's unit, BEFORE the first apply commits.</summary>
+    private sealed class RacingUnit(Func<Task> winner, FakeApplyUnit inner) : IOpeningApplyUnit
+    {
+        private bool raced;
+        public async Task<bool> ExecuteAsync(Guid companyId, Guid stageId, OpeningPlan plan, Func<CancellationToken, Task<bool>> commitStage, CancellationToken ct = default)
+        {
+            if (!raced) { raced = true; await winner(); }
+            return await inner.ExecuteAsync(companyId, stageId, plan, commitStage, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Two_racing_applies_of_one_stage_count_once_and_the_loser_never_releases_the_winners_reservation()
+    {
+        var (rig, s, plan) = await ApprovedStage(true);
+        var counter = new FakeCounter(CounterDecision.Allowed);
+        var three = new[] { MigrationContentKind.EffectiveHistoryTransaction, MigrationContentKind.EffectiveHistoryTransaction, MigrationContentKind.EffectiveHistoryTransaction };
+        var winnerOrch = new MigrationApplyOrchestrator(rig.Stages(true), rig.Store, rig.Unit, counter);
+        MigrationStageResult? winnerResult = null;
+        var loserOrch = new MigrationApplyOrchestrator(rig.Stages(true), rig.Store, new RacingUnit(async () => winnerResult = await winnerOrch.ApplyAsync(Company, s.Id, Applier, s.Revision, plan, ApplyEv(Passing()), three), rig.Unit), counter);
+        var loser = await loserOrch.ApplyAsync(Company, s.Id, Applier, s.Revision, plan, ApplyEv(Passing()), three);
+        Assert.True(winnerResult!.IsOk);
+        Assert.False(loser.IsOk);                                                            // lost the stage compare-and-set
+        Assert.Equal(MigrationStageState.Applied, rig.Store.Stages[s.Id].State);
+        Assert.Equal((1, 3), (counter.Releases, counter.TotalConsumed));                     // exactly one set of 3 counted; the loser released only its own hold
+    }
+
     [Fact]
     public async Task A_refused_counter_inside_the_unit_leaves_the_stage_approved_and_writes_nothing()
     {

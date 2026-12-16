@@ -46,16 +46,26 @@ internal sealed class FakeProfile(MigrationDutyProfile? value) : IMigrationDutyP
 internal sealed class FakeCounter(CounterDecision decision) : ITrialCounterGate
 {
     public int Calls; public int LastCount; public int Releases;
-    /// <summary>Counted transactions currently consumed per stage (idempotent per stage, like the port contract).</summary>
+    /// <summary>Counted transactions currently consumed per stage (idempotent per stage in count) and the live hold tokens per stage, like the port contract.</summary>
     public readonly Dictionary<Guid, int> Consumed = [];
+    public readonly Dictionary<Guid, HashSet<Guid>> Holds = [];
     public int TotalConsumed => Consumed.Values.Sum();
-    public Task<CounterDecision> ReserveAsync(Guid companyId, Guid stageId, int countedTransactions, CancellationToken ct = default)
+    public Task<CounterReservation> ReserveAsync(Guid companyId, Guid stageId, int countedTransactions, CancellationToken ct = default)
     {
         Calls++; LastCount = countedTransactions;
-        if (decision == CounterDecision.Allowed) Consumed[stageId] = countedTransactions;
-        return Task.FromResult(decision);
+        if (decision != CounterDecision.Allowed) return Task.FromResult(new CounterReservation(decision));
+        var token = Guid.NewGuid();
+        Consumed[stageId] = countedTransactions;
+        if (!Holds.TryGetValue(stageId, out var set)) Holds[stageId] = set = [];
+        set.Add(token);
+        return Task.FromResult(new CounterReservation(decision, token));
     }
-    public Task ReleaseAsync(Guid companyId, Guid stageId, CancellationToken ct = default) { Releases++; Consumed.Remove(stageId); return Task.CompletedTask; }
+    public Task ReleaseAsync(Guid companyId, Guid stageId, Guid token, CancellationToken ct = default)
+    {
+        Releases++;
+        if (Holds.TryGetValue(stageId, out var set) && set.Remove(token) && set.Count == 0) { Holds.Remove(stageId); Consumed.Remove(stageId); }
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Models the atomic unit: the plan is staged and becomes visible ONLY when the stage commit returns true; a throw or a false commit leaves nothing written.</summary>
