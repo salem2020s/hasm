@@ -37,6 +37,7 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
     public const string LineageMismatch = "sales_return_original_lineage_mismatch";
     public const string ExpiryPolicyUndecided = "sales_return_expiry_policy_undecided";
     public const string TrackedFactsUnavailable = "sales_return_tracked_facts_unavailable";
+    public const string TrackedFactsAmbiguous = "sales_return_tracked_facts_ambiguous";
 
     public SalesReturnApplicationResult Plan(SalesReturnApplicationRequest q)
     {
@@ -61,15 +62,18 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
             {
                 if (m.Serial is not null)
                 {
-                    var s = serialFacts.FirstOrDefault(x => x.ItemId == itemId && string.Equals(x.Serial, m.Serial, StringComparison.Ordinal));
-                    if (s is null) return SalesReturnApplicationResult.Refuse(TrackedFactsUnavailable);
-                    if (s.ExpiresOn is not null) return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
+                    // review N2: ALL matching facts are considered, never the first one; any expiry date refuses, and more than one matching fact is ambiguous
+                    var s = serialFacts.Where(x => x.ItemId == itemId && string.Equals(x.Serial, m.Serial, StringComparison.Ordinal)).ToList();
+                    if (s.Count == 0) return SalesReturnApplicationResult.Refuse(TrackedFactsUnavailable);
+                    if (s.Any(x => x.ExpiresOn is not null)) return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
+                    if (s.Count > 1) return SalesReturnApplicationResult.Refuse(TrackedFactsAmbiguous);
                 }
                 else if (m.Lot is not null)
                 {
-                    var l = lotFacts?.FirstOrDefault(x => x.ItemId == itemId && string.Equals(x.LotCode, m.Lot, StringComparison.Ordinal));
-                    if (l is null) return SalesReturnApplicationResult.Refuse(TrackedFactsUnavailable);
-                    if (l.ExpiresOn is not null) return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
+                    var l = lotFacts is null ? [] : lotFacts.Where(x => x.ItemId == itemId && string.Equals(x.LotCode, m.Lot, StringComparison.Ordinal)).ToList();
+                    if (l.Count == 0) return SalesReturnApplicationResult.Refuse(TrackedFactsUnavailable);
+                    if (l.Any(x => x.ExpiresOn is not null)) return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
+                    if (l.Count > 1) return SalesReturnApplicationResult.Refuse(TrackedFactsAmbiguous);
                 }
             }
             amountsOriginal = original with { IsTracked = false };   // lineage has validated the identities; the proportional split is a quantity rule

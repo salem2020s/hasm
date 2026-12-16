@@ -29,7 +29,8 @@ public sealed class MasterFxClosingRateReadService(IFxRateRecordStore store, IFx
 
     /// <summary>
     /// The actor-authorized entry point (F7): the actor must be known and the independent <see cref="IFxClosingRateReadAuthority"/> must allow the read (no authority configured = not allowed). The un-actored
-    /// <see cref="ResolveAsync"/> below is internal to the module (the remeasurement preparation composes it after its own boundary).
+    /// <see cref="ResolveAsync"/> below is internal and performs NO authorization: it is for in-module composition and tests only. The remeasurement preparation's public entry point
+    /// (<c>PrepareForActorAsync</c>) goes through <see cref="ResolveForActorAsync"/>; its un-actored overload is internal too (review N3).
     /// </summary>
     public async Task<FxClosingRateReadResult> ResolveForActorAsync(Guid actor, Guid companyId, string? baseCurrency, string? currencyCode, DateOnly periodEnd, CancellationToken ct)
     {

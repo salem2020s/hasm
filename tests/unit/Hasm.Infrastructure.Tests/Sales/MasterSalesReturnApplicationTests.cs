@@ -98,6 +98,29 @@ public class MasterSalesReturnApplicationTests
     }
 
     [Fact]
+    public void Duplicate_or_contradictory_lot_and_serial_facts_are_refused_in_both_orders()
+    {
+        var lotOrig = new SalesReturnOriginal(Doc, 1, Cust, "USD", true, 5m, 0m, true);
+        SalesReturnApplicationResult Lot(params SalesLotFact[] lots) =>
+            new MasterSalesReturnApplication(new Facts { Original = lotOrig, Delivered = [new("L1", null, 5m, 0m)], Lots = lots }).Plan(Q(2m, new SalesTrackingRow("L1", null, 2m)));
+        var clean = new SalesLotFact(Item, "L1", null, 0m); var expired = new SalesLotFact(Item, "L1", new DateOnly(2020, 1, 1), 0m);
+        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, Lot(clean, expired).RefusalCode);   // clean first
+        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, Lot(expired, clean).RefusalCode);   // expired first
+        Assert.Equal(MasterSalesReturnApplication.TrackedFactsAmbiguous, Lot(clean, clean).RefusalCode);     // two clean duplicates are still ambiguous
+        Assert.Equal(MasterSalesReturnApplication.TrackedFactsUnavailable, Lot().RefusalCode);
+        Assert.True(Lot(clean).Accepted);
+
+        var serOrig = new SalesReturnOriginal(Doc, 1, Cust, "USD", true, 1m, 0m, true);
+        SalesReturnApplicationResult Ser(params SalesSerialFact[] s) =>
+            new MasterSalesReturnApplication(new Facts { Original = serOrig, Delivered = [new(null, "S1", 1m, 0m)], Serials = s }).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m)));
+        var sc = new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), null); var se = new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), new DateOnly(2020, 1, 1));
+        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, Ser(sc, se).RefusalCode);
+        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, Ser(se, sc).RefusalCode);
+        Assert.False(Ser(sc, sc).Accepted);   // duplicate serial facts: refused (by the lineage planner or as ambiguous), never accepted
+        Assert.True(Ser(sc).Accepted);
+    }
+
+    [Fact]
     public void Returned_serial_without_a_register_fact_is_refused_as_unverified()
     {
         var orig = new SalesReturnOriginal(Doc, 1, Cust, "USD", true, 1m, 0m, true);

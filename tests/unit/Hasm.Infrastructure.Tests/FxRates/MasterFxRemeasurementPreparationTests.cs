@@ -23,6 +23,25 @@ public class MasterFxRemeasurementPreparationTests
     private MasterFxRemeasurementPreparation Svc() => new(new MasterFxClosingRateReadService(_store));
     private static FxRemeasurementInput In(decimal foreign = 100m, decimal carrying = 5000m, FxItemSide side = FxItemSide.Asset, string cur = "USD") => new(FxF.Co, "EGP", FxF.Day, cur, Acc, "cust-1", side, foreign, carrying, 2);
 
+    private sealed class Authority(bool yes) : IFxClosingRateReadAuthority { public int Calls; public Task<bool> MayReadClosingRatesAsync(Guid a, Guid c, CancellationToken ct) { Calls++; return Task.FromResult(yes); } }
+
+    /// <summary>Review N3: the public entry point needs the independent actor authority; no authority, no actor, or a refusing authority never reads a rate (nothing is prepared).</summary>
+    [Fact]
+    public async Task The_public_actor_entry_point_denies_without_an_actor_or_an_independent_authority_grant()
+    {
+        await Confirm();
+        var actor = Guid.NewGuid();
+        MasterFxRemeasurementPreparation With(IFxClosingRateReadAuthority? a) => new(new MasterFxClosingRateReadService(_store, null, a));
+        foreach (var (svc, who) in new (MasterFxRemeasurementPreparation, Guid)[] { (With(null), actor), (With(new Authority(false)), actor), (With(new Authority(true)), Guid.Empty) })
+        {
+            var r = await svc.PrepareForActorAsync(who, In(), new FxScopeFacts(), None, default);
+            Assert.False(r.Accepted); Assert.Equal([MasterFxClosingRateReadService.ReadNotAuthorized], r.Codes);
+        }
+        var yes = new Authority(true);
+        var ok = await With(yes).PrepareForActorAsync(actor, In(), new FxScopeFacts(), None, default);
+        Assert.True(ok.Accepted); Assert.Equal(200m, ok.Preparation!.Delta.Delta); Assert.Equal(1, yes.Calls);   // same pure, non-posting calculation as the internal path
+    }
+
     [Fact]
     public async Task Delta_is_target_minus_the_explicit_carrying_and_nothing_is_written()
     {

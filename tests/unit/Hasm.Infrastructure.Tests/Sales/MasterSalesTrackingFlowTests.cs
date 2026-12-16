@@ -46,6 +46,34 @@ public class MasterSalesTrackingFlowTests
     }
 
     [Fact]
+    public async Task Duplicate_or_contradictory_facts_for_one_identity_are_ambiguous_and_refuse_in_both_orders()
+    {
+        var lot = new SalesTrackedLine(1, Item, true, 1m, [new("L1", null, 1m)]);
+        var clean = new SalesLotFact(Item, "L1", null, 8m); var expired = new SalesLotFact(Item, "L1", new DateOnly(2020, 1, 1), 8m);
+        Assert.Equal(SalesWorkflowRefusal.TrackingFactsAmbiguous, (await Run([lot], [clean, expired], [])).RefusalCode);
+        Assert.Equal(SalesWorkflowRefusal.TrackingFactsAmbiguous, (await Run([lot], [expired, clean], [])).RefusalCode);
+        var ser = new SalesTrackedLine(1, Item, true, 1m, [new(null, "S1", 1m)]);
+        var s1 = new SalesSerialFact(Item, "S1", true, Wh, null); var s2 = new SalesSerialFact(Item, "S1", false, null, null);
+        Assert.Equal(SalesWorkflowRefusal.TrackingFactsAmbiguous, (await Run([ser], [], [s1, s2])).RefusalCode);
+        Assert.Equal(SalesWorkflowRefusal.TrackingFactsAmbiguous, (await Run([ser], [], [s2, s1])).RefusalCode);
+    }
+
+    /// <summary>
+    /// Review B3 (EQUIVALENT MUTANT, documented): removing the item filter in ValidateTrackedDeliveryAsync does not change any outcome, because the B1 planner matches every lot and serial fact on (ItemId, code)
+    /// (SalesTrackedLinePlanner: lots.FirstOrDefault(f => f.ItemId == line.ItemId and same lot code), likewise serials), so a foreign-item fact can never satisfy a line. This test pins that invariant end to end; the filter stays as defence in depth.
+    /// A lot fact of a FOREIGN item that shares the requested lot code must never satisfy the line (neither as a lot nor as extra quantity).
+    /// </summary>
+    [Fact]
+    public async Task A_lot_fact_of_a_foreign_item_sharing_the_lot_code_never_satisfies_the_line()
+    {
+        var foreign = Guid.NewGuid();
+        var line = new SalesTrackedLine(1, Item, true, 5m, [new("L1", null, 5m)]);
+        Assert.Equal(SalesTrackedRefusal.LotNotFound, (await Run([line], [new(foreign, "L1", null, 100m)], [])).RefusalCode);                          // only the foreign lot exists
+        Assert.Equal(SalesTrackedRefusal.LotQuantityInsufficient, (await Run([line], [new(Item, "L1", null, 2m), new(foreign, "L1", null, 100m)], [])).RefusalCode);   // foreign quantity is not added
+        Assert.True((await Run([line], [new(foreign, "L1", null, 100m), new(Item, "L1", null, 8m)], [])).Accepted);                                       // the real one still works, in either order
+    }
+
+    [Fact]
     public async Task Expired_insufficient_and_mismatched_rows_are_refused_and_expiry_boundary_counts_as_expired()
     {
         SalesTrackedLine L(decimal q) => new(1, Item, true, q, [new("L1", null, q)]);
