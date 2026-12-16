@@ -31,11 +31,11 @@ public static partial class MigrationGuard
         new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", "f_b19bfe10",
             "Owner decision D-485 (OQ-7 option (a)), independent security and database-integrity review required: the entry guard of 0056 keeps its posting-parent rules word for word and additionally validates the reassignment parent (document submitted, line exists, item, warehouse, date and quantity taken from the line, direction and lot bound to the line, no expired source lot by its effective expiry, no serial, exactly one parent)."),
         // Company 0085 (cheque forward fix B: re-presentation and outgoing Returned/Stopped, DEFAULT OFF) replaces EXACTLY THREE functions of company 0071 (the cheque register): the transition rule function, the register row guard and the revision consistency function. Owner approval of the exact hash and an independent security review of the three bodies are required (docs/strategy/mig/final/company-tail/cheque-b-design/DESIGN.md).
-        new("0085_company_cheque_represent_outgoing_states.sql", "ab9a394ed3570293923b2d9c2c3be94128d167ea4849cef07d33a4266d45adc6", "f_de1c4b3e",
+        new("0085_company_cheque_represent_outgoing_states.sql", "4b80af97a8daccc4c01fddcf29b389b68218db8fc3198a4640e68c946301f72a", "f_de1c4b3e",
             "Cheque forward fix B: the 0071 transition rule function additionally admits the incoming Returned to Portfolio edge (re-presentation, guarded by the per-company setting in the register guard) and the outgoing Portfolio to Returned edge."),
-        new("0085_company_cheque_represent_outgoing_states.sql", "ab9a394ed3570293923b2d9c2c3be94128d167ea4849cef07d33a4266d45adc6", "f_35a92cd5",
-            "Cheque forward fix B: the 0071 register guard is the same body except the final check, which accepts a cycle transition row of this transaction (re-presentation) as the licence of a state change, with the setting, the cap and the reason checked."),
-        new("0085_company_cheque_represent_outgoing_states.sql", "ab9a394ed3570293923b2d9c2c3be94128d167ea4849cef07d33a4266d45adc6", "f_a2f1151a",
+        new("0085_company_cheque_represent_outgoing_states.sql", "4b80af97a8daccc4c01fddcf29b389b68218db8fc3198a4640e68c946301f72a", "f_35a92cd5",
+            "Cheque forward fix B: the 0071 register guard is the same body except the final check, which accepts a cycle transition row of this transaction (re-presentation) as the licence of a state change; the setting, the cap and the reason of a re-presentation are checked by the guard of the cycle log (f_1f597df0), not by this function."),
+        new("0085_company_cheque_represent_outgoing_states.sql", "4b80af97a8daccc4c01fddcf29b389b68218db8fc3198a4640e68c946301f72a", "f_a2f1151a",
             "Cheque forward fix B: the 0071 revision consistency function counts the rows of both logs (the 0071 log and the cycle log) so a re-presented cheque keeps a contiguous revision."),
     ];
 }
