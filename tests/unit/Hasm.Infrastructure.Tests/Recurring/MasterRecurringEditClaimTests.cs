@@ -148,4 +148,32 @@ public class MasterRecurringEditClaimTests
         Assert.Equal(ConfigStatus.PreconditionFailed, (await Edit(t.Id, 9, new RecurringTemplateChange(null, "payload-2"))).Status);
         Assert.Equal(ConfigStatus.NotFound, (await Edit(Guid.NewGuid(), 1, new RecurringTemplateChange(null, "payload-2"))).Status);
     }
+
+    private sealed class GapStore(IRecurringTemplateStore inner, Func<Task> beforeOutsideLockReplace) : IRecurringTemplateStore
+    {
+        public Task<bool> InsertAsync(RecurringTemplate t, CancellationToken ct) => inner.InsertAsync(t, ct);
+        public Task<RecurringTemplate?> GetAsync(Guid id, CancellationToken ct) => inner.GetAsync(id, ct);
+        public Task<IReadOnlyList<RecurringTemplate>> ListAsync(CancellationToken ct) => inner.ListAsync(ct);
+        // the store-level replace is the one that runs AFTER the lock is released: the gap of the old code
+        public async Task<ConfigResult<RecurringTemplate>> ReplaceAsync(RecurringTemplate n, long r, CancellationToken ct) { await beforeOutsideLockReplace(); return await inner.ReplaceAsync(n, r, ct); }
+        public Task<T> WithTemplateLockAsync<T>(Guid id, Func<IRecurringTemplateUnit, Task<T>> w, CancellationToken ct) => inner.WithTemplateLockAsync(id, w, ct);
+        public Task<IReadOnlyList<RecurringSkip>> ListSkipsAsync(Guid id, CancellationToken ct) => inner.ListSkipsAsync(id, ct);
+        public Task DeleteAsync(Guid id, CancellationToken ct) => inner.DeleteAsync(id, ct);
+    }
+
+    [Fact] public async Task A_claim_that_wins_in_the_old_check_to_replace_gap_can_no_longer_coexist_with_an_applied_payload_edit()
+    {
+        var inner = new InMemoryRecurringTemplateStore(_clock); var runs = new TplRunStore(_clock);
+        RecurringTemplateService? svc = null; Guid tid = Guid.Empty;
+        var gap = new GapStore(inner, async () => { if (tid != Guid.Empty) await svc!.ClaimAsync(_actor, _company, tid, 0, Today); });
+        svc = new RecurringTemplateService(gap, runs, new RecurringTemplateGate(true), _clock);
+        var t = (await svc.CreateAsync(_actor, RecurringTemplateServiceTests.Req(new DateOnly(2026, 10, 1)))).Value!; tid = t.Id;
+
+        var edit = await svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(null, "payload-2"));
+
+        // forbidden state: a payload edit applied while a claimed cycle was open (claim won between check and replace)
+        var stored = (await inner.GetAsync(t.Id, default))!;
+        Assert.False(edit.IsOk && stored.PayloadRef == "payload-2" && runs.All.Any(r => r.Status == RecurringRunStatus.Claimed));
+        Assert.True(edit.IsOk);
+    }
 }
