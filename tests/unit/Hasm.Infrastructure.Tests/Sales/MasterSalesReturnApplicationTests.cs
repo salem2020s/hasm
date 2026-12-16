@@ -36,6 +36,21 @@ public class MasterSalesReturnApplicationTests
         Assert.True(new MasterSalesReturnApplication(new Facts { Returned = new(0m, 0m, 0m) }).Plan(Q(3m)).Accepted);
     }
 
+    /// <summary>O1: a null cumulative is refused BEFORE the proportional plan for every shape (partial, FINAL, tracked), with a sealed snapshot present. A zero substituted for null would plan a final return as the whole residual.</summary>
+    [Fact]
+    public void Null_cumulative_returns_refuse_every_shape_before_the_plan_even_with_a_sealed_snapshot()
+    {
+        var finalReturn = new Facts { Original = new(Doc, 1, Cust, "USD", true, 3m, 0m, false), Snapshot = new(100m, 10m, 5m), Returned = null };
+        var r = new MasterSalesReturnApplication(finalReturn).Plan(Q(3m));   // the whole remaining quantity: a final return
+        Assert.False(r.Accepted); Assert.Null(r.Plan); Assert.Equal(SalesReturnProportionalPlan.CostNotProvable, r.RefusalCode);
+        var proven = new Facts { Original = new(Doc, 1, Cust, "USD", true, 3m, 0m, false), Snapshot = new(100m, 10m, 5m), Returned = new(0m, 0m, 0m) };
+        var p = new MasterSalesReturnApplication(proven).Plan(Q(3m));
+        Assert.True(p.Accepted); Assert.True(p.Plan!.IsFinalReturn); Assert.Equal(new SalesReturnAmounts(100m, 10m, 5m), p.Plan.Amounts);   // the control: only a PROVEN zero reaches the plan
+        var tracked = new Facts { Original = new(Doc, 1, Cust, "USD", true, 1m, 0m, true), Returned = null, Delivered = [new(null, "S1", 1m, 0m)], Serials = [new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), null)] };
+        Assert.True(new MasterSalesReturnApplication(new Facts { Original = tracked.Original, Delivered = tracked.Delivered, Serials = tracked.Serials }).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).Accepted);   // control: same facts with a proven zero are accepted
+        Assert.Equal(SalesReturnProportionalPlan.CostNotProvable, new MasterSalesReturnApplication(tracked).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).RefusalCode);
+    }
+
     [Fact]
     public void The_quantity_rules_keep_precedence_over_the_cost_provenance_refusal_when_amounts_are_unknown()
     {

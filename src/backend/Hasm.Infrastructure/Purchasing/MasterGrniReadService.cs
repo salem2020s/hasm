@@ -43,7 +43,9 @@ public sealed record GrniOpenItemsReport(GrniOpenItemPage Page, GrniCloseVerdict
 
 /// <summary>
 /// M-PUR-04: application read service over the B2 <see cref="GrniOpenItemQuery"/> and <see cref="GrniCloseProbe"/>. The register is built ONCE from one fact read, then (1) the reconciliation identity and pending-entry probe run over the COMPANY register
-/// (the identity is a company-level fact: it is never narrowed by a caller's supplier scope, so a scoped user cannot see a "holds" that the whole ledger would refuse), and (2) the open items are scoped to the permitted suppliers BEFORE totals and paging.
+/// (the identity is a company-level fact: it is never narrowed by a caller's supplier scope), and (2) the open items are scoped to the permitted suppliers BEFORE totals and paging.
+/// The company-wide close verdict (identity, pending entries, "holds" and its codes) is returned ONLY to an independently authorized all-suppliers caller (review N4/R-N4): a supplier-scoped caller receives NO company verdict at all
+/// (<see cref="GrniOpenItemsReport.Close"/> null, <see cref="GrniOpenItemsReport.CloseDisclosed"/> false), so a scoped user cannot see a "holds" that depends on other suppliers' data.
 /// Broken identity and pending entries are reported with their stable codes, never hidden. It checks nothing for period close and activates nothing. Not permitted = Forbidden; a supplier outside the scope is indistinguishable from an empty result.
 /// </summary>
 public sealed class MasterGrniReadService(IGrniReadSource source, string baseCurrency)

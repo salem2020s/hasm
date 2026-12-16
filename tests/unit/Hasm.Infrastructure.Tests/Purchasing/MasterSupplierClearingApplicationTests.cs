@@ -88,6 +88,32 @@ public class MasterSupplierClearingApplicationTests
         Assert.Empty(reg.Rows);
     }
 
+    private sealed class FlippingTaxFacts(IClearingFactsReader inner) : IClearingFactsReader, IClearingTaxFactsStatus
+    {
+        public bool Known = true;
+        public bool ExpectedTaxKnown => Known;
+        public IReadOnlyList<ReceiptLineFacts> ReadReceiptFacts(IReadOnlyCollection<(Guid ReceiptDocumentId, int LineNo)> keys) => inner.ReadReceiptFacts(keys);
+        public IReadOnlyList<ReceiptRecognitionFact> ReadReceiptRecognition(IReadOnlyCollection<Guid> ids) => inner.ReadReceiptRecognition(ids);
+    }
+
+    /// <summary>Review L3 (PROBE-N1): wrapping a reader that reports unknown tax in EstablishedTaxFacts is refused; the wrapper can no longer launder an unknown-tax reader into an accepted zero-tax plan.</summary>
+    [Fact]
+    public void Wrapping_an_unknown_tax_reader_in_EstablishedTaxFacts_is_refused()
+    {
+        var reg = Reg(out var doc);
+        Assert.Throws<ArgumentException>(() => new EstablishedTaxFacts(new UnknownTaxFacts(reg)));
+        Assert.Throws<ArgumentNullException>(() => new EstablishedTaxFacts(null!));
+        // a wrapper around a wrapper stays established, a reader that reports KNOWN tax is accepted, a plain reader is established only by the explicit wrapping
+        Assert.True(new EstablishedTaxFacts(new EstablishedTaxFacts(reg)).ExpectedTaxKnown);
+        Assert.True(new EstablishedTaxFacts(new FlippingTaxFacts(reg)).ExpectedTaxKnown);
+        Assert.True(new MasterSupplierClearingApplication(new EstablishedTaxFacts(new PlainDecorator(reg)), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).Accepted);
+        Assert.False(new MasterSupplierClearingApplication(new PlainDecorator(reg), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).Accepted);
+        // the status is re-read: an inner reader that later reports unknown makes the wrapper unknown and the plan is refused
+        var flip = new FlippingTaxFacts(reg); var wrapped = new EstablishedTaxFacts(flip); flip.Known = false;
+        Assert.False(wrapped.ExpectedTaxKnown);
+        Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, new MasterSupplierClearingApplication(wrapped, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m)).RefusalCode);
+    }
+
     [Fact]
     public void Missing_tax_evidence_is_refused()
     {

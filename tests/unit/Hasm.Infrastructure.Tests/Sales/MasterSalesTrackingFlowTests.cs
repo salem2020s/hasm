@@ -59,8 +59,8 @@ public class MasterSalesTrackingFlowTests
     }
 
     /// <summary>
-    /// Review B3 (EQUIVALENT MUTANT, documented): removing the item filter in ValidateTrackedDeliveryAsync does not change any outcome, because the B1 planner matches every lot and serial fact on (ItemId, code)
-    /// (SalesTrackedLinePlanner: lots.FirstOrDefault(f => f.ItemId == line.ItemId and same lot code), likewise serials), so a foreign-item fact can never satisfy a line. This test pins that invariant end to end; the filter stays as defence in depth.
+    /// Review B3 / L1 (NON-EQUIVALENT mutant, fail-closed only): the planner itself matches facts on (ItemId, code), so a foreign-item fact can never satisfy a line; but the ambiguity guard runs AFTER the item filter,
+    /// so without the filter two duplicate foreign-item facts would turn an otherwise valid request into a refusal (see the pin test below). The filter is therefore kept and pinned.
     /// A lot fact of a FOREIGN item that shares the requested lot code must never satisfy the line (neither as a lot nor as extra quantity).
     /// </summary>
     [Fact]
@@ -71,6 +71,30 @@ public class MasterSalesTrackingFlowTests
         Assert.Equal(SalesTrackedRefusal.LotNotFound, (await Run([line], [new(foreign, "L1", null, 100m)], [])).RefusalCode);                          // only the foreign lot exists
         Assert.Equal(SalesTrackedRefusal.LotQuantityInsufficient, (await Run([line], [new(Item, "L1", null, 2m), new(foreign, "L1", null, 100m)], [])).RefusalCode);   // foreign quantity is not added
         Assert.True((await Run([line], [new(foreign, "L1", null, 100m), new(Item, "L1", null, 8m)], [])).Accepted);                                       // the real one still works, in either order
+    }
+
+    /// <summary>L1 pin (PROBE-B3): duplicate facts of a FOREIGN item with the same lot code are discarded by the item filter BEFORE the ambiguity guard, so the line of the requested item is accepted. Without the filter this refuses as ambiguous.</summary>
+    [Fact]
+    public async Task Duplicate_foreign_item_facts_are_filtered_before_the_ambiguity_guard_and_do_not_refuse_the_real_line()
+    {
+        var foreign = Guid.NewGuid();
+        var line = new SalesTrackedLine(1, Item, true, 5m, [new("L1", null, 5m)]);
+        var r = await Run([line], [new(foreign, "L1", null, 100m), new(foreign, "L1", null, 100m), new(Item, "L1", null, 8m)], []);
+        Assert.True(r.Accepted, r.RefusalCode);
+        Assert.Equal("L1", Assert.Single(r.Plan!.Movements).Lot);
+    }
+
+    /// <summary>L2 (mutant M7): the ambiguity key is (ItemId, LotCode). Two requested items that share a lot code, each with exactly ONE fact, are accepted; a key degraded to LotCode would refuse them.</summary>
+    [Fact]
+    public async Task Two_requested_items_sharing_a_lot_code_with_one_fact_each_are_accepted()
+    {
+        var itemB = Guid.NewGuid();
+        var lines = new[] { new SalesTrackedLine(1, Item, true, 2m, [new("L1", null, 2m)]), new SalesTrackedLine(2, itemB, true, 3m, [new("L1", null, 3m)]) };
+        var r = await Run(lines, [new(Item, "L1", null, 8m), new(itemB, "L1", null, 8m)], []);
+        Assert.True(r.Accepted, r.RefusalCode);
+        Assert.Equal(2, r.Plan!.Movements.Count);
+        // and the same item twice is still ambiguous
+        Assert.Equal(SalesWorkflowRefusal.TrackingFactsAmbiguous, (await Run(lines, [new(Item, "L1", null, 8m), new(Item, "L1", null, 8m), new(itemB, "L1", null, 8m)], [])).RefusalCode);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public class SalesTaxFailClosedTests
     {
         public SalesReturnOriginal? ReadOriginal(Guid c, Guid d, int n) => new(Doc, 1, Cust, "USD", true, 10m, 0m, tracked);
         public SalesReturnAmounts? ReadOriginalSnapshot(Guid c, Guid d, int n) => snapshot;
-        public SalesReturnAmounts ReadAlreadyReturned(Guid c, Guid d, int n) => new(0m, 0m, 0m);
+        public SalesReturnAmounts? ReadAlreadyReturned(Guid c, Guid d, int n) => new(0m, 0m, 0m);   // a PROVEN zero (O1: the port is nullable; null = earlier returns cannot be read)
         public Guid ReadItemId(Guid c, Guid d, int n) => Guid.NewGuid();
         public IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid c, Guid d, int n) => [];
         public IReadOnlyList<SalesSerialFact> ReadSerials(Guid c, Guid i) => [];

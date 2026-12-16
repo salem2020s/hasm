@@ -17,13 +17,25 @@ public interface IClearingTaxFactsStatus
 
 /// <summary>
 /// The EXPLICIT establishment that the wrapped reader's expected-tax facts are authoritative (review N1). Expected tax is unknown unless a reader says so: a plain <see cref="IClearingFactsReader"/> (including a decorator around an
-/// unknown-tax reader) is never treated as known. Compose this only around a reader whose receipt rows really carry the authoritative tax; it must never wrap an unknown-tax reader (such as the SQL reader today).
+/// unknown-tax reader) is never treated as known. Compose this only around a reader whose receipt rows really carry the authoritative tax.
+/// Review L3: wrapping a reader that itself reports <c>ExpectedTaxKnown == false</c> (such as the SQL reader today) is REFUSED at construction, so an unknown-tax reader can never be turned into an accepted zero-tax plan by wrapping it.
 /// </summary>
-public sealed class EstablishedTaxFacts(IClearingFactsReader inner) : IClearingFactsReader, IClearingTaxFactsStatus
+public sealed class EstablishedTaxFacts : IClearingFactsReader, IClearingTaxFactsStatus
 {
-    public bool ExpectedTaxKnown => true;
-    public IReadOnlyList<ReceiptLineFacts> ReadReceiptFacts(IReadOnlyCollection<(Guid ReceiptDocumentId, int LineNo)> keys) => inner.ReadReceiptFacts(keys);
-    public IReadOnlyList<ReceiptRecognitionFact> ReadReceiptRecognition(IReadOnlyCollection<Guid> ids) => inner.ReadReceiptRecognition(ids);
+    private readonly IClearingFactsReader _inner;
+
+    public EstablishedTaxFacts(IClearingFactsReader inner)
+    {
+        ArgumentNullException.ThrowIfNull(inner);
+        if (inner is IClearingTaxFactsStatus { ExpectedTaxKnown: false })
+            throw new ArgumentException("a facts reader that reports its expected tax as unknown cannot be established as authoritative", nameof(inner));
+        _inner = inner;
+    }
+
+    /// <summary>True only while the wrapped reader does not report unknown tax (re-checked on every read of the status).</summary>
+    public bool ExpectedTaxKnown => _inner is not IClearingTaxFactsStatus { ExpectedTaxKnown: false };
+    public IReadOnlyList<ReceiptLineFacts> ReadReceiptFacts(IReadOnlyCollection<(Guid ReceiptDocumentId, int LineNo)> keys) => _inner.ReadReceiptFacts(keys);
+    public IReadOnlyList<ReceiptRecognitionFact> ReadReceiptRecognition(IReadOnlyCollection<Guid> ids) => _inner.ReadReceiptRecognition(ids);
 }
 
 /// <summary>
