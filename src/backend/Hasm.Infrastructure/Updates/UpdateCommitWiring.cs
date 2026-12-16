@@ -141,14 +141,16 @@ public static class UpdateCommitWiring
     public static async Task<(UpdateCommitPorts? Ports, string? RefusalCode)> TryBuildAsync(string stateDirectory, string? installedTrustFile, IUpdateAuditWriter? audit, string operatorLogin)
     {
         try { return (Build(stateDirectory, installedTrustFile, audit), null); }
-        catch (UpdatePackageException ex)
+        catch (Exception ex) when (ex is UpdatePackageException or UpdateApplyException or UpdateJournalException)
         {
+            // R2: the same audited refusal for a missing trust configuration, an empty or unreadable journal and a corrupt journal; the code is the exception's fixed code, never a message or a path
+            var code = ex switch { UpdatePackageException p => p.Code, UpdateApplyException a => a.Code, UpdateJournalException j => j.Code, _ => "update_commit_refused" };
             if (audit is not null)
             {
-                try { await audit.WriteAsync(UpdateAuditEvents.UpdateRefused, $"command=update-commit;by={operatorLogin};code={ex.Code}", CancellationToken.None); }
+                try { await audit.WriteAsync(UpdateAuditEvents.UpdateRefused, $"command=update-commit;by={operatorLogin};code={code}", CancellationToken.None); }
                 catch (Exception) { /* the refusal still stands; the operator sees the code */ }
             }
-            return (null, ex.Code);
+            return (null, code);
         }
     }
 }

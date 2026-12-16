@@ -173,6 +173,22 @@ public sealed class UpdateReviewFixTests : IDisposable
         Assert.Contains("(;build=[0-9a-f]{64})?$", File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Updates", "UpdateFileSteps.cs")));
     }
 
+    [Fact]
+    public async Task R2_a_missing_trust_configuration_and_an_empty_journal_are_the_same_audited_refusals_with_their_fixed_codes()
+    {
+        var state = Path.Combine(dir, "r2"); Directory.CreateDirectory(state);
+        var audit = new RecordingAudit();
+        var (p1, c1) = await UpdateCommitWiring.TryBuildAsync(state, null, audit, "admin");
+        Assert.Null(p1); Assert.Equal("trust_file_not_configured", c1);
+        var tf = Path.Combine(dir, "r2-trust.json");
+        var (kid, _, pem) = UpdateSigningKeys.Generate();
+        File.WriteAllBytes(tf, UpdateCandidateTrustFile.Serialize(new UpdateManifestTrust(1, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)])));
+        var (p2, c2) = await UpdateCommitWiring.TryBuildAsync(state, tf, audit, "admin");
+        Assert.Null(p2); Assert.Equal("update_journal_empty", c2);
+        Assert.Equal(2, audit.Events.Count);
+        Assert.All(audit.Events, e => { Assert.Equal(UpdateAuditEvents.UpdateRefused, e.Type); Assert.StartsWith("command=update-commit;by=admin;code=", e.Detail); Assert.DoesNotContain(dir, e.Detail); });
+    }
+
     private sealed class RecordingAudit : IUpdateAuditWriter
     {
         public List<(short Type, string Detail)> Events { get; } = [];
