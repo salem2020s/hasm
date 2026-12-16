@@ -222,7 +222,7 @@ public class ReceivableCreditLimitCheckTests
     }
 
     [Fact]
-    public void Refuse_is_named_only_in_the_receivables_policy_files_and_the_check_is_wired_nowhere()
+    public void Refuse_is_named_only_in_the_receivables_policy_files_and_the_check_is_wired_only_in_the_warn_only_finance_composition()
     {
         var root = AppContext.BaseDirectory; while (root is not null && !Directory.Exists(Path.Combine(root, "src", "backend"))) root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
@@ -231,6 +231,8 @@ public class ReceivableCreditLimitCheckTests
         {
             var text = File.ReadAllText(file); var name = Path.GetFileName(file);
             if (text.Contains("CreditLimitPolicy.Refuse")) Assert.Contains(name, allowed);
+            // CLOUD-NIGHT-FIN (FIN-03): the ONE sanctioned composition is the lead-assigned FinanceCompositionSetup.cs, and it composes the WARN-ONLY policy (Q-R6) with the null warning sink; any other wiring still fails
+            if (name == "FinanceCompositionSetup.cs") { Assert.Contains("CreditLimitPolicy.WarnOnly", text); Assert.Contains("NullCreditLimitWarningSink.Instance", text); Assert.DoesNotContain("CreditLimitPolicy.Refuse", text); continue; }
             if (!file.Contains($"{Path.DirectorySeparatorChar}Receivables{Path.DirectorySeparatorChar}") && text.Contains("ReceivableCreditLimitCheck")) Assert.Fail($"{name} wires the credit-limit enforcement");
         }
     }

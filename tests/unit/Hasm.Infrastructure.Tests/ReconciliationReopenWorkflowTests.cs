@@ -25,7 +25,14 @@ public class ReconciliationReopenWorkflowTests
         public void ExpireStale(Guid id, DateTimeOffset now) { foreach (var r in Rs.Values.Where(r => r.SessionId == id && r.Status is ReopenRequestStatus.Pending or ReopenRequestStatus.Approved && r.ExpiresAtUtc <= now).ToList()) Rs[r.Id] = r with { Status = ReopenRequestStatus.Expired }; }
         public bool TryInsert(ReopenRequest r) { if (HasLiveRequest(r.SessionId, DateTimeOffset.MinValue)) return false; Rs[r.Id] = r; return true; }
         public bool TryTransition(Guid id, ReopenRequestStatus expected, ReopenRequest u) { if (!Rs.TryGetValue(id, out var c) || c.Status != expected) return false; Rs[id] = u; return true; }
-        public Guid CreateSuccessorSession(Guid id) { Successors++; return Guid.NewGuid(); }
+        public bool FailNextExecute;
+        public Guid? TryExecute(Guid requestId, Guid sessionId)
+        {
+            if (FailNextExecute) { FailNextExecute = false; return null; }
+            if (!Rs.TryGetValue(requestId, out var c) || c.Status != ReopenRequestStatus.Approved) return null;
+            if (HasExecutedRequest(sessionId)) return null;   // port contract (review L-3): per SESSION, a closed session is superseded once
+            Successors++; var s = Guid.NewGuid(); Rs[requestId] = c with { Status = ReopenRequestStatus.Executed, SuccessorSessionId = s }; return s;
+        }
         public void Append(ReconciliationAuditEntry e) => Log.Add(e);
         public bool TouchesFinalClosedPeriod(Guid id) => Final;
     }
@@ -35,6 +42,17 @@ public class ReconciliationReopenWorkflowTests
 
     private static readonly DateTimeOffset T0 = new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
     private static ReconciliationReopenWorkflow Wf(Port p, bool gate = true) => new(p, p, () => p.Now, gate);
+
+    [Fact] public void TryExecute_also_refuses_a_session_that_already_has_an_executed_request()
+    {
+        var p = new Port(); var session = Guid.NewGuid();
+        var executed = new ReopenRequest(Guid.NewGuid(), session, "h", Guid.NewGuid(), "r", T0, T0.AddDays(1), ReopenRequestStatus.Executed, SuccessorSessionId: Guid.NewGuid());
+        var approved = executed with { Id = Guid.NewGuid(), Status = ReopenRequestStatus.Approved, SuccessorSessionId = null };
+        p.Rs[executed.Id] = executed; p.Rs[approved.Id] = approved;
+        Assert.Null(p.TryExecute(approved.Id, session));
+        Assert.Equal(0, p.Successors);
+        Assert.Equal(ReopenRequestStatus.Approved, p.Rs[approved.Id].Status);
+    }
 
     [Fact] public void Seal_is_deterministic_and_order_independent()
     {
@@ -203,5 +221,33 @@ public class ReconciliationReopenWorkflowTests
         Assert.True(c.Ok);                                               // it is live: cancel it, then a further request is still allowed
         Assert.True(w.Cancel(A, Req, c.Request!.Id, "withdrawn").Ok);
         Assert.True(w.Request(A, Req, S, Reason).Ok);
+    }
+
+    [Fact] public void Fin14_execute_refuses_a_session_that_another_request_already_superseded_and_creates_nothing()
+    {
+        var p = new Port(); var w = Wf(p);
+        var r = w.Request(A, Req, S, Reason).Request!;
+        Assert.True(w.Decide(B, Appr, r.Id, true, "ok").Ok);
+        // defence in depth: a second APPROVED request of the same session (impossible through Request, forced here) next to an Executed one
+        var other = new ReopenRequest(Guid.NewGuid(), S, r.SealHash, A, Reason, T0, T0.AddHours(72), ReopenRequestStatus.Executed, B, "x", Guid.NewGuid());
+        p.Rs[other.Id] = other;
+        var res = w.Execute(A, Req, r.Id);
+        Assert.False(res.Ok); Assert.Equal("session_superseded", res.Error);
+        Assert.Equal(0, p.Successors);
+        Assert.Equal(ReopenRequestStatus.Approved, p.Rs[r.Id].Status);
+        Assert.Contains(p.Log, e => e.Event == "reopen_refused" && e.Detail == "session_superseded");
+    }
+
+    [Fact] public void Fin14_a_lost_race_at_execution_creates_no_orphan_successor_and_a_retry_creates_exactly_one()
+    {
+        var p = new Port(); var w = Wf(p);
+        var r = w.Request(A, Req, S, Reason).Request!;
+        Assert.True(w.Decide(B, Appr, r.Id, true, "ok").Ok);
+        p.FailNextExecute = true;
+        Assert.Equal("request_not_approved", w.Execute(A, Req, r.Id).Error);
+        Assert.Equal(0, p.Successors);
+        Assert.True(w.Execute(A, Req, r.Id).Ok);
+        Assert.Equal(1, p.Successors);
+        Assert.DoesNotContain(p.Log.Where(e => e.Event == "reopen_executed").Skip(1), _ => true);
     }
 }

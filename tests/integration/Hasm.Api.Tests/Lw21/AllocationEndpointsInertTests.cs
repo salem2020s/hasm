@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Hasm.Api.Tests.Lw21;
 
-/// <summary>LW-M21 M-D: the allocation write endpoints are inert (unmapped), the gate is closed by default and the route set is exactly the documented four.</summary>
+/// <summary>LW-M21 M-D: the allocation write endpoints are mapped by Program.cs but stay closed (501), the gate is closed by default and the route set is exactly the documented four.</summary>
 public sealed class AllocationEndpointsInertTests
 {
     private static string Repo()
@@ -15,11 +15,14 @@ public sealed class AllocationEndpointsInertTests
     }
 
     [Fact]
-    public void Program_does_not_map_or_register_the_allocation_write_endpoints()
+    public void Program_maps_and_registers_the_allocation_write_endpoints_only_with_the_closed_gate()
     {
+        // CLOUD-NIGHT-FIN (FIN-02): wired by the lead's integration slot, fail closed: every route answers 501 allocation_writes_not_enabled while the gate is closed (pinned by FinanceWiringTests and the PostgreSQL FinanceWiringEndpointTests)
         var program = File.ReadAllText(Path.Combine(Repo(), "src", "backend", "Hasm.Api", "Program.cs"));
-        Assert.DoesNotContain("MapAllocationEndpoints", program);
-        Assert.DoesNotContain("AddHasmAllocationWrites", program);
+        Assert.Contains("MapAllocationEndpoints", program);
+        Assert.Contains("AddHasmAllocationWrites", program);
+        Assert.DoesNotContain("FixedAllocationWriteGate", program);
+        Assert.DoesNotContain("FixedAllocationApprovalAuthority", program);
     }
 
     [Fact]

@@ -40,7 +40,13 @@ public sealed class V3BankReopenWorkflowResidualTests
             if (!Rs.TryGetValue(id, out var c) || c.Status != expected) return false;
             Rs[id] = u; return true;
         }
-        public Guid CreateSuccessorSession(Guid id) { Successors++; return Guid.NewGuid(); }
+        public bool FailNextExecute;
+        public Guid? TryExecute(Guid requestId, Guid sessionId)
+        {
+            if (FailNextExecute) { FailNextExecute = false; return null; }
+            if (!Rs.TryGetValue(requestId, out var c) || c.Status != ReopenRequestStatus.Approved) return null;
+            Successors++; var s = Guid.NewGuid(); Rs[requestId] = c with { Status = ReopenRequestStatus.Executed, SuccessorSessionId = s }; return s;
+        }
         public void Append(ReconciliationAuditEntry e) => Log.Add(e);
         public bool TouchesFinalClosedPeriod(Guid id) => false;
     }
@@ -109,12 +115,15 @@ public sealed class V3BankReopenWorkflowResidualTests
         var p = new Port(); var w = Wf(p);
         var r = w.Request(A, Req, S, Reason).Request!;
         w.Decide(B, Appr, r.Id, true, "ok");
-        p.FailNextTransition = true;
+        p.FailNextExecute = true;
         Assert.Equal("request_not_approved", w.Execute(A, Req, r.Id).Error);
+        Assert.Equal(0, p.Successors);   // FIN-14: a lost race creates NO orphan successor
         Assert.Equal(ReopenRequestStatus.Approved, p.Rs[r.Id].Status);
         Assert.DoesNotContain(p.Log, e => e.Event == "reopen_executed");   // no success audit for a lost race
         Assert.True(w.Execute(A, Req, r.Id).Ok);
+        Assert.Equal(1, p.Successors);
         Assert.Equal("request_not_approved", w.Execute(A, Req, r.Id).Error);
+        Assert.Equal(1, p.Successors);   // the second execution creates nothing
     }
 
     [Fact]

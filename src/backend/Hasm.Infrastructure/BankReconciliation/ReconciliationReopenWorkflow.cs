@@ -63,7 +63,11 @@ public interface IReconciliationReopenPort
     bool TryInsert(ReopenRequest r);
     /// <summary>Atomic compare-and-set of the status: applies <paramref name="updated"/> only when the stored status still equals <paramref name="expected"/>; false means another actor won the race.</summary>
     bool TryTransition(Guid requestId, ReopenRequestStatus expected, ReopenRequest updated);
-    Guid CreateSuccessorSession(Guid closedSessionId);
+    /// <summary>
+    /// ATOMIC execution (FIN-14): in ONE transaction compare-and-set the request Approved to Executed AND create the successor session (seeded with the closed session's active matches as proposals only), linking both; returns the successor id.
+    /// Null means another actor won the race, the request is no longer Approved, OR the session already has an Executed request (the contract is per SESSION, not only per request: a closed session is superseded once, so the durable implementation must also refuse then, e.g. a unique constraint on the executed session; the pre-check HasExecutedRequest is not atomic): NOTHING was created (a lost race must never leave an orphan successor). The closed session row is never updated.
+    /// </summary>
+    Guid? TryExecute(Guid requestId, Guid closedSessionId);
     void Append(ReconciliationAuditEntry e);
 }
 
@@ -155,9 +159,9 @@ public sealed class ReconciliationReopenWorkflow(IReconciliationReopenPort port,
         if (evidence is null || !string.Equals(port.GetStoredSeal(req.SessionId), req.SealHash, StringComparison.Ordinal) || !string.Equals(ReconciliationEvidenceSeal.Compute(evidence), req.SealHash, StringComparison.Ordinal))
         { Audit("reopen_integrity_refused", req.SessionId, actor, "seal_mismatch"); return Refuse("evidence_seal_mismatch"); }
         if (periods.TouchesFinalClosedPeriod(req.SessionId)) { Audit("reopen_refused", req.SessionId, actor, "final_closed_period"); return Refuse("period_final_closed"); }
-        var successor = port.CreateSuccessorSession(req.SessionId);
+        if (port.HasExecutedRequest(req.SessionId)) { Audit("reopen_refused", req.SessionId, actor, "session_superseded"); return Refuse("session_superseded"); }
+        if (port.TryExecute(req.Id, req.SessionId) is not { } successor) return Refuse("request_not_approved");   // lost race: nothing was created
         var done = req with { Status = ReopenRequestStatus.Executed, SuccessorSessionId = successor };
-        if (!port.TryTransition(req.Id, ReopenRequestStatus.Approved, done)) return Refuse("request_not_approved");
         Audit("reopen_executed", req.SessionId, actor, $"request={req.Id:D};successor={successor:D}");
         return new(true, null, done);
     }
