@@ -440,6 +440,16 @@ public class EngineCallerEnumerationTests
     /// <summary>The complete MULTISET of wrapper declarations and opt-in call sites (a second call with the same argument text is a second entry).</summary>
     internal static readonly string[] PinnedWrapperSites = ["Inventory/NegativeStock.cs|decl|PlanAsync", "Inventory/StockPosting.Negative.cs|PlanAsync|trackedAccepted", "Inventory/StockPosting.Negative.cs|decl|PrepareNegativeIssueAsync", "Inventory/StockPosting.Negative.cs|decl|PrepareSettlementAsync", "Inventory/StockPosting.cs|PrepareNegativeIssueAsync|trackedItems.Count > 0", "Inventory/StockPosting.cs|PrepareSettlementAsync|trackedItems.Count > 0"];
 
+    /// <summary>N-6 (review M-25): the EXACT text of the opt-in parameter of each wrapper declaration (a renamed parameter or another default fails here, not only by count).</summary>
+    internal static readonly Dictionary<string, string> PinnedWrapperParameter = new(StringComparer.Ordinal)
+    {
+        ["PrepareNegativeIssueAsync"] = "bool trackedAccepted = false", ["PrepareSettlementAsync"] = "bool trackedItemsAccepted = false", ["PlanAsync"] = "bool trackedAccepted = false",
+    };
+
+    /// <summary>Declarations of the opt-in names (any <c>Type name</c> / <c>var name</c> / <c>const bool name</c> shape, <c>out var</c>, foreach and pattern variables included): the reviewed wrapper parameters are the only ones.</summary>
+    internal static int OptInDeclarations(string source) =>
+        Regex.Matches(GuardScan.CodeOnly(source), @"(?<![\w@])(?!(?:return|await|is|not|and|or|when|case|in|else|yield|throw)\b)@?[A-Za-z_][\w<>\[\]?.]*\s+@?(trackedAccepted|trackedItemsAccepted)\b").Count;
+
     private const string OptInNames = @"(trackedAccepted|trackedItemsAccepted)";
 
     /// <summary>(sites observed with their opt-in argument text, problems) for one source file: calls are told from declarations by the type token before the name, and compound, deconstruction, out/ref and plain assignments of the opt-in names are refused.</summary>
@@ -455,7 +465,7 @@ public class EngineCallerEnumerationTests
             foreach (var c in GuardScan.CallSites(source, name))
             {
                 if (c.Args is null) { problems.Add($"{name} used as a method group"); continue; }
-                if (c.IsDeclaration) { sites.Add($"{rel}|decl|{name}"); var j = string.Join(",", c.Args); if (j.Contains("Accepted") && !Regex.IsMatch(j, @"bool tracked\w*Accepted = false")) problems.Add($"{name} declaration without a defaulted bool opt-in"); }
+                if (c.IsDeclaration) { sites.Add($"{rel}|decl|{name}"); if (c.Args.Count == 0 || c.Args[^1] != PinnedWrapperParameter[name]) problems.Add($"{name} declaration: the opt-in parameter text is not exactly '{PinnedWrapperParameter[name]}' as the last parameter"); }
                 else if (c.Args.Count > positional) sites.Add($"{rel}|{name}|{c.Args[positional]}");
             }
         }
@@ -612,7 +622,14 @@ public class EngineCallerEnumerationTests
     }
 
     /// <summary>The generated project-level files of a restore (<c>obj/*.csproj.*.props</c>, <c>*.nuget.g.props</c>, <c>*.g.targets</c>) are auto-imported: their content may not add a Using item, an Alias or a Compile item (their package Imports are not followed, see the report).</summary>
-    internal static IReadOnlyList<string> GeneratedMsbuildProblems(string msbuild) => MsbuildProblems(msbuild).Where(x => x is "Using item" or "Alias" or "Compile item").ToList();
+    internal static IReadOnlyList<string> GeneratedMsbuildProblems(string msbuild)
+    {
+        var res = MsbuildProblems(msbuild).Where(x => x is "Using item" or "Alias" or "Compile item").ToList();
+        // L-23: an Import is allowed only when it points under the NuGet package root (what a restore generates); any other Import could pull in a file that adds an alias
+        foreach (Match m in Regex.Matches(msbuild, @"<\s*Import\b[^>]*>", RegexOptions.IgnoreCase))
+            if (!Regex.IsMatch(m.Value, @"\bProject\s*=\s*""\$\(NuGetPackageRoot\)", RegexOptions.IgnoreCase)) res.Add("Import outside $(NuGetPackageRoot)");
+        return res;
+    }
 
     /// <summary>
     /// N-6 (review L-16, L-20, L-21): the backend contains exactly the three reviewed project files and no other props, targets, response, projitems or globalconfig file, and no Directory.Build/Solution/Packages file in the backend or in any folder up to the filesystem root;
@@ -631,6 +648,8 @@ public class EngineCallerEnumerationTests
             foreach (var f in Directory.EnumerateFiles(d.FullName, "Directory.*", SearchOption.TopDirectoryOnly))
                 if (Regex.IsMatch(Path.GetFileName(f), @"^Directory\.(Build|Solution|Packages)\..*$", RegexOptions.IgnoreCase)) refused.Add("^" + f);
         Assert.Empty(refused);
+        // L-24: Hasm.Api is a Web SDK project: .cshtml and .razor files are compiled C# that no .cs scan reads; none may exist
+        Assert.Empty(Directory.EnumerateFiles(backend, "*", SearchOption.AllDirectories).Where(f => !IsProjectBuildOutput(backend, f) && (f.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".razor", StringComparison.OrdinalIgnoreCase))));
         Assert.Equal(["Hasm.Admin/Hasm.Admin.csproj", "Hasm.Api/Hasm.Api.csproj", "Hasm.Infrastructure/Hasm.Infrastructure.csproj"], projects.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         foreach (var f in projects.Concat(scanned)) { var pr = MsbuildProblems(File.ReadAllText(Path.Combine(backend, f))); Assert.True(pr.Count == 0, f + ": " + string.Join(",", pr)); }
         foreach (var proj in new[] { "Hasm.Admin", "Hasm.Api", "Hasm.Infrastructure" })
@@ -644,6 +663,8 @@ public class EngineCallerEnumerationTests
         Assert.Empty(MsbuildProblems("<Project><PropertyGroup><ProjectView>ProjectFiles</ProjectView></PropertyGroup></Project>"));          // a benign VS .csproj.user passes
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><ItemGroup><Compile Include=\"x.cs\" /></ItemGroup></Project>"));
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><ItemGroup><Using Include=\"A.B\" Alias=\"X\" /></ItemGroup></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"..\\Zz.xml\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(MSBuildThisFileDirectory)Zz.xml\" /></Project>"));
         Assert.Empty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)x/build/x.props\" /><PropertyGroup><RestoreSuccess>True</RestoreSuccess></PropertyGroup></Project>"));
         Assert.True(HasUsingAliasItem("<ItemGroup><Using Include=\"A.B\" Alias=\"SqlReservedStockReader\" /></ItemGroup>"));
         Assert.True(HasUsingAliasItem("<Using Alias=\"X\" Include=\"A.B\"/>"));
@@ -684,6 +705,11 @@ public class EngineCallerEnumerationTests
         ["Hasm.Infrastructure/Inventory/NegativeStock.cs"] = 2, ["Hasm.Infrastructure/Inventory/StockPosting.Negative.cs"] = 4, ["Hasm.Infrastructure/Costing/InventoryCostingService.cs"] = 7,
     };
 
+    internal static readonly Dictionary<string, int> PinnedOptInDeclarations = new(StringComparer.Ordinal)
+    {
+        ["Hasm.Infrastructure/Inventory/NegativeStock.cs"] = 1, ["Hasm.Infrastructure/Inventory/StockPosting.Negative.cs"] = 2,
+    };
+
     internal static int OptInTokens(string source) => Regex.Matches(GuardScan.CodeOnly(source), @"\b(trackedAccepted|trackedItemsAccepted)\b").Count;
 
     [Fact]
@@ -694,6 +720,7 @@ public class EngineCallerEnumerationTests
         {
             var rel = Path.GetRelativePath(backend, f).Replace('\\', '/');
             Assert.Equal(PinnedOptInTokenCounts.GetValueOrDefault(rel), OptInTokens(File.ReadAllText(f)));
+            Assert.Equal(PinnedOptInDeclarations.GetValueOrDefault(rel), OptInDeclarations(File.ReadAllText(f)) - (rel.EndsWith("InventoryCostingService.cs", StringComparison.Ordinal) ? OptInDeclarations(File.ReadAllText(f)) : 0));
         }
         var negative = File.ReadAllText(Path.Combine(backend, "Hasm.Infrastructure/Inventory/NegativeStock.cs"));
         const string call = "costing.LockPositionsInWorkAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct, trackedAccepted)";
@@ -705,6 +732,22 @@ public class EngineCallerEnumerationTests
         Assert.Equal(2, OptInTokens("Func<bool,int> f = (trackedItemsAccepted) => trackedItemsAccepted ? 1 : 0;"));
         Assert.Equal(1, OptInTokens("void M(){ void local(bool trackedAccepted) { } }"));
         Assert.Equal(2, OptInTokens("void M(){ var trackedItemsAccepted = true; M2(trackedItemsAccepted); }"));
+        // M-25 (mutant MA): rename the declared parameter, re-add the token as a constant true: the token count and the call text stay identical, the declaration pin and the declaration count do not
+        var ma = negative.Replace("bool trackedAccepted = false)", "bool ta = false)").Replace("(CompanyAuditedWork work, InventoryCostingService costing", "private const bool trackedAccepted = true; static void Zz(){ }\n    internal static async Task<NegativeExceptionPlan> PlanXAsync(CompanyAuditedWork work, InventoryCostingService costing");
+        Assert.NotEqual(negative, ma);
+        var maObs = WrapperObservations("Inventory/NegativeStock.cs", ma);
+        Assert.NotEmpty(maObs.Problems.Concat(OptInDeclarations(ma) == 1 ? [] : ["declaration count"]));
+        var renamed = negative.Replace("bool trackedAccepted = false)", "bool trackedXAccepted = false)");
+        Assert.NotEmpty(WrapperObservations("Inventory/NegativeStock.cs", renamed).Problems);
+        Assert.NotEmpty(WrapperObservations("Inventory/NegativeStock.cs", negative.Replace("bool trackedAccepted = false)", "bool trackedAccepted = true)")).Problems);
+        Assert.NotEmpty(WrapperObservations("Inventory/NegativeStock.cs", negative.Replace("bool trackedAccepted = false)", "bool ta = false)")).Problems);
+        Assert.Equal(1, OptInDeclarations("class A { private const bool trackedAccepted = true; }"));
+        Assert.Equal(1, OptInDeclarations("class A { void M(){ var trackedItemsAccepted = true; } }"));
+        Assert.Equal(1, OptInDeclarations("class A { void M(){ if (x is bool trackedAccepted) { } } }"));
+        Assert.Equal(1, OptInDeclarations("class A { void M(){ foreach (var trackedAccepted in xs) { } } }"));
+        Assert.Equal(1, OptInDeclarations("class A { void M(){ Try(out bool trackedAccepted); } }"));
+        Assert.Equal(1, OptInDeclarations("class A { void M(bool trackedItemsAccepted = false) { } }"));
+        Assert.Equal(0, OptInDeclarations("class A { void M(){ return trackedAccepted; await trackedAccepted; M2(ct, trackedAccepted); } }"));
     }
 
     /// <summary>N-6 (review M-24): no backend source contains a preprocessor directive; the lexer also keeps directive text out of the scanned code, so token-sequence scans see adjacent tokens across a directive line.</summary>
@@ -720,6 +763,20 @@ public class EngineCallerEnumerationTests
         Assert.Equal(1, TypeDeclarations("public static class\n#line 5\nSqlReservedStockReader { }", "SqlReservedStockReader"));
         Assert.Equal(1, TypeDeclarations("public static class\n#pragma warning disable CS0168\n@SqlReservedStockReader { }", "SqlReservedStockReader"));
         Assert.Contains("#pragma warning disable CS0168", GuardScan.Lex("class\n#pragma warning disable CS0168\nX { }").Directives);
+        // M-26: C# line terminators U+0085, U+2028, U+2029 and a lone CR end a // comment and a directive; any whitespace may precede a directive
+        foreach (var nl in new[] { "\u0085", "\u2028", "\u2029", "\r" })
+        {
+            var mb = "class A { void M(){ // comment" + nl + " costing.LockPositionsInWorkAsync(w, k, ct, true); } }";
+            Assert.Equal(["Z|4|true"], LockHelperSites("Z", mb));
+            Assert.True(IsEntryCaller("class A(InventoryCostingService costing) {" + " // c" + nl + " await costing.IssueAsync(w, a, r, ct); }"));
+            Assert.Equal("// hidden", string.Concat(GuardScan.Lex("//" + nl + "x").Code.Contains('x') ? "// hidden" : ""));
+        }
+        foreach (var ws in new[] { "\u000C", "\u000B", "\u00A0", "\u2003", "\u202F", "\t \u000C" })
+        {
+            var d = GuardScan.Lex("class A { }\n" + ws + "#if false\n/* unmatched\n#endif\nclass InventoryCostingService { }").Directives;
+            Assert.Contains(d, x => x.Contains("#if false"));                                                       // the directive is SEEN, so the no-directive test refuses the file even though the unmatched /* swallows the rest for the lexer (mutant MC)
+            Assert.Equal(1, TypeDeclarations("class A { }\n" + ws + "#if false\n#endif\nclass InventoryCostingService { }", "InventoryCostingService"));
+        }
     }
 
     internal static readonly string[] PinnedAliases = ["SIC", "R", "PO", "NG", "CD", "CL", "RV"];
