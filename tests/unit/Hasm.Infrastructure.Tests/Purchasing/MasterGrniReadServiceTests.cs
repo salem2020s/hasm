@@ -9,7 +9,25 @@ public class MasterGrniReadServiceTests
     private static readonly Guid Co = Guid.NewGuid(), S1 = Guid.NewGuid(), S2 = Guid.NewGuid();
     private sealed class Src(GrniReadFacts f) : IGrniReadSource { public int Reads; public Task<GrniReadFacts> ReadAsync(Guid c, CancellationToken ct = default) { Reads++; return Task.FromResult(f); } }
     private static GrniReceiptLine L(Guid sup, decimal val, string cur = "USD") => new(Guid.NewGuid(), 1, sup, cur, 10m, val, 0m, 0m);
-    private static readonly GrniReadScope All = new(true, null);
+    private sealed class Authority(bool yes) : IGrniAllSuppliersAuthority { public Task<bool> MayReadAllSuppliersAsync(Guid a, Guid c, CancellationToken ct = default) => Task.FromResult(yes); }
+    private static readonly GrniReadScope All = GrniReadScope.AllSuppliersAsync(new Authority(true), Guid.NewGuid(), Co).GetAwaiter().GetResult();
+
+    [Fact]
+    public async Task Absent_empty_and_unauthorized_all_supplier_scopes_read_nothing_and_a_caller_cannot_assert_unrestricted_access()
+    {
+        var src = new Src(new([L(S1, 100m)], 100m, 0));
+        var svc = new MasterGrniReadService(src, "USD");
+        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, null!, null, 0, 10)).Status);                       // absent scope
+        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, GrniReadScope.None, null, 0, 10)).Status);          // explicit none
+        var denied = await GrniReadScope.AllSuppliersAsync(new Authority(false), Guid.NewGuid(), Co);
+        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, denied, null, 0, 10)).Status);                      // authority refuses
+        var anon = await GrniReadScope.AllSuppliersAsync(new Authority(true), Guid.Empty, Co);
+        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, anon, null, 0, 10)).Status);                        // no actor
+        Assert.Equal(0, src.Reads);
+        var none = (await svc.OpenItemsAsync(Co, GrniReadScope.Only([]), null, 0, 10)).Value!;                                  // permitted, empty set: nothing visible
+        Assert.Equal(0, none.Page.Total);
+        Assert.Equal(1, (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!.Page.Total);
+    }
 
     [Fact]
     public async Task Open_sum_reconciles_to_the_supplied_ledger_balance()
@@ -32,8 +50,8 @@ public class MasterGrniReadServiceTests
     {
         var src = new Src(new([L(S1, 100m), L(S2, 50m)], 150m, 0));
         var svc = new MasterGrniReadService(src, "USD");
-        var scoped = new GrniReadScope(true, new HashSet<Guid> { S1 });
-        var r = (await svc.OpenItemsAsync(Co, scoped, null, 0, 1)).Value!;
+        var scoped = GrniReadScope.Only([S1]);
+        var r =(await svc.OpenItemsAsync(Co, scoped, null, 0, 1)).Value!;
         Assert.Equal(1, r.Page.Total); Assert.Equal(100m, Assert.Single(r.Page.SupplierTotals).OpenValue);
         Assert.True(r.Close.Clear);   // company identity is not narrowed by the supplier scope
         var hidden = (await svc.OpenItemsAsync(Co, scoped, S2, 0, 10)).Value!;
@@ -45,7 +63,7 @@ public class MasterGrniReadServiceTests
     {
         var src = new Src(new([L(S1, 100m), L(S2, 50m)], 140m, 3));
         var svc = new MasterGrniReadService(src, "USD");
-        var scoped = (await svc.OpenItemsAsync(Co, new GrniReadScope(true, new HashSet<Guid> { S1 }), null, 0, 10)).Value!.Close;
+        var scoped = (await svc.OpenItemsAsync(Co, GrniReadScope.Only([S1]), null, 0, 10)).Value!.Close;
         Assert.False(scoped.Clear); Assert.Contains(GrniCloseCodes.IdentityBroken, scoped.Codes);   // the verdict and codes are still reported
         Assert.Equal((0m, 0m, 0m, 0), (scoped.Reconciliation.LedgerBalance, scoped.Reconciliation.RegisterOpenValue, scoped.Reconciliation.Difference, scoped.PendingEntries));
         var full = (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!.Close;               // a company-wide caller keeps the figures
@@ -57,7 +75,7 @@ public class MasterGrniReadServiceTests
     {
         var src = new Src(new([L(S1, 100m, "EUR")], 0m, 0));
         var svc = new MasterGrniReadService(src, "USD");
-        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, new(false, null), null, 0, 10)).Status);
+        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, GrniReadScope.None, null, 0, 10)).Status);
         Assert.Equal(0, src.Reads);
         Assert.Equal(ConfigStatus.Invalid, (await svc.OpenItemsAsync(Co, All, null, 0, 0)).Status);
         Assert.Equal(ConfigStatus.Invalid, (await svc.OpenItemsAsync(Co, All, null, -1, 10)).Status);

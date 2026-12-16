@@ -11,8 +11,32 @@ public interface IGrniReadSource
     Task<GrniReadFacts> ReadAsync(Guid companyId, CancellationToken ct = default);
 }
 
-/// <summary>The caller's authorized read scope: <c>SupplierIds</c> null = every supplier of the company; an empty set = nothing. Permission evaluation is the caller's/Cloud's wiring (no permission code is invented here).</summary>
-public sealed record GrniReadScope(bool Permitted, IReadOnlySet<Guid>? SupplierIds);
+/// <summary>Independent authority that decides whether an actor may read the GRNI register of ALL suppliers (F7). Cloud wiring supplies the adapter over the real permission contract; no permission code is invented here.</summary>
+public interface IGrniAllSuppliersAuthority
+{
+    Task<bool> MayReadAllSuppliersAsync(Guid actor, Guid companyId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// The caller's read scope (F7). There is no "null means all suppliers": an absent scope denies, and the all-suppliers scope can only be obtained through <see cref="AllSuppliersAsync"/>, where an independent authority answers (a caller's own assertion of
+/// unrestricted access is not accepted). Otherwise the scope is an explicit supplier set; an empty set reads nothing. Permission evaluation itself is Cloud's wiring.
+/// </summary>
+public sealed class GrniReadScope
+{
+    private GrniReadScope(bool permitted, IReadOnlySet<Guid>? suppliers, bool all) { Permitted = permitted; SupplierIds = suppliers; IsAllSuppliers = all; }
+    public bool Permitted { get; }
+    /// <summary>Null only for the authority-granted all-suppliers scope.</summary>
+    public IReadOnlySet<Guid>? SupplierIds { get; }
+    public bool IsAllSuppliers { get; }
+    public static GrniReadScope None { get; } = new(false, new HashSet<Guid>(), false);
+    public static GrniReadScope Only(IEnumerable<Guid> suppliers) { ArgumentNullException.ThrowIfNull(suppliers); return new(true, new HashSet<Guid>(suppliers), false); }
+    public static async Task<GrniReadScope> AllSuppliersAsync(IGrniAllSuppliersAuthority authority, Guid actor, Guid companyId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(authority);
+        if (actor == Guid.Empty || companyId == Guid.Empty) return None;
+        return await authority.MayReadAllSuppliersAsync(actor, companyId, ct) ? new(true, null, true) : None;
+    }
+}
 
 public sealed record GrniOpenItemsReport(GrniOpenItemPage Page, GrniCloseVerdict Close);
 
@@ -27,8 +51,8 @@ public sealed class MasterGrniReadService(IGrniReadSource source, string baseCur
 
     public async Task<ConfigResult<GrniOpenItemsReport>> OpenItemsAsync(Guid companyId, GrniReadScope scope, Guid? supplierId, int offset, int limit, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(scope);
-        if (!scope.Permitted) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.Forbidden, ForbiddenCode);
+        // F7: an absent scope denies
+        if (scope is null || !scope.Permitted) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.Forbidden, ForbiddenCode);
         if (companyId == Guid.Empty) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.NotFound, ForbiddenCode);
         if (offset < 0 || limit < 1 || limit > GrniOpenItemQuery.MaxLimit) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.Invalid, GrniOpenItemQuery.InvalidPaging);
         var facts = await source.ReadAsync(companyId, ct);
