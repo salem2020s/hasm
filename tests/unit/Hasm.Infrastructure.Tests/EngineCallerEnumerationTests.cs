@@ -607,7 +607,7 @@ public class EngineCallerEnumerationTests
     internal static IReadOnlyList<string> MsbuildProblems(string msbuild)
     {
         var res = new List<string>();
-        foreach (var (name, pattern) in new[] { ("Using item", @"<\s*Using\b"), ("Alias", @"Alias"), ("Compile item", @"<\s*Compile\b"), ("Import", @"<\s*Import\b"), ("output or glob property", @"BaseOutputPath|BaseIntermediateOutputPath|IntermediateOutputPath|OutputPath|EnableDefaultCompileItems|EnableDefaultItems|DefaultItemExcludes|CompilerResponseFile|GlobalUsing") })
+        foreach (var (name, pattern) in new[] { ("Using item", @"<\s*(?:[\w.-]+:)?Using\b"), ("Alias", @"Alias"), ("Compile item", @"<\s*(?:[\w.-]+:)?Compile\b"), ("Import", @"<\s*(?:[\w.-]+:)?Import\b"), ("output or glob property", @"BaseOutputPath|BaseIntermediateOutputPath|IntermediateOutputPath|OutputPath|EnableDefaultCompileItems|EnableDefaultItems|DefaultItemExcludes|CompilerResponseFile|GlobalUsing") })
             if (Regex.IsMatch(msbuild, pattern, RegexOptions.IgnoreCase)) res.Add(name);
         return res;
     }
@@ -626,8 +626,15 @@ public class EngineCallerEnumerationTests
     {
         var res = MsbuildProblems(msbuild).Where(x => x is "Using item" or "Alias" or "Compile item").ToList();
         // L-23: an Import is allowed only when it points under the NuGet package root (what a restore generates); any other Import could pull in a file that adds an alias
-        foreach (Match m in Regex.Matches(msbuild, @"<\s*Import\b[^>]*>", RegexOptions.IgnoreCase))
-            if (!Regex.IsMatch(m.Value, @"\bProject\s*=\s*""\$\(NuGetPackageRoot\)", RegexOptions.IgnoreCase)) res.Add("Import outside $(NuGetPackageRoot)");
+        foreach (Match m in Regex.Matches(msbuild, @"<\s*(?:[\w.-]+:)?Import\b[^>]*>", RegexOptions.IgnoreCase))
+        {
+            var proj = Regex.Match(m.Value, @"\bProject\s*=\s*""([^""]*)""", RegexOptions.IgnoreCase);
+            if (!proj.Success || !proj.Groups[1].Value.StartsWith("$(NuGetPackageRoot)", StringComparison.Ordinal)) res.Add("Import outside $(NuGetPackageRoot)");
+            else if (proj.Groups[1].Value.Contains("..", StringComparison.Ordinal) || Regex.Matches(proj.Groups[1].Value, @"\$\(").Count > 1) res.Add("Import under $(NuGetPackageRoot) with a parent path or a second property");
+        }
+        // L-27: the generated file defines NuGetPackageRoot only conditionally; an unconditional (re)definition could move the root
+        foreach (Match m in Regex.Matches(msbuild, @"<\s*NuGetPackageRoot\b[^>]*>", RegexOptions.IgnoreCase))
+            if (!Regex.IsMatch(m.Value, @"\bCondition\s*=", RegexOptions.IgnoreCase)) res.Add("unconditional NuGetPackageRoot definition");
         return res;
     }
 
@@ -664,6 +671,12 @@ public class EngineCallerEnumerationTests
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><ItemGroup><Compile Include=\"x.cs\" /></ItemGroup></Project>"));
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><ItemGroup><Using Include=\"A.B\" Alias=\"X\" /></ItemGroup></Project>"));
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"..\\Zz.xml\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)../../Zz.xml\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)$(Zz)\" /></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot>/tmp/evil/</NuGetPackageRoot></PropertyGroup></Project>"));
+        Assert.Empty(GeneratedMsbuildProblems("<Project><PropertyGroup><NuGetPackageRoot Condition=\" '$(NuGetPackageRoot)' == '' \">/root/.nuget/packages/</NuGetPackageRoot></PropertyGroup><Import Project=\"$(NuGetPackageRoot)x/1.0/build/x.props\" Condition=\"Exists('$(NuGetPackageRoot)x/1.0/build/x.props')\" /></Project>"));
+        Assert.NotEmpty(MsbuildProblems("<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\" xmlns:msb=\"http://schemas.microsoft.com/developer/msbuild/2003\"><msb:Import Project=\"b.props\" /><msb:ItemGroup><msb:Using Include=\"A\" /></msb:ItemGroup></Project>"));   // MSBuild itself rejects prefixed elements (probe MSB4067); the regexes tolerate them anyway
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><msb:Import Project=\"b.props\" /></Project>"));
         Assert.NotEmpty(GeneratedMsbuildProblems("<Project><Import Project=\"$(MSBuildThisFileDirectory)Zz.xml\" /></Project>"));
         Assert.Empty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)x/build/x.props\" /><PropertyGroup><RestoreSuccess>True</RestoreSuccess></PropertyGroup></Project>"));
         Assert.True(HasUsingAliasItem("<ItemGroup><Using Include=\"A.B\" Alias=\"SqlReservedStockReader\" /></ItemGroup>"));
@@ -707,7 +720,7 @@ public class EngineCallerEnumerationTests
 
     internal static readonly Dictionary<string, int> PinnedOptInDeclarations = new(StringComparer.Ordinal)
     {
-        ["Hasm.Infrastructure/Inventory/NegativeStock.cs"] = 1, ["Hasm.Infrastructure/Inventory/StockPosting.Negative.cs"] = 2,
+        ["Hasm.Infrastructure/Inventory/NegativeStock.cs"] = 1, ["Hasm.Infrastructure/Inventory/StockPosting.Negative.cs"] = 2, ["Hasm.Infrastructure/Costing/InventoryCostingService.cs"] = 3,
     };
 
     internal static int OptInTokens(string source) => Regex.Matches(GuardScan.CodeOnly(source), @"\b(trackedAccepted|trackedItemsAccepted)\b").Count;
@@ -720,7 +733,7 @@ public class EngineCallerEnumerationTests
         {
             var rel = Path.GetRelativePath(backend, f).Replace('\\', '/');
             Assert.Equal(PinnedOptInTokenCounts.GetValueOrDefault(rel), OptInTokens(File.ReadAllText(f)));
-            Assert.Equal(PinnedOptInDeclarations.GetValueOrDefault(rel), OptInDeclarations(File.ReadAllText(f)) - (rel.EndsWith("InventoryCostingService.cs", StringComparison.Ordinal) ? OptInDeclarations(File.ReadAllText(f)) : 0));
+            Assert.Equal(PinnedOptInDeclarations.GetValueOrDefault(rel), OptInDeclarations(File.ReadAllText(f)));
         }
         var negative = File.ReadAllText(Path.Combine(backend, "Hasm.Infrastructure/Inventory/NegativeStock.cs"));
         const string call = "costing.LockPositionsInWorkAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct, trackedAccepted)";
@@ -763,6 +776,13 @@ public class EngineCallerEnumerationTests
         Assert.Equal(1, TypeDeclarations("public static class\n#line 5\nSqlReservedStockReader { }", "SqlReservedStockReader"));
         Assert.Equal(1, TypeDeclarations("public static class\n#pragma warning disable CS0168\n@SqlReservedStockReader { }", "SqlReservedStockReader"));
         Assert.Contains("#pragma warning disable CS0168", GuardScan.Lex("class\n#pragma warning disable CS0168\nX { }").Directives);
+        // M-28: Roslyn whitespace includes U+001A (SUB) and U+FEFF, which char.IsWhiteSpace does not report: such a directive is SEEN; and U+001A may not appear in any backend source
+        foreach (var ws in new[] { "\u001A", "\uFEFF", "\u001A\uFEFF\u000C" })
+        {
+            var sub = GuardScan.Lex("class A { }\n" + ws + "#if false\n/* unmatched\n#endif\npublic sealed partial class InventoryCostingService { }").Directives;
+            Assert.Contains(sub, x => x.Contains("#if false"));                                                    // MF_SUB / MF_BOM
+        }
+        foreach (var f in Sources(Backend())) Assert.DoesNotContain('\u001A', File.ReadAllText(f));
         // M-26: C# line terminators U+0085, U+2028, U+2029 and a lone CR end a // comment and a directive; any whitespace may precede a directive
         foreach (var nl in new[] { "\u0085", "\u2028", "\u2029", "\r" })
         {
@@ -802,12 +822,61 @@ public class EngineCallerEnumerationTests
         return found.Distinct().ToList();
     }
 
+    private static string Norm(string x) => Regex.Replace(x, @"\s+", " ").Trim();
+
+    /// <summary>
+    /// N-6 (review M-27): the engine files declare the opt-in exactly three times (ItemAsync, LockPositionsAsync, LockPositionsInWorkAsync), each with its exact parameter list; the opt-in argument of every ItemAsync and LockPositionsAsync call is pinned; the default-off parameter is checked in
+    /// decoded CODE (a comment cannot satisfy it) and bound to the public helper's declaration. A renamed parameter plus a field of the opt-in name (always true) changes a declaration, a parameter list or a call pin.
+    /// </summary>
+    internal static IReadOnlyList<string> EngineOptInProblems(string main, string epoch)
+    {
+        var problems = new List<string>();
+        var decls = OptInDeclarations(main) + OptInDeclarations(epoch);
+        if (decls != 3) problems.Add($"engine opt-in declarations: {decls} found, 3 reviewed");
+        var pins = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["ItemAsync"] = ["Context cx", "Guid itemId", "bool requireDecidedPolicy", "bool trackedAccepted", "CancellationToken ct"],
+            ["LockPositionsAsync"] = ["Context cx", "IEnumerable<(Guid Item, Guid Warehouse)> wanted", "bool trackedAccepted", "CancellationToken ct"],
+            ["LockPositionsInWorkAsync"] = ["CompanyAuditedWork work", "IEnumerable<(Guid ItemId, Guid WarehouseId)> wanted", "CancellationToken ct = default", "bool trackedItemsAccepted = false"],
+        };
+        foreach (var (name, pin) in pins)
+        {
+            var d = new[] { main, epoch }.SelectMany(t => GuardScan.CallSites(t, name)).Where(c => c.IsDeclaration).ToList();
+            if (d.Count != 1 || d[0].Args is null || !d[0].Args!.Select(Norm).SequenceEqual(pin)) problems.Add($"{name}: the declaration is not exactly the reviewed parameter list");
+        }
+        var itemArgs = new List<string>(); var lockArgs = new List<string>();
+        foreach (var t in new[] { main, epoch })
+        {
+            foreach (var c in GuardScan.CallSites(t, "ItemAsync").Where(c => !c.IsDeclaration)) itemArgs.Add(c.Args is { Count: > 3 } ? Norm(c.Args[3]) : "?");
+            foreach (var c in GuardScan.CallSites(t, "LockPositionsAsync").Where(c => !c.IsDeclaration)) lockArgs.Add(c.Args is { Count: > 2 } ? Norm(c.Args[2]) : "?");
+        }
+        if (!itemArgs.Order(StringComparer.Ordinal).SequenceEqual(new[] { "false", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "trackedAccepted" }.Order(StringComparer.Ordinal))) problems.Add("ItemAsync opt-in arguments differ from the reviewed set: " + string.Join(" | ", itemArgs));
+        if (!lockArgs.Order(StringComparer.Ordinal).SequenceEqual(new[] { "false", "false", "false", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "request.TrackedItemsAccepted", "trackedItemsAccepted" }.Order(StringComparer.Ordinal))) problems.Add("LockPositionsAsync opt-in arguments differ from the reviewed set: " + string.Join(" | ", lockArgs));
+        return problems;
+    }
+
     [Fact]
     public void The_opt_in_defaults_to_off_on_every_request_and_on_the_position_lock_helper()
     {
-        var model = File.ReadAllText(Path.Combine(Backend(), "Hasm.Infrastructure", "Costing", "CostingModel.cs"));
+        var costing = Path.Combine(Backend(), "Hasm.Infrastructure", "Costing");
+        var model = GuardScan.CodeOnly(File.ReadAllText(Path.Combine(costing, "CostingModel.cs")));
         Assert.Equal(4, Regex.Matches(model, @"bool TrackedItemsAccepted = false\)").Count);
-        var service = File.ReadAllText(Path.Combine(Backend(), "Hasm.Infrastructure", "Costing", "InventoryCostingService.cs"));
-        Assert.Contains("bool trackedItemsAccepted = false)", service);
+        var main = File.ReadAllText(Path.Combine(costing, "InventoryCostingService.cs")); var epoch = File.ReadAllText(Path.Combine(costing, "InventoryCostingService.Epoch.cs"));
+        Assert.Empty(EngineOptInProblems(main, epoch));
+        // M-27 mutants ME' and ME2 (reviewer): the public helper ignores its parameter and forwards an always-true field; both refusal sites read an always-true field
+        var mep = main.Replace("bool trackedItemsAccepted = false)", "bool tia = false)");
+        Assert.NotEqual(main, mep);
+        Assert.NotEmpty(EngineOptInProblems(mep + "\n    // private readonly bool trackedItemsAccepted = true;", epoch));
+        var meField = main.Replace("bool trackedItemsAccepted = false)", "bool tia = false)").Replace("private async Task<ItemFacts> ItemAsync(", "private readonly bool trackedItemsAccepted = true;\n    private async Task<ItemFacts> ItemAsync(");
+        Assert.NotEqual(main, meField);
+        Assert.NotEmpty(EngineOptInProblems(meField, epoch));
+        var me2 = main.Replace("bool requireDecidedPolicy, bool trackedAccepted, CancellationToken ct)", "bool requireDecidedPolicy, bool ta, CancellationToken ct)").Replace("private async Task<ItemFacts> ItemAsync(", "private bool trackedAccepted = true;\n    private async Task<ItemFacts> ItemAsync(");
+        Assert.NotEqual(main, me2);
+        Assert.NotEmpty(EngineOptInProblems(me2, epoch));
+        // a comment cannot satisfy the default-off check (it used to be a raw Contains)
+        Assert.NotEmpty(EngineOptInProblems(main.Replace("bool trackedItemsAccepted = false)", "bool trackedItemsAccepted = true) /* bool trackedItemsAccepted = false) */"), epoch));
+        Assert.NotEmpty(EngineOptInProblems(main.Replace("CancellationToken ct = default, bool trackedItemsAccepted = false)", "CancellationToken ct = default, bool trackedItemsAccepted = true)") + "\n// bool trackedItemsAccepted = false)", epoch));
+        Assert.NotEmpty(EngineOptInProblems(main + "\nclass Zz { const bool trackedAccepted = true; }", epoch));
+        Assert.NotEmpty(EngineOptInProblems(main + "\nclass Zz { bool trackedItemsAccepted { get; } = true; }", epoch));
     }
 }

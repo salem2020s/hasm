@@ -111,7 +111,7 @@ internal static class GuardScan
     private static bool IsNl(char ch) => ch is '\n' or '\r' or '\u0085' or '\u2028' or '\u2029';
 
     /// <summary>A directive may be preceded by any whitespace (form feed, vertical tab, no-break and other Zs spaces included) since the previous line terminator.</summary>
-    private static bool AtLineStart(string t, int i) { for (var k = i - 1; k >= 0; k--) { if (IsNl(t[k])) return true; if (!char.IsWhiteSpace(t[k])) return false; } return true; }
+    private static bool AtLineStart(string t, int i) { for (var k = i - 1; k >= 0; k--) { if (IsNl(t[k])) return true; if (!(char.IsWhiteSpace(t[k]) || t[k] == '\u001A' || t[k] == '\uFEFF')) return false; } return true; }
 
     private static bool StartsString(string t, int i) { var j = i; while (j < t.Length && (t[j] == '$' || t[j] == '@')) j++; return j < t.Length && t[j] == '"'; }
 
