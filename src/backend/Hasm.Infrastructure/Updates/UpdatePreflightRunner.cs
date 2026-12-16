@@ -34,7 +34,7 @@ public sealed class LiveUpdatePreflightFacts(HasmDatabaseOptions options, Compan
 /// <param name="Findings">Every refusal, in check order; empty when the preflight passed.</param>
 /// <param name="SpaceChecked">False when no install directory was stated (check 7 not run; the apply step refuses that case).</param>
 /// <param name="RolesBefore">The role snapshot read for check 6 (input of the trial-migration comparison, slice a).</param>
-public sealed record UpdatePreflightRunResult(IReadOnlyList<UpdatePreflightFinding> Findings, bool SpaceChecked, IReadOnlyList<RoleFacts>? RolesBefore)
+public sealed record UpdatePreflightRunResult(IReadOnlyList<UpdatePreflightFinding> Findings, bool SpaceChecked, IReadOnlyList<RoleFacts>? RolesBefore, int LiveDatabases = 0)
 {
     public bool Ok => Findings.Count == 0;
 }
@@ -63,7 +63,7 @@ public static class UpdatePreflightRunner
             var space = sizes is null || payload is null || free is null ? null : new SpaceFacts(sizes, payload.Value, free.Value, null, databaseSpaceAcknowledgement);
             findings.AddRange(UpdateSpaceCheck.Evaluate(space).Findings);
         }
-        return new UpdatePreflightRunResult(findings, spaceRun, roles);
+        return new UpdatePreflightRunResult(findings, spaceRun, roles, live.Count);
     }
 }
 

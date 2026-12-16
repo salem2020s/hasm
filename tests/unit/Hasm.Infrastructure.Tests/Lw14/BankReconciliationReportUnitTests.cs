@@ -29,7 +29,11 @@ public class BankReconciliationReportUnitTests
         Assert.Equal(2, totals.Count);                                   // one difference row per currency, none across currencies
         Assert.Equal(33m, totals[0].Cells[5]);                           // JOD: statement 40 minus ledger 7
         Assert.Equal(5.5m, totals[1].Cells[5]);                          // USD: 5.5 minus 0
-        Assert.Contains(doc.Notices, n => n.Code == "matches_not_listed");
+        Assert.Contains(doc.Notices, n => n.Code == "matches_not_listed");                       // no session named: matches not read
+        Assert.DoesNotContain(doc.Notices, n => n.Code == "matches_not_in_export");
+        var withMatches = BankReconciliationReportDocuments.Create(View(s, l) with { Matches = [] });
+        Assert.DoesNotContain(withMatches.Notices, n => n.Code == "matches_not_listed");         // FIN-12 review M-1: never claim "not listed" when the JSON lists them
+        Assert.Contains(withMatches.Notices, n => n.Code == "matches_not_in_export");
     }
 
     [Fact]

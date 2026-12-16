@@ -1,0 +1,81 @@
+diff --git a/docs/MIGRATION-GUARD.md b/docs/MIGRATION-GUARD.md
+index 460323b75..cfb9ac6d2 100644
+--- a/docs/MIGRATION-GUARD.md
++++ b/docs/MIGRATION-GUARD.md
+@@ -21,11 +21,12 @@ SQL the lexer cannot read unambiguously is refused: an unterminated construct; a
+ **2. Static rules (`MigrationGuard`), per migration.** Strict allow-patterns: the guard recognises a small canonical form and refuses every other mention.
+ - Trigger switching (per migration; the set rule 3a below decides WHICH migrations may use it at all): the number of `DISABLE|ENABLE [REPLICA|ALWAYS] TRIGGER|RULE` occurrences in Scan must equal the number of canonical top-level statements; each `DISABLE` needs a later `ENABLE` of the same normalized (table, trigger); `ALL` and `USER` are refused. A plain `ENABLE` of a named trigger without a preceding `DISABLE` is accepted, because it only restores protection.
+ - `ENABLE REPLICA` leaves the trigger firing only in replica sessions, which is "off" for the application; `ENABLE ALWAYS` is not the state the trigger was in. Both are refused statically. The run-time check treats `R` as switched off and accepts `A`, because an `ALWAYS` trigger does fire.
+-- Refused outright (none is used by any existing migration): any mention of `session_replication_role`, `standard_conforming_strings`, `backslash_quote` or `search_path`; any mention of `set_config`, quoted or not; any name starting with `pg_` except the two calls listed under "System names" below; `dblink` names; functions that run a query given as text (`query_to_xml*`, `cursor_to_xml*`, `ts_stat`, `ts_rewrite`); `ALTER FUNCTION|PROCEDURE|ROUTINE`; `ALTER [EVENT] TRIGGER`; `CREATE OR REPLACE TRIGGER`; `CREATE RULE`; `CREATE OPERATOR`; `CREATE EXTENSION`; `COPY` and `MERGE` in any form; languages other than `sql`/`plpgsql`; `BEGIN ATOMIC`; top-level transaction control.
++- Refused outright (none is used by any existing migration): any mention of `session_replication_role`, `standard_conforming_strings`, `backslash_quote` or `search_path`; any mention of `set_config`, quoted or not; any name starting with `pg_` except the three calls listed under "System names" below; `dblink` names; functions that run a query given as text (`query_to_xml*`, `cursor_to_xml*`, `ts_stat`, `ts_rewrite`); `ALTER FUNCTION|PROCEDURE|ROUTINE`; `ALTER [EVENT] TRIGGER`; `CREATE OR REPLACE TRIGGER`; `CREATE RULE`; `CREATE OPERATOR`; `CREATE EXTENSION`; `COPY` and `MERGE` in any form; languages other than `sql`/`plpgsql`; `BEGIN ATOMIC`; top-level transaction control.
+ - `EXECUTE` is accepted in exactly two places and nowhere else: `EXECUTE FUNCTION|PROCEDURE <name> (` in a top-level `CREATE [CONSTRAINT] TRIGGER` statement (286 uses today), and `EXECUTE ON` in a top-level `GRANT` / `REVOKE` / `ALTER DEFAULT PRIVILEGES` statement. The number of `EXECUTE` words in the whole text, bodies included, must equal the number of accepted ones. Dynamic SQL, `PREPARE`/`EXECUTE` and every `EXECUTE` inside a `DO` block or function body are therefore refused, including `EXECUTE function;` where `function` is a plpgsql variable.
+ - **System names (default-deny).** Every name that starts with `pg_` is refused wherever it stands in the read text (code, function bodies, string literals), quoted or not, qualified or not: the catalogs (`pg_trigger`, `pg_proc`, ...), the schemas `pg_catalog` and `pg_temp`, and every system function. This is what closes catalog writes through an auto-updatable view (`CREATE VIEW v AS SELECT * FROM pg_trigger; UPDATE v ...`): the view cannot be defined. **No catalog relation is ever allowed**, for reading either. The only exceptions are plain calls (unquoted, unqualified, followed by `(`) of the read-only built-in functions in `MigrationGuard.AllowedSystemFunctions`, pinned by a test:
+   - `pg_current_xact_id()`: the id of the current transaction. The plan-execution migration of Phase 3.8D (PR 48) binds rows to the transaction that wrote them with it (10 uses). It reads only.
+   - `pg_has_role(...)`: a role-membership test, needed by the planned TOTP trigger. It reads only.
++  - `pg_advisory_xact_lock(<bigint>)`: the TRANSACTION-scoped advisory lock (released at commit or rollback; it changes no data and no catalog). Company migration 0083 (migration stage persistence) serialises stage creation against profile version insertion with it, where no row exists to lock. The session-level `pg_advisory_lock*`, the `_shared` and the `pg_try_*` forms stay refused.
+ 
+   The bare prefix `pg_` with nothing after it is not a name and is accepted: system migration 0001 uses the pattern `'^pg_'` to keep company database names out of the reserved prefix. Adding a function to the list is a change of the guard and follows the same reviewed procedure as an allowlist entry; a catalog relation is never added.
+ - Names are compared part by part (schema, name), never as one dotted string, so a quoted name that contains a dot is not confused with a qualified name.
+diff --git a/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs b/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
+index 18c1bf396..2364090de 100644
+--- a/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
++++ b/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
+@@ -95,6 +95,7 @@ public static partial class MigrationGuard
+     /// </summary>
+     internal static readonly IReadOnlySet<string> AllowedSystemFunctions = new HashSet<string>(StringComparer.Ordinal)
+     {
++        "pg_advisory_xact_lock",   // transaction-scoped advisory lock (released at commit or rollback, never session-level): serialises a guard function that has no row to lock (company 0083, migration stage creation against profile version insertion); the _shared, try_ and session-level forms stay refused
+         "pg_current_xact_id",   // the id of the current transaction: binds a row to the transaction that wrote it (plan execution, Phase 3.8D)
+         "pg_has_role",          // role-membership test in a trigger (planned TOTP guard); reads, never changes
+     };
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+index ec311701e..95ab0b289 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+@@ -333,7 +333,9 @@ public class MigrationGuardTests
+     [InlineData("SELECT 1 FROM pg_class;")]
+     [InlineData("CREATE TABLE pg_temp.x (a int);")]
+     [InlineData("SELECT pg_catalog.now();")]
+-    [InlineData("SELECT pg_advisory_xact_lock(1);")]
++    [InlineData("SELECT pg_advisory_lock(1);")]                                                    // session-level: never released by commit
++    [InlineData("SELECT pg_advisory_xact_lock_shared(1);")]
++    [InlineData("SELECT pg_try_advisory_xact_lock(1);")]
+     [InlineData("SELECT pg_reload_conf();")]
+     [InlineData("SELECT pg_read_file('/etc/passwd');")]
+     [InlineData("SELECT lo_import('/etc/passwd'), pg_ls_dir('.');")]
+@@ -345,6 +347,9 @@ public class MigrationGuardTests
+     [InlineData("SELECT * FROM pg_has_role;")]
+     [InlineData("CREATE VIEW v AS SELECT * FROM pg_current_xact_id;")]
+     [InlineData("SELECT pg_current_xact_id_if_assigned();")]
++    [InlineData("SELECT \"pg_advisory_xact_lock\"(1);")]
++    [InlineData("SELECT pg_catalog.pg_advisory_xact_lock(1);")]
++    [InlineData("SELECT * FROM pg_advisory_xact_lock;")]
+     [InlineData("SELECT pg_has_role_x('a', 'b');")]
+     public void Every_system_name_is_refused_except_a_plain_call_of_an_allowed_function(string sql) => Assert.Contains("system name", Refused(sql));
+ 
+@@ -352,6 +357,7 @@ public class MigrationGuardTests
+     [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.x := pg_current_xact_id(); RETURN NEW; END; $$;")]
+     [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.x = PG_CURRENT_XACT_ID () THEN RETURN NEW; END IF; RETURN OLD; END; $$;")]
+     [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NOT pg_has_role(current_user, 'r', 'MEMBER') THEN RAISE EXCEPTION 'no'; END IF; RETURN NEW; END; $$;")]
++    [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(-9005555585014814909); RETURN NEW; END; $$;")]
+     [InlineData("-- reads pg_trigger? no: this is a comment\nSELECT 1; /* pg_catalog.pg_proc */")]
+     public void The_allowed_system_functions_are_accepted_as_plain_calls_and_comments_do_not_count(string sql) => P(sql);
+ 
+@@ -359,7 +365,7 @@ public class MigrationGuardTests
+     public void The_list_of_allowed_system_functions_is_pinned_and_no_existing_migration_mentions_a_system_name()
+     {
+         // Extending the list is a change of the guard (docs/MIGRATION-GUARD.md, "System names"); no catalog relation is ever on it.
+-        Assert.Equal(new[] { "pg_current_xact_id", "pg_has_role" }, MigrationGuard.AllowedSystemFunctions.Order(StringComparer.Ordinal));
++        Assert.Equal(new[] { "pg_advisory_xact_lock", "pg_current_xact_id", "pg_has_role" }, MigrationGuard.AllowedSystemFunctions.Order(StringComparer.Ordinal));
+         // dblink and set_config are mentioned by no migration of either set. A "pg_" name is mentioned by exactly FOUR migrations (the fourth, the DRAFT system 0048, reuses the system 0035 idiom and the same plain pg_has_role call), each only by the plain call of ONE allowlisted
+         // function: pg_has_role in system migration 0035 (the owner-only trigger of the TOTP secret material, PR 210) and pg_current_xact_id in company migration 0036 (the plan-execution
+         // layer, PR 48) and in company migration 0043 (the per-table rechecks of the execution epoch, T2 A3 H1: the same plain call, to find the executions written by the current transaction). No other migration, in either set, may mention one, and neither may mention the other function: the rule stays exact.
+@@ -371,7 +377,7 @@ public class MigrationGuardTests
+             var names = System.Text.RegularExpressions.Regex.Matches(code, @"(?i)\bpg_\w+").Select(m => m.Value.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal).ToList();
+             if (names.Count > 0) mentioning.Add($"{script.Set}:{script.Name}:{string.Join(",", names)}");
+         }
+-        Assert.Equal(["System:0035_totp_owner_only_trigger.sql:pg_has_role", "System:0048_emergency_flag.sql:pg_has_role", "Company:0036_company_plan_execution.sql:pg_current_xact_id", "Company:0043_company_replay_epoch_commit.sql:pg_current_xact_id"], mentioning);
++        Assert.Equal(["System:0035_totp_owner_only_trigger.sql:pg_has_role", "System:0048_emergency_flag.sql:pg_has_role", "Company:0036_company_plan_execution.sql:pg_current_xact_id", "Company:0043_company_replay_epoch_commit.sql:pg_current_xact_id", "Company:0083_company_migration_stage.sql:pg_advisory_xact_lock"], mentioning);
+     }
+ 
+     [Theory]

@@ -16,7 +16,7 @@ public interface IUpdateHealthProofs
     /// <summary>Catalog privilege proof: after the migration the runtime roles hold exactly the grants the new schema defines (no table without grant, no extra privilege, roles still NOLOGIN until reopen).</summary>
     Task<UpdateHealthProof> CatalogPrivilegesAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct);
     /// <summary>Audit-verify heads: every audit stream of every target verifies and its head equals the anchored head.</summary>
-    Task<UpdateHealthProof> AuditHeadsAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct);
+    Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct);
     /// <summary>Key ids: the key ids recorded in the databases are all known to the new installation's key inventory (D-138).</summary>
     Task<UpdateHealthProof> KeyIdsAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct);
     /// <summary>The new binary's own health mode (a process of the NEW tool; exit code and stable code only).</summary>
@@ -44,7 +44,7 @@ public sealed class UpdateFullHealthCheck(IUpdateDatabaseOps ops, IUpdateHealthP
         var steps = new (string Name, Func<Task<UpdateHealthProof>> Run)[]
         {
             ("catalog_privileges", () => proofs.CatalogPrivilegesAsync(targets, ct)),
-            ("audit_heads", () => proofs.AuditHeadsAsync(targets, ct)),
+            ("audit_heads", () => proofs.AuditHeadsAsync(context, targets, ct)),
             ("key_ids", () => proofs.KeyIdsAsync(targets, ct)),
             ("new_binary", () => proofs.NewBinaryHealthAsync(context, ct)),
         };

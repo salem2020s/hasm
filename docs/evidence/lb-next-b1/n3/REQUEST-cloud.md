@@ -1,0 +1,7 @@
+# N3 REQUESTs to Cloud (none is a local blocker)
+
+1. **Real reversal poster (D-667, accounting)**: implement `IReservationReversalPoster` in the costing path by delegating to `AtomicReversalSequence.RunAsync(port, unit, ...)` with a production `IAtomicReversalPort` on the unit's `CompanyAuditedWork`. Note `SqlReservationResolutionStoreTests.No_IReservationReversalPoster_implementation_exists_in_the_production_assemblies...` must be updated by Cloud when the poster lands (that guard is deliberate; Local did not touch it, and placed no production implementation of the interface).
+2. **SqlReservationStore (N3-T4)** once 0078 is installed in a test base; the in-memory `InMemoryReservationStore` and `ReservationRules` list the exact triggers to mirror.
+3. **R-CAT-1 permission codes / endpoint adaptation (N3-T5)**: protected catalogue, Cloud.
+4. **Port placement note**: the base `IReservationStore` lives in `ReservationModel.cs` (outside the admitted paths), so `IReservationStore.cs` carries only the additions (`IReservationHousekeeping`, `ReservationRuleViolationException`, `ReservationRules`). Cloud may move the base interface into that file when convenient.
+5. **Finding (no invented rule)**: `StockReservation` has no `release_kind` / `resolution_ref` fields, so the in-memory store models the plain release (kind 1) only; the resolution release (kind 2) stays in the resolution unit fake. The SQL store needs them.

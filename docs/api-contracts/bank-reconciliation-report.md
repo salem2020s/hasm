@@ -26,7 +26,7 @@ Amounts are exact decimal strings. `difference` = unmatched statement net − un
 csv / xlsx / pdf through the shared exporter (audited, formula-injection neutralised, `export_too_large` as the shared limit, admission control `429`). Bilingual headings, one section per currency (group header, statement lines, ledger lines, nets, difference), then the open reversal flags. Columns: section, currency, date, id, reference, amount, count.
 
 ## What is NOT in the report (honest limits)
-- The matches of a session: the engine exposes no read that lists them (only `GetMatchAsync` by id). `matchesIncluded` is `false` and the document carries the notice `matches_not_listed`; the figures are the still-unmatched remainders. (NEEDS: a list-matches read on the port would add them.)
+- Matches in exports: when a `sessionId` is named the JSON response lists the session's ACTIVE (not voided) matches (`matchesIncluded: true`, `matches[]`: id, statementLineId, journalLineId, matchedAmount, matchedAtUtc; FIN-12 closed NEEDS N-E-1 with a scoped list-matches read). Without a session `matchesIncluded` is `false` and `matches` is null. The csv/xlsx/pdf export defines no match columns: it carries the notice `matches_not_in_export` (session named) or `matches_not_listed` (no session); the figures are the still-unmatched remainders.
 - No closing state beyond the session state; no write-off, no adjustment; the closing rule (N-320-3) is untouched.
 
 ## Safety

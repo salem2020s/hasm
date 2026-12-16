@@ -224,6 +224,23 @@ public static partial class UpdatePackageVerifier
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException) { throw new UpdatePackageException("package_entry_unsupported"); }
     }
 
+    /// <summary>The raw signed manifest and its signature of a package (for the persisted commit candidate); the signature is verified later against the installed trust, never trusted here.</summary>
+    internal static (byte[] Manifest, byte[] Signature) ReadSignedManifest(string packagePath)
+    {
+        try
+        {
+            using var fs = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var zip = new ZipArchive(fs, ZipArchiveMode.Read);
+            var m = zip.GetEntry(ManifestName) ?? throw new UpdatePackageException("package_entry_missing");
+            var g = zip.GetEntry(SignatureName) ?? throw new UpdatePackageException("package_entry_missing");
+            return (ReadBounded(m), ReadBounded(g));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { throw new UpdatePackageException("package_unreadable"); }
+    }
+
+    /// <summary>Parses manifest bytes whose signature the CALLER already verified (the commit re-verifies the persisted candidate).</summary>
+    internal static UpdateManifest ParseManifestBytes(byte[] bytes) => ParseManifest(bytes);
+
     private static UpdateManifest ParseManifest(byte[] bytes)
     {
         try

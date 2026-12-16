@@ -1,0 +1,6 @@
+# LB-NEXT NEEDS (genuine external blockers only)
+
+| id | blocker | evidence | owner | next action |
+|---|---|---|---|---|
+| N-1 | FXQ-6 / OA-21 is unanswered: the permission codes for FX classification approval and for spot/estimated rate confirmation are not registered, so those actions are refused by design (fail closed). The spot/estimated code names are not stated anywhere, so none is invented. | docs/evidence/lb-next/n4/PROGRESS.md; src/backend/Hasm.Infrastructure/Ledger/FxRates/FxQ6RefusalSeam.cs; tests FxQ6RefusalTests | Owner | Owner answers FXQ-6 (code names, privileged, in no preset); Cloud registers the codes and supplies an IFxQ6CodeRegistry; the seam then lets a caller who holds the code through. |
+| N-2 | N6-T2 cites D-595 for the credit-limit seam, but D-595 is the licence over-limit rule (option A), not a customer credit-limit rule. The seam is already complete under D-530 Q-S5 (one outcome, no-op default) and 3.17 Q-R6 (warn-only, inert). No credit policy is invented; the seam is only pinned by tests. | docs/evidence/lb-next/n6/PROGRESS.md; tests CreditLimitSeamCompletionTests | Cloud | Cloud confirms the citation was meant as D-530/Q-R6, or names the intended credit-limit rule if one is wanted. |

@@ -24,12 +24,14 @@ public static class UpdateOpenMarkerGuard
         ["encryption-key-retirement-report"] = "no database or audit write, no key material written; an optional --json writes one owner-only report file", ["backup-retention-preview"] = "no database, nothing written or deleted",
         ["backup-hold-list"] = "reads the hold table; no write, no audit", ["backup-status"] = "read-only status", ["tracking-precheck"] = "read-only queries on the company database; no write, no audit", ["postgres-preflight"] = "read-only preflight",
         ["key-rotation-check"] = "read-only dry run", ["layout-check"] = "read-only installer layout validation", ["support-bundle"] = "writes one NEW diagnostics file; no database, no installation state",
-        ["update-status"] = "prints the journal state", ["update-verify"] = "read-only package verifier",
+        ["update-status"] = "prints the journal state", ["update-verify"] = "read-only package verifier", ["update-health"] = "read-only health probe: validates configuration and opens the system database; no write",
     };
 
     /// <summary>The update commands themselves: they enforce the marker with their OWN update id (a foreign marker refuses), so the generic guard does not apply.</summary>
     public static IReadOnlyDictionary<string, string> UpdateOwn { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["migrate-database"] = "runs INSIDE the update window (the marker is open by design) as the new tool's trial migration of an owned hupdt copy; it refuses every other database name itself",
+        ["update-resume"] = "own-id marker rule: refuses a foreign marker, resumes only its own journal", ["update-commit"] = "own-id marker rule (RequireOwnMarkerOrNone)", ["update-release"] = "own-id marker rule; removes only its own marker",
         ["update-apply"] = "opens the marker and refuses a foreign one", ["update-rollback"] = "refuses a foreign marker, compensates its own",
     };
 
@@ -53,8 +55,8 @@ public static class UpdateOpenMarkerGuard
         "backup-retention-plan", "backup-retention-apply", "backup-hold-place",
     ];
 
-    /// <summary>The guarded commands that already call <see cref="Require"/> (Cloud adds each in the change that wires it and its refusal test).</summary>
-    public static IReadOnlyList<string> WiredCommands { get; } = [];
+    /// <summary>The guarded commands that already call <see cref="Require"/> (wired centrally by UpdateMarkerCommandGate).</summary>
+    public static IReadOnlyList<string> WiredCommands => GuardRequired;      // C01: the single gate (UpdateMarkerCommandGate) runs before every dispatch in Hasm.Admin
 
     /// <summary>The guarded commands whose call is still MISSING.</summary>
     public static IReadOnlyList<string> PendingCommands => GuardRequired.Where(c => !WiredCommands.Contains(c)).ToList();
