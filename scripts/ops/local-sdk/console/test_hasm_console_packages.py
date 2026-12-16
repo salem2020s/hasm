@@ -51,7 +51,14 @@ class ManifestTests(unittest.TestCase):
                   'src/backend/Hasm.Infrastructure/Reporting//X.cs','src/backend/Hasm.Infrastructure/Reporting/*.cs',
                   'src/backend/Hasm.Infrastructure/Reporting/X.csproj','src/backend/Hasm.Infrastructure/Reporting/X.sh',
                   'src/frontend/apps/web/src/X.tsx','tools/verify/X.cs','scripts/ops/local-sdk/X.cs',
-                  'docs/DECISIONS.md','docs/user-guide/../COORDINATION.md','docs/user-guide/CON.md','docs/user-guide/M3..bad.md'):
+                  'docs/DECISIONS.md','docs/user-guide/../COORDINATION.md','docs/user-guide/CON.md','docs/user-guide/M3..bad.md',
+                  'docs/user-guide/COM0.md','docs/user-guide/LPT0.md',
+                  'src/backend/Hasm.Infrastructure/Reporting/DependencyInjection.cs',
+                  'src/backend/Hasm.Infrastructure/Reporting/PermissionCatalogExtra.cs',
+                  'src/backend/Hasm.Infrastructure/Reporting/ReportModule.cs',
+                  'src/backend/Hasm.Infrastructure/Reporting/AssemblyInfo.cs',
+                  'src/backend/Hasm.Infrastructure/Inbox/M3Example.cs',
+                  'docs/runbooks/linux/M3-Example.md'):
             with self.subTest(p=p):
                 m=manifest();m['scope'][1]=p;m['phases'][0]['paths'][0]=p
                 self.assertIsNotNone(c.manifest_error(m,TASK))
@@ -76,6 +83,31 @@ class ManifestTests(unittest.TestCase):
             m=manifest();fn(m);cases.append(m)
         for i,m in enumerate(cases):
             with self.subTest(i=i): self.assertIsNotNone(c.manifest_error(m,TASK))
+
+    def test_fully_allocated_ancestor_collision(self):
+        m=manifest()
+        nested=SRC+'/Nested.cs'
+        m['scope'].append(nested)
+        m['phases'][0]['paths'].append(nested)
+        self.assertEqual(c.manifest_error(m,TASK),'file/ancestor collision')
+
+    def test_source_tripwires(self):
+        good='namespace Hasm.Infrastructure.Reporting; public sealed class Report {}'
+        self.assertIsNone(c.package_content_error(SRC,good))
+        self.assertIsNone(c.package_content_error(TEST,'namespace Hasm.Infrastructure.Tests.ReportData; public class ReportTests {}'))
+        self.assertIsNone(c.package_content_error(DOC,'partial and module are legitimate prose'))
+        for source in (
+            'namespace Hasm.Infrastructure.Access; public sealed partial class PermissionCatalog {}',
+            'namespace Hasm.Infrastructure.Reporting; public partial class Existing {}',
+            'namespace Hasm.Infrastructure.Reporting; [ModuleInitializer] public static void Init() {}',
+            'namespace Hasm.Infrastructure.Reporting; [assembly: SomeAttribute]',
+            'namespace Hasm.Infrastructure.Reporting; [ module : SomeAttribute]',
+            'namespace Hasm.Infrastructure.Reporting; public class X { /* \\u0061 */ }',
+            'namespace Hasm.Infrastructure.Access; public class X {}',
+            'namespace Hasm.Infrastructure.Reporting; namespace Hasm.Infrastructure.Access { public class X {} }',
+            'public class X {}',
+        ):
+            with self.subTest(source=source): self.assertIsNotNone(c.package_content_error(SRC,source))
 
     def test_duplicate_json(self):
         with self.assertRaises(ValueError):
@@ -122,15 +154,31 @@ class PinAndDeliveryTests(unittest.TestCase):
             s['allowed']=m['scope'];m['assignment_sha256']='a'*64
             with self.assertRaises(RuntimeError):c.load_phase_manifest(s)
 
+    def test_loader_rejects_duplicate_key_at_read_boundary(self):
+        m=manifest(); brief='approved fixture brief\n';m['assignment_sha256']=hashlib.sha256(brief.encode()).hexdigest()
+        s={'task':TASK,'base':'b'*40,'allowed':m['scope'],'brief':brief}
+        # Duplicate first key is overwritten by a valid final key with ordinary json.loads.
+        raw='{"version":99,'+json.dumps(m)[1:]
+        self.assertEqual(json.loads(raw),m)
+        def runner(s,argv,timeout,clean=False):
+            if 'rev-parse' in argv:return 0,'c'*40+'\n'
+            if 'merge-base' in argv:return 0,''
+            if argv[-1].endswith('/ADMISSION.json'):return 0,raw
+            if argv[-1].endswith('/ASSIGNMENT.md'):return 0,brief
+            raise AssertionError(argv)
+        with patch.object(c,'run_argv',side_effect=runner):
+            with self.assertRaisesRegex(RuntimeError,'invalid admission JSON'):
+                c.load_phase_manifest(s)
+
     def test_delivery_paths_and_modes(self):
         m=manifest();s={'task':TASK,'base':'b'*40,'cwd':'/tmp/example','allowed':m['scope'],'base_paths':set(),'phase_manifest':m}
-        def check(diff,merges='',push='no-push://disabled-for-local-worker'):
+        def check(diff,merges='',push='no-push://disabled-for-local-worker',scope_changed=False):
             def runner(s,argv,timeout,clean=False):
                 if 'remote' in argv:return 0,push+'\n'
                 if 'diff' in argv:return 0,diff
                 if 'rev-list' in argv:return 0,merges
                 raise AssertionError(argv)
-            with patch.object(c,'kit_scope',return_value=(s['base'],s['allowed'])),patch.object(c,'load_phase_manifest',return_value=m),patch.object(c,'run_argv',side_effect=runner):
+            with patch.object(c,'kit_scope',return_value=(s['base'],[] if scope_changed else s['allowed'])),patch.object(c,'load_phase_manifest',return_value=m),patch.object(c,'run_argv',side_effect=runner),patch.object(c,'package_history_error',return_value=None):
                 return c.package_delivery_error(s)
         def record(p,mode='100644',status='A'):return ':000000 '+mode+' 0000000 abcdef0 '+status+'\0'+p+'\0'
         self.assertIsNone(check(record(SRC)+record(E+'STATE.md')))
@@ -138,6 +186,7 @@ class PinAndDeliveryTests(unittest.TestCase):
             self.assertIsNotNone(check(d),d)
         self.assertIsNotNone(check(record(SRC),merges='a'*40))
         self.assertIsNotNone(check(record(SRC),push='https://example.invalid'))
+        self.assertEqual(check(record(SRC),scope_changed=True),'owner scope changed')
 
     def test_commands(self):
         with tempfile.TemporaryDirectory() as d:
@@ -148,6 +197,7 @@ class PinAndDeliveryTests(unittest.TestCase):
             self.assertIsNone(c._dotnet_rule(s,['dotnet','test','--no-restore','tests/unit/Hasm.Infrastructure.Tests']))
             self.assertIsNone(c._cmd_rule(s,['bash',c.PG_WRAPPER,'--class','ExampleTests','--expect','ExampleTests=2']))
             self.assertIsNotNone(c._cmd_rule(s,['bash',c.PG_WRAPPER,'--connection','example']))
+            self.assertIsNotNone(c._cmd_rule(s,['bash',c.PG_WRAPPER,'--class','ExampleTests','--connection','example']))
 
 
 class RealPinnedGitTests(unittest.TestCase):
@@ -174,9 +224,15 @@ class RealPinnedGitTests(unittest.TestCase):
             s=c.supervised_setup(args)
             self.assertEqual(s['phase_manifest'],m)
             self.assertEqual(c.completion_state(s)[0],'INVALID')
+            git('remote','set-url','--push','origin','https://example.invalid')
+            # Keep the old sentinel in an irrelevant config comment; only the
+            # effective push URL check can detect this configuration.
+            with (work/'.git'/'config').open('a') as cfg: cfg.write('\n# no-push://disabled-for-local-worker\n')
+            with self.assertRaisesRegex(RuntimeError,'push guard mismatch'):c.supervised_setup(args)
+            git('remote','set-url','--push','origin','no-push://disabled-for-local-worker')
             def add(p,body):
                 f=work/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body);git('add','--',p)
-            add(SRC,'// fixture\n');add(TEST,'// fixture\n');add(DOC,'fixture\n')
+            add(SRC,'namespace Hasm.Infrastructure.Reporting; public class Example {}\n');add(TEST,'namespace Hasm.Infrastructure.Tests; public class ExampleTests {}\n');add(DOC,'fixture\n')
             add(E+'STATE.md','| P-REPORTING | DONE | actual fixture |\n| P-DOC | DONE | actual fixture |\n')
             add(E+'FINAL.md','fixture\n');add(E+'METRICS.md','fixture\n')
             git('commit','-qm','fixture delivery')
@@ -185,6 +241,25 @@ class RealPinnedGitTests(unittest.TestCase):
             add('docs/DECISIONS.md','unauthorized fixture\n');git('commit','-qm','bad')
             self.assertIsNotNone(c.package_delivery_error(s));self.assertEqual(c.completion_state(s)[0],'INVALID')
             git('reset','--hard','HEAD^')
+            good_head=git('rev-parse','HEAD').strip()
+            # A protected intermediate change must fail even when final tree is identical.
+            add('docs/DECISIONS.md','unauthorized fixture\n');git('commit','-qm','bad historical addition')
+            git('rm','--','docs/DECISIONS.md');git('commit','-qm','remove historical addition')
+            self.assertEqual(git('diff',good_head,'HEAD'),'')
+            self.assertIn('historical path',c.package_delivery_error(s))
+            git('reset','--hard',good_head)
+            # A forbidden source declaration in a historical version must fail even
+            # if corrected in a later commit.
+            add(SRC,'namespace Hasm.Infrastructure.Reporting; public partial class Example {}\n')
+            git('commit','-qm','bad historical content')
+            add(SRC,'namespace Hasm.Infrastructure.Reporting; public class Example {}\n')
+            git('commit','-qm','correct historical content')
+            self.assertIn('C# history rejected',c.package_delivery_error(s))
+            git('reset','--hard',good_head)
+            # Ordinary permitted edits of a newly added file remain supported.
+            add(SRC,'namespace Hasm.Infrastructure.Reporting; public class Example { public int Value => 1; }\n')
+            git('commit','-qm','valid incremental improvement')
+            self.assertIsNone(c.package_delivery_error(s))
             (lw/'allowed-paths.txt').write_text('different\n')
             with self.assertRaises(RuntimeError):c.supervised_setup(args)
             (lw/'allowed-paths.txt').write_bytes((kit/(TASK+'.allowed')).read_bytes())
