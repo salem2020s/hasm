@@ -292,7 +292,9 @@ def allowed_write(s, rel):
     if any(c.lower().rstrip('. ') in ('.git', '.local-worker') for c in rel.split('/')): return False
     if s.get('task') == M3_TASK:
         if not m3_path_ok(rel): return False
-        if rel.casefold() in s.get('m3_base_folded',{p.casefold() for p in s.get('base_paths',set())}): return False
+        folded=s.get('m3_base_folded')
+        if folded is None: folded={p.casefold() for p in s.get('base_paths',set())}
+        if rel.casefold() in folded: return False
         return rel in s['allowed'] or (rel.startswith(M3_EVIDENCE) and M3_EVIDENCE+'**' in s['allowed'])
     if s.get('task') == 'lb-next':
         if rel in s.get('base_paths',set()) and rel not in s['phase_manifest']['edit_existing']: return False
@@ -1049,6 +1051,8 @@ def m3_delivery_error(s):
     try:
         if kit_scope(s['cwd'],s['task'])!=(s['base'],s['allowed']): return 'owner scope changed'
         if load_phase_manifest(s)!=s['phase_manifest']: return 'phase manifest changed'
+        rc,branch=run_argv(s,git_argv('symbolic-ref','--quiet','HEAD'),60,clean=True)
+        if rc or branch.strip()!='refs/heads/local/'+M3_TASK: return 'wrong delivery branch'
         rc,push=run_argv(s,git_argv('remote','get-url','--push','origin'),60,clean=True)
         if rc or push.strip()!='no-push://disabled-for-local-worker': return 'push guard mismatch'
         return m3_history_error(s)
