@@ -99,7 +99,7 @@ public sealed class ReservationService(IReservationStore store, IReservationAcce
         // the store receives only the effective set, so the restriction is applied inside the query before the total and the paging.
         ReservationQuery q;
         try { q = ReservationQuerySpec.Build(visible as IReadOnlySet<Guid> ?? new HashSet<Guid>(visible), warehouseId, itemId, activeOnly, offset, limit); }
-        catch (ArgumentOutOfRangeException) { return Bad<ReservationPage>("limit", ReservationQuerySpec.InvalidPaging); }
+        catch (ArgumentOutOfRangeException) { return Bad<ReservationPage>(offset < 0 ? "offset" : "limit", ReservationQuerySpec.InvalidPaging); }
         if (q.IsEmpty) return ConfigResult<ReservationPage>.Ok(new ReservationPage([], 0));
         return ConfigResult<ReservationPage>.Ok(await store.ListAsync(q.EffectiveWarehouses, q.ItemId, null, q.ActiveOnly, q.Offset, q.Limit, ct));
     }

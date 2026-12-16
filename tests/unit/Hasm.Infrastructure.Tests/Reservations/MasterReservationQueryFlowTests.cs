@@ -76,6 +76,41 @@ public class MasterReservationQueryFlowTests
         Assert.Equal(2, (await _svc.ListAsync(Reader, Co, I1, null, false, 0, 50)).Value!.Total);   // I1 in W1 and W2
     }
 
+    private sealed class RecordingStore(IReservationStore inner) : IReservationStore
+    {
+        public List<(IReadOnlyCollection<Guid> Visible, Guid? Item, Guid? Warehouse, bool Active, int Offset, int Limit)> Calls = [];
+        public Task<T> WithPositionLockAsync<T>(Guid i, Guid w, Func<IReservationPosition, Task<T>> work, CancellationToken ct) => inner.WithPositionLockAsync(i, w, work, ct);
+        public Task<StockReservation?> GetAsync(Guid id, CancellationToken ct) => inner.GetAsync(id, ct);
+        public Task<AvailableStockView> ReadAvailableAsync(Guid i, Guid w, CancellationToken ct) => inner.ReadAvailableAsync(i, w, ct);
+        public Task<ReservationPage> ListAsync(IReadOnlyCollection<Guid> v, Guid? i, Guid? w, bool a, int o, int l, CancellationToken ct) { Calls.Add((v.ToArray(), i, w, a, o, l)); return inner.ListAsync(v, i, w, a, o, l, ct); }
+        public Task<StockReservation?> ReleaseIfActiveAsync(Guid id, Guid actor, string reason, ReservationAuditEntry audit, CancellationToken ct) => inner.ReleaseIfActiveAsync(id, actor, reason, audit, ct);
+    }
+
+    [Fact] public async Task Service_passes_only_the_effective_warehouse_set_and_a_null_warehouse_filter_to_the_store()
+    {
+        await Seed();
+        var rec = new RecordingStore(_store);
+        var svc = new ReservationService(rec, _access, new ConstantReservationPolicy(), new ReservationGate(true));
+        await svc.ListAsync(Reader, Co, I1, W1, true, 2, 7);   // Reader may view W1, W2
+        var c = Assert.Single(rec.Calls);
+        Assert.Equal([W1], c.Visible); Assert.Null(c.Warehouse); Assert.Equal(I1, c.Item); Assert.True(c.Active); Assert.Equal((2, 7), (c.Offset, c.Limit));
+        rec.Calls.Clear();
+        await svc.ListAsync(Reader, Co, null, null, false, 0, 10);
+        Assert.Equal(new[] { W1, W2 }.Order(), Assert.Single(rec.Calls).Visible.Order()); Assert.Null(rec.Calls[0].Warehouse);
+        rec.Calls.Clear();
+        await svc.ListAsync(Reader, Co, null, W3, false, 0, 10);   // out of scope: never reaches the store
+        Assert.Empty(rec.Calls);
+    }
+
+    [Fact] public async Task Paging_errors_are_reported_against_the_actual_invalid_field()
+    {
+        await Seed();
+        var neg = await _svc.ListAsync(Reader, Co, null, null, false, -1, 10);
+        Assert.Equal("offset", neg.Fields![0].Field);
+        foreach (var l in new[] { 0, ReservationQuerySpec.MaxLimit + 1 }) Assert.Equal("limit", (await _svc.ListAsync(Reader, Co, null, null, false, 0, l)).Fields![0].Field);
+        Assert.Equal("offset", (await _svc.ListAsync(Reader, Co, null, null, false, -1, 0)).Fields![0].Field);
+    }
+
     [Fact] public async Task Service_and_reference_spec_agree_on_scope_total_and_membership()
     {
         await Seed();

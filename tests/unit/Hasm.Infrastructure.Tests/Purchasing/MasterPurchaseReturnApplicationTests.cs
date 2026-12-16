@@ -52,6 +52,18 @@ public class MasterPurchaseReturnApplicationTests
         Assert.Equal(PurchaseReturnRefusal.CostUnprovable, new MasterPurchaseReturnApplication(new Facts { Original = O(readable: false) }).Plan(Q(4m)).RefusalCode);
     }
 
+    /// <summary>F3 / M22: an unreadable engine cost must refuse as cost-unprovable BEFORE any downstream rule runs; zero is never substituted. Combined with other violations the cost refusal still wins, which discriminates the substitution.</summary>
+    [Fact]
+    public void Unreadable_engine_cost_refuses_first_and_is_never_replaced_by_zero()
+    {
+        var f = new Facts { Cost = _ => null, Open = false };
+        var app = new MasterPurchaseReturnApplication(f);
+        Assert.Equal(PurchaseReturnRefusal.CostUnprovable, app.Plan(Q(4m)).RefusalCode);   // closed period would otherwise be reported
+        Assert.Equal(PurchaseReturnRefusal.CostUnprovable, app.Plan(Q(4m) with { GrniAccountId = null, StatutoryPolicyConfirmed = false }).RefusalCode);
+        f.Cost = _ => 0m;   // an explicit zero is a readable cost, and the planner's equality rule decides on it
+        Assert.False(new MasterPurchaseReturnApplication(new Facts { Cost = _ => 0m }).Plan(Q(4m)).Accepted);
+    }
+
     [Fact]
     public void Unknown_original_missing_mapping_closed_period_and_bad_quantity_are_refused()
     {

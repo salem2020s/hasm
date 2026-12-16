@@ -83,6 +83,41 @@ public class MasterSupplierClearingApplicationTests
         Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, app.Plan(Q(doc, 10m, 1000.01m)).RefusalCode);
     }
 
+    private sealed class OneLine(ReceiptLineFacts f) : IClearingFactsReader
+    {
+        public IReadOnlyList<ReceiptLineFacts> ReadReceiptFacts(IReadOnlyCollection<(Guid ReceiptDocumentId, int LineNo)> keys) => [f];
+        public IReadOnlyList<ReceiptRecognitionFact> ReadReceiptRecognition(IReadOnlyCollection<Guid> ids) => [new(f.ReceiptDocumentId, new(2026, 3, 5), March)];
+    }
+
+    /// <summary>
+    /// F3 / M21 (clearing_projection_inconsistent): the projected-state refusal is a defensive second line behind the matcher's own caps. This sweep documents WHY it is an equivalent mutant: over adversarial facts (returns, prior
+    /// clearings, retained values that round up/down, negative and over-cap figures) every outcome is either an accepted plan whose projected state is derived, or a refusal from the matcher/service; the projection refusal is never what refuses
+    /// and an accepted plan never carries an inconsistent register line.
+    /// </summary>
+    [Fact]
+    public void The_projection_refusal_is_never_the_deciding_refusal_over_adversarial_facts()
+    {
+        var doc = Guid.NewGuid(); var accepted = 0;
+        foreach (var retained in new[] { 1000m, 1000.004m, 1000.006m, 0m, -1m })
+        foreach (var qCleared in new[] { 0m, 4m, 10m, 11m, -1m })
+        foreach (var aCleared in new[] { 0m, 400m, 1000m, 1001m })
+        foreach (var qRet in new[] { 0m, 2m, 10m })
+        foreach (var aRet in new[] { 0m, 200m, 1000.01m })
+        foreach (var qty in new[] { 1m, 6m, 10m })
+        foreach (var net in new[] { 100m, 600m, 1000m, 1000.01m })
+        {
+            var f = new ReceiptLineFacts(doc, 1, Sup, "USD", null, 10m, retained, 0m, null, qCleared, aCleared, 0m, qRet, aRet, 0m);
+            var r = new MasterSupplierClearingApplication(new OneLine(f), new UnconfiguredExpectedTaxSource()).Plan(Q(doc, qty, net));
+            if (r.Accepted) { accepted++; Assert.All(r.ProjectedStates, s => Assert.True(Enum.IsDefined(s.State))); }
+            else
+            {
+                Assert.NotEqual(MasterSupplierClearingApplication.ProjectionInconsistent, r.RefusalCode);
+                Assert.DoesNotContain(r.RefusalCode, new[] { GrniInconsistencyCodes.ClearedExceedsReceived, GrniInconsistencyCodes.ClearedValueExceedsValuation, GrniInconsistencyCodes.FullyClearedWithValueLeft, GrniInconsistencyCodes.NegativeFigure });
+            }
+        }
+        Assert.True(accepted > 0);
+    }
+
     [Fact]
     public void Plan_rows_append_once_and_a_second_plan_from_the_same_facts_is_refused_on_replan()
     {
