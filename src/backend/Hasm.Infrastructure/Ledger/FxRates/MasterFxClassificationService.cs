@@ -26,9 +26,19 @@ public sealed record FxClassificationOutcome(bool Ok, FxAccountClass? Class, str
 /// classified by account name or sign. DECISION: recording a classification passes the FXQ-6 gate FIRST (<see cref="FxQ6Refusal"/>, action ClassificationApprove): while the code is unregistered (the only registry) every approval is refused before any read or write;
 /// when it is registered the caller must also hold it, and the store's own rules apply (independent approver, write-once, basis). No accounting policy or source is added here.
 /// </summary>
-public sealed class MasterFxClassificationService(IFxClassificationStore store, IFxQ6CodeRegistry? q6 = null)
+/// <summary>
+/// Independent answer to "does this ACTOR hold the registered permission code for this FXQ-6 action" (F7). The service never trusts a caller's own assertion; Cloud wiring supplies the adapter over the real permission contract once the code is registered
+/// (no permission code is invented here, and the protected catalogues are untouched).
+/// </summary>
+public interface IFxApprovalCodeHolder
+{
+    Task<bool> HoldsAsync(Guid actor, FxQ6Action action, CancellationToken ct);
+}
+
+public sealed class MasterFxClassificationService(IFxClassificationStore store, IFxQ6CodeRegistry? q6 = null, IFxApprovalCodeHolder? holder = null)
 {
     public const string Conflict = "fx_classification_conflicts_with_contractual_facts";
+    public const string ActorNotApprover = "fx_classification_actor_is_not_the_approver";
     private readonly IFxQ6CodeRegistry _q6 = q6 ?? UnregisteredFxQ6CodeRegistry.Instance;
 
     public async Task<FxClassificationOutcome> ClassifyAsync(Guid accountId, DateOnly asOf, FxAccountFacts? facts, CancellationToken ct)
@@ -45,11 +55,16 @@ public sealed class MasterFxClassificationService(IFxClassificationStore store, 
         return derived.Derived ? new(true, derived.Class, null, derived.Basis) : new(false, null, derived.Code, "none");
     }
 
-    /// <summary>Records one approved classification (a new row; a change is a new row with a later effective date). Refused while FXQ-6 is closed.</summary>
-    public async Task<FxClassificationDecision> RecordAsync(FxClassificationRow row, bool callerHoldsApprovalCode, CancellationToken ct)
+    /// <summary>
+    /// Records one approved classification (a new row; a change is a new row with a later effective date). Refused while FXQ-6 is closed. The ACTOR must be the row's approver and must hold the code according to the independent
+    /// <see cref="IFxApprovalCodeHolder"/> (absent holder = does not hold it); the caller cannot assert its own authority.
+    /// </summary>
+    public async Task<FxClassificationDecision> RecordAsync(Guid actor, FxClassificationRow row, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (FxQ6Refusal.Check(_q6, FxQ6Action.ClassificationApprove, callerHoldsApprovalCode) is { } refused) return new(false, refused);
+        var holds = actor != Guid.Empty && holder is not null && await holder.HoldsAsync(actor, FxQ6Action.ClassificationApprove, ct);
+        if (FxQ6Refusal.Check(_q6, FxQ6Action.ClassificationApprove, holds) is { } refused) return new(false, refused);
+        if (actor != row.ApprovedBy) return new(false, ActorNotApprover);
         if (row.AccountId == Guid.Empty) return new(false, FxRateCodes.ClassificationInvalid);
         try { return await store.TryAddAsync(row, ct) ? new(true, null) : new(false, FxRateCodes.ClassificationExists); }
         catch (FxRuleViolationException e) { return new(false, e.Rule); }

@@ -60,6 +60,30 @@ public class MasterFxClosingRateReadTests
         Assert.True((await Svc().ResolveAsync(OtherCo, "EGP", "USD", FxF.Day, default)).Resolved);   // each company sees its own
     }
 
+    [Fact] public async Task A_missing_or_blank_base_currency_is_refused_before_any_rate_selection()
+    {
+        await Confirmed(cur: "USD");
+        // F9: with a confirmed USD rate stored, a null/blank/malformed base used to skip the base-currency refusal and resolve; now it refuses, including for the currency that would be the base
+        foreach (var bad in new string?[] { null, "", "  ", "EG", "EGPX", "E1P" })
+            Assert.Equal(MasterFxClosingRateReadService.BaseCurrencyMissing, (await Svc().ResolveAsync(FxF.Co, bad, "USD", FxF.Day, default)).Code);
+        Assert.Equal(MasterFxClosingRateReadService.BaseCurrencyMissing, (await Svc().ResolveAsync(FxF.Co, null, "EGP", FxF.Day, default)).Code);
+        Assert.True((await Svc().ResolveAsync(FxF.Co, " egp ", "USD", FxF.Day, default)).Resolved);   // a valid base (trimmed, case-insensitive) resolves
+        Assert.Equal(MasterFxClosingRateReadService.BaseCurrency, (await Svc().ResolveAsync(FxF.Co, "usd", "USD", FxF.Day, default)).Code);
+    }
+
+    private sealed class Authority(bool yes) : IFxClosingRateReadAuthority { public Task<bool> MayReadClosingRatesAsync(Guid a, Guid c, CancellationToken ct) => Task.FromResult(yes); }
+
+    [Fact] public async Task The_actor_entry_point_denies_without_an_actor_or_an_independent_authority_grant()
+    {
+        await Confirmed();
+        var actor = Guid.NewGuid();
+        Assert.Equal(MasterFxClosingRateReadService.ReadNotAuthorized, (await new MasterFxClosingRateReadService(_store).ResolveForActorAsync(actor, FxF.Co, "EGP", "USD", FxF.Day, default)).Code);   // no authority configured
+        var svc = new MasterFxClosingRateReadService(_store, null, new Authority(true));
+        Assert.Equal(MasterFxClosingRateReadService.ReadNotAuthorized, (await svc.ResolveForActorAsync(Guid.Empty, FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
+        Assert.Equal(MasterFxClosingRateReadService.ReadNotAuthorized, (await new MasterFxClosingRateReadService(_store, null, new Authority(false)).ResolveForActorAsync(actor, FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
+        Assert.True((await svc.ResolveForActorAsync(actor, FxF.Co, "EGP", "USD", FxF.Day, default)).Resolved);
+    }
+
     [Fact] public async Task Invalid_input_is_refused_and_two_confirmed_rates_cannot_coexist()
     {
         foreach (var bad in new[] { null, "", "US", "USDX", "U5D" }) Assert.Equal(FxRateCodes.CurrencyInvalid, (await Svc().ResolveAsync(FxF.Co, "EGP", bad, FxF.Day, default)).Code);

@@ -13,19 +13,40 @@ public sealed record FxClosingRateReadResult(bool Resolved, FxClosingRateRead? R
 /// confirmation service: (1) the company's BASE currency has no rate (<c>currency_is_base</c> in <see cref="ClosingRateConfirmationService"/>), and (2) an ESTIMATED rate is refused unless the FXQ-6 estimated-confirmation code is registered
 /// (<see cref="FxQ6Refusal"/>; the only registry is the unregistered one, so it is refused, Q-FX-006). No rate is seeded or fetched; a missing rate is reported, never replaced by an older one.
 /// </summary>
-public sealed class MasterFxClosingRateReadService(IFxRateRecordStore store, IFxQ6CodeRegistry? q6 = null)
+/// <summary>Independent answer to "may this actor read the stored closing rates of this company" (F7). Cloud wiring supplies the adapter over the real permission contract; nothing here invents a permission.</summary>
+public interface IFxClosingRateReadAuthority
+{
+    Task<bool> MayReadClosingRatesAsync(Guid actor, Guid companyId, CancellationToken ct);
+}
+
+public sealed class MasterFxClosingRateReadService(IFxRateRecordStore store, IFxQ6CodeRegistry? q6 = null, IFxClosingRateReadAuthority? authority = null)
 {
     public const string BaseCurrency = "fx_currency_is_base";
+    public const string BaseCurrencyMissing = "fx_base_currency_missing";
+    public const string ReadNotAuthorized = "fx_closing_rate_read_not_authorized";
     public const string CurrencyInvalid = FxRateCodes.CurrencyInvalid;
     private readonly IFxQ6CodeRegistry _q6 = q6 ?? UnregisteredFxQ6CodeRegistry.Instance;
 
-    public async Task<FxClosingRateReadResult> ResolveAsync(Guid companyId, string baseCurrency, string? currencyCode, DateOnly periodEnd, CancellationToken ct)
+    /// <summary>
+    /// The actor-authorized entry point (F7): the actor must be known and the independent <see cref="IFxClosingRateReadAuthority"/> must allow the read (no authority configured = not allowed). The un-actored
+    /// <see cref="ResolveAsync"/> below is internal to the module (the remeasurement preparation composes it after its own boundary).
+    /// </summary>
+    public async Task<FxClosingRateReadResult> ResolveForActorAsync(Guid actor, Guid companyId, string? baseCurrency, string? currencyCode, DateOnly periodEnd, CancellationToken ct)
+    {
+        if (actor == Guid.Empty || companyId == Guid.Empty || authority is null || !await authority.MayReadClosingRatesAsync(actor, companyId, ct)) return new(false, null, ReadNotAuthorized);
+        return await ResolveAsync(companyId, baseCurrency, currencyCode, periodEnd, ct);
+    }
+
+    internal async Task<FxClosingRateReadResult> ResolveAsync(Guid companyId, string? baseCurrency, string? currencyCode, DateOnly periodEnd, CancellationToken ct)
     {
         static FxClosingRateReadResult No(string code) => new(false, null, code);
         if (companyId == Guid.Empty) return No(FxRateCodes.RateNotFound);
+        // F9: the base currency is a required input. A missing or blank one must never silently skip the base-currency refusal, so it is refused before any rate selection.
+        var baseCur = baseCurrency?.Trim().ToUpperInvariant();
+        if (baseCur is null || baseCur.Length != 3 || !baseCur.All(c => c is >= 'A' and <= 'Z')) return No(BaseCurrencyMissing);
         var cur = currencyCode?.Trim().ToUpperInvariant();
         if (cur is null || cur.Length != 3 || !cur.All(c => c is >= 'A' and <= 'Z')) return No(CurrencyInvalid);
-        if (string.Equals(cur, baseCurrency?.Trim(), StringComparison.OrdinalIgnoreCase)) return No(BaseCurrency);
+        if (string.Equals(cur, baseCur, StringComparison.Ordinal)) return No(BaseCurrency);
 
         var stored = await store.ListForDateAsync(companyId, cur, periodEnd, ct);
         var byIndex = new Dictionary<long, FxRateRecord>(); var mapped = new List<FxSourcedRate>(); long n = 0;
