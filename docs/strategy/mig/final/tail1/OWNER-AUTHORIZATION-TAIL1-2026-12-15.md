@@ -32,14 +32,14 @@ Add after the last chain line of the registry: `"MigrationStagePersistenceTests"
 ```hashes
 cdaaa81552b6db9ded7ef3da5e40fb71d22471e0eeec10c25410c0677df6b6b0  6324  docs/strategy/mig/final/tail1/patches/0000-generator-exclusions-0076-0079.patch
 f68914d9bb6686750fbcb1fb2e4bb247b98ae3aa1a3ef6325edde3fa3f62ad6c  11182  docs/strategy/mig/final/tail1/patches/0083-guard-advisory-lock.patch
-0e3c3305b098e78e011d225b91733e8e95352f57dd17b3447f7365fcccbac13e  92840  docs/strategy/mig/final/tail1/patches/0083-pins-and-tests.patch
+2751d14b34b228d286e35781fe2d9464e34cb654004bef6a4d5e7e8a92bb2889  94595  docs/strategy/mig/final/tail1/patches/0083-pins-and-tests.patch
 30e706ca53b75041fa20d4c843305c5643b3aeda8be163580f5fdaa536ab3c94  78784  docs/strategy/mig/final/tail1/patches/0083-protected-change.patch
-d907f02500a4a1aec726d7a631ab02b60fd42d8ab2bc48f1f02b04a8f47184c9  72414  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
-b3b139893a3d29e6ac3299b495c2366e4334e52d5e8caeed46803790c3def007  51553  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
+2878abd0ecd66e97bf7fe102370350274d340bf42c4110b0a51b00518850b365  72430  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
+25bc5e1c4a3788b0670acef037b5cd6cf65da95ea2d142595b46987509c1e5f1  52155  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
 6d4fd67f7d061e548fbc7b842b15c5d7b869a37d61caed470ee9a02ebec15f1b  24736  docs/strategy/mig/final/tail1/generated/0083_company_migration_stage.sql.candidate
-b78052fcc18c321aad55a5224a0db3d397b599337cac2f661f56efa2436c7ede  11599  docs/strategy/mig/final/tail1/generated/0084_company_migration_evidence.sql.candidate
+359d27818c9f97025f054ba5a2b9107d5301ff07f7aca96902c355f2645b73db  11900  docs/strategy/mig/final/tail1/generated/0084_company_migration_evidence.sql.candidate
 6c22881673149d1c5d33883746571978deb3e955a10e4909f05aedfb4a97152c  6092  docs/strategy/mig/final/tail1/generated/CompanySchema.MigrationEvidence.cs.candidate
 6b9af895a99b5cd283c49b22418bf92d7ba9205933f2d0ae453daa7ed5de40a7  13634  docs/strategy/mig/final/tail1/generated/CompanySchema.MigrationStage.cs.candidate
 8be926d8ffecc522cf3b427e69b72c768fed6425779599dbeb0a807a018248c0  28879  docs/strategy/mig/final/tail1/generated/company-0083-migration-stage.cjs.candidate
-bc52d7b1c18040a160e881799d47a2e09bd85edf7f99bb9fdc30991976bb64fb  14105  docs/strategy/mig/final/tail1/generated/company-0084-migration-evidence.cjs.candidate
+44d1aedfb622539737baadb73f98e9bf292dbd84dc021a7374970f4b5e2deb00  14406  docs/strategy/mig/final/tail1/generated/company-0084-migration-evidence.cjs.candidate
 ```

@@ -268,10 +268,10 @@ index 6872bb103..24cc6c1f7 100644
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs b/tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs
 new file mode 100644
-index 000000000..09e585fd3
+index 000000000..b8a179380
 --- /dev/null
 +++ b/tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,349 @@
 +// CANDIDATE PostgreSQL facts for company migration 0083 (migration stage persistence). Destination once authorized:
 +// tests/integration/Hasm.Database.IntegrationTests/MigrationStagePersistenceTests.cs (extends B6TestBase of B6DraftMigrationTests.cs: PrepareB6, Sql<T>, FailMessage, AsRuntime). NO Skip.
 +// NOT compiled, NOT run (no PostgreSQL was used): NOT VERIFIED. Run only through scripts/test-pg/cloud-validate.sh (Cloud VM) or scripts/test-pg/local-pg-test.sh.
@@ -325,7 +325,7 @@ index 000000000..09e585fd3
 +    {
 +        await PrepareB6(); var (id, _) = await StageIn(3);
 +        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.StageId}='{id}'"));
-+        foreach (var stmt in new[] { $"UPDATE {Ev.Table} SET {Ev.Note}='x'", $"DELETE FROM {Ev.Table}", $"TRUNCATE {Ev.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
++        foreach (var stmt in new[] { $"UPDATE {Ev.Table} SET {Ev.Note}='x'", $"DELETE FROM {Ev.Table}", $"TRUNCATE {Ev.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
 +    }
 +
 +    [PostgresFact] public async Task A_stage_change_needs_its_event_an_event_needs_its_stage_change_and_several_transitions_of_one_stage_may_share_a_transaction()
@@ -412,7 +412,8 @@ index 000000000..09e585fd3
 +        Assert.Null(await FailMessage(RC, Event(a, 4, 6, 3, 7, P), Upd(a, 4, $"{St.State}=7")));
 +        Assert.Contains("opening_data_immutable", M(await FailMessage(RC, Upd(a, 5, $"{St.CutoverDate}=DATE '2027-01-01'"))));
 +        Assert.Contains("never deleted", M(await FailMessage(RC, $"DELETE FROM {St.Table}")));
-+        await AssertTruncateRefused($"{St.Table}, {Ev.Table}");                                                                                 // named together: the event table references the stage table (a lone TRUNCATE fails on the foreign key before any trigger)
++        await AssertTruncateRefused(St.Table, "migration stages are never deleted");                                       // CASCADE reaches the guards past the foreign keys; the stage table is first in the list, so ITS trigger (not the event table's) must answer
++        await AssertTruncateRefused(Ev.Table, "migration stage events are append-only");
 +    }
 +
 +    [PostgresFact] public async Task Withdraw_clears_the_approval_keeps_the_withdrawn_hash_in_the_log_and_cancel_is_limited_to_the_preparer_and_the_approver()
@@ -471,7 +472,8 @@ index 000000000..09e585fd3
 +        Assert.Null(await FailMessage(RC, Decide(r1)));
 +        Assert.Contains("never changes", M(await FailMessage(RC, $"UPDATE {Rq.Table} SET {Rq.DecisionNote}='x' WHERE {Rq.Id}='{r1}'")));
 +        Assert.Contains("never deleted", M(await FailMessage(RC, $"DELETE FROM {Rq.Table}")));
-+        await AssertTruncateRefused($"{Rq.Table}, {Vr.Table}");
++        await AssertTruncateRefused(Rq.Table, "duty profile requests are never deleted");
++        await AssertTruncateRefused(Vr.Table, "duty profile versions are append-only");
 +    }
 +
 +    [PostgresFact] public async Task An_origin_one_version_needs_its_approved_request_copies_both_actors_from_it_and_is_append_only()
@@ -483,7 +485,7 @@ index 000000000..09e585fd3
 +        Assert.Equal(P, await Sql<Guid>($"SELECT {Vr.RequestedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
 +        Assert.Equal(A, await Sql<Guid>($"SELECT {Vr.DecidedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
 +        Assert.NotNull(await FailMessage(RC, Ver(2, 2, 1, r)));                                                                                 // one version per request
-+        foreach (var stmt in new[] { $"UPDATE {Vr.Table} SET {Vr.Profile}=1", $"DELETE FROM {Vr.Table}", $"TRUNCATE {Vr.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
++        foreach (var stmt in new[] { $"UPDATE {Vr.Table} SET {Vr.Profile}=1", $"DELETE FROM {Vr.Table}", $"TRUNCATE {Vr.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
 +    }
 +
 +    [PostgresFact] public async Task Origin_two_is_refused_for_every_profile_and_with_or_without_a_request_and_origin_one_without_a_request_is_refused()
@@ -603,11 +605,12 @@ index 000000000..09e585fd3
 +        foreach (var t in new[] { St.Table, Ev.Table, Rq.Table, Vr.Table }) { Assert.NotNull(await TryRt(rt, $"DELETE FROM {t}")); Assert.NotNull(await TryRt(rt, $"TRUNCATE {t}")); }
 +    }
 +
-+    private async Task AssertTruncateRefused(string tables)
++    /// <summary>TRUNCATE ... CASCADE of ONE table: PostgreSQL's foreign-key check is passed and the BEFORE TRUNCATE triggers fire in list order (the named table first, then the cascaded ones), so the table-specific message proves that table's own trigger exists.</summary>
++    private async Task AssertTruncateRefused(string table, string tableSpecificMessage)
 +    {
-+        var m = M(await FailMessage(RC, $"TRUNCATE {tables}"));
-+        Assert.DoesNotContain("foreign key", m);                                                                                                  // the trigger path is really reached
-+        Assert.True(m.Contains("never deleted") || m.Contains("append-only"), m);
++        var m = M(await FailMessage(RC, $"TRUNCATE {table} CASCADE"));
++        Assert.DoesNotContain("foreign key", m);
++        Assert.Contains(tableSpecificMessage, m);
 +    }
 +    /// <summary>Waits until some session waits for an advisory lock (no fixed delay).</summary>
 +    private async Task WaitForAdvisoryWait()
@@ -720,10 +723,10 @@ index 000000000..1318a72ce
 +}
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationStagePersistenceSchemaTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationStagePersistenceSchemaTests.cs
 new file mode 100644
-index 000000000..e9986ada8
+index 000000000..a12855b3d
 --- /dev/null
 +++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationStagePersistenceSchemaTests.cs
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,242 @@
 +// CANDIDATE unit tests (no PostgreSQL) for company migration 0083, migration stage persistence. Destination once authorized:
 +// tests/unit/Hasm.Infrastructure.Tests/MigrationStagePersistenceSchemaTests.cs. They read the GENERATED migration text (Migrations/0083_company_migration_stage.sql) and parse what the SQL says, then compare it with what
 +// the pure MigrationStageMachine and MigrationDutyProfileRules decide; no C# copy of the SQL rules is used as the oracle. Not compiled, not run: NOT VERIFIED. Expected count to register: 8 facts.
@@ -745,6 +748,7 @@ index 000000000..e9986ada8
 +using Ev = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent;
 +using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage;
 +using Vr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileVersion;
++using Rq = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileRequest;
 +
 +namespace Hasm.Infrastructure.Tests;
 +
@@ -944,6 +948,25 @@ index 000000000..e9986ada8
 +    {
 +        Assert.DoesNotMatch(new Regex(@"\b(INSERT\s+INTO|DROP|ALTER\s+TABLE|GRANT|REVOKE|DELETE\s+FROM|TRUNCATE\s+TABLE|SECURITY\s+DEFINER)\b", RegexOptions.IgnoreCase), Code);
 +        Assert.Equal(4, Regex.Matches(Code, "CREATE TABLE").Count);
++    }
++
++    /// <summary>Review L1: every one of the four tables has its OWN BEFORE TRUNCATE statement trigger calling a refusal function with the table-specific message (the PostgreSQL facts assert the same messages; a plain TRUNCATE of a referenced table is refused by the foreign-key check first, so a removed trigger must not go unnoticed).</summary>
++    [Fact]
++    public void Each_of_the_four_tables_has_its_own_truncate_trigger_with_the_table_specific_refusal()
++    {
++        (string Table, string Trigger, string Message)[] expected =
++        [
++            (St.Table, St.TrTruncate, "migration stages are never deleted"),
++            (Ev.Table, Ev.TrTruncate, "migration stage events are append-only"),
++            (Rq.Table, Rq.TrTruncate, "duty profile requests are never deleted"),
++            (Vr.Table, Vr.TrTruncate, "duty profile versions are append-only"),
++        ];
++        foreach (var (table, trigger, message) in expected)
++        {
++            Assert.Matches($@"CREATE TRIGGER {trigger} BEFORE TRUNCATE ON {table} FOR EACH STATEMENT EXECUTE FUNCTION f_[0-9a-f]{{8}}\(\);", Code);
++            Assert.Contains($"RAISE EXCEPTION '{message}", Function(FunctionOfTrigger(trigger)));
++        }
++        Assert.Equal(4, Regex.Matches(Code, @"BEFORE TRUNCATE ON").Count);
 +    }
 +}
 diff --git a/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs b/tests/unit/Hasm.Infrastructure.Tests/TrackingLedgerSchemaDerivationTests.cs

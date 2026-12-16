@@ -232,7 +232,7 @@ index c225baad7..23eeb3896 100644
      {
 diff --git a/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql
 new file mode 100644
-index 000000000..0d53209d6
+index 000000000..ebf274e89
 --- /dev/null
 +++ b/src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0084_company_migration_evidence.sql
 @@ -0,0 +1,131 @@
@@ -240,12 +240,12 @@ index 000000000..0d53209d6
 +-- (additive, like the guards of 0034, 0055 and 0058; no existing function is replaced, no existing table is altered). Nothing is seeded. Runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT and INSERT on both tables,
 +-- no UPDATE of any column, never DELETE or TRUNCATE). INERT: nothing writes these tables in production until the wiring slice.
 +-- WHAT IT IS: (1) the immutable EVIDENCE ITEMS of a migration stage: each item names one ENCRYPTED, retained attachment (the bytes stay in the attachment store, application-level AES-256-GCM envelope under the versioned master key; this migration
-+-- stores NO bytes, NO ciphertext and NO key material) either as an ORIGINAL source file (role 1, one per template code and plan hash) or as the canonical RECONCILIATION REPORT (role 2, one per evidence digest), together with the plain-text
++-- stores NO bytes, NO ciphertext and NO key material) either as an ORIGINAL source file (role 1, which carries the template code of the plan) or as the canonical RECONCILIATION REPORT (role 2); the database enforces NO uniqueness per template code, plan hash or evidence digest, any number of items may be recorded; each item carries, together with the plain-text
 +-- SHA-256 and size (copied from the attachment by the guard), the plan hash and the evidence digest of the stage at the time (copied from the stage by the guard); (2) the append-only LEGAL HOLD FLAG of the evidence of a stage: place and
 +-- release events, the current flag is the newest event; a hold is released by a user other than the one who placed it, with a written reason (the convention of the legal holds of company 0031).
 +-- RETENTION: NO retention period is encoded anywhere (periods are an owner decision per jurisdiction, D-082 and design line 198) and NO purge path exists: there is no DELETE or TRUNCATE (PostgreSQL refuses both), no removal state, no expiry column;
 +-- an attachment of kind migration_evidence can never be removed (the new trigger on the attachment table refuses the removal state, depending only on the row itself and so at every isolation level), so the removal-based purge of company 0031 never applies to it. A future, separately authorized
-+-- migration would have to add any purge, and must consult the hold flag. The hold flag has NO effect on anything else today: there is nothing to block.
++-- migration would have to add any purge, and must consult the hold flag. The hold flag is read by the retention service (RetentionService, reader ReadEvidenceHoldCodeAsync): while the newest event of ANY stage of a company is a place, every backup of that company is kept (the hold code attachment_hold); it blocks nothing else.
 +-- Invariants enforced by PostgreSQL: evidence items and hold events are append-only; an item is accepted only for a stage IN STATE Prepared, Approved, Applied or Accepted (2 to 5; a Rejected or Cancelled stage accepts none, although it keeps its hash and digest) and only for an ACTIVE, SENSITIVE
 +-- (encrypted) attachment of kind migration_evidence whose subject is that stage; the stage row is locked while the item is checked. Role 2 items are additional evidence: any number of reports may be recorded; the EvidenceDigest copied
 +-- onto an item is the digest OF THE STAGE (design 5.4), while the bytes of the file itself are bound by ContentSha256.
@@ -393,7 +393,7 @@ index 955a9c7fc..4d46aa250 100644
    template: (MIGRATION) => `-- Migration ${MIGRATION}: migration stage persistence (Phase 3.27 slice M4b). Forward-only and ADDITIVE: FOUR new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded;
 diff --git a/tools/schema/company-0084-migration-evidence.cjs b/tools/schema/company-0084-migration-evidence.cjs
 new file mode 100644
-index 000000000..3764ee9dc
+index 000000000..37ae3944f
 --- /dev/null
 +++ b/tools/schema/company-0084-migration-evidence.cjs
 @@ -0,0 +1,151 @@
@@ -419,12 +419,12 @@ index 000000000..3764ee9dc
 +-- (additive, like the guards of 0034, 0055 and 0058; no existing function is replaced, no existing table is altered). Nothing is seeded. Runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT and INSERT on both tables,
 +-- no UPDATE of any column, never DELETE or TRUNCATE). INERT: nothing writes these tables in production until the wiring slice.
 +-- WHAT IT IS: (1) the immutable EVIDENCE ITEMS of a migration stage: each item names one ENCRYPTED, retained attachment (the bytes stay in the attachment store, application-level AES-256-GCM envelope under the versioned master key; this migration
-+-- stores NO bytes, NO ciphertext and NO key material) either as an ORIGINAL source file (role 1, one per template code and plan hash) or as the canonical RECONCILIATION REPORT (role 2, one per evidence digest), together with the plain-text
++-- stores NO bytes, NO ciphertext and NO key material) either as an ORIGINAL source file (role 1, which carries the template code of the plan) or as the canonical RECONCILIATION REPORT (role 2); the database enforces NO uniqueness per template code, plan hash or evidence digest, any number of items may be recorded; each item carries, together with the plain-text
 +-- SHA-256 and size (copied from the attachment by the guard), the plan hash and the evidence digest of the stage at the time (copied from the stage by the guard); (2) the append-only LEGAL HOLD FLAG of the evidence of a stage: place and
 +-- release events, the current flag is the newest event; a hold is released by a user other than the one who placed it, with a written reason (the convention of the legal holds of company 0031).
 +-- RETENTION: NO retention period is encoded anywhere (periods are an owner decision per jurisdiction, D-082 and design line 198) and NO purge path exists: there is no DELETE or TRUNCATE (PostgreSQL refuses both), no removal state, no expiry column;
 +-- an attachment of kind migration_evidence can never be removed (the new trigger on the attachment table refuses the removal state, depending only on the row itself and so at every isolation level), so the removal-based purge of company 0031 never applies to it. A future, separately authorized
-+-- migration would have to add any purge, and must consult the hold flag. The hold flag has NO effect on anything else today: there is nothing to block.
++-- migration would have to add any purge, and must consult the hold flag. The hold flag is read by the retention service (RetentionService, reader ReadEvidenceHoldCodeAsync): while the newest event of ANY stage of a company is a place, every backup of that company is kept (the hold code attachment_hold); it blocks nothing else.
 +-- Invariants enforced by PostgreSQL: evidence items and hold events are append-only; an item is accepted only for a stage IN STATE Prepared, Approved, Applied or Accepted (2 to 5; a Rejected or Cancelled stage accepts none, although it keeps its hash and digest) and only for an ACTIVE, SENSITIVE
 +-- (encrypted) attachment of kind migration_evidence whose subject is that stage; the stage row is locked while the item is checked. Role 2 items are additional evidence: any number of reports may be recorded; the EvidenceDigest copied
 +-- onto an item is the digest OF THE STAGE (design 5.4), while the bytes of the file itself are bound by ContentSha256.
