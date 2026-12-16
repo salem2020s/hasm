@@ -1,0 +1,19 @@
+# Independent review record (merge-only confirmation 4)
+
+* **Pull request:** #773
+* **Head SHA reviewed (full 40 characters):** dc68ecc59058a202580bfd4e8562f0f3e471f1ea
+* **Reviewer context:** separate Claude agent (Sonnet 5.5) launched by the lead with a merge-only brief; not the author's context; independent. Prompt summary: confirm that the new head is a pure merge of origin/main 17ce6244 into the last approved head e1f69ab0 with nothing hand-edited, and that the PR diff, registry and D/V rows are unchanged. The full review is PR-773-review.md (branch docs/review-pr773); the previous confirmation is PR-773-merge-only-review-3.md.
+* **Scope read:** parents of dc68ecc5; `git diff e1f69ab0..dc68ecc5` against `git diff d17bdfe1..17ce6244`; `git diff origin/main...dc68ecc5` (10 files) against `git diff d17bdfe1...e1f69ab0`; the registry in .github/workflows/backend.yml; D-585 and V-ids in docs/DECISIONS.md and docs/VERIFICATION-BACKLOG.md; .gitattributes on main.
+* **Checks run (commands and results):** (1) `git log -1 --format=%P dc68ecc5` gives exactly e1f69ab0 and 17ce6244; origin/main is 17ce6244; the merge base of e1f69ab0 and origin/main is d17bdfe1. (2) The sorted changed-line sets of `git diff e1f69ab0..dc68ecc5` and `git diff d17bdfe1..17ce6244` have the same md5 (cab82d22...), both 5 files, +72/-2: the merge brought in exactly main's changes (.gitattributes, HasmSdkCommon.ps1, install.test.js, mutation-check.js, gitattributes-eol.test.js) and nothing else. (3) `git diff --shortstat origin/main...dc68ecc5` is 10 files +155/-5 and its changed lines are identical (diff empty) to `git diff d17bdfe1...e1f69ab0`; the 10 files are the approved set. (4) Registry: the sum of per-class counts from the header onward is 3173 over 546 classes and equals the header (3173 tests), no duplicate class; the only registry change vs main is the header 3169 to 3173 and AccessApprovalFollowupTests: 4 added. (5) DECISIONS.md has D-585 once; VERIFICATION-BACKLOG.md has V-54 once, no duplicate V-ids or D-ids in either file after the merge, and the PR adds only those two rows (main added none that collide). (6) .gitattributes is not touched by the PR diff; main's LF policy (eol=lf for sh, js, cjs, mjs, py, sql, sha256) affects none of the 10 PR files (cs, ts, md, yml, json only); the 4 main-side changed files are not part of the PR diff. I did not use the helper script; all results derived with git directly. No code edited, no tests run (per brief).
+* **Findings:** none (no Critical, High, Medium or Low).
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** hosted CI and `verify-head` on this exact head (lead runs them); build or test execution of the merged tree (not run by brief); the registry counts against real discovery (previously reviewed at e1f69ab0, unchanged by this merge).
+* **Verdict:** approve
+
+## Design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** none; no UI effect: the only frontend changes are error-code message strings and their test (no layout, component or token), unchanged from the approved review; this merge adds no UI change.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect.
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable.
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable.
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source-level git diff comparison only; others NOT VERIFIED here.
+* **Design verdict:** functional-only (no UI effect; design gate not applicable to this merge-only confirmation)
