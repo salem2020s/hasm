@@ -344,7 +344,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3900 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (4086 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -679,5 +679,15 @@ jobs:
                 "RecurringRunLedgerInvariantTests": 5, "ReservationResolutionInvariantTests": 5, "RecurringClaimRaceInvariantTests": 3, "StockLedgerReconcileInvariantTests": 3,
                 # DP-02 bookkeeping 2026-12-16 (raise-only; four new PostgreSQL classes, counts equal source: [PostgresRoleFact]/[PostgresFact] only, no theories) = 20. Phase 4.1 slice 1 (7+7), Phase 3.8D slice 1 (5), Phase 3.13 receivable_due source (1). Not yet executed: run through scripts/test-pg/cloud-validate.sh.
                 "IdentityReviewedTaggingTests": 7, "IdentityRotationTests": 7, "CompensationJournalWriterTests": 5, "NotificationCenterReceivablesDueTests": 1,
+                # DP-02 bookkeeping 2026-12-16 (raise-only; 37 PostgreSQL classes of the merged LB-MASTER-02-FULL delivery found unregistered by whole-assembly `dotnet test --list-tests` discovery; counts equal discovery and source, no [Theory]/InlineData in these classes; total 186 facts)
+                "AggregationExportGateTests": 1, "FinanceWiringEndpointTests": 3, "CompanyMigrationCalendarReaderFacts": 7, "Master2FxRateCompositionPgTests": 7, "MasterFxRateSourceSqlTests": 6,
+                "Master2ArtifactRedactionInvariantTests": 2, "Master2CompanyIsolationInvariantTests": 3, "Master2IdempotentDraftInvariantTests": 3, "Master2NonPostingInvariantTests": 2,
+                "Master2PersistedFactConsistencyInvariantTests": 2, "Master2RollbackCancellationInvariantTests": 6, "Master2RuntimeRoleInvariantTests": 4, "MasterFxPersistenceInvariantTests": 3,
+                "MasterRecurringPersistenceInvariantTests": 4, "MasterReportPersistenceInvariantTests": 3, "MasterReservationPersistenceInvariantTests": 4, "MasterSupplierClearingInvariantTests": 3,
+                "Master2GrniClearingCompositionPgTests": 6, "Master2PurchaseReturnFactsPgTests": 6, "MasterSupplierClearingSqlTests": 7, "Master2RecurringAlertProjectionPgTests": 5, "Master2RecurringLifecyclePgTests": 6,
+                "Master2RecurringRestartIsolationPgTests": 4, "MasterRecurringLifecyclePgTests": 7, "MasterRecurringTemplateSqlTests": 15, "Master2ReportDesignerAuthorizationPgTests": 8, "Master2ReportDesignerPackagePgTests": 5,
+                "MasterReportDesignerAtomicCreatePgTests": 3, "MasterReportDesignerSqlTests": 7, "Master2ReservationAvailabilityPgTests": 6, "Master2ReservationWarehouseBoundaryPgTests": 5,
+                "MasterReservationResolutionSqlTests": 4, "MasterReservationSqlStoreTests": 7, "MasterReservationWarehouseDeactivationRaceTests": 7, "Master2SalesReturnSealedPgTests": 6, "Master2SalesWorkflowPgTests": 5,
+                "MasterSalesDraftImmutabilityPgTests": 4,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
