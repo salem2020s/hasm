@@ -272,6 +272,12 @@ if (UpdateOutputPathCommandGate.Evaluate(command, outputPathOfCommand, configura
 var updateGate = UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName]);
 var updateOwnCommand = command is "update-apply" or "update-rollback" or "update-resume" or "update-commit" or "update-release";
 var updateWired = updateOwnCommand && updateGate.Wire;
+if (command == "migrate-database" && !updateGate.Wire)
+{
+    // L4: the trial-copy migration belongs to the update and is inert with it: same switch, same readiness refusal, nothing is read or connected
+    Console.Error.WriteLine($"Refused: {updateGate.RefusalCode ?? "update_apply_not_wired"}. Nothing was changed.");
+    return 1;
+}
 if (updateOwnCommand && updateGate.RefusalCode is { } notReady)
 {
     // fail closed (review M-4 of CT-1): the switch is refused, with the list, while a prerequisite of the apply is unbuilt; nothing is read or changed
@@ -298,7 +304,7 @@ if (command == "audit-keygen")
         Console.WriteLine($"Audit key '{args[1]}' created. Back it up now (see docs/DEVELOPMENT.md), then set Hasm__Audit__ActiveKeyId to activate it.");
         return Ok;
     }
-    catch (AuditConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
+    catch (AuditConfigurationException ex) { Console.Error.WriteLine(LogRedactor.RedactText(ex.Message)); return BadConfig; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("The key could not be created (it may already exist; existing keys are never overwritten)."); return Failed; }
 }
 
@@ -560,7 +566,7 @@ try
 }
 catch (DatabaseConfigurationException ex)
 {
-    Console.Error.WriteLine(ex.Message);
+    Console.Error.WriteLine(LogRedactor.RedactText(ex.Message));
     return BadConfig;
 }
 
@@ -607,7 +613,7 @@ try
 
             AuthOptions authOptions;
             try { authOptions = AuthOptions.FromConfiguration(new ConfigurationBuilder().AddEnvironmentVariables().Build()); }
-            catch (AuthConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
+            catch (AuthConfigurationException ex) { Console.Error.WriteLine(LogRedactor.RedactText(ex.Message)); return BadConfig; }
 
             // Administrative tool: the privileged account is acceptable here (never in the API runtime).
             var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
@@ -1176,7 +1182,7 @@ try
             try { granted = await SystemRuntimeAdministration.GrantAsync(options, (grantTrail, f => new AuditEventData(OfflineRuntimeGrantAuditEvents.SystemRuntimeGranted, Detail: OfflineRuntimeGrantAudit.GrantedDetail("system", f.Violations.Count, grantOperator)))); }
             catch (SystemRuntimeGrantException ex)
             {
-                Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {ex.Message}");
+                Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {LogRedactor.RedactText(ex.Message)}");
                 await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.SystemRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("system", ex.Code, grantOperator));
                 return Failed;
             }
@@ -1257,7 +1263,7 @@ try
             try { result = await new CompanyRuntimeProvisioner(options, registry).GrantAsync(companyId, rotateCredential); }
             catch (CompanyRuntimeProvisioningException ex)
             {
-                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {ex.Message}");
+                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {LogRedactor.RedactText(ex.Message)}");
                 var outcome = ex.Code == CompanyRuntimeProvisioningException.CredentialInstallFailed ? "failed_partial" : "refused";
                 await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex.Code, grantOperator, outcome), companyId);
                 return Failed;
@@ -1314,7 +1320,7 @@ try
 }
 catch (AuditConfigurationException ex)
 {
-    Console.Error.WriteLine(ex.Message);
+    Console.Error.WriteLine(LogRedactor.RedactText(ex.Message));
     return BadConfig;
 }
 catch (AuditUnavailableException ex)
@@ -1417,9 +1423,13 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
             var (who, why) = await new OperatorMfaProof(systemConnection, idKeys, new MfaVerifier(mfa, new MfaAttemptLimiter(idStore, TimeProvider.System), TimeProvider.System), TimeProvider.System).ProveAsync(named.Operator, mfaCode);
             if (who is null) { Console.Error.WriteLine($"Refused: {why ?? "operator_proof_required"}. Nothing was changed."); return Failed; }
             var writer = new SystemStreamUpdateAuditWriter(systemConnection, trail);
-            return args[0] == "update-commit"
-                ? Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, UpdateCommitWiring.Build(named.StateDir, configuration[UpdateCommitWiring.TrustFileKey], writer))
-                : Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, new UpdateReleasePorts(ops, writer));
+            if (args[0] == "update-commit")
+            {
+                var (commitPorts, refusal) = await UpdateCommitWiring.TryBuildAsync(named.StateDir, configuration[UpdateCommitWiring.TrustFileKey], writer, named.Operator);   // N3: a tampered candidate is its own audited refusal
+                if (commitPorts is null) { Console.Error.WriteLine($"Refused: {refusal}. Nothing was changed."); return Failed; }
+                return Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, commitPorts);
+            }
+            return Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, new UpdateReleasePorts(ops, writer));
         }
         // CLOUD-OPS-1 C03/C04: ONE holder per apply or rollback; disposed in the finally below (after a ForwardFailed the locks stay held until then, by design)
         await using var windowLocks = new UpdateWindowLockHolder(new NpgsqlUpdateWindowLocks(options));

@@ -12,6 +12,9 @@ public static class UpdateOutputPathCommandGate
 
     public static IReadOnlyList<string> Commands { get; } = ["support-bundle", "identity-audit-report", "encryption-key-retirement-report", "backup-retention-plan", "audit-export", "audit-copy"];
 
+    /// <summary>L3: commands whose operator path is a DIRECTORY the writer creates a file inside (the final link must be resolved, unlike a file output whose final entry is never followed).</summary>
+    public static IReadOnlyList<string> DirectoryOutputs { get; } = ["support-bundle", "audit-copy"];
+
     /// <summary>Null when the command writes nothing at an operator-chosen path or the path is acceptable; otherwise the stable refusal code.</summary>
     public static string? Evaluate(string command, string? outputPath, string? stateDirectory, string? installDirectory, bool applyEnabled, IOutputPathFileSystem? fs = null)
     {
@@ -21,6 +24,6 @@ public static class UpdateOutputPathCommandGate
         else if (!string.IsNullOrWhiteSpace(installDirectory)) roots.Add(installDirectory);
         if (roots.Count == 0) return applyEnabled ? UpdateMarkerCommandGate.NotConfiguredCode : null;
         if (string.IsNullOrWhiteSpace(stateDirectory) || string.IsNullOrWhiteSpace(installDirectory)) { if (applyEnabled) return UpdateMarkerCommandGate.NotConfiguredCode; }
-        return UpdateOutputPathGuard.Check(outputPath, roots, fs);
+        return UpdateOutputPathGuard.Check(outputPath, roots, fs, DirectoryOutputs.Contains(command, StringComparer.Ordinal));
     }
 }

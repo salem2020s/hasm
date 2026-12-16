@@ -30,7 +30,7 @@ public static class UpdateCandidateTrustFile
     }
 
     /// <summary>The verified candidate of update <paramref name="updateId"/>; null when no candidate was staged. Any inconsistency (one file missing, bad signature, signer mismatch, signer not valid at creation) refuses.</summary>
-    public static UpdateTrust? Read(string stateDirectory, string updateId, UpdateTrust installed)
+    public static UpdateTrust? Read(string stateDirectory, string updateId, UpdateTrust installed, string? boundVersion = null)
     {
         if (!UpdateWorkspace.IsSafeId(updateId)) throw new UpdateApplyException("update_id_invalid");
         ArgumentNullException.ThrowIfNull(installed);
@@ -42,6 +42,8 @@ public static class UpdateCandidateTrustFile
         var manifest = UpdatePackageVerifier.ParseManifestBytes(manifestBytes);
         if (manifest.SigningKeyId != key.KeyId) throw new UpdatePackageException("signing_key_mismatch");
         UpdateTrust.EnsureValidAt(key, manifest.CreatedUtc);
+        // N2: the candidate must be THIS update's package: its version equals the one the install step recorded in the journal (a different genuinely signed manifest dropped into the state directory is refused)
+        if (boundVersion is not null && !string.Equals(manifest.Version, boundVersion, StringComparison.Ordinal)) throw new UpdatePackageException("manifest_not_this_update");
         return new UpdateTrust(manifest.Trust.Version, manifest.Trust.Keys);
     }
 
@@ -108,6 +110,31 @@ public static class UpdateCommitWiring
         var id = first.Detail.Split(';')[0].Replace("id=", "", StringComparison.Ordinal);
         if (!UpdateWorkspace.IsSafeId(id)) throw new UpdateJournalException("journal_corrupt");
         var installed = UpdateTrust.Parse(File.ReadAllBytes(installedTrustFile));
-        return new UpdateCommitPorts(installed, UpdateCandidateTrustFile.Read(Path.GetFullPath(stateDirectory), id, installed), new UpdateFileTrustInstaller(installedTrustFile), audit);
+        var boundVersion = BoundVersion(journal, id);
+        return new UpdateCommitPorts(installed, UpdateCandidateTrustFile.Read(Path.GetFullPath(stateDirectory), id, installed, boundVersion ?? ""), new UpdateFileTrustInstaller(installedTrustFile), audit);
+    }
+
+    /// <summary>The package version the <c>install</c> step recorded in the journal (intent <c>existed=N;version=V</c>); null when no install intent exists.</summary>
+    private static string? BoundVersion(UpdateApplyJournal journal, string id)
+    {
+        var details = journal.Observe().IntentDetails;
+        if (!details.TryGetValue("install", out var d)) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(d, @"version=(\d{1,9}\.\d{1,9}\.\d{1,9})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    /// <summary>N3: as <see cref="Build"/>, but a tampered or inconsistent candidate becomes its specific refusal code, audited as a refused update (best effort), instead of an unhandled exception. Returns the ports or the code.</summary>
+    public static async Task<(UpdateCommitPorts? Ports, string? RefusalCode)> TryBuildAsync(string stateDirectory, string? installedTrustFile, IUpdateAuditWriter? audit, string operatorLogin)
+    {
+        try { return (Build(stateDirectory, installedTrustFile, audit), null); }
+        catch (UpdatePackageException ex)
+        {
+            if (audit is not null)
+            {
+                try { await audit.WriteAsync(UpdateAuditEvents.UpdateRefused, $"command=update-commit;by={operatorLogin};code={ex.Code}", CancellationToken.None); }
+                catch (Exception) { /* the refusal still stands; the operator sees the code */ }
+            }
+            return (null, ex.Code);
+        }
     }
 }

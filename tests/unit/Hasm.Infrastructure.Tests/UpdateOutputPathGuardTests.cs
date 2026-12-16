@@ -222,4 +222,19 @@ public sealed class UpdateOutputPathGuardTests : IDisposable
         foreach (var later in new[] { "if (command == \"support-bundle\")", "switch (command)", "if (command is \"audit-export-verify\" or \"audit-copy\")" }) Assert.True(gate < program.IndexOf(later, StringComparison.Ordinal), later);
         foreach (var c in UpdateOutputPathCommandGate.Commands) Assert.Contains($"\"{c}\"", program[program.IndexOf("var outputPathOfCommand", StringComparison.Ordinal)..gate]);
     }
+
+    [Fact]
+    public void L3_a_final_symlinked_directory_into_a_protected_root_is_refused_for_directory_outputs_only()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var state = Path.Combine(tmp, "state"); var install = Path.Combine(tmp, "install"); var outside = Path.Combine(tmp, "outside");
+        Directory.CreateDirectory(state); Directory.CreateDirectory(install); Directory.CreateDirectory(outside);
+        var link = Path.Combine(tmp, "linkdir"); Directory.CreateSymbolicLink(link, state);
+        // support-bundle --out / audit-copy --dest are directories the writer creates a file INSIDE: the final link is followed
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathCommandGate.Evaluate("support-bundle", link, state, install, true));
+        Assert.Equal(UpdateOutputPathGuard.InsideCode, UpdateOutputPathCommandGate.Evaluate("audit-copy", link, state, install, true));
+        // a file output keeps its final entry unresolved (the writers never write through a final link)
+        Assert.Null(UpdateOutputPathCommandGate.Evaluate("audit-export", link, state, install, true));
+        Assert.Null(UpdateOutputPathCommandGate.Evaluate("support-bundle", outside, state, install, true));
+    }
 }

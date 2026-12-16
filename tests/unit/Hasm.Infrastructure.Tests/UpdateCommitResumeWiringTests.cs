@@ -68,6 +68,8 @@ public sealed class UpdateCommitResumeWiringTests : IDisposable
         Assert.Null(UpdateCommitWiring.Build(state, trustFile, null).Candidate);                              // nothing staged
         var (m, sig) = UpdateReviewFixTests.SignedManifest(kid, key, new UpdateManifestTrust(2, installedTrust.Keys));
         UpdateCandidateTrustFile.Write(state, Id, m, sig);
+        Assert.Equal("manifest_not_this_update", Assert.Throws<UpdatePackageException>(() => UpdateCommitWiring.Build(state, trustFile, null)).Code);   // N2: no install intent, no binding: refused
+        new UpdateApplyJournal(state).Append("install", UpdateJournalPhase.Intent, "existed=0;version=1.2.0");
         var ports = UpdateCommitWiring.Build(state, trustFile, null);
         Assert.Equal(1, ports.Installed.Version); Assert.Equal(2, ports.Candidate!.Version);
         Assert.IsType<UpdateFileTrustInstaller>(ports.TrustInstaller);
@@ -102,7 +104,7 @@ public sealed class UpdateCommitResumeWiringTests : IDisposable
         var program = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
         var block = program[program.IndexOf("if (args[0] is \"update-commit\" or \"update-release\")", StringComparison.Ordinal)..];
         block = block[..block.IndexOf("CLOUD-OPS-1 C03/C04", StringComparison.Ordinal)];
-        Assert.True(block.IndexOf("ProveAsync(named.Operator", StringComparison.Ordinal) < block.IndexOf("UpdateCommitWiring.Build", StringComparison.Ordinal));
+        Assert.True(block.IndexOf("ProveAsync(named.Operator", StringComparison.Ordinal) < block.IndexOf("UpdateCommitWiring.TryBuildAsync", StringComparison.Ordinal));
         Assert.True(block.IndexOf("ProveAsync(named.Operator", StringComparison.Ordinal) < block.IndexOf("new UpdateReleasePorts", StringComparison.Ordinal));
         Assert.Contains("if (who is null)", block);
     }
