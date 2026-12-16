@@ -3,6 +3,7 @@
 | slice | status | evidence |
 |---|---|---|
 | M2-REC-00 | DONE (local, runtime role) | see below |
+| M2-REC-01b, M2-REC-02 | DONE (unit) | Master2RecurringDraftAdapter.cs (`Master2RecurringDraftAdapter`, boundary `IRecurringCommercialDraftService` + `CommercialDocumentServiceDraftBoundary`); Master2RecurringDraftAdapterTests 12/12. Draft only (SubmitIntoApproval refused `recurring_draft_mode_not_supported`, M2-REC-03 is Cloud); fixed order registered type, mode, payload seam, actor seam, type agreement, create; idempotency key = `Request.IdempotencyKey` unchanged; replay same payload = success with existing id; changed payload (`idempotency_key_reused`) = `recurring_draft_idempotency_conflict`; exception text never mapped. Mutation: key + attempt suffix failed `The_request_idempotency_key_...`; registered-type check removed failed `An_unregistered_type_refuses_...`; both reverted. N-2 snapshot durability untouched (no storage). |
 | M2-REC-01a | DONE | Master2RecurringDraftSeams.cs; Master2RecurringDraftSeamsTests 12/12 (unit). Mutation: actor default returning success failed 2 tests; reverted. Defaults refuse `recurring_payload_source_not_registered` / `recurring_draft_actor_not_registered`; `RecurringDraftSeamCaller` refuses null/empty args before the seam call and invalid answers/throws fail closed. PayloadRef never parsed. |
 
 ## M2-REC-00
