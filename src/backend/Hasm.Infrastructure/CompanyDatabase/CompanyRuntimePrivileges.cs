@@ -272,6 +272,10 @@ public static class CompanyRuntimePrivileges
         // Phase 3.27 M8 (company 0084): migration evidence retention. Append-only evidence items (references to encrypted attachments) and the append-only legal hold flag events; no purge path; inert until the wiring slice.
         (CompanySchema.MigrationEvidenceItem.Table, ["SELECT", "INSERT"]),   // append-only; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
         (CompanySchema.MigrationEvidenceHold.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
+        // Phase 3.19 forward fix B (company 0085): cheque re-presentation setting (versioned, empty means disabled), cycle transition log and stop mark. INERT: nothing writes these tables in production until the legal validation (RP-04) and the posting slice.
+        (CompanySchema.ChequeRepresentSetting.Table, ["SELECT"]),   // READ ONLY for the runtime role (review L-3): nothing writes a setting today; the INSERT grant (and the Q-CASH-007 maker-checker around it) belongs to the service slice that enables re-presentation; PostgreSQL also refuses UPDATE, DELETE and TRUNCATE
+        (CompanySchema.ChequeCycleTransition.Table, ["SELECT", "INSERT"]),   // append-only transitions from the first re-presentation on; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
+        (CompanySchema.ChequeStopMark.Table, ["SELECT", "INSERT"]),   // append-only stop annotation of an outgoing cancellation
     ];
 
     /// <summary>
