@@ -117,7 +117,7 @@ public class MasterRecurringDraftWorkflowTests
         var req = new RecurringDocumentRequest(_company, t.Id, 0, t.Start, 1, "k");
         Assert.True((await f.CreateAsync(req, default)).Succeeded);
         Assert.True((await f.CreateAsync(req with { Attempt = 2 }, default)).Succeeded);   // same content: replay matches
-        await svc.UpdateAsync(_actor, t.Id, 1, new RecurringTemplateChange(null, "payload-changed"));
+        await svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(null, "payload-changed"));
         var replay = await f.CreateAsync(req with { Attempt = 3 }, default);
         Assert.False(replay.Succeeded); Assert.Equal(EligibleRecurringDocumentFactory.SnapshotChanged, replay.FailureReason);
         Assert.Equal(2, _port.Calls.Count);
