@@ -24,7 +24,7 @@
     "P-UIC",
     "P-UID"
   ],
-  "evidence_path": "docs/evidence/lb-master-03/**",
+  "evidence_path": "docs/evidence/lb-master-03-full/**",
   "slices": [
     {
       "id": "B-1",
