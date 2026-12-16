@@ -37,7 +37,7 @@ public class NotificationCenterReceivablesDueTests : CommercialTestBase
         await conn.OpenAsync();
         foreach (var code in permissions)
         {
-            await using var rp = new NpgsqlCommand($"INSERT INTO {SystemSchema.RolePermission.Table} ({SystemSchema.RolePermission.RoleId}, {SystemSchema.RolePermission.Permission}) VALUES (@r, @p)", conn);
+            await using var rp = new NpgsqlCommand($"INSERT INTO {SystemSchema.RolePermission.Table} ({SystemSchema.RolePermission.RoleId}, {SystemSchema.RolePermission.Permission}) VALUES (@r, @p) ON CONFLICT DO NOTHING", conn);   // the role is created holding ConfigView, so a holder of that code would insert it twice
             rp.Parameters.AddWithValue("r", role.Value!.Id); rp.Parameters.AddWithValue("p", code);
             await rp.ExecuteNonQueryAsync();
         }
