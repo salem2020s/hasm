@@ -150,6 +150,29 @@ public sealed class UpdateReviewFixTests : IDisposable
         Assert.NotNull((await UpdateCommitWiring.TryBuildAsync(state, tf, null, "admin")).Ports);
     }
 
+    [Fact]
+    public async Task R1_N2_the_install_intent_binds_the_manifest_build_id_a_different_signed_manifest_of_the_same_version_is_refused()
+    {
+        var state = Path.Combine(dir, "n2b"); Directory.CreateDirectory(state);
+        var journal = new UpdateApplyJournal(state);
+        journal.Append("begin", UpdateJournalPhase.Begin, $"id={Id};from=1.0.0");
+        var (kid, key, pem) = UpdateSigningKeys.Generate();
+        var tf = Path.Combine(dir, "n2b-trust.json");
+        File.WriteAllBytes(tf, UpdateCandidateTrustFile.Serialize(new UpdateManifestTrust(1, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)])));
+        var (m, sig) = SignedManifest(kid, key, new UpdateManifestTrust(2, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)]));     // version 1.2.0, build id "b1"
+        UpdateCandidateTrustFile.Write(state, Id, m, sig);
+        // the intent of ANOTHER build of the same version: refused
+        journal.Append("install", UpdateJournalPhase.Intent, $"existed=0;version=1.2.0;build={UpdateCommitWiring.BuildDigest("other-build")}");
+        Assert.Equal("manifest_not_this_update", (await UpdateCommitWiring.TryBuildAsync(state, tf, null, "admin")).RefusalCode);
+        // the intent of THIS build passes
+        journal.Append("install", UpdateJournalPhase.Intent, $"existed=0;version=1.2.0;build={UpdateCommitWiring.BuildDigest("b1")}");
+        Assert.NotNull((await UpdateCommitWiring.TryBuildAsync(state, tf, null, "admin")).Ports);
+        Assert.Equal(64, UpdateCommitWiring.BuildDigest("b1").Length); Assert.DoesNotContain("b1", UpdateCommitWiring.BuildDigest("b1"));
+        // the rollback of the install step still recognises the extended intent (it only deletes a folder carrying this update's marker)
+        Assert.Matches(new System.Text.RegularExpressions.Regex(@"^existed=0;version=(\d{1,9}\.\d{1,9}\.\d{1,9})(;build=[0-9a-f]{64})?$"), $"existed=0;version=1.2.0;build={UpdateCommitWiring.BuildDigest("b1")}");
+        Assert.Contains("(;build=[0-9a-f]{64})?$", File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Updates", "UpdateFileSteps.cs")));
+    }
+
     private sealed class RecordingAudit : IUpdateAuditWriter
     {
         public List<(short Type, string Detail)> Events { get; } = [];
