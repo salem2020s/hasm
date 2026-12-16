@@ -1,0 +1,67 @@
+using Hasm.Infrastructure.PurchaseAccounting;
+using Hasm.Infrastructure.Purchasing;
+
+namespace Hasm.Infrastructure.Tests.Purchasing;
+
+/// <summary>M-PUR-03 LOCAL EVIDENCE: the application plan composes the real clearing service over the facts reader (in-memory register double) and projects the B2 line state; no stock, no posting, E-7 stays fail-closed.</summary>
+public class MasterSupplierClearingApplicationTests
+{
+    private static readonly Guid Sup = Guid.NewGuid(), Grni = Guid.NewGuid(), Ctl = Guid.NewGuid();
+    private static readonly ValidatedSupplierLiabilityAccount CtlV = new(Ctl, Sup, Guid.NewGuid());
+    private static readonly ClearingPeriod March = new(new(2026, 3, 1), new(2026, 3, 31), true);
+
+    private static InMemoryClearingRegister Reg(out Guid doc, decimal qty = 10m, decimal val = 1000m, decimal tax = 0m, Guid? taxId = null)
+    {
+        var r = new InMemoryClearingRegister(); doc = Guid.NewGuid();
+        r.Add(new(doc, 1, Sup, qty, val, tax, taxId, new ReceiptRecognitionFact(doc, new(2026, 3, 5), March)));
+        return r;
+    }
+    private static SupplierInvoiceClearingRequest Q(Guid doc, decimal qty, decimal net, decimal tax = 0m) =>
+        new(Guid.NewGuid(), new(Sup, "USD", null, 2, [new(doc, 1, qty, net, tax, 1)]), new(2026, 3, 1), new(2026, 3, 10), March, new(2026, 3, 10), Grni, CtlV, new Dictionary<Guid, TaxDeclaration>(), "USD");
+
+    [Fact]
+    public void Final_untaxed_invoice_gives_one_plan_and_projects_the_final_residual_state()
+    {
+        var reg = Reg(out var doc);
+        var r = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m));
+        Assert.True(r.Accepted);
+        var s = Assert.Single(r.ProjectedStates);
+        Assert.Equal(ReceiptLineClearingState.FinalResidualCleared, s.State);
+        Assert.Empty(reg.Rows);   // planning wrote nothing
+    }
+
+    [Fact]
+    public void Partial_invoice_is_refused_with_the_e7_code_and_nothing_is_projected()
+    {
+        var reg = Reg(out var doc);
+        var r = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 4m, 400m));
+        Assert.False(r.Accepted);
+        Assert.Equal(ClearingServiceRefusal.PartialInvoicePolicyNotVerified, r.RefusalCode);
+        Assert.Empty(r.ProjectedStates);
+    }
+
+    [Fact]
+    public void Missing_tax_evidence_is_refused()
+    {
+        var tax = Guid.NewGuid(); var reg = Reg(out var doc, tax: 150m, taxId: tax);
+        var r = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(doc, 10m, 1000m, 150m));
+        Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, r.RefusalCode);
+    }
+
+    [Fact]
+    public void Unknown_receipt_and_value_difference_are_refused_by_the_real_service()
+    {
+        var reg = Reg(out var doc); var app = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource());
+        Assert.Equal(ClearingDateRefusal.ReceiptRecognitionUnknown, app.Plan(Q(Guid.NewGuid(), 10m, 1000m)).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, app.Plan(Q(doc, 10m, 1000.01m)).RefusalCode);
+    }
+
+    [Fact]
+    public void Plan_rows_append_once_and_a_second_plan_from_the_same_facts_is_refused_on_replan()
+    {
+        var reg = Reg(out var doc); var app = new MasterSupplierClearingApplication(reg, new UnconfiguredExpectedTaxSource());
+        var p = app.Plan(Q(doc, 10m, 1000m)).Plan!;
+        Assert.True(reg.Append(p.ToRows(Guid.NewGuid()), p.Snapshots).Appended);
+        Assert.Equal(SupplierInvoiceRefusal.QuantityExceedsReceived, app.Plan(Q(doc, 10m, 1000m)).RefusalCode);
+    }
+}
