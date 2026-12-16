@@ -33,8 +33,8 @@ public class BackupRetentionSchemaDerivationTests
         foreach (var (token, physical) in entries) Assert.Equal(Derive(token), physical);
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
-        Assert.Empty(names.Where(SystemSchema.Map.Where(kv => !Entities.Contains(kv.Key.Split('.')[0])).Select(kv => kv.Value).ToHashSet().Contains));
-        Assert.Empty(names.Where(CompanySchema.Map.Values.ToHashSet().Contains));
+        Assert.DoesNotContain(names, SystemSchema.Map.Where(kv => !Entities.Contains(kv.Key.Split('.')[0])).Select(kv => kv.Value).ToHashSet().Contains);
+        Assert.DoesNotContain(names, CompanySchema.Map.Values.ToHashSet().Contains);
     }
 
     [Fact]

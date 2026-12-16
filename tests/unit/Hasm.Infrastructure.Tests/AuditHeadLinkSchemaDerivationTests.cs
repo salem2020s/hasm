@@ -29,10 +29,10 @@ public class AuditHeadLinkSchemaDerivationTests
     [Fact]
     public void The_four_names_are_the_deterministic_derivation_of_their_tokens_and_unique()
     {
-        Assert.Equal(Derive("AuditHeadLink.FnSystemLink"), SystemSchema.AuditHeadLink.FnSystemLink);
-        Assert.Equal(Derive("AuditHeadLink.TrSystemLink"), SystemSchema.AuditHeadLink.TrSystemLink);
-        Assert.Equal(Derive("AuditHeadLink.FnBusinessLink"), CompanySchema.AuditHeadLink.FnBusinessLink);
-        Assert.Equal(Derive("AuditHeadLink.TrBusinessLink"), CompanySchema.AuditHeadLink.TrBusinessLink);
+        Assert.Equal(SystemSchema.AuditHeadLink.FnSystemLink, Derive("AuditHeadLink.FnSystemLink"));
+        Assert.Equal(SystemSchema.AuditHeadLink.TrSystemLink, Derive("AuditHeadLink.TrSystemLink"));
+        Assert.Equal(CompanySchema.AuditHeadLink.FnBusinessLink, Derive("AuditHeadLink.FnBusinessLink"));
+        Assert.Equal(CompanySchema.AuditHeadLink.TrBusinessLink, Derive("AuditHeadLink.TrBusinessLink"));
         Assert.Equal(SystemSchema.AuditHeadLink.FnSystemLink, SystemSchema.Map["AuditHeadLink.FnSystemLink"]);
         Assert.Equal(CompanySchema.AuditHeadLink.TrBusinessLink, CompanySchema.Map["AuditHeadLink.TrBusinessLink"]);
         Assert.Equal(SystemSchema.Map.Count, SystemSchema.Map.Values.Distinct().Count());

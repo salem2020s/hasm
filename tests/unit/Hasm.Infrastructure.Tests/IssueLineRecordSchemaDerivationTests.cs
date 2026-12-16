@@ -45,14 +45,14 @@ public class IssueLineRecordSchemaDerivationTests
     public void The_migration_is_additive_one_table_one_index_three_functions_and_four_triggers_and_nothing_else()
     {
         var sql = Sql();
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE TABLE ").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE INDEX ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"CREATE UNIQUE INDEX ").Count);
+        Assert.Single(Regex.Matches(sql, @"CREATE TABLE "));
+        Assert.Single(Regex.Matches(sql, @"CREATE INDEX "));
+        Assert.Empty(Regex.Matches(sql, @"CREATE UNIQUE INDEX "));
         Assert.Equal(3, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
         Assert.Equal(2, Regex.Matches(sql, @"CREATE TRIGGER ").Count);              // row and statement guard of the NEW table
         Assert.Equal(2, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);   // the consistency check (new table) and the completeness check (physical event line table)
-        Assert.Equal(0, Regex.Matches(sql, @"ALTER TABLE ").Count);                 // no existing table is altered
-        Assert.Equal(1, Regex.Matches(sql, @"REVOKE ALL ON TABLE ").Count);
+        Assert.Empty(Regex.Matches(sql, @"ALTER TABLE "));                 // no existing table is altered
+        Assert.Single(Regex.Matches(sql, @"REVOKE ALL ON TABLE "));
         Assert.Contains($"REVOKE ALL ON TABLE {IR.Table} FROM PUBLIC;", sql);
         Assert.Equal(2, Regex.Matches(sql, @"DEFERRABLE INITIALLY DEFERRED").Count);
         // the only constraint triggers: consistency on the new table (WHEN reclass_required) and completeness on the physical event line table
@@ -65,7 +65,7 @@ public class IssueLineRecordSchemaDerivationTests
         var bare = sql.Replace("BEFORE INSERT OR UPDATE OR DELETE ON", "").Replace("BEFORE TRUNCATE ON", "");
         foreach (var forbidden in new[] { "DROP ", "DELETE ", "UPDATE ", "TRUNCATE", "GRANT ", "CREATE OR REPLACE", "SECURITY DEFINER", "EXECUTE format", "EXECUTE '", "set_config", "SEARCH_PATH", "DISABLE TRIGGER", "ENABLE TRIGGER", "ALTER ", "LOCK TABLE", "FOR UPDATE", "FOR SHARE", "FOR NO KEY UPDATE", "FOR KEY SHARE", "pg_advisory", "session_replication_role" })
             Assert.DoesNotContain(forbidden, bare, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, Regex.Matches(sql, @"INSERT INTO ").Count);   // nothing is seeded, no row is backfilled
+        Assert.Empty(Regex.Matches(sql, @"INSERT INTO "));   // nothing is seeded, no row is backfilled
         Assert.DoesNotMatch($@"ON {CompanySchema.StockPosting.Table}\b", sql);
         Assert.DoesNotMatch($@"ON {CompanySchema.StockPostingLine.Table}\b", sql);
         Assert.DoesNotMatch($@"ON {CompanySchema.JournalEntry.Table}\b", sql);   // and no trigger on any ledger table

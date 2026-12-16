@@ -83,7 +83,7 @@ public class RecurringCatchUpWindowTests
         _clock.Now = T0.AddMinutes(30).AddTicks(-1);
         var pass = await Engine(null).RunDueAsync(_actor, _company, t.ToState());
         Assert.Equal(RecurringCycleResult.InFlight, pass.Cycles.Single(c => c.CycleIndex == 5).Result);
-        Assert.Equal(RecurringRunStatus.Claimed, _runs.All.Single(r => r.CycleIndex == 5).Status); Assert.Empty(_factory.Calls.Where(c => c.CycleIndex == 5));
+        Assert.Equal(RecurringRunStatus.Claimed, _runs.All.Single(r => r.CycleIndex == 5).Status); Assert.DoesNotContain(_factory.Calls, c => c.CycleIndex == 5);
     }
 
     [Fact] public async Task Claim_of_exactly_thirty_minutes_expires_with_claim_expired_and_is_retried()

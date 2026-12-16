@@ -184,7 +184,7 @@ public class EngineCallerEnumerationTests
             .Where(f => Regex.IsMatch(File.ReadAllText(f), @"[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])", RegexOptions.None)).ToArray();
         Assert.Equal(["StockPosting.Reversal.cs", "StockPosting.cs"], files.Select(f => Path.GetFileName(f)).OrderBy(n => n, StringComparer.Ordinal).ToArray());   // S2e (D-480): the reversal of a posting is the second, and only other, setter
         var reversal = File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.Reversal.cs", StringComparison.Ordinal)));
-        Assert.Equal(1, Regex.Matches(reversal, @"TrackedItemsAccepted:\s*").Count);
+        Assert.Single(Regex.Matches(reversal, @"TrackedItemsAccepted:\s*"));
         Assert.Contains("TrackedItemsAccepted: tracked)", reversal);                                              // only from the currently tracked items of the posting, with the gate checked just before
         Assert.Contains("TrackingGateOnAsync", reversal);
         var text = File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.cs", StringComparison.Ordinal)));

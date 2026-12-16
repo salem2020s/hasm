@@ -57,7 +57,7 @@ public sealed class EncryptionKeyRetirementTests
         var r = EncryptionKeyRetirement.Evaluate(["k1", "k2"], "k2", [missing], [Root()], backupScopeAttested: true, At);
         Assert.False(r.Complete);
         Assert.Equal([$"cash_number_usage_missing:{C1:N}"], r.Blockers);
-        Assert.Empty(r.Keys.Where(k => k.Retirable));
+        Assert.DoesNotContain(r.Keys, k => k.Retirable);
         Assert.Contains("report_incomplete", Key(r, "k1").Reasons);
         // an UNREADABLE company needs no usage (it is already a blocker of its own)
         var unreadable = new CompanyKeyUsage(C1, false, "company_not_ready", EncryptionKeyUsage.Empty, EncryptionKeyUsage.Empty, null!);

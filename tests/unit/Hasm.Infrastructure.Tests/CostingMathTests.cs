@@ -81,7 +81,7 @@ public class CostingMathTests
         Assert.Equal("insufficient_stock", Assert.Throws<CostingException>(() => PlanFifo([Layer(1, 5, 10m)], Qty(5.0000000001m), 2)).Code);
         Assert.Equal("insufficient_stock", Assert.Throws<CostingException>(() => PlanFifo([], Qty(1m), 2)).Code);
         Assert.Equal("invalid_quantity", Assert.Throws<CostingException>(() => PlanFifo([Layer(1, 5, 10m)], BigInteger.Zero, 2)).Code);
-        Assert.Empty(PlanFifo([Layer(1, 5, 10m)], Qty(5m), 2).Where(t => t.Quantity.IsZero));       // never a zero-quantity (or negative) consumption
+        Assert.DoesNotContain(PlanFifo([Layer(1, 5, 10m)], Qty(5m), 2), t => t.Quantity.IsZero);       // never a zero-quantity (or negative) consumption
     }
 
     [Fact]

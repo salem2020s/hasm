@@ -173,9 +173,9 @@ public class CashVoucherUnitTests
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
         var others = CompanySchema.Map.Where(kv => !Entities.Contains(kv.Key.Split('.')[0])).Select(kv => kv.Value).ToHashSet();
-        Assert.Empty(names.Where(others.Contains));
+        Assert.DoesNotContain(names, others.Contains);
         var system = Regex.Matches(string.Join("\n", MigrationScript.LoadEmbedded().Select(s => s.Sql)), @"\b[tcfkr]_[0-9a-f]{8}\b").Select(m => m.Value).ToHashSet();
-        Assert.Empty(names.Where(system.Contains));
+        Assert.DoesNotContain(names, system.Contains);
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public class CashVoucherUnitTests
         var sql = MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == int.Parse(Number)).Sql;
         var body = Regex.Match(sql, $@"CREATE FUNCTION {CompanySchema.CashVoucherAccountGuard.FnGuard}\(\) RETURNS trigger LANGUAGE plpgsql AS \$\$(.*?)\$\$;", RegexOptions.Singleline).Groups[1].Value;
         Assert.Matches(@"^\s*BEGIN\s+IF current_setting\('transaction_isolation'\) <> 'read committed' THEN RAISE EXCEPTION 'cash accounts are changed at READ COMMITTED only'; END IF;", body);
-        Assert.Equal(1, Regex.Matches(sql, @"current_setting\('transaction_isolation'\)").Count);   // only this guard decides on rows it does not lock; the voucher, line and event guards lock the row the other side changes
+        Assert.Single(Regex.Matches(sql, @"current_setting\('transaction_isolation'\)"));   // only this guard decides on rows it does not lock; the voucher, line and event guards lock the row the other side changes
         // review L2: a cancellation event carries a reason, and an event starts at the status the previous event ended at
         var events = Regex.Match(sql, $@"CREATE FUNCTION {CompanySchema.CashVoucherEvent.FnGuard}\(\) RETURNS trigger LANGUAGE plpgsql AS \$\$(.*?)\$\$;", RegexOptions.Singleline).Groups[1].Value;
         Assert.Contains($"NEW.{CompanySchema.CashVoucherEvent.Kind} = 5 AND (NEW.{CompanySchema.CashVoucherEvent.Reason} IS NULL OR NEW.{CompanySchema.CashVoucherEvent.Reason} !~ '[^[:space:]]')", events);

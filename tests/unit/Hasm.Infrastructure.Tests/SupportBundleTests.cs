@@ -230,7 +230,7 @@ public class SupportBundleTests
         var root = AppContext.BaseDirectory; while (root is not null && !Directory.Exists(Path.Combine(root, "src", "backend"))) root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
         var src = File.ReadAllText(Path.Combine(root!, "src", "backend", "Hasm.Infrastructure", "Diagnostics", "SupportBundle.cs"));
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(src, @"UnixCreateMode\s*=").Count);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(src, @"UnixCreateMode\s*="));
         Assert.Contains("if (unixMode) o.UnixCreateMode", src);
     }
 

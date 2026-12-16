@@ -66,7 +66,7 @@ public class TrackingOptInCallSiteScanTests
     {
         var epoch = File.ReadAllText(Path.Combine(CostingDir(), "InventoryCostingService.Epoch.cs"));
         Assert.DoesNotMatch(@"(?i)trackedAccepted\s*[:=]\s*true|,\s*true,\s*ct\)", epoch.Replace("ItemAsync(cx, itemId, true, false, ct)", ""));
-        Assert.Equal(1, Regex.Matches(epoch, @"ItemAsync\(cx, itemId, true, false, ct\)").Count);
+        Assert.Single(Regex.Matches(epoch, @"ItemAsync\(cx, itemId, true, false, ct\)"));
     }
 
     [Fact]
