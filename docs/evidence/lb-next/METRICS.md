@@ -1,6 +1,9 @@
 # METRICS (LOCAL EVIDENCE)
 
-Unit project Hasm.Infrastructure.Tests, full run: 7684 total, 7680 passed, 0 skipped, 4 failed (protected guard tests, N-6; one since fixed and re-run green with the Reservation filter: 67 passed).
+Unit project Hasm.Infrastructure.Tests, full run, command `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore` (no filter), commit 2a60dc7e1e897e57b85e95b41fd1730c3bafa00a: Total 7705, Passed 7702, Failed 3, Skipped 0 (the 3 are the N-6 protected guard tests). Evidence level: LOCAL EVIDENCE.
+Historical (superseded, different commit): 7684 total / 7680 passed / 4 failed.
+Single-filter runs at the same commit (each its own run, not summed): `--filter "FullyQualifiedName~Sales"` 188 passed; `~FxRates` 166 passed; `~MasterGrniReadServiceTests` 6 passed; `~MasterReservationQueryFlowTests` 7 passed; `~MasterReportPortableServiceTests` 8 passed; `~MasterRecurringReadServiceTests` 7 passed; `~MasterRecurringDraftWorkflowTests` 11 passed.
+PostgreSQL: `bash scripts/test-pg/local-pg-test.sh --class MasterSupplierClearingSqlTests --expect MasterSupplierClearingSqlTests=7` -> 7 passed, 0 skipped, 0 failed (run at commit a416f5bad+; no later PG-relevant source change).
 
 | phase | PostgreSQL class (real PG, strict) | tests |
 |---|---|---|
