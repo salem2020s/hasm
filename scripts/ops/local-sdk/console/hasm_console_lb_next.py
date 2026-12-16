@@ -21,7 +21,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.11-lb-next-full'
+VERSION = '0.11-lb-next-full-m3-compat'
 ROOT = Path(r'C:\HASM\AgentSDK')
 PROFILE = ROOT / 'HASM-LOCAL-DEVELOPMENT-PROFILE.md'
 POLICY = ROOT / 'hasm_resource_policy.json'
@@ -290,6 +290,10 @@ def allowed_write(s, rel):
     # mirrors finish.sh: `case "$p" in $g)` ('*' also crosses '/'); stricter: globs with classes/escapes never match; protected set, .git and .local-worker never writable
     if not rel or not SAFE_REL.fullmatch(rel) or '..' in rel.split('/') or PROTECTED_RE.search(rel): return False
     if any(c.lower().rstrip('. ') in ('.git', '.local-worker') for c in rel.split('/')): return False
+    if s.get('task') == M3_TASK:
+        if not m3_path_ok(rel): return False
+        if rel.casefold() in s.get('m3_base_folded',{p.casefold() for p in s.get('base_paths',set())}): return False
+        return rel in s['allowed'] or (rel.startswith(M3_EVIDENCE) and M3_EVIDENCE+'**' in s['allowed'])
     if s.get('task') == 'lb-next':
         if rel in s.get('base_paths',set()) and rel not in s['phase_manifest']['edit_existing']: return False
         if rel.endswith('.cs') and not re.fullmatch(r'[A-Za-z0-9_./-]+\.cs',rel): return False
@@ -369,7 +373,13 @@ def supervised_setup(args, here=None):
     if 'real-backend-e2e' in s['phase_manifest']['capabilities']: e2e_runner(s)
     actual=set(s['base_paths'])
     if not set(s['phase_manifest']['edit_existing']).issubset(actual): raise RuntimeError('existing edit list contains absent files')
-    if any(p in actual and p not in s['phase_manifest']['edit_existing'] for p in s['allowed'] if p!=NEXT_EVIDENCE+'**'): raise RuntimeError('new-only path already exists in base')
+    if any(p in actual and p not in s['phase_manifest']['edit_existing'] for p in s['allowed'] if p!=task_evidence(s['task'])+'**'): raise RuntimeError('new-only path already exists in base')
+    if s['task']==M3_TASK:
+        s['m3_base_folded']={p.casefold() for p in actual}
+        why=m3_base_error(actual)
+        if why: raise RuntimeError(why)
+        rc,push=run_argv(s,git_argv('remote','get-url','--push','origin'),60,clean=True)
+        if rc or push.strip()!='no-push://disabled-for-local-worker': raise RuntimeError('push guard mismatch')
     return s
 
 
@@ -556,6 +566,7 @@ def _git_rule(s, a):
 
 def _cmd_rule(s, a):
     c = a[0]
+    if s.get('task')==M3_TASK and c in ('npm','npx'): return 'MASTER-03 backend-only scope'
     if c in ('ls', 'cat', 'head', 'tail', 'wc', 'grep', 'diff', 'pwd'): return None
     if c == 'rg': return None if not any(x.startswith(('--pre', '-z', '--search-zip')) for x in a) else 'rg --pre/--search-zip not allowed'
     if c == 'sort': return None if not any(x.startswith(('--compress', '-o', '--output')) for x in a) else 'sort output/compress options not allowed'
@@ -641,7 +652,7 @@ def _dotnet_rule(s, a):
     if len(paths) != 1: return f'dotnet {sub}: exactly one project, solution or directory path in the workdir is required'
     real_root = os.path.realpath(s['cwd']); r = os.path.realpath(os.path.join(s['cwd'], paths[0]))
     if not r.startswith(real_root + os.sep): return f'dotnet {sub}: the path must resolve inside the workdir'
-    if s.get('task') == 'lb-next' and sub == 'test':
+    if s.get('task') in ('lb-next',M3_TASK) and sub == 'test':
         allowed_projects = ('tests/unit/Hasm.Infrastructure.Tests','tests/integration/Hasm.Api.Tests')
         if not any(r in (os.path.join(real_root,p),os.path.join(real_root,p,p.rsplit('/',1)[1]+'.csproj')) for p in allowed_projects): return 'LB: dotnet test only for unit and API projects; PostgreSQL only via fixed wrapper'
     return None
@@ -790,6 +801,9 @@ def supervised_finish(s):
     try: base, allowed = kit_scope(s['cwd'], s['task'])
     except RuntimeError as exc: return False, str(exc)
     if (base, allowed) != (s['base'], s['allowed']): return False, 'REFUSED: the kit scope changed during the session'
+    if s['task']==M3_TASK:
+        why=m3_delivery_error(s)
+        if why: return False,'REFUSED: '+why
     fin = s['finish'] or 'scripts/ops/local-worker/finish.sh'
     rc, out = run_argv(s, ['bash', fin, '--dir', s['linux']], 600)
     return rc == 0, out
@@ -811,7 +825,7 @@ def supervised_prompt_text(s):
             'PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
             'ask the owner to run it with /run (the owner may approve it while you work: it then runs between your turns and its output reaches you as the next message). Never read or print secrets. Never claim a test passed unless you saw its output. '
             'Completion: only when EVERY authorized parent is DONE or DELIVERED-VALIDATED and final evidence exists may your last line be ALL_TASKS_COMPLETE. BLOCKED and BLOCKED-PARTIAL are NOT completion. When all remaining work genuinely depends on external inputs, record the exact blocker per parent, evidence and next action, then end with WAITING_DEPENDENCIES on its own last line. Do not invent busywork or repeatedly reclassify unchanged tasks. '
-            'never use either marker as the last line of a checkpoint, quote or example.\n\n' + brief + '\n\nLB-NEXT OWNER RUNTIME POLICY: Execute only the phases in the approved pinned manifest, not every candidate in the assignment. Backend only. Work continuously through independent slices, commit each green slice, use only exact approved paths. For each phase maintain PLAN.md and PROGRESS.md inside docs/evidence/lb-next/. Maintain consolidated STATE.md with exactly one row per admitted phase: | phase ID | status | evidence or N-number references |. For any external blocker FIRST write a unique NEEDS.md row: | N-1 | exact blocker | evidence path | Cloud or Owner | next action |, THEN cite its ID in the third cell of the blocked STATE.md row, for example | P-REC | BLOCKED-PARTIAL | N-1; commit and tests |. REQUEST and OQ names alone are not valid N-IDs. FINAL.md and METRICS.md contain real results; DELIVERED-VALIDATED means all LOCAL-owned acceptance work is implemented, tested and committed; list separate Cloud-owned wiring/review/activation requests without falsely claiming deployment. Cloud-only follow-up is not a local blocker unless it prevents a LOCAL-owned acceptance test. Never count activation as complete. Finish all executable work before WAITING_DEPENDENCIES. Never create dummy blockers. No local git push/fetch/merge/rebase, new agents, UI, npm, E2E, migration or protected-file changes. PostgreSQL only via fixed wrapper. Exact admitted manifest: ' + json.dumps(s.get('phase_manifest', {}), ensure_ascii=False) + '. All task scope, approvals, security and accounting restrictions remain binding.')
+            'never use either marker as the last line of a checkpoint, quote or example.\n\n' + brief + '\n\nLB-NEXT OWNER RUNTIME POLICY: Execute only the phases in the approved pinned manifest, not every candidate in the assignment. Backend only. Work continuously through independent slices, commit each green slice, use only exact approved paths. For each phase maintain PLAN.md and PROGRESS.md inside ' + task_evidence(s.get('task','lb-next')) + '. Maintain consolidated STATE.md with exactly one row per admitted phase: | phase ID | status | evidence or N-number references |. For any external blocker FIRST write a unique NEEDS.md row: | N-1 | exact blocker | evidence path | Cloud or Owner | next action |, THEN cite its ID in the third cell of the blocked STATE.md row, for example | ' + ('P-B-1' if s.get('task')==M3_TASK else 'P-REC') + ' | BLOCKED-PARTIAL | N-1; commit and tests |. REQUEST and OQ names alone are not valid N-IDs. FINAL.md and METRICS.md contain real results; DELIVERED-VALIDATED means all LOCAL-owned acceptance work is implemented, tested and committed; list separate Cloud-owned wiring/review/activation requests without falsely claiming deployment. Cloud-only follow-up is not a local blocker unless it prevents a LOCAL-owned acceptance test. Never count activation as complete. Finish all executable work before WAITING_DEPENDENCIES. Never create dummy blockers. No local git push/fetch/merge/rebase, new agents, UI, npm, E2E, migration or protected-file changes. PostgreSQL only via fixed wrapper. Exact admitted manifest: ' + json.dumps(s.get('phase_manifest', {}), ensure_ascii=False) + '. All task scope, approvals, security and accounting restrictions remain binding.')
 
 
 def supervised_system_prompt(s):
@@ -878,6 +892,169 @@ NEXT_SOURCE_PREFIXES = (
 )
 NEXT_FIELDS = {'version','task','status','assignment_sha256','scope','edit_existing','phases','capabilities','lead_reservation_record'}
 NEXT_PHASE_FIELDS = {'id','title','acceptance','paths','requirements','admission_evidence'}
+
+# One additional fixed package; not a generic launcher or broad source envelope.
+# The historical LB-NEXT profile, commands and evidence layout remain unchanged.
+M3_TASK = 'lb-master-03-full'
+M3_SOURCE_BASE = 'b83fc1f6c8d79fff322954a01633900af378f6b1'
+M3_MANIFEST = 'docs/local-worker/packages/lb-master-03-full/ADMISSION.json'
+M3_ASSIGNMENT = 'docs/local-worker/packages/lb-master-03-full/ASSIGNMENT.md'
+M3_EVIDENCE = 'docs/evidence/lb-master-03-full/'
+M3_PHASE_PATHS = {
+    'P-B-1': (
+        'src/backend/Hasm.Infrastructure/Reporting/ReceivablesReportDefinitions.cs',
+        'src/backend/Hasm.Infrastructure/Reporting/StockReportDefinitions.cs',
+        'src/backend/Hasm.Infrastructure/Reporting/ChequeAndAggregationReportDefinitions.cs',
+        'tests/unit/Hasm.Infrastructure.Tests/ReportData/ExtraReportDefinitionsTests.cs',
+    ),
+    'P-B-2': (
+        'src/backend/Hasm.Infrastructure/Reporting/ReportDiscoveryService.cs',
+        'tests/unit/Hasm.Infrastructure.Tests/ReportData/ReportDiscoveryServiceTests.cs',
+        'tests/integration/Hasm.Database.IntegrationTests/Reporting/ReportDiscoveryPgTests.cs',
+    ),
+    'P-B-3': (
+        'src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintSampleData.cs',
+        'src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintPreviewService.cs',
+        'tests/unit/Hasm.Infrastructure.Tests/PrintPreviewServiceTests.cs',
+    ),
+    'P-B-4': (
+        'src/backend/Hasm.Infrastructure/PrintTemplates/CommercialSources/ChequePrintSource.cs',
+        'tests/unit/Hasm.Infrastructure.Tests/ChequePrintSourceTests.cs',
+        'tests/integration/Hasm.Database.IntegrationTests/ChequePrintSourcePgTests.cs',
+    ),
+    'P-B-6': (
+        'src/backend/Hasm.Infrastructure/Alerts/OperationalAlertEvaluator.cs',
+        'tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs',
+        'src/backend/Hasm.Infrastructure/Alerts/OperationalAlertSnapshots.cs',
+        'tests/unit/Hasm.Infrastructure.Tests/OperationalAlertSnapshotsTests.cs',
+    ),
+}
+M3_PATHS = frozenset(p for paths in M3_PHASE_PATHS.values() for p in paths)
+
+def task_evidence(task):
+    return M3_EVIDENCE if task==M3_TASK else NEXT_EVIDENCE
+
+def m3_path_ok(p):
+    if not isinstance(p,str) or not SAFE_REL.fullmatch(p) or '..' in p or PROTECTED_RE.search(p): return False
+    if any(not x or x.startswith('.') or x.endswith('.') or re.fullmatch(r'(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?',x,re.I) for x in p.split('/')): return False
+    return p in M3_PATHS or (p.startswith(M3_EVIDENCE) and p.endswith(('.md','.json','.txt')))
+
+def m3_manifest_error(m):
+    if not isinstance(m,dict) or set(m)!=NEXT_FIELDS: return 'incorrect manifest fields'
+    if type(m['version']) is not int or m['version']!=1 or m['task']!=M3_TASK or m['status']!='APPROVED_FOR_LAUNCH': return 'not admitted for launch'
+    if m['capabilities']!=[] or m['edit_existing']!=[]: return 'MASTER-03 new-only backend scope required'
+    if not isinstance(m['assignment_sha256'],str) or not re.fullmatch(r'[0-9a-f]{64}',m['assignment_sha256']): return 'invalid assignment hash'
+    if not isinstance(m['lead_reservation_record'],str) or not m['lead_reservation_record'].strip(): return 'lead reservation missing'
+    scope=m['scope']
+    if not isinstance(scope,list) or any(not isinstance(p,str) for p in scope) or len(scope)!=len(M3_PATHS)+1 or set(scope)!=M3_PATHS|{M3_EVIDENCE+'**'}: return 'MASTER-03 requires exact 17 paths and evidence scope'
+    if not isinstance(m['phases'],list) or len(m['phases'])!=len(M3_PHASE_PATHS): return 'MASTER-03 requires all five phases'
+    seen=set()
+    for p in m['phases']:
+        if not isinstance(p,dict) or set(p)!=NEXT_PHASE_FIELDS: return 'invalid phase fields'
+        i=p['id']
+        if not isinstance(i,str) or i not in M3_PHASE_PATHS or i in seen: return 'invalid or duplicate phase'
+        seen.add(i)
+        if not isinstance(p['title'],str) or not p['title'].strip(): return 'missing phase title'
+        for k in ('acceptance','requirements','admission_evidence','paths'):
+            if not isinstance(p[k],list) or not p[k] or any(not isinstance(x,str) or not x.strip() for x in p[k]): return 'missing '+k+' for '+i
+        if len(p['paths'])!=len(M3_PHASE_PATHS[i]) or set(p['paths'])!=set(M3_PHASE_PATHS[i]): return 'wrong exact phase paths: '+i
+    return None
+
+def m3_base_error(paths):
+    folded={p.casefold() for p in paths}
+    for p in M3_PATHS:
+        q=p.casefold(); parts=q.split('/')
+        if any('/'.join(parts[:i]) in folded for i in range(1,len(parts)+1)) or any(x.startswith(q+'/') for x in folded): return 'new-only path collision: '+p
+    evidence=M3_EVIDENCE.casefold()
+    if any(x.startswith(evidence) or x==evidence.rstrip('/') for x in folded): return 'evidence root exists in base'
+    if any(x in folded for x in ('docs','docs/evidence')): return 'evidence ancestor is a file'
+    return None
+
+def m3_unique_pairs(pairs):
+    out={}
+    for k,v in pairs:
+        if k in out: raise ValueError('duplicate JSON key: '+k)
+        out[k]=v
+    return out
+
+def m3_raw_changes(s, *args):
+    rc,out=run_argv(s,git_argv(*args),120,clean=True)
+    if rc: raise RuntimeError('cannot read exact git changes')
+    if not out: return []
+    if not out.endswith('\0'): raise RuntimeError('invalid raw git changes')
+    fields=out[:-1].split('\0')
+    if len(fields)%2: raise RuntimeError('invalid raw git changes')
+    changes=[]
+    for meta,path in zip(fields[::2],fields[1::2]):
+        match=re.fullmatch(r':(000000|100644) 100644 [0-9a-f]{40} [0-9a-f]{40} ([AM])',meta)
+        if not match: raise RuntimeError('unsafe mode or history change: '+path)
+        old,status=match.groups()
+        if (status=='A')!=(old=='000000'): raise RuntimeError('inconsistent history change: '+path)
+        changes.append((status,path))
+    return changes
+
+def m3_pin_error(s):
+    # The approved code base remains byte-for-byte unchanged. Only the two
+    # final owner/lead admission documents may be added in a single pin commit.
+    rc,parents=run_argv(s,git_argv('rev-list','--parents','-n','1',s['base']),60,clean=True)
+    if rc or parents.split()!=[s['base'],M3_SOURCE_BASE]: return 'MASTER-03 pin must directly follow the reviewed code base'
+    changes=m3_raw_changes(s,'diff','--raw','--no-abbrev','--no-renames','-z',M3_SOURCE_BASE,s['base'])
+    if len(changes)!=2 or set(changes)!={('A',M3_ASSIGNMENT),('A',M3_MANIFEST)}: return 'MASTER-03 pin may add only admission and assignment'
+    return None
+
+def m3_content_error(path,source):
+    """Conservative source tripwire, not a C# parser or semantic security proof.
+    Independent intake must still review every commit for policy, DI, activation,
+    obfuscation, generated code and secrets."""
+    if not path.endswith('.cs'): return None
+    if not isinstance(source,str) or '\ufffd' in source or '\0' in source: return 'unreadable C# content'
+    if re.search(r'\b(?:partial|ModuleInitializer(?:Attribute)?)\b|\[\s*(?:assembly|module)\s*:|\\[uU][0-9a-fA-F]',source): return 'forbidden C# declaration or escape'
+    if path.startswith('src/'):
+        expected='Hasm.Infrastructure.'+path.split('/')[3]
+    elif path.startswith('tests/unit/'):
+        expected='Hasm.Infrastructure.Tests'
+    else:
+        expected='Hasm.Database.IntegrationTests'
+    namespaces=re.findall(r'\bnamespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*[;{]',source)
+    if not namespaces or any(n!=expected and not n.startswith(expected+'.') for n in namespaces): return 'namespace outside reserved module or missing explicit namespace'
+    return None
+
+def m3_history_error(s):
+    rc,merges=run_argv(s,git_argv('rev-list','--merges',s['base']+'..HEAD'),120,clean=True)
+    if rc or merges.strip(): return 'nonlinear or unverifiable delivery'
+    rc,history=run_argv(s,git_argv('rev-list','--reverse',s['base']+'..HEAD'),120,clean=True)
+    commits=history.splitlines()
+    if rc or not commits or any(not re.fullmatch(r'[0-9a-f]{40}',h) for h in commits): return 'invalid delivery history'
+    files={}; names={}
+    for head in commits:
+        rc,identity=run_argv(s,git_argv('show','-s','--format=%an <%ae>%n%cn <%ce>',head),60,clean=True)
+        if rc or identity.splitlines()!=['Claude Local <claude-local@hasm.invalid>']*2: return 'invalid delivery identity'
+        for status,p in m3_raw_changes(s,'diff-tree','--no-commit-id','--raw','--no-abbrev','--no-renames','-r','-z',head):
+            if not allowed_write(s,p): return 'unauthorized historical path: '+p
+            parts=p.split('/')
+            for i in range(1,len(parts)+1):
+                name='/'.join(parts[:i]); key=name.casefold()
+                if key in names and names[key]!=name: return 'case-colliding historical path: '+name
+                names[key]=name
+            if (status=='A')!=(p not in files): return 'non-new or invalid historical change: '+p
+            if any('/'.join(parts[:i]) in files for i in range(1,len(parts))) or any(x.startswith(p+'/') for x in files): return 'historical file/ancestor collision: '+p
+            files[p]=True
+            if p.endswith('.cs'):
+                rc,source=run_argv(s,git_argv('show',head+':'+p),60,clean=True)
+                why=m3_content_error(p,source)
+                if rc or why: return 'C# history rejected: '+p+' ('+(why or 'unreadable')+')'
+    return None
+
+def m3_delivery_error(s):
+    try:
+        if kit_scope(s['cwd'],s['task'])!=(s['base'],s['allowed']): return 'owner scope changed'
+        if load_phase_manifest(s)!=s['phase_manifest']: return 'phase manifest changed'
+        rc,push=run_argv(s,git_argv('remote','get-url','--push','origin'),60,clean=True)
+        if rc or push.strip()!='no-push://disabled-for-local-worker': return 'push guard mismatch'
+        return m3_history_error(s)
+    except Exception as exc:
+        return 'delivery history unverifiable: '+str(exc)
+
 def manifest_error(m):
     if not isinstance(m,dict) or set(m)!=NEXT_FIELDS: return 'incorrect manifest fields'
     if m['version']!=1 or m['task']!='lb-next' or m['status']!='APPROVED_FOR_LAUNCH': return 'not admitted for launch'
@@ -920,19 +1097,23 @@ def manifest_error(m):
     return None
 
 def load_phase_manifest(s):
-    if s['task']!='lb-next': raise RuntimeError('wrong task')
+    if s['task'] not in ('lb-next',M3_TASK): raise RuntimeError('wrong task')
+    is_m3=s['task']==M3_TASK
     rc, head=run_argv(s,git_argv('rev-parse','HEAD'),60,clean=True)
     if rc or not re.fullmatch(r'[0-9a-f]{40}',head.strip()): raise RuntimeError('cannot verify worker HEAD')
     rc,_=run_argv(s,git_argv('merge-base','--is-ancestor',s['base'],head.strip()),60,clean=True)
     if rc: raise RuntimeError('approved base is not an ancestor')
-    rc,raw=run_argv(s,git_argv('show',s['base']+':'+NEXT_MANIFEST),60,clean=True)
+    if is_m3:
+        why=m3_pin_error(s)
+        if why: raise RuntimeError(why)
+    rc,raw=run_argv(s,git_argv('show',s['base']+':'+(M3_MANIFEST if is_m3 else NEXT_MANIFEST)),60,clean=True)
     if rc or len(raw)>262144: raise RuntimeError('final pinned admission missing')
-    try: m=json.loads(raw)
+    try: m=json.loads(raw,object_pairs_hook=m3_unique_pairs) if is_m3 else json.loads(raw)
     except ValueError as exc: raise RuntimeError('invalid admission JSON') from exc
-    why=manifest_error(m)
+    why=m3_manifest_error(m) if is_m3 else manifest_error(m)
     if why: raise RuntimeError('admission refused: '+why)
     if s['allowed']!=m['scope']: raise RuntimeError('kit scope differs from pinned admission')
-    rc,raw=run_argv(s,git_argv('show',s['base']+':'+NEXT_ASSIGNMENT),60,clean=True)
+    rc,raw=run_argv(s,git_argv('show',s['base']+':'+(M3_ASSIGNMENT if is_m3 else NEXT_ASSIGNMENT)),60,clean=True)
     if rc or len(raw)>262144: raise RuntimeError('pinned assignment missing')
     import hashlib
     if hashlib.sha256(raw.encode('utf-8')).hexdigest()!=m['assignment_sha256'] or s['brief'].strip()!=raw.strip(): raise RuntimeError('assignment hash or brief mismatch')
@@ -975,7 +1156,10 @@ def completion_state(s):
             return 'INVALID','phase manifest changed'
         rc, dirty=run_argv(s,git_argv('status','--porcelain','--untracked-files=all'),60,clean=True)
         if rc or dirty.strip(): return 'INVALID','commit authorized work before waiting or completion'
-        ev=Path(s['cwd'])/'docs'/'evidence'/'lb-next'
+        if s['task']==M3_TASK:
+            why=m3_delivery_error(s)
+            if why: return 'INVALID',why
+        ev=Path(s['cwd'])/task_evidence(s['task'])
         def read(name):
             p=ev/name
             if p.is_symlink() or not p.is_file() or p.stat().st_size>2*1024*1024: return ''
@@ -1038,7 +1222,7 @@ def marker_reject_prompt(why):
 
 
 def is_auto_prompt(p):
-    return p in (RECOVER_PROMPT, AUTOCONTINUE_PROMPT) or str(p).startswith(MARKER_REJECT_PREFIX)
+    return p in (RECOVER_PROMPT, M3_RECOVER_PROMPT, AUTOCONTINUE_PROMPT) or str(p).startswith(MARKER_REJECT_PREFIX)
 
 
 def enqueue_owner(pending, text):
@@ -1057,6 +1241,8 @@ def recoverable_result(subtype, supervised, auto_left):
 RECOVER_PROMPT = ('The previous turn ended because the SDK turn allowance for one turn was used up, not because of an error. Your workspace and commits are intact. Check `git status` and `git log --oneline -5`, read '
                   'docs/evidence/lb-next/STATE.md, then continue exactly where you stopped with the current task of .local-worker/TASK.md (commit finished work first). Same rules. A checkpoint or finished milestone is not completion; '
                   'end with WAITING_DEPENDENCIES if only externally blocked work remains; ALL_TASKS_COMPLETE requires all parents DONE or DELIVERED-VALIDATED and FINAL.md/METRICS.md.')
+
+M3_RECOVER_PROMPT = RECOVER_PROMPT.replace(NEXT_EVIDENCE,M3_EVIDENCE)
 
 
 def autocontinue_decision(left, text, tools_used, idle, verify=None):
@@ -1348,7 +1534,7 @@ async def pilot(args):
     wctx = worker_setup(args) if args.worker else None   # fails closed; registers this slot with the broker
     sctx = supervised_setup(args) if getattr(args, 'supervised', False) else None   # fails closed; no broker, no lock
     cwd = ROOT / 'streaming-pilot-v06' if wctx is None else Path(wctx['cwd'])
-    if sctx is None or sctx['task'] != 'lb-next': raise RuntimeError('LB-NEXT console requires its dedicated supervised workspace')
+    if sctx is None or sctx['task'] not in ('lb-next',M3_TASK): raise RuntimeError('LB-NEXT console requires an approved dedicated supervised workspace')
     if sctx is not None: cwd = Path(sctx['cwd'])
     if sctx is not None: print_readiness(sctx)
     elif wctx is None: cwd.mkdir(parents=True, exist_ok=True)
@@ -1480,7 +1666,7 @@ async def pilot(args):
                                 print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')
                                 if recoverable_result(msg.subtype, sctx is not None, auto_left):
                                     auto_left -= 1; last = 'TURN LIMIT (recovering)'
-                                    pending.append(RECOVER_PROMPT); print(f'[Turn limit reached, recovering automatically: {auto_left} auto-continues left]')
+                                    pending.append(M3_RECOVER_PROMPT if sctx is not None and sctx['task']==M3_TASK else RECOVER_PROMPT); print(f'[Turn limit reached, recovering automatically: {auto_left} auto-continues left]')
                                 elif msg.is_error:
                                     if interrupting and msg.subtype == 'error_during_execution':
                                         last = 'INTERRUPTED (owner request)'
@@ -1678,6 +1864,7 @@ def main(argv=None):
             import fcntl
             s=supervised_setup(a)
             lock=Path(s['cwd']).parent/'kit'/'tasks'/'lb-next.session.lock'
+            if lock.is_symlink(): raise RuntimeError('session lock is a symlink')
             with lock.open('a') as fd:
                 try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 except BlockingIOError: raise RuntimeError('LB-NEXT session already running; refusing duplicate launch')
