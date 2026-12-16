@@ -21,6 +21,7 @@ public static class IdentityDispositions
     public static Parsed Parse(string? text)
     {
         if (text is null) return Fail("dispositions_missing");
+        if (string.IsNullOrWhiteSpace(text)) return Fail("dispositions_empty");
         if (Encoding.UTF8.GetByteCount(text) > MaxFileBytes) return Fail("dispositions_too_large");
         var accepted = new Dictionary<Guid, string>();
         var lineNo = 0;
@@ -36,13 +37,33 @@ public static class IdentityDispositions
             var reason = parts[2].Trim();
             if (reason.Length < MinReason) return Fail($"line_{lineNo}_reason_too_short");
             if (reason.Length > MaxReason) return Fail($"line_{lineNo}_reason_too_long");
-            if (reason.Any(char.IsControl)) return Fail($"line_{lineNo}_reason_invalid");
+            if (reason.Any(InvalidReasonChar)) return Fail($"line_{lineNo}_reason_invalid");
             if (!accepted.TryAdd(id, reason)) return Fail($"line_{lineNo}_duplicate_user");
             if (accepted.Count > MaxEntries) return Fail("dispositions_too_many");
         }
         // a digest of the canonical (sorted, normalised) content, recorded in the audit event so the exact dispositions behind a tagging run can be matched to the file kept by the operator
         var canonical = string.Join("\n", accepted.OrderBy(k => k.Key).Select(k => $"{k.Key:N} accept {k.Value}"));
         return new Parsed(accepted, null, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))));
+    }
+
+    /// <summary>Control, format (bidirectional overrides, zero-width), separator, private-use and unassigned characters, and ';' (which the audit detail uses as its field separator, so a reason cannot imitate a field such as "operator").</summary>
+    private static bool InvalidReasonChar(char c) => c == ';' || char.IsControl(c) || System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) is
+        System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator
+        or System.Globalization.UnicodeCategory.PrivateUse or System.Globalization.UnicodeCategory.OtherNotAssigned;
+
+    /// <summary>Reads and parses a disposition file: the path must be absolute, the file must exist, be non-empty and at most <see cref="MaxFileBytes"/> (each its own stable code, never a content-dependent one).</summary>
+    public static Parsed ParseFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return Fail("dispositions_path_not_absolute");
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) return Fail("dispositions_missing");
+            if (info.Length == 0) return Fail("dispositions_empty");
+            if (info.Length > MaxFileBytes) return Fail("dispositions_too_large");
+            return Parse(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Fail("dispositions_unreadable"); }
     }
 
     private static Parsed Fail(string code) => new(new Dictionary<Guid, string>(), code, "");

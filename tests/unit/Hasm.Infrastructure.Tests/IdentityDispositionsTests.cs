@@ -30,6 +30,10 @@ public class IdentityDispositionsTests
     [InlineData("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa ACCEPT a long enough reason", "line_1_unknown_disposition")]
     [InlineData("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa accept short", "line_1_reason_too_short")]
     [InlineData("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa accept a long enough reason\u0007", "line_1_reason_invalid")]
+    [InlineData("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa accept a long enough reason\u202E", "line_1_reason_invalid")]
+    [InlineData("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa accept a long enough\u200Breason", "line_1_reason_invalid")]
+    [InlineData("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa accept ok enough; operator: someone", "line_1_reason_invalid")]
+    [InlineData("   \n", "dispositions_empty")]
     public void A_malformed_line_refuses_the_whole_file(string? text, string error)
     {
         var parsed = IdentityDispositions.Parse(text);
@@ -48,5 +52,24 @@ public class IdentityDispositionsTests
         var many = string.Join("\n", Enumerable.Range(1, IdentityDispositions.MaxEntries + 1).Select(i => $"{new Guid(i, 0, 0, new byte[8])} accept 0123456789"));
         Assert.True(many.Length < IdentityDispositions.MaxFileBytes);
         Assert.Equal("dispositions_too_many", IdentityDispositions.Parse(many).Error);
+    }
+
+    [Fact]
+    public void The_file_reader_refuses_a_relative_path_a_missing_empty_or_oversized_file_with_stable_codes()
+    {
+        Assert.Equal("dispositions_path_not_absolute", IdentityDispositions.ParseFile("relative/file.txt").Error);
+        Assert.Equal("dispositions_path_not_absolute", IdentityDispositions.ParseFile(null).Error);
+        var dir = Directory.CreateTempSubdirectory("hasm-disp-").FullName;
+        try
+        {
+            Assert.Equal("dispositions_missing", IdentityDispositions.ParseFile(Path.Combine(dir, "none.txt")).Error);
+            var empty = Path.Combine(dir, "empty.txt"); File.WriteAllText(empty, "");
+            Assert.Equal("dispositions_empty", IdentityDispositions.ParseFile(empty).Error);
+            var big = Path.Combine(dir, "big.txt"); File.WriteAllText(big, new string('#', IdentityDispositions.MaxFileBytes + 1));
+            Assert.Equal("dispositions_too_large", IdentityDispositions.ParseFile(big).Error);
+            var ok = Path.Combine(dir, "ok.txt"); File.WriteAllText(ok, $"{A} accept verified in person with the owner\n");
+            Assert.True(IdentityDispositions.ParseFile(ok).Ok);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

@@ -26,8 +26,10 @@ public static class IdentityReviewedTagging
     /// transaction with one audit event per tagged user (reason included) and a summary event naming the report hash and the digest of the dispositions.
     /// </summary>
     public static async Task<ReviewedResult> TagReviewedAsync(string adminConnectionString, string readConnectionString, AuditVerifier verifier, IdentityKeys keys, TimeProvider clock, AuditTrail audit,
-        string expectedReportHash, IdentityDispositions.Parsed dispositions, CancellationToken ct = default)
+        string expectedReportHash, IdentityDispositions.Parsed dispositions, string? operatorName, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(operatorName) || OfflineOperator.Sanitize(operatorName) == "unknown") return ReviewedResult.Refused("operator_required");   // OD-3 / D-242: the NAMED security operator is recorded in every event
+        var operatorText = OfflineOperator.Sanitize(operatorName);
         if (!dispositions.Ok) return ReviewedResult.Refused(dispositions.Error!.StartsWith("dispositions_", StringComparison.Ordinal) ? dispositions.Error : "dispositions_" + dispositions.Error);
         if (expectedReportHash is null || expectedReportHash.Length != 64 || !expectedReportHash.All(Uri.IsHexDigit)) return ReviewedResult.Refused("report_hash_malformed");
         var key = keys.Active();                                                                                  // fails closed (EncryptionUnavailableException) without a key
@@ -69,10 +71,10 @@ public static class IdentityReviewedTagging
             if (await set.ExecuteNonQueryAsync(ct) != 1) { await tx.RollbackAsync(ct); return ReviewedResult.Refused("report_changed", report.Hash); }
             taggedIds.Add(row.Id);
             receipts.Add(await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(MfaAuditEvents.IdentityRecordsTagged, null, row.Id, null,
-                $"identity-tag (reviewed): user tagged under key {key.Id}; report {report.Hash[..16]}; disposition: accept; reason: {reason}"), ct));
+                $"identity-tag (reviewed): user tagged under key {key.Id}; report {report.Hash[..16]}; disposition: accept; operator: {operatorText}; reason: {reason}"), ct));
         }
         receipts.Add(await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(MfaAuditEvents.IdentityRecordsTagged, null, null, null,
-            $"identity-tag (reviewed): {taggedIds.Count} user(s) tagged under key {key.Id}; report {report.Hash}; dispositions {(dispositions.Digest.Length >= 16 ? dispositions.Digest[..16] : dispositions.Digest)}; {noDisposition} without disposition; {refusedAdmin} administrator(s), {refusedEmergency} emergency row(s), {refusedFlagged} flagged row(s) not tagged; {already} already tagged; {invalid} with an invalid tag untouched"), ct));
+            $"identity-tag (reviewed): {taggedIds.Count} user(s) tagged under key {key.Id}; report {report.Hash}; dispositions {dispositions.Digest}; operator {operatorText}; {noDisposition} without disposition; {refusedAdmin} administrator(s), {refusedEmergency} emergency row(s), {refusedFlagged} flagged row(s) not tagged; {already} already tagged; {invalid} with an invalid tag untouched"), ct));
         await audit.CommitAsync(tx, receipts, ct);
         return new ReviewedResult(null, taggedIds.Count, noDisposition, refusedAdmin, refusedEmergency, refusedFlagged, already, invalid, report.Hash, taggedIds);
     }

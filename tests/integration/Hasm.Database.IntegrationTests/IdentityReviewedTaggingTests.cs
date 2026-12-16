@@ -42,10 +42,10 @@ public class IdentityReviewedTaggingTests : RestrictedRuntimeIdentityTestBase
         return await IdentityAuditReport.BuildAsync(connection, new AuditVerifier(connection, AuditKeys, AuditCheckpoints), Keys);
     }
 
-    private async Task<ReviewedOutcome> Tag(string hash, string dispositions)
+    private async Task<ReviewedOutcome> Tag(string hash, string dispositions, string? op = "ops.reviewer")
     {
         var connection = OwnerConnection;
-        var r = await IdentityReviewedTagging.TagReviewedAsync(connection, connection, new AuditVerifier(connection, AuditKeys, AuditCheckpoints), Keys, Clock, Audit, hash, IdentityDispositions.Parse(dispositions));
+        var r = await IdentityReviewedTagging.TagReviewedAsync(connection, connection, new AuditVerifier(connection, AuditKeys, AuditCheckpoints), Keys, Clock, Audit, hash, IdentityDispositions.Parse(dispositions), op);
         return new ReviewedOutcome(r);
     }
 
@@ -72,8 +72,8 @@ public class IdentityReviewedTaggingTests : RestrictedRuntimeIdentityTestBase
         using var api = Api(); using var client = NewClient(api);
         Assert.Equal(HttpStatusCode.OK, (await Send(client, HttpMethod.Post, "/api/v1/auth/login", null, new { login = "alice", password = Pw, client = "web" })).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(client, HttpMethod.Post, "/api/v1/auth/login", null, new { login = "carol", password = Pw, client = "web" })).Status);
-        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = {MfaAuditEvents.IdentityRecordsTagged} AND {Ev.Detail} LIKE 'identity-tag (reviewed): user tagged%' AND {Ev.Detail} LIKE '%reason:%'"));
-        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = {MfaAuditEvents.IdentityRecordsTagged} AND {Ev.Detail} LIKE '%2 user(s) tagged%' AND {Ev.Detail} LIKE '%' || @h || '%'", ("h", report.Hash)));
+        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = {MfaAuditEvents.IdentityRecordsTagged} AND {Ev.Detail} LIKE 'identity-tag (reviewed): user tagged%' AND {Ev.Detail} LIKE '%operator: ops.reviewer; reason:%'"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = {MfaAuditEvents.IdentityRecordsTagged} AND {Ev.Detail} LIKE '%2 user(s) tagged%' AND {Ev.Detail} LIKE '%' || @h || '%' AND {Ev.Detail} LIKE '%operator ops.reviewer%'", ("h", report.Hash)));
     }
 
     [PostgresRoleFact]
@@ -132,6 +132,10 @@ public class IdentityReviewedTaggingTests : RestrictedRuntimeIdentityTestBase
         Assert.False(await IsTagged(alice));
         Assert.Equal("dispositions_line_1_unknown_disposition", (await Tag(report.Hash, $"{alice} revoke identity confirmed with the department head")).Refusal);
         Assert.Equal("dispositions_missing", (await Tag(report.Hash, null!)).Refusal);
+        Assert.Equal("dispositions_empty", (await Tag(report.Hash, "  \n")).Refusal);
+        Assert.Equal("operator_required", (await Tag(report.Hash, $"# x\n", op: null)).Refusal);
+        Assert.Equal("operator_required", (await Tag(report.Hash, $"# x\n", op: "   ")).Refusal);
+        Assert.False(await IsTagged(alice));
     }
 
     [PostgresRoleFact]
@@ -144,9 +148,29 @@ public class IdentityReviewedTaggingTests : RestrictedRuntimeIdentityTestBase
         Assert.Equal(1, first.Result.Tagged);
         var second = await Report();
         Assert.Equal("valid", second.Entries.Single().Tag);
-        var run = await Tag(second.Hash, "");
+        var run = await Tag(second.Hash, "# nothing further accepted\n");
         Assert.Null(run.Refusal);
         Assert.Equal(0, run.Result.Tagged);
         Assert.Equal(1, run.Result.AlreadyTagged);
+    }
+
+    [PostgresRoleFact]
+    public async Task An_untagged_row_with_a_valid_anchor_or_an_earlier_reviewed_tagging_event_is_not_eligible_and_one_accept_line_cannot_bless_it()
+    {
+        await StartRestricted();
+        var anchored = (await NewUser("anchored")).Id;                                                                       // created by a keyed writer: a valid anchor exists
+        var reviewed = await LegacyUser("reviewed");                                                                          // legacy, then tagged through the reviewed command
+        var legacy = await LegacyUser("legacy");
+        Assert.Equal(1, await OwnerSql($"UPDATE {U.Table} SET {UT.KeyId} = NULL, {UT.Tag} = NULL WHERE {U.Id} = @i", ("i", anchored)));   // a write without the key stripped the tag (the attack)
+        var first = await Report();
+        Assert.Equal(IdentityAuditReport.MismatchTagRemoved, first.Entries.Single(e => e.UserId == anchored).Disposition);
+        Assert.Equal(IdentityAuditReport.Matched, first.Entries.Single(e => e.UserId == legacy).Disposition);                // a legacy row has no anchor and no event
+        Assert.Equal("disposition_not_applicable", (await Tag(first.Hash, $"{anchored} accept the owner confirmed this account")).Refusal);
+        Assert.False(await IsTagged(anchored));
+        Assert.Null((await Tag(first.Hash, $"{reviewed} accept confirmed in person with the owner")).Refusal);                // earlier reviewed event now exists for this user
+        Assert.Equal(1, await OwnerSql($"UPDATE {U.Table} SET {UT.KeyId} = NULL, {UT.Tag} = NULL WHERE {U.Id} = @i", ("i", reviewed)));
+        var second = await Report();
+        Assert.Equal(IdentityAuditReport.MismatchTagRemoved, second.Entries.Single(e => e.UserId == reviewed).Disposition);
+        Assert.Equal("disposition_not_applicable", (await Tag(second.Hash, $"{reviewed} accept confirmed in person again today")).Refusal);
     }
 }

@@ -7,8 +7,8 @@ Classes: (a) executable now, (b) blocked on an owner decision, (c) needs migrati
 
 | id | item | class | status | commit |
 |---|---|---|---|---|
-| A1 | S-2c part 2: reviewed `identity-tag --report-hash --dispositions` (report-bound, per-user recorded acceptance, administrators/emergency/flagged never tagged, whole-run refusal) | a | DONE, unit 14 + PG 5 facts written (not run) | see git log |
-| A2 | S-4: `identity-verify` (read-only key usage / zero-reference evidence) and `identity-retag` (user rows, CAS, idempotent, observable completion) | a | DONE, PG 3 facts written (not run) | see git log |
+| A1 | S-2c part 2: reviewed `identity-tag --report-hash --dispositions` (report-bound, per-user recorded acceptance, administrators/emergency/flagged never tagged, whole-run refusal) | a | DONE, unit tests + PG 6 facts written (not run) | see git log |
+| A2 | S-4: `identity-verify` (read-only key usage / zero-reference evidence) and `identity-retag` (user rows, CAS, idempotent, observable completion) | a | DONE, PG 6 facts written (not run) | see git log |
 | A3 | L-6 (T-IDN-002 review): `ExpireDueAsync` re-reads the activation window UNDER the lock (`DeactivateCoreAsync(onlyIfWindowEnded)`) | a | DONE (existing `EmergencyAccountDatabaseTests` cover open and ended window; race itself has no seam: NOT TESTED) | see git log |
 | A4 | R-5 tracker: audit (event 1358) the neutral membership/assignment refusals for the emergency account | a | NOT DONE ON PURPOSE (Low): the refusal sits inside callers' transactions (`GrantCoreAsync` is also reached from offline paths that already hold company advisory locks and, later, audit-chain locks); writing the audit through a second connection risks a self-deadlock on the stream lock and committing the caller's transaction early breaks its rollback; neither can be validated without PostgreSQL, so the lead should schedule it with a PG run (design: record the refusal after the caller's rollback, in a fresh transaction, best effort, response byte-identical) | |
 | B1 | S5b recovery workflow (`mfa.recovery` consumer, `MfaRecoveryService`, `mfa-recovery-*` commands, notices) | b | BLOCKED: `OWNER-2026-12-14-PENDING-S5-SESSION-REVOKE` (DP-12; `docs/owner-requests/4.1-S5-MFA-RECOVERY-REQUEST.md`: option A widen CHECK 0..3 + guard allow entry (migration + protected MigrationGuard), B reuse Administrative with recorded deviation, C hard-delete, D none) | |
@@ -26,6 +26,9 @@ Classes: (a) executable now, (b) blocked on an owner decision, (c) needs migrati
 | C6 | S4b HTTP approval endpoints and approval permission family (OQ-1) | c | PermissionCatalog/PrivilegedAccess untouchable | |
 | D1 | Inbox UI for security notices, approval/recovery UI | d | Codex | |
 | E1 | none of the 4.1 paths are in the Local reservation (security: Cloud only, ROADMAP-RECONCILIATION) | e | n/a | |
+
+## Review round 1 (record on `origin/claude/p41-review-1`, reviewed head bbd43b73): all findings fixed, see REVIEW-REQUEST-2.md
+H-1, M-1, M-2, M-3, L-1..L-7 fixed in source; new open questions: **Q-3** how the rollback bound (newest valid anchor) of users who did not change since a rotation is carried to the active key before the previous key is retired (needs an owner decision; possibly a migration); **Q-4** whether a dedicated audit code for re-tagging should be allocated (none was invented; code 1340 shared).
 
 ## Open questions (the exact asks; none re-asked elsewhere)
 * Q-1 (B2): for an installation upgraded to identity integrity whose ONLY administrator row is untagged, which recovery is approved: (i) a new offline command that resets the password and sets `EnrolmentRequired` for an UNTAGGED administrator, tagging it in the same transaction under the named operator's MFA proof, or (ii) re-running `bootstrap-admin`-style creation of a new administrator and disabling the old row? The agent did not invent either.
@@ -49,12 +52,12 @@ The phase is NOT complete. Stated honestly: it cannot be completed by agent work
 
 ## Proposed register edits (for the lead; shared registers not edited here)
 * `docs/DECISIONS.md` (routine, D-048): reviewed tagging format (`<user id> accept <reason>`, 10..200 chars, administrators never tagged by the command); retag leaves anchors under previous keys (explanation in IDENTITY-INTEGRITY-PLAN section 17).
-* PostgreSQL expected-count registry (DP-02 bookkeeping, `backend.yml`, protected file, lead only): `IdentityReviewedTaggingTests` 5, `IdentityRotationTests` 3 (compiled; NOT RUN; confirm by discovery).
+* PostgreSQL expected-count registry (DP-02 bookkeeping, `backend.yml`, protected file, lead only): `IdentityReviewedTaggingTests` 6, `IdentityRotationTests` 6 (compiled; NOT RUN; confirm by discovery).
 * INTEGRATION-STATUS 4.1 row: S-2c part 2 and S-4 built (migration-free), Q-1/Q-2 recorded.
 
 ## Verification so far (real)
 * `dotnet build` Hasm.Admin and Hasm.Database.IntegrationTests: 0 errors.
-* `dotnet test` Hasm.Infrastructure.Tests, filter Identity|Emergency|UpdateOpenMarkerGuard|PrivilegeRouting|ApprovalFrameworkUnit: 180 passed, 0 failed (includes the new `IdentityDispositionsTests`, the command-classification pin D1 and the existing refusal pins).
+* `dotnet test` Hasm.Infrastructure.Tests, filter Identity|Emergency|UpdateOpenMarkerGuard|PrivilegeRouting|ApprovalFrameworkUnit: 185 passed, 0 failed (after review round 1) (includes the new `IdentityDispositionsTests`, the command-classification pin D1 and the existing refusal pins).
 * NOT RUN: all PostgreSQL facts, Windows, full unit suite, `tools/verify`.
 
 ## Next concrete action
