@@ -91,7 +91,9 @@ public class MasterRecurringLifecyclePgTests : B6TestBase
         await Prep();
         var t = await Make(new DateOnly(2026, 12, 1));
         Ok(await _svc.PauseAsync(Actor, t.Id, 1));
-        await Assert.ThrowsAnyAsync<Exception>(() => _ledger.ClaimAsync(Actor, Company.Id, t.Id, new RecurrenceRule(RecurrenceUnit.Month, 1, new DateOnly(2026, 12, 1), null), 0, new DateOnly(2026, 12, 15)));
+        var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _ledger.ClaimAsync(Actor, Company.Id, t.Id, new RecurrenceRule(RecurrenceUnit.Month, 1, new DateOnly(2026, 12, 1), null), 0, new DateOnly(2026, 12, 15)));
+        Assert.Equal(Npgsql.PostgresErrorCodes.RaiseException, refusal.SqlState);
+        Assert.Contains("paused", refusal.MessageText);
         Assert.Equal(0L, await RunRows());
     }
 

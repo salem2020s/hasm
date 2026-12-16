@@ -222,6 +222,75 @@ public class MasterRecurringTemplateSqlTests : B6TestBase
         Assert.Empty(await Store.ListSkipsAsync(t.Id, default));
     }
 
+    /// <summary>Store and service composed on the REAL least-privilege runtime role (allowOverprivileged false): the admin single-principal resolver of the other facts cannot see a missing column privilege (review H-1).</summary>
+    private async Task<(SqlRecurringTemplateStore Store, RecurringTemplateService Svc)> RuntimeComposition()
+    {
+        (await AsRuntime()).Dispose();                                                              // provisions the role and its grants
+        var store = new SqlRecurringTemplateStore(RealResolver(), Company.Id, Clock);
+        return (store, new RecurringTemplateService(store, new RecurringRunLedgerStore(Ledger), new RecurringTemplateGate(true), Clock));
+    }
+
+    [PostgresFact]
+    public async Task Runtime_role_1_create_replace_pause_resume_edit_and_unit_replace_succeed_under_the_column_grants()
+    {
+        await Prep();
+        var (rt, svc) = await RuntimeComposition();
+        var t = Ok(await svc.CreateAsync(Actor, new RecurringTemplateRequest("journal_entry", "PL-1", RecurrenceUnit.Day, 1, new DateOnly(2026, 1, 1), null, "UTC")));
+        Ok(await svc.PauseAsync(Actor, t.Id, 1));
+        Assert.True((await rt.GetAsync(t.Id, default))!.Paused);
+        Ok(await svc.ResumeAsync(Actor, t.Id, 2));
+        Ok(await svc.UpdateAsync(Actor, Company.Id, t.Id, 3, new RecurringTemplateChange(new DateOnly(2026, 12, 31), "PL-2")));
+        var cur = (await rt.GetAsync(t.Id, default))!;
+        Assert.Equal((4L, "PL-2", false), (cur.Revision, cur.PayloadRef, cur.Paused));
+        Assert.Equal(new DateOnly(2026, 12, 31), cur.End);
+        var viaUnit = await rt.WithTemplateLockAsync(t.Id, RecurringTemplateLockMode.Edit, u => u.ReplaceAsync(cur with { PayloadRef = "PL-3", Revision = 5, UpdatedBy = Actor }, 4, default), default);
+        Assert.True(viaUnit.IsOk);
+        Assert.Equal(("PL-3", 5L), (await PayloadOf(t.Id), await RevisionOf(t.Id)));
+    }
+
+    [PostgresFact]
+    public async Task Runtime_role_2_a_frozen_column_change_is_refused_in_C_sharp_before_the_UPDATE_and_the_row_is_unchanged()
+    {
+        await Prep();
+        var (rt, svc) = await RuntimeComposition();
+        var t = Ok(await svc.CreateAsync(Actor, new RecurringTemplateRequest("journal_entry", "PL-1", RecurrenceUnit.Day, 1, new DateOnly(2026, 1, 1), null, "UTC")));
+        foreach (var frozen in new[] { t with { DocumentType = "sales_invoice", Revision = 2 }, t with { Unit = RecurrenceUnit.Week, Revision = 2 }, t with { Every = 2, Revision = 2 }, t with { Start = new DateOnly(2026, 2, 1), Revision = 2 },
+                                       t with { TimeZoneId = "Asia/Riyadh", Revision = 2 }, t with { CreatedBy = Guid.NewGuid(), Revision = 2 }, t with { CreatedAtUtc = t.CreatedAtUtc.AddDays(1), Revision = 2 } })
+        {
+            // under the runtime role a refusal can only come from C#: a SET of a frozen column would be 42501, never a rule violation
+            Assert.Equal(RecurringTemplateRules.FrozenColumns, (await Assert.ThrowsAsync<RecurringTemplateRuleViolationException>(() => rt.ReplaceAsync(frozen, 1, default))).Rule);
+            Assert.Equal(RecurringTemplateRules.FrozenColumns, (await Assert.ThrowsAsync<RecurringTemplateRuleViolationException>(() =>
+                rt.WithTemplateLockAsync(t.Id, RecurringTemplateLockMode.Edit, u => u.ReplaceAsync(frozen, 1, default), default))).Rule);
+        }
+        Assert.Equal(t, await rt.GetAsync(t.Id, default));
+    }
+
+    [PostgresFact]
+    public async Task Runtime_role_3_concurrent_edits_and_a_claim_race_run_through_the_runtime_role_without_a_deadlock()
+    {
+        await Prep();
+        var (rt, svc) = await RuntimeComposition();
+        var t = Ok(await svc.CreateAsync(Actor, new RecurringTemplateRequest("journal_entry", "PL-1", RecurrenceUnit.Day, 1, new DateOnly(2026, 1, 1), null, "UTC")));
+        var edits = await Task.WhenAll(svc.UpdateAsync(Actor, Company.Id, t.Id, 1, new RecurringTemplateChange(null, "PL-A")), svc.UpdateAsync(Actor, Company.Id, t.Id, 1, new RecurringTemplateChange(null, "PL-B"))).WaitAsync(Cap);
+        Assert.Equal(1, edits.Count(r => r.IsOk));
+        Assert.Equal(ConfigStatus.PreconditionFailed, Assert.Single(edits, r => !r.IsOk).Status);
+        var claims = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => svc.ClaimAsync(Guid.NewGuid(), Company.Id, t.Id, 4, Today))).WaitAsync(Cap);
+        Assert.Equal(1, claims.Select(Ok).Count(c => c.Created));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Rr.Table} WHERE {Rr.TemplateId} = '{t.Id}'"));
+        Fails(await svc.UpdateAsync(Actor, Company.Id, t.Id, 2, new RecurringTemplateChange(null, "PL-C")).WaitAsync(Cap), ConfigStatus.Conflict, RecurringTemplateService.EditBlockedByClaimedCycle);
+    }
+
+    [PostgresFact]
+    public async Task Runtime_role_4_a_skip_of_a_cycle_that_has_a_run_is_mapped_to_a_stable_rule_code_not_a_raw_database_error()
+    {
+        await Prep();
+        var t = await NewTemplate();
+        Assert.True(Ok(await Svc.ClaimAsync(Actor, Company.Id, t.Id, 2, Today)).Created);
+        var skip = new RecurringSkip(t.Id, 2, new DateOnly(2026, 1, 3), "late", Actor, DateTimeOffset.UtcNow);
+        Assert.Equal(SqlRecurringTemplateStore.SkipCycleHasRunRule, (await Assert.ThrowsAsync<RecurringTemplateRuleViolationException>(() => Store.WithTemplateLockAsync(t.Id, RecurringTemplateLockMode.Edit, u => u.AddSkipAsync(skip, default), default))).Rule);
+        Assert.Empty(await Store.ListSkipsAsync(t.Id, default));
+    }
+
     [PostgresFact]
     public async Task Fact7_a_claimed_cycle_cannot_be_skipped_and_a_skipped_cycle_cannot_be_claimed()
     {

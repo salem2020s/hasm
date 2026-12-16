@@ -28,6 +28,9 @@ public sealed class SqlRecurringTemplateStore(CompanyDatabaseResolver resolver, 
 
     private static RecurringSkip ReadSkip(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetInt32(1), r.GetFieldValue<DateOnly>(2), r.GetString(3), r.GetGuid(4), r.GetFieldValue<DateTimeOffset>(5));
 
+    /// <summary>Stable code of the 0079 refusal "a cycle that has a run cannot be skipped" (the Cloud-owned rule list has none; the trigger raises a plain P0001 with no constraint name, so the message is the only discriminator).</summary>
+    public const string SkipCycleHasRunRule = "skip_cycle_has_run";
+
     /// <summary>Maps the refusals of the 0079 CHECK constraints and triggers to the rule exception of the contract; any other database error is returned as null (the caller rethrows it unchanged).</summary>
     private static RecurringTemplateRuleViolationException? Rule(PostgresException ex)
     {
@@ -41,6 +44,7 @@ public sealed class SqlRecurringTemplateStore(CompanyDatabaseResolver resolver, 
         if (m.Contains("never deleted", StringComparison.Ordinal)) return new(RecurringTemplateRules.NeverDeleted);
         if (m.Contains("existing recurring template only", StringComparison.Ordinal)) return new(RecurringTemplateRules.SkipUnknownTemplate);
         if (m.Contains("written once", StringComparison.Ordinal)) return new(RecurringTemplateRules.SkipWritten);
+        if (m.Contains("cannot be skipped", StringComparison.Ordinal)) return new(SkipCycleHasRunRule);
         return null;
     }
 
@@ -92,13 +96,27 @@ public sealed class SqlRecurringTemplateStore(CompanyDatabaseResolver resolver, 
         return list;
     }
 
-    /// <summary>Compare-and-set UPDATE on the given connection/transaction. All mutable AND frozen columns are written so a frozen-column change reaches the 0079 trigger and is refused there.</summary>
+    private static void BindMutable(NpgsqlCommand cmd, RecurringTemplate t)
+    {
+        cmd.Parameters.AddWithValue("id", t.Id); cmd.Parameters.AddWithValue("pr", t.PayloadRef);
+        cmd.Parameters.Add(new NpgsqlParameter("ed", NpgsqlTypes.NpgsqlDbType.Date) { Value = t.End is { } e ? e : DBNull.Value });
+        cmd.Parameters.AddWithValue("pa", t.Paused);
+        cmd.Parameters.Add(new NpgsqlParameter("pat", NpgsqlTypes.NpgsqlDbType.TimestampTz) { Value = t.PausedAtUtc is { } p ? p : DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("pby", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = t.PausedBy is { } b ? b : DBNull.Value });
+        cmd.Parameters.AddWithValue("rev", t.Revision); cmd.Parameters.AddWithValue("ub", t.UpdatedBy); cmd.Parameters.AddWithValue("uat", t.UpdatedAtUtc);
+    }
+
+    /// <summary>Compare-and-set UPDATE on the given connection/transaction. ONLY the runtime-granted mutable columns are SET (end date, payload reference, pause columns, revision, updated by/at): PostgreSQL requires UPDATE privilege on every column named in SET.
+    /// A frozen-column change is refused here in C#, from the row read in the same transaction, BEFORE the UPDATE; the 0079 trigger stays as defence in depth.</summary>
     private static async Task<ConfigResult<RecurringTemplate>> ReplaceCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, RecurringTemplate next, long expectedRevision, CancellationToken ct)
     {
+        var current = await LoadAsync(conn, tx, next.Id, ct);
+        if (current is null) return ConfigResult<RecurringTemplate>.Fail(ConfigStatus.NotFound, RecurringTemplateCodes.NotFound);
+        if (!current.FrozenColumnsEqual(next)) throw new RecurringTemplateRuleViolationException(RecurringTemplateRules.FrozenColumns);
         await using var cmd = new NpgsqlCommand(
-            $"UPDATE {T.Table} SET {T.DocumentType} = @dt, {T.PayloadReference} = @pr, {T.Unit} = @un, {T.Every} = @ev, {T.StartDate} = @sd, {T.EndDate} = @ed, {T.TimeZone} = @tz, {T.IsPaused} = @pa, {T.PausedAtUtc} = @pat, {T.PausedBy} = @pby, " +
-            $"{T.Revision} = @rev, {T.CreatedBy} = @cb, {T.CreatedAtUtc} = @cat, {T.UpdatedBy} = @ub, {T.UpdatedAtUtc} = @uat WHERE {T.Id} = @id AND {T.Revision} = @expected", conn, tx);
-        BindTemplate(cmd, next);
+            $"UPDATE {T.Table} SET {T.PayloadReference} = @pr, {T.EndDate} = @ed, {T.IsPaused} = @pa, {T.PausedAtUtc} = @pat, {T.PausedBy} = @pby, " +
+            $"{T.Revision} = @rev, {T.UpdatedBy} = @ub, {T.UpdatedAtUtc} = @uat WHERE {T.Id} = @id AND {T.Revision} = @expected", conn, tx);
+        BindMutable(cmd, next);
         cmd.Parameters.AddWithValue("expected", expectedRevision);
         int rows;
         try { rows = await cmd.ExecuteNonQueryAsync(ct); }

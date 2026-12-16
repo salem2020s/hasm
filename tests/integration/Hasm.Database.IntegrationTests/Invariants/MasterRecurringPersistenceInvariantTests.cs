@@ -53,7 +53,7 @@ public class MasterRecurringPersistenceInvariantTests : B6TestBase
     public async Task An_end_date_edit_racing_claims_never_leaves_a_cycle_past_the_committed_end_and_nothing_deadlocks()
     {
         await Prep();
-        var committedEnds = 0;
+        int committedEnds = 0, refusedEdits = 0;
         for (var round = 0; round < 5; round++)
         {
             var t = await NewTemplate();
@@ -70,9 +70,10 @@ public class MasterRecurringPersistenceInvariantTests : B6TestBase
             var runs = await Ledger.ListAsync(Company.Id, t.Id);
             if (final.End is { } committed) { committedEnds++; Assert.All(runs, r => Assert.True(r.CycleDate <= committed, $"run {r.CycleIndex} on {r.CycleDate} is past the end {committed}")); }
             Assert.Equal(runs.Count, runs.Select(r => r.CycleIndex).Distinct().Count());           // one identity per cycle
-            Assert.Equal(editResult.IsOk, final.End is not null);                                   // a refused edit changed nothing
+            if (!editResult.IsOk) refusedEdits++;
+            Assert.Equal(editResult.IsOk, final.End is not null);                                 // a refused edit changed nothing
         }
-        Assert.InRange(committedEnds, 0, 5);
+        Assert.Equal(5, committedEnds + refusedEdits);                                              // every round resolved to exactly one of the two outcomes (committed end, or refused by a claimed cycle)
     }
 
     [PostgresFact]
@@ -82,7 +83,9 @@ public class MasterRecurringPersistenceInvariantTests : B6TestBase
         var t = await NewTemplate();
         Ok(await Svc.PauseAsync(Actor, t.Id, 1));
         // the 0079 claim trigger refuses a paused template inside the ledger transaction: no run row, no audit event
-        await Assert.ThrowsAnyAsync<Exception>(() => Ledger.ClaimAsync(Actor, Company.Id, t.Id, new RecurrenceRule(RecurrenceUnit.Day, 1, new DateOnly(2026, 1, 1), null), 0, Today));
+        var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => Ledger.ClaimAsync(Actor, Company.Id, t.Id, new RecurrenceRule(RecurrenceUnit.Day, 1, new DateOnly(2026, 1, 1), null), 0, Today));
+        Assert.Equal(Npgsql.PostgresErrorCodes.RaiseException, refusal.SqlState);
+        Assert.Contains("paused", refusal.MessageText);
         Assert.Equal((0L, 0L), (await Sql<long>($"SELECT count(*) FROM {Rr.Table}"), await Events(RecurringAuditEvents.RunClaimed)));
         // a unit that writes a skip and then throws rolls the skip back (no partial skip)
         var skip = new RecurringSkip(t.Id, 5, new DateOnly(2026, 1, 6), "holiday", Actor, DateTimeOffset.UtcNow);
