@@ -5228,5 +5228,97 @@
     ]
    }
   ]
+ },
+ "integrationReading": {
+  "_comment": "Reading of 2026-12-16 (reconciliation, read-only). The classes in `phases` above remain the origin/main reading; this block records the source-verified differences on origin/feature/batch-1-2-cloud (integration branch, no hosted CI). Produced by `node scripts/ops/roadmap-evidence-refresh.js --base e1da17897 --ref origin/feature/batch-1-2-cloud --resolve-all` (10 drift rows) plus a hand read of each named file; classes in `phases` were NOT changed.",
+  "ref": "origin/feature/batch-1-2-cloud",
+  "sha": "0c0d7b5ac",
+  "verifiedAt": "2026-12-16",
+  "mainSha": "e1da17897",
+  "entries": [
+   {
+    "phase": "3.8C",
+    "id": "R",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "UNWIRED",
+    "evidence": "src/backend/Hasm.Api/Company/ReservationEndpoints.cs; CompanySchema.StockReservation.cs; migration 0078 (D-647)"
+   },
+   {
+    "phase": "3.8C",
+    "id": "S6",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "IN_PROGRESS",
+    "evidence": "Inventory/TrackedReturns/TrackedReturnRule.cs (rule only; OQ-5 open)"
+   },
+   {
+    "phase": "3.8D",
+    "id": "CI",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "UNWIRED",
+    "evidence": "Costing/CompensationJournalWriter.cs (0 references in Hasm.Api)"
+   },
+   {
+    "phase": "3.8D",
+    "id": "Q3",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "IN_PROGRESS",
+    "evidence": "pure revaluation write-down arithmetic only; contract and posting absent"
+   },
+   {
+    "phase": "3.18",
+    "id": "c",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "UNWIRED",
+    "evidence": "Ledger/FxRates/ClosingRateConfirmation.cs, MasterFxClosingRateReadService.cs; migration 0081"
+   },
+   {
+    "phase": "3.18",
+    "id": "e",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "IN_PROGRESS",
+    "evidence": "Ledger/FxRates/FxRemeasurementRunKey.cs, MasterFxRemeasurementPreparation.cs, Master2FxPeriodEndPreflight.cs; no posting"
+   },
+   {
+    "phase": "4.1",
+    "id": "S6b",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "INACTIVE",
+    "evidence": "Approvals/EmergencyAccount.cs, EmergencySessionPolicy.cs; Hasm.Admin/Program.cs commands emergency-create/-activate (fail-closed dr_verifier_unavailable)"
+   },
+   {
+    "phase": "4.1",
+    "id": "S7b",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "INACTIVE",
+    "evidence": "Hasm.Admin/Program.cs mfa-dr-reset (fail-closed until the owner-gated S7 stores exist)"
+   },
+   {
+    "phase": "3.19",
+    "id": "b",
+    "mainClass": "UNWIRED",
+    "integrationClass": "candidate COMPLETE (not reclassified; needs the human read)",
+    "evidence": "Hasm.Api/Company/ChequeWriteEndpoints.cs (POST register, POST transitions); tool drift"
+   },
+   {
+    "phase": "3.16",
+    "id": "skeletons",
+    "mainClass": "UNWIRED",
+    "integrationClass": "tool false positive on both trees (class unchanged)",
+    "evidence": "SalesDocumentEndpoints.cs references SalesDocumentService on main and on the branch"
+   }
+  ],
+  "newOutsideTheFourteenPhases": [
+   "3.13 S5b-b bonus allocator and receivable/payable due alert source (inert)",
+   "3.20 encrypted statement source store (LB-2)",
+   "4.4 apply readiness (LB-1)",
+   "4.7 offline drafts server half (LB-3)",
+   "M2 delivery adapters for 3.15, 3.16, 3.21 (slice mapping is an ESTIMATE)"
+  ],
+  "notVerified": [
+   "compilation and tests of the branch",
+   "hosted CI",
+   "native Windows/Tauri",
+   "slice mapping of the M2 delivery"
+  ]
  }
 }
