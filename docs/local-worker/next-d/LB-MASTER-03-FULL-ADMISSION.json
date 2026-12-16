@@ -1,0 +1,345 @@
+{
+  "schema": "master03-preparation-candidate-v1",
+  "status": "PREPARED_NOT_ADMITTED",
+  "task": "LB-MASTER-03-FULL",
+  "note": "Planning data, not an installed launcher schema or authority. Do not copy into active admission. No scope is effective before lead review, final base and actual validator pass.",
+  "base_sha": null,
+  "previous_delivery": "5f15237460ae4ccb83bb3e3a6cec305f1f501d64",
+  "source_preparation_base_prefix": "48e77c73e",
+  "lanes": [
+    "backend",
+    "qa",
+    "docs",
+    "frontend-conditional"
+  ],
+  "phases": [
+    "P-RPT",
+    "P-PRT",
+    "P-NC",
+    "P-OPS",
+    "P-DOC",
+    "P-E2E",
+    "P-QA",
+    "P-LNX",
+    "P-UIC",
+    "P-UID"
+  ],
+  "evidence_path": "docs/evidence/lb-master-03/**",
+  "slices": [
+    {
+      "id": "B-1",
+      "phase": "P-RPT",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-RPT-002",
+      "title": "Report metadata",
+      "depends_on": [],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/ReceivablesReportDefinitions.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/StockReportDefinitions.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/ChequeAndAggregationReportDefinitions.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/ReportData/ExtraReportDefinitionsTests.cs"
+      ]
+    },
+    {
+      "id": "B-2",
+      "phase": "P-RPT",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-RPT-002",
+      "title": "Authorized report discovery",
+      "depends_on": [
+        "B-1"
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/ReportDiscoveryService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/ReportData/ReportDiscoveryServiceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reporting/ReportDiscoveryPgTests.cs"
+      ]
+    },
+    {
+      "id": "B-3",
+      "phase": "P-PRT",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-PRT-003",
+      "title": "Synthetic non-sealing print preview",
+      "depends_on": [],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintSampleData.cs",
+        "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintPreviewService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/PrintPreviewServiceTests.cs"
+      ]
+    },
+    {
+      "id": "B-4",
+      "phase": "P-PRT",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-PRT-001",
+      "title": "Cheque print source",
+      "depends_on": [],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/PrintTemplates/CommercialSources/ChequePrintSource.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/ChequePrintSourceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/ChequePrintSourcePgTests.cs"
+      ]
+    },
+    {
+      "id": "B-5",
+      "phase": "P-NC",
+      "state": "BLOCKED",
+      "roadmap": "T-CDF-004",
+      "title": "Recurring failure projection",
+      "depends_on": [
+        "M2-REVIEW-INTEGRATION",
+        "NC-CONTRACT"
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Inbox/RecurringFailureAlertSource.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/RecurringFailureAlertSourceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/NotificationCenterRecurringFailureTests.cs"
+      ]
+    },
+    {
+      "id": "B-6",
+      "phase": "P-OPS",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-ADM-005",
+      "title": "Advisory operational alert evaluation",
+      "depends_on": [],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertEvaluator.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs"
+      ]
+    },
+    {
+      "id": "B-7",
+      "phase": "P-DOC",
+      "state": "ALTERNATE",
+      "roadmap": "T-ADM-004",
+      "title": "API reference drift audit (new report only)",
+      "depends_on": [
+        "ACTUAL-COVERAGE"
+      ],
+      "paths": [
+        "docs/api-reference/M3-ROUTE-DRIFT.md"
+      ]
+    },
+    {
+      "id": "M3-QA-01",
+      "phase": "P-E2E",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-QA-005",
+      "title": "Assistance/learning scenario",
+      "depends_on": [
+        "E2E-CAPABILITY"
+      ],
+      "paths": [
+        "src/frontend/e2e-fullstack/specs/e2e-m3-assistance-learning.spec.ts"
+      ]
+    },
+    {
+      "id": "M3-QA-02",
+      "phase": "P-E2E",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-QA-006",
+      "title": "Cascading menu scenario",
+      "depends_on": [
+        "E2E-CAPABILITY"
+      ],
+      "paths": [
+        "src/frontend/e2e-fullstack/specs/e2e-m3-cascading-menu.spec.ts"
+      ]
+    },
+    {
+      "id": "M3-QA-03",
+      "phase": "P-QA",
+      "state": "READY-CONDITIONAL",
+      "roadmap": "T-QA-006",
+      "title": "Restore physical-name gap",
+      "depends_on": [],
+      "paths": [
+        "tests/integration/Hasm.Database.IntegrationTests/Master3/Master3RestorePhysicalNamingPgTests.cs"
+      ]
+    },
+    {
+      "id": "M3-DOC-01",
+      "phase": "P-DOC",
+      "state": "ALTERNATE",
+      "roadmap": "T-QA-007",
+      "title": "Bilingual user guide gaps",
+      "depends_on": [],
+      "paths": [
+        "docs/user-guide/M3-OPERATIONS-EN.md",
+        "docs/user-guide/M3-OPERATIONS-AR.md"
+      ]
+    },
+    {
+      "id": "M3-DOC-02",
+      "phase": "P-DOC",
+      "state": "ALTERNATE",
+      "roadmap": "T-QA-007",
+      "title": "Bilingual admin guide gaps",
+      "depends_on": [],
+      "paths": [
+        "docs/admin-guide/M3-BACKUP-OPERATIONS-EN.md",
+        "docs/admin-guide/M3-BACKUP-OPERATIONS-AR.md"
+      ]
+    },
+    {
+      "id": "M3-LNX-01",
+      "phase": "P-LNX",
+      "state": "ALTERNATE",
+      "roadmap": "T-LNX-005",
+      "title": "Upgrade/rollback staging draft",
+      "depends_on": [],
+      "paths": [
+        "docs/runbooks/linux/M3-UPGRADE-ROLLBACK-DRAFT.md"
+      ]
+    },
+    {
+      "id": "M3-LNX-02",
+      "phase": "P-LNX",
+      "state": "ALTERNATE",
+      "roadmap": "T-LNX-001/002/004",
+      "title": "Uncovered static Linux invariant",
+      "depends_on": [],
+      "paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs"
+      ]
+    },
+    {
+      "id": "M3-LNX-03",
+      "phase": "P-LNX",
+      "state": "ALTERNATE",
+      "roadmap": "T-LNX-003",
+      "title": "Health acceptance draft",
+      "depends_on": [],
+      "paths": [
+        "docs/runbooks/linux/M3-HEALTH-ACCEPTANCE.md"
+      ]
+    },
+    {
+      "id": "M3-UI-01",
+      "phase": "P-UIC",
+      "state": "BLOCKED",
+      "roadmap": "T-UI-005",
+      "title": "Purchasing",
+      "depends_on": [
+        "DESIGN-1",
+        "FRONTEND-ADMISSION"
+      ],
+      "paths": [
+        "src/frontend/apps/web/src/pages/Master3/Purchasing.tsx",
+        "src/frontend/apps/web/src/pages/Master3/Purchasing.test.tsx",
+        "src/frontend/packages/api-client/src/lw/master3-purchasing.ts",
+        "src/frontend/packages/api-client/src/lw/master3-purchasing.test.ts"
+      ]
+    },
+    {
+      "id": "M3-UI-02",
+      "phase": "P-UIC",
+      "state": "BLOCKED",
+      "roadmap": "T-UI-005",
+      "title": "Sales",
+      "depends_on": [
+        "DESIGN-2",
+        "FRONTEND-ADMISSION"
+      ],
+      "paths": [
+        "src/frontend/apps/web/src/pages/Master3/Sales.tsx",
+        "src/frontend/apps/web/src/pages/Master3/Sales.test.tsx",
+        "src/frontend/packages/api-client/src/lw/master3-sales.ts",
+        "src/frontend/packages/api-client/src/lw/master3-sales.test.ts"
+      ]
+    },
+    {
+      "id": "M3-UI-03",
+      "phase": "P-UID",
+      "state": "BLOCKED",
+      "roadmap": "T-UI-003",
+      "title": "ReportDesignerEditor",
+      "depends_on": [
+        "DESIGN-3",
+        "FRONTEND-ADMISSION"
+      ],
+      "paths": [
+        "src/frontend/apps/web/src/pages/Master3/ReportDesignerEditor.tsx",
+        "src/frontend/apps/web/src/pages/Master3/ReportDesignerEditor.test.tsx",
+        "src/frontend/packages/api-client/src/lw/master3-report-designer.ts",
+        "src/frontend/packages/api-client/src/lw/master3-report-designer.test.ts"
+      ]
+    },
+    {
+      "id": "M3-UI-04",
+      "phase": "P-UID",
+      "state": "BLOCKED",
+      "roadmap": "T-UI-003",
+      "title": "PrintTemplateEditor",
+      "depends_on": [
+        "DESIGN-4",
+        "FRONTEND-ADMISSION"
+      ],
+      "paths": [
+        "src/frontend/apps/web/src/pages/Master3/PrintTemplateEditor.tsx",
+        "src/frontend/apps/web/src/pages/Master3/PrintTemplateEditor.test.tsx",
+        "src/frontend/packages/api-client/src/lw/master3-print-designer.ts",
+        "src/frontend/packages/api-client/src/lw/master3-print-designer.test.ts"
+      ]
+    }
+  ],
+  "scope": [],
+  "candidate_scope": [
+    "src/backend/Hasm.Infrastructure/Reporting/ReceivablesReportDefinitions.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/StockReportDefinitions.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/ChequeAndAggregationReportDefinitions.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/ReportData/ExtraReportDefinitionsTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/ReportDiscoveryService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/ReportData/ReportDiscoveryServiceTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reporting/ReportDiscoveryPgTests.cs",
+    "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintSampleData.cs",
+    "src/backend/Hasm.Infrastructure/PrintTemplates/Preview/PrintPreviewService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/PrintPreviewServiceTests.cs",
+    "src/backend/Hasm.Infrastructure/PrintTemplates/CommercialSources/ChequePrintSource.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/ChequePrintSourceTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/ChequePrintSourcePgTests.cs",
+    "src/backend/Hasm.Infrastructure/Inbox/RecurringFailureAlertSource.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/RecurringFailureAlertSourceTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/NotificationCenterRecurringFailureTests.cs",
+    "src/backend/Hasm.Infrastructure/Alerts/OperationalAlertEvaluator.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/OperationalAlertEvaluatorTests.cs",
+    "docs/api-reference/M3-ROUTE-DRIFT.md",
+    "src/frontend/e2e-fullstack/specs/e2e-m3-assistance-learning.spec.ts",
+    "src/frontend/e2e-fullstack/specs/e2e-m3-cascading-menu.spec.ts",
+    "tests/integration/Hasm.Database.IntegrationTests/Master3/Master3RestorePhysicalNamingPgTests.cs",
+    "docs/user-guide/M3-OPERATIONS-EN.md",
+    "docs/user-guide/M3-OPERATIONS-AR.md",
+    "docs/admin-guide/M3-BACKUP-OPERATIONS-EN.md",
+    "docs/admin-guide/M3-BACKUP-OPERATIONS-AR.md",
+    "docs/runbooks/linux/M3-UPGRADE-ROLLBACK-DRAFT.md",
+    "tests/unit/Hasm.Infrastructure.Tests/Master3/Master3LinuxDeploymentBoundaryTests.cs",
+    "docs/runbooks/linux/M3-HEALTH-ACCEPTANCE.md",
+    "src/frontend/apps/web/src/pages/Master3/Purchasing.tsx",
+    "src/frontend/apps/web/src/pages/Master3/Purchasing.test.tsx",
+    "src/frontend/packages/api-client/src/lw/master3-purchasing.ts",
+    "src/frontend/packages/api-client/src/lw/master3-purchasing.test.ts",
+    "src/frontend/apps/web/src/pages/Master3/Sales.tsx",
+    "src/frontend/apps/web/src/pages/Master3/Sales.test.tsx",
+    "src/frontend/packages/api-client/src/lw/master3-sales.ts",
+    "src/frontend/packages/api-client/src/lw/master3-sales.test.ts",
+    "src/frontend/apps/web/src/pages/Master3/ReportDesignerEditor.tsx",
+    "src/frontend/apps/web/src/pages/Master3/ReportDesignerEditor.test.tsx",
+    "src/frontend/packages/api-client/src/lw/master3-report-designer.ts",
+    "src/frontend/packages/api-client/src/lw/master3-report-designer.test.ts",
+    "src/frontend/apps/web/src/pages/Master3/PrintTemplateEditor.tsx",
+    "src/frontend/apps/web/src/pages/Master3/PrintTemplateEditor.test.tsx",
+    "src/frontend/packages/api-client/src/lw/master3-print-designer.ts",
+    "src/frontend/packages/api-client/src/lw/master3-print-designer.test.ts"
+  ],
+  "capabilities": [],
+  "launch_gate": [
+    "review M2 delivery and integrate into authoritative base",
+    "reconcile current cloud and V4 reservations",
+    "confirm existing installed mechanism supports exact selected scope and capabilities; no bypass",
+    "independent package review and corrections",
+    "pin exact approved base/manifest/assignment; validate installed mechanism",
+    "owner-mediated launch"
+  ]
+}
