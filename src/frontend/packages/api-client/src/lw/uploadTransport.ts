@@ -26,7 +26,7 @@ export interface UploadTransportOptions {
 }
 
 /** Only the statement-import route is accepted; any other path is refused before a request (ApiError 400 path_not_allowed). */
-const STATEMENT_PATH = /^\/api\/v1\/company\/bank-reconciliation\/accounts\/[0-9a-fA-F-]{36}\/statements$/;
+const STATEMENT_PATH = /^\/api\/v1\/company\/bank-reconciliation\/accounts\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/statements$/;
 
 export function createUploadTransport(options: UploadTransportOptions): UploadTransport {
   const root = options.baseUrl.replace(/\/+$/, "");

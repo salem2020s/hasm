@@ -33,6 +33,7 @@ export function StatementImportPage({ transport, accounts, can }: StatementImpor
   const [accountId, setAccountId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<{ account?: string; file?: string }>({});
+  const [notCsv, setNotCsv] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
   const title = t("lwb1.bankimport.title");
@@ -46,7 +47,7 @@ export function StatementImportPage({ transport, accounts, can }: StatementImpor
   async function submit() {
     const next: { account?: string; file?: string } = {};
     if (!accountId) next.account = t("lwb1.bankimport.required");
-    if (!file) next.file = t("lwb1.bankimport.required");
+    if (!file) next.file = notCsv ? t("lwb1.bankimport.notCsv") : t("lwb1.bankimport.required");
     else if (file.size > STATEMENT_MAX_BYTES) next.file = t("lwb1.bankimport.tooLarge");
     setErrors(next);
     setOutcome({ kind: "none" });
@@ -72,8 +73,8 @@ export function StatementImportPage({ transport, accounts, can }: StatementImpor
         <Field id="bank-import-file" size="L" label={t("lwb1.bankimport.file")} required hint={t("lwb1.bankimport.fileHint")} error={errors.file}>
           {(aria) => <input {...aria} type="file" accept=".csv,text/csv" onChange={(e) => {
             const chosen = e.target.files?.[0] ?? null;
-            if (chosen && !/\.csv$/i.test(chosen.name) && chosen.type !== "text/csv") { setFile(null); setErrors((x) => ({ ...x, file: t("lwb1.bankimport.notCsv") })); return; }
-            setFile(chosen); setErrors((x) => ({ ...x, file: undefined }));
+            if (chosen && !/\.csv$/i.test(chosen.name) && chosen.type !== "text/csv") { e.target.value = ""; setFile(null); setNotCsv(true); setErrors((x) => ({ ...x, file: t("lwb1.bankimport.notCsv") })); return; }
+            setNotCsv(false); setFile(chosen); setErrors((x) => ({ ...x, file: undefined }));
           }} />}
         </Field>
       </div>

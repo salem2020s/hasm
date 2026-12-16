@@ -53,6 +53,8 @@ describe("buildLwPath", () => {
     expect(reason(() => buildLwPath("receivablesAgeingExport", { query: { kind: "receivable" } }))).toBe("format_required");
     expect(buildLwPath("chequeReport", { format: "pdf", lang: "ar", query: { openOnly: true } })).toBe("/api/v1/company/cheques/report?openOnly=true&format=pdf&lang=ar");
     expect(reason(() => buildLwPath("reportDesigns", { format: "csv" }))).toBe("format_not_allowed");
+    // aggregation export is gated by the server (501 aggregation_export_not_enabled): the request is built so that the real answer reaches the screen
+    expect(buildLwPath("aggregationTrialBalance", { query: { from: "a", to: "b" }, format: "csv", lang: "en" })).toBe("/api/v1/aggregation/trial-balance?from=a&to=b&format=csv&lang=en");
     expect(reason(() => buildLwPath("taxReport", { query: { from: "a", to: "b" }, lang: "en" }))).toBe("export_option_without_format");
     expect(reason(() => buildLwPath("taxReport", { query: { from: "a", to: "b", format: "csv" } }))).toBe("reserved_query_key");
     expect(buildLwPath("taxReport", { query: { from: "a", to: "b" }, format: "xlsx", columns: ["code", "amount"] })).toBe("/api/v1/company/reports/tax-report?from=a&to=b&format=xlsx&columns=code%2Camount");
@@ -99,6 +101,8 @@ describe("matchLwPath", () => {
     expect(matchLwPath("/api/v1/company/reports/tax-report?from=a&to=b&format=html")).toBeNull();
     expect(matchLwPath("https://evil.example/api/v1/company/cheques")).toBeNull();
     expect(matchLwPath("/api/v1/company/cheques report")).toBeNull();
+    expect(matchLwPath("/api/v1/aggregation/trial-balance?from=a?&companyId=X")).toBeNull();   // review M1: a second "?" must not hide a key
+    expect(matchLwPath("/api/v1/company/reports/tax-report?from=a&to=b?&format=html")).toBeNull();
   });
 
   it("lets a file-only route without format through (the server answers 400 format_required, the contract's own answer)", () => {

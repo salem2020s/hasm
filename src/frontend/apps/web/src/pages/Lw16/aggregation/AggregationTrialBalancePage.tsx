@@ -6,7 +6,8 @@ import type { ColumnDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
  * LW-V4 (P-M4-1): multi-company aggregation trial balance (docs/api-contracts/aggregation.md, `GET /api/v1/aggregation/trial-balance?from&to`). Built on the Lw16 kit only (no new component, no CSS).
  * Read only. The server resolves the company list on every call (memberships, per-company `company.ledgerreports.view`, MFA); the screen sends only `from` and `to` (no company parameter exists).
  * Every amount is the server's exact decimal string, shown as given (no client arithmetic). A partially visible company carries the partial-scope badge and the answer's `hasPartialScope`
- * shows the notice that the totals are not group totals. No export: the contract wires none (no export button is rendered, nothing is invented). 403/501/409/429/503 come from the kit's states.
+ * shows the notice that the totals are not group totals. Export is GATED by the server: the kit's export buttons send `format` and the server answers 501 `aggregation_export_not_enabled`
+ * (AggregationEndpoints.cs), which is shown as that refusal, never as a file. 403/501/409/429/503 come from the kit's states.
  */
 export interface AggTotals { opening: string; debit: string; credit: string; closing: string }
 export interface AggCompany { companyId: string; baseCurrency: string; isPartialScope: boolean; totals: AggTotals }
@@ -47,6 +48,7 @@ export const aggregationSpec: ReportSpec<AggResponse, AggCompany> = {
     { labelKey: "lwb1.agg.total.closing", value: r.totals.closing },
   ],
   noticesOf: (r) => (r.hasPartialScope ? ["lwb1.agg.partial_notice"] : []),
+  exports: { formats: ["csv", "xlsx", "pdf"] },
 };
 
 export function AggregationTrialBalancePage({ transport }: { transport: ReportTransport }) {

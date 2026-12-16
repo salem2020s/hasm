@@ -8,6 +8,9 @@ import { matchLwPath } from "../../../../../../packages/api-client/src/lw/routes
 import { apiError, fakeTransport, sameKeys } from "../kit/testKit";
 import { buildQuery, type ReportSpec } from "../kit/reportSpec";
 import { AggregationTrialBalancePage, aggregationSpec, type AggResponse } from "./AggregationTrialBalancePage";
+import { ReportScreen } from "../kit/ReportScreen";
+import type { ReportTransport } from "../kit/reportSpec";
+const ReportScreenProbe = ({ transport, onSave }: { transport: ReportTransport; onSave: () => void }) => <ReportScreen spec={aggregationSpec} transport={transport} save={onSave} />;
 import { I18nProvider, type Catalog } from "@hasm/ui";
 import { render } from "@testing-library/react";
 import { lwb1Catalog } from "../kit/testKit";
@@ -68,7 +71,19 @@ describe("LW-V4 aggregation trial balance screen", () => {
     expect(screen.getByTestId("agg-partial-c-2")).toHaveTextContent(aggEn["lwb1.agg.scope.partial"]!);
     expect(screen.queryByTestId("agg-partial-c-1")).toBeNull();
     expect(screen.getByText(aggEn["lwb1.agg.partial_notice"]!)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /csv|xlsx|pdf|export/i })).toBeNull();   // export is not wired by the contract
+  });
+
+  it("export is gated by the server: 501 aggregation_export_not_enabled is shown as that refusal, never as a file", async () => {
+    const transport = fakeTransport(() => body);
+    transport.download.mockRejectedValue(apiError(501, "aggregation_export_not_enabled"));
+    let saved = 0;
+    renderAgg(<ReportScreenProbe transport={transport} onSave={() => { saved += 1; }} />);
+    await run();
+    await screen.findAllByText("100.1250");
+    await userEvent.click(screen.getByTestId("aggregation-trial-balance-export-csv"));
+    expect(await screen.findByTestId("aggregation-trial-balance-export-error")).toHaveTextContent(aggEn["lwb1.export.error.aggregation_export_not_enabled"]!);
+    expect(transport.download.mock.calls[0][0]).toBe("/api/v1/aggregation/trial-balance?from=2026-01-01&to=2026-12-31&format=csv&lang=en");
+    expect(saved).toBe(0);
   });
 
   it("no partial notice for a fully visible answer; an empty company list shows the empty state", async () => {

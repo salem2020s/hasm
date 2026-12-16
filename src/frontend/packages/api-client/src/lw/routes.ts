@@ -91,8 +91,9 @@ export const LW_ROUTES = {
   cheques: { group: "R22", path: `${C}/cheques`, query: ["state", "direction", "branchId", "partyId", "dueFrom", "dueTo", "openOnly", ...PAGE], file: "none" },
   chequesDueSoon: { group: "R22", path: `${C}/cheques/due-soon`, query: ["asOf", "days", "branchId", "direction", ...PAGE], file: "none" },
   cheque: { group: "R22", path: `${C}/cheques/{id}`, query: [], file: "none" },
-  // aggregation.md: NOT a company route (no company parameter exists; the server resolves the companies)
-  aggregationTrialBalance: { group: "AGG", path: "/api/v1/aggregation/trial-balance", query: ["from", "to"], required: ["from", "to"], file: "none" },
+  // aggregation.md: NOT a company route (no company parameter exists; the server resolves the companies). Export is GATED on the server: `format`/`columns`/`lang` answer
+  // 501 aggregation_export_not_enabled before any company is read (AggregationEndpoints.cs ExportNotEnabledCode); the route is modelled as export-capable so that the real 501 reaches the screen.
+  aggregationTrialBalance: { group: "AGG", path: "/api/v1/aggregation/trial-balance", query: ["from", "to"], required: ["from", "to"], file: "optional" },
 } as const satisfies Record<string, LwRouteDef>;
 
 export type LwRouteId = keyof typeof LW_ROUTES;
@@ -174,7 +175,10 @@ export interface MatchedLwPath { id: LwRouteId; def: LwRouteDef; format: string 
  */
 export function matchLwPath(full: string): MatchedLwPath | null {
   if (/[\s\\#]/.test(full)) return null;
-  const [rawPath, rawQuery = ""] = full.split("?", 2) as [string, string?];
+  const q = full.indexOf("?");
+  if (q !== -1 && full.indexOf("?", q + 1) !== -1) return null;   // a second "?" would hide keys from the check below
+  const rawPath = q === -1 ? full : full.slice(0, q);
+  const rawQuery = q === -1 ? "" : full.slice(q + 1);
   const segments = rawPath.split("/");
   if (segments.some((s) => s === "." || s === ".." || /^%2e(%2e)?$/i.test(s))) return null;
   for (const [id, def] of Object.entries(LW_ROUTES) as [LwRouteId, LwRouteDef][]) {

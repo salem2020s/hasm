@@ -95,6 +95,21 @@ describe("LW-V4 bank statement import (screen A)", () => {
     expect(transport.postCsv).not.toHaveBeenCalled();
   });
 
+  it("a non-CSV pick clears the chooser and keeps the not-CSV error, also after pressing Import", async () => {
+    const transport = setup(async () => ({ status: 201, body }));
+    pickAccount();
+    const input = screen.getByLabelText(/Statement file/) as HTMLInputElement;
+    const bad = new File(["x"], "s.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [bad] } });
+    expect(input.value).toBe("");
+    expect(screen.getByText(T["lwb1.bankimport.notCsv"])).toBeInTheDocument();
+    submit();
+    expect(await screen.findByText(T["lwb1.bankimport.notCsv"])).toBeInTheDocument();
+    expect(transport.postCsv).not.toHaveBeenCalled();
+    pickFile(csv());
+    expect(screen.queryByText(T["lwb1.bankimport.notCsv"])).toBeNull();
+  });
+
   it("the file chooser accepts CSV only", () => {
     setup(async () => ({ status: 201, body }));
     expect(screen.getByLabelText(/Statement file/).getAttribute("accept")).toBe(".csv,text/csv");

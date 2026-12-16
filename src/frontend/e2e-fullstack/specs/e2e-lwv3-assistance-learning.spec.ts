@@ -42,6 +42,21 @@ async function openPrefs() {
   return dlg;
 }
 
+/** Ends a scenario from the UI's own state: every switch is turned off through the dialog (so the page's preference cache agrees), the rows are deleted, and the page is reloaded so the next scenario starts from the server state. */
+async function resetAll() {
+  try {
+    const dlg = await openPrefs();
+    for (const k of ["pref.learning.mode", "pref.learning.guided", "pref.learning.fieldHelp", "pref.learning.firstVisit"]) {
+      const sw = dlg.getByRole("switch", { name: E(k) });
+      if (await sw.isChecked()) await sw.uncheck();
+    }
+    await page.getByTestId("user-preferences-close").click();
+  } catch { /* best effort: the reload below still starts from the server state */ }
+  await clearPrefs(ctx);
+  await page.reload();
+  await openEnglish(page);
+}
+
 test.describe("E2E-LWV3 assistance guide and Learning Mode", () => {
   test.describe.configure({ mode: "serial" });
 
@@ -114,7 +129,7 @@ test.describe("E2E-LWV3 assistance guide and Learning Mode", () => {
       await expect.poll(() => serverValue("learningMode")).toBe(false);
     } finally {
       await panel(false);
-      await clearPrefs(ctx);
+      await resetAll();
     }
   });
 
@@ -122,9 +137,9 @@ test.describe("E2E-LWV3 assistance guide and Learning Mode", () => {
     try {
       const put = await ctx.request.put(pref("learningMode"), { headers: im(0), data: { value: true } });
       expect(put.status(), await put.text()).toBe(200);
-      await go(page, "#/company/accounts");
       await page.reload();
       await openEnglish(page);
+      await go(page, "#/company/accounts");
       await panel(true);
       const lesson = page.getByTestId("learning-panel");
       await expect(lesson).toHaveAttribute("data-page-id", "company.chart-of-accounts");
@@ -145,7 +160,7 @@ test.describe("E2E-LWV3 assistance guide and Learning Mode", () => {
     } finally {
       if ((await page.locator("html").getAttribute("lang")) !== "en") await page.getByRole("button", { name: "English" }).click();
       await panel(false);
-      await clearPrefs(ctx);
+      await resetAll();
     }
   });
 
@@ -178,7 +193,7 @@ test.describe("E2E-LWV3 assistance guide and Learning Mode", () => {
       await expect.poll(() => serverValue("learningGuided")).toBe(false);
     } finally {
       await panel(false);
-      await clearPrefs(ctx);
+      await resetAll();
     }
   });
 
@@ -187,9 +202,9 @@ test.describe("E2E-LWV3 assistance guide and Learning Mode", () => {
     try {
       const put = await ctx.request.put(pref("learningMode"), { headers: im(0), data: { value: true } });
       expect(put.status(), await put.text()).toBe(200);
-      await go(page, "#/company/accounts");
       await page.reload();
       await openEnglish(page);
+      await go(page, "#/company/accounts");
       await panel(true);
       for (const size of SIZES) {
         await page.setViewportSize(size);
@@ -199,7 +214,7 @@ test.describe("E2E-LWV3 assistance guide and Learning Mode", () => {
     } finally {
       if (original) await page.setViewportSize(original);
       await panel(false);
-      await clearPrefs(ctx);
+      await resetAll();
     }
   });
 });

@@ -88,6 +88,7 @@ describe("LW-V4 upload transport (fake fetch)", () => {
     expect(await code(t.postCsv(path, big))).toBe("413 payload_too_large");
     expect(await code(t.postCsv("/api/v1/company/imports", new Blob(["x"])))).toBe("400 path_not_allowed");
     expect(await code(t.postCsv(`/api/v1/company/bank-reconciliation/accounts/${G}/statements?x=1`, new Blob(["x"])))).toBe("400 path_not_allowed");
+    expect(await code(t.postCsv("/api/v1/company/bank-reconciliation/accounts/------------------------------------/statements", new Blob(["x"])))).toBe("400 path_not_allowed");
     expect(f).not.toHaveBeenCalled();
   });
 
