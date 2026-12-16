@@ -101,7 +101,7 @@ cdaaa81552b6db9ded7ef3da5e40fb71d22471e0eeec10c25410c0677df6b6b0  6324  docs/str
 f68914d9bb6686750fbcb1fb2e4bb247b98ae3aa1a3ef6325edde3fa3f62ad6c  11182  docs/strategy/mig/final/tail1/patches/0083-guard-advisory-lock.patch
 0e3c3305b098e78e011d225b91733e8e95352f57dd17b3447f7365fcccbac13e  92840  docs/strategy/mig/final/tail1/patches/0083-pins-and-tests.patch
 30e706ca53b75041fa20d4c843305c5643b3aeda8be163580f5fdaa536ab3c94  78784  docs/strategy/mig/final/tail1/patches/0083-protected-change.patch
-eb08d0f72abe29ceee15788bee93db14f07cd33d6acee987ab5ca9cc18d259c1  69187  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
+d907f02500a4a1aec726d7a631ab02b60fd42d8ab2bc48f1f02b04a8f47184c9  72414  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
 b3b139893a3d29e6ac3299b495c2366e4334e52d5e8caeed46803790c3def007  51553  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
 6d4fd67f7d061e548fbc7b842b15c5d7b869a37d61caed470ee9a02ebec15f1b  24736  docs/strategy/mig/final/tail1/generated/0083_company_migration_stage.sql.candidate
 b78052fcc18c321aad55a5224a0db3d397b599337cac2f661f56efa2436c7ede  11599  docs/strategy/mig/final/tail1/generated/0084_company_migration_evidence.sql.candidate

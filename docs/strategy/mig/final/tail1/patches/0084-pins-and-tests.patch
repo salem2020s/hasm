@@ -54,6 +54,22 @@ index 27484e3cc..2a09c3f11 100644
          Assert.Equal(7, await Sql<int>("SELECT a FROM zz_existing", legacy));
          Assert.Equal(0L, await Count(legacy, Ac.Table));                          // nothing is seeded
          Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync()).Status);
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
+index b3932af6e..8991d0878 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/CommercialAccountingTestTables.cs
+@@ -56,5 +56,11 @@ internal static class CommercialAccountingTestTables
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateKind.Table,   // company 0081
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxSourcedRate.Table,   // company 0081
+         Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxAccountClassification.Table,   // company 0081
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage.Table,   // company 0083
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent.Table,   // company 0083
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileRequest.Table,   // company 0083
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileVersion.Table,   // company 0083
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceItem.Table,   // company 0084
++        Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationEvidenceHold.Table,   // company 0084
+     ];
+ }
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs
 index cc397f95b..b662692a2 100644
 --- a/tests/integration/Hasm.Database.IntegrationTests/CompanyConfigurationTests.cs
@@ -506,6 +522,24 @@ index 000000000..a9a975a03
 +        foreach (var c in new[] { Eh.Reason, Eh.Actor, Eh.Seq }) Assert.False(await Col(Eh.Table, c, "UPDATE"), c);
 +    }
 +}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs b/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs
+index 501fb13bc..49aa0debc 100644
+--- a/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs
++++ b/tests/integration/Hasm.Database.IntegrationTests/PlanExecutionCatalogTests.cs
+@@ -124,7 +124,12 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
+             // below (review L4); every other entry (functions, triggers with their enabled state, keys, foreign keys, indexes, columns) and every CHECK of migration 0035 is compared byte for byte, and for the pinned
+             // CHECKs the validity and deferrability must be identical.
+             var differing = source.Where(kv => kv.Value != copy[kv.Key]).Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
+-            Assert.Equal(CosmeticCheckDifferences.Order(StringComparer.Ordinal), differing);
++            // the full difference is in the failure message (the collection assertion truncates long lists): each unexpected key with its source and restored text
++            var expectedDiff = CosmeticCheckDifferences.Order(StringComparer.Ordinal).ToList();
++            var unexpected = differing.Except(expectedDiff).Select(k => $"{k}: source [{source[k]}] copy [{copy[k]}]").ToList();
++            var missingDiff = expectedDiff.Except(differing).ToList();
++            Assert.True(unexpected.Count == 0 && missingDiff.Count == 0, "unexpected differences: " + string.Join(" ;; ", unexpected) + " | pinned but identical: " + string.Join(", ", missingDiff));
++            Assert.Equal(expectedDiff, differing);
+             foreach (var key in differing)
+             {
+                 Assert.StartsWith("CHECK ", source[key]);
 diff --git a/tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs
 index caabcaf7b..dca27f18d 100644
 --- a/tests/integration/Hasm.Database.IntegrationTests/PurchaseFoundationTests.cs
