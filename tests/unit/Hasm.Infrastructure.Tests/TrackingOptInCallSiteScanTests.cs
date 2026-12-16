@@ -72,8 +72,15 @@ public class TrackingOptInCallSiteScanTests
     [Fact]
     public void Both_refusal_sites_of_the_default_refusal_remain_in_the_engine()
     {
-        var service = File.ReadAllText(Path.Combine(CostingDir(), "InventoryCostingService.cs"));
-        Assert.Equal(2, Regex.Matches(service, @"\.Tracked && !trackedAccepted\) throw new CostingException\(""tracked_item_not_supported_yet"", itemId\.ToString\(\)\)").Count);
+        // N-6 (review M-29): matched on decoded code with literal TEXT blanked, so neither a comment nor a string can satisfy it
+        var service = Hasm.Infrastructure.Tests.GuardScan.CodeNoStrings(File.ReadAllText(Path.Combine(CostingDir(), "InventoryCostingService.cs")));
+        Assert.Equal(2, Regex.Matches(service, @"\.Tracked && !trackedAccepted\) throw new CostingException\(""""\s*,\s*itemId\.ToString\(\)\)").Count);
+        const string refusal = "if (f.Tracked && !trackedAccepted) throw new CostingException(\"tracked_item_not_supported_yet\", itemId.ToString());";
+        var pattern = @"\.Tracked && !trackedAccepted\) throw new CostingException\(""""\s*,\s*itemId\.ToString\(\)\)";
+        Assert.Equal(1, Regex.Matches(Hasm.Infrastructure.Tests.GuardScan.CodeNoStrings(refusal), pattern).Count);
+        Assert.Equal(0, Regex.Matches(Hasm.Infrastructure.Tests.GuardScan.CodeNoStrings("// " + refusal), pattern).Count);                                  // MR1: a comment cannot satisfy it
+        Assert.Equal(0, Regex.Matches(Hasm.Infrastructure.Tests.GuardScan.CodeNoStrings("/* " + refusal + " */"), pattern).Count);
+        Assert.Equal(0, Regex.Matches(Hasm.Infrastructure.Tests.GuardScan.CodeNoStrings("var s = @\"" + refusal.Replace("\"", "\"\"") + "\";"), pattern).Count);   // nor a string
     }
 
     [Fact]
