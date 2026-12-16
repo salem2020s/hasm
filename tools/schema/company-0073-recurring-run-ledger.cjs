@@ -8,7 +8,6 @@ const T = "{{RecurringRun}}";
 const c = (n) => `{{RecurringRun.${n}}}`;
 // NOTE: like the 0044, 0045, 0049, 0066, 0067 and 0069 functions, the guard function is NOT SECURITY DEFINER and sets no search_path; it names no relation (it reads only OLD and NEW), so no search_path exposure exists.
 run({
-  referencedBy: [/_company_recurring_template\.sql$|CompanySchema\.RecurringTemplate\.cs$/],   // a later migration (0079, recurring templates): it REFERENCES the names of this one
   defaultNumber: "0073", slug: "recurring_run_ledger", csName: "RecurringRun", mapName: "RecurringRunMap", seed: "hasm.company.recurring-run-ledger.v1:",
   title: "the recurring run ledger (Phase 3.21 slice a)",
   template: (MIGRATION) => `-- Migration ${MIGRATION}: recurring run ledger (Phase 3.21 slice a). Forward-only and ADDITIVE: ONE new table, its guard function and triggers; no existing object is replaced or modified; nothing is seeded; runtime privileges are NOT granted

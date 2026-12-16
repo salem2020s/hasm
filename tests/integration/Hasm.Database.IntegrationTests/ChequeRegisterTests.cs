@@ -171,7 +171,7 @@ public class ChequeRegisterTests : CommercialTestBase
         foreach (var dir in Enum.GetValues<ChequeDirection>())
             foreach (var from in Enum.GetValues<ChequeState>())
                 foreach (var to in Enum.GetValues<ChequeState>())
-                    Assert.Equal(ChequeStateMachine.CanTransition(dir, from, to, true), await Sql<bool>($"SELECT {R.FnCanTransition}({(int)dir + 1}::smallint, {(int)from}::smallint, {(int)to}::smallint)"));
+                    Assert.Equal(ChequeStateMachine.CanTransition(dir, from, to), await Sql<bool>($"SELECT {R.FnCanTransition}({(int)dir + 1}::smallint, {(int)from}::smallint, {(int)to}::smallint)"));
         Assert.False(await Sql<bool>($"SELECT {R.FnCanTransition}(3::smallint, 0::smallint, 1::smallint)"));
     }
 

@@ -192,7 +192,6 @@ function existingNames() {
       if (/\d{4}_company_flow_mode\.sql$|CompanySchema\.FlowMode\.cs$/.test(p)) continue;   // a later migration (0048, G7): it REFERENCES the names of this one
       if (/\d{4}_company_due_date_seal\.sql$|CompanySchema\.DueDateSeal\.cs$/.test(p)) continue;   // a later migration (Phase 3.17 P-TERMS, due date seal): it REFERENCES the names of this one
       if (/\d{4}_company_allocation_records\.sql$|CompanySchema\.AllocationRecords\.cs$/.test(p)) continue;   // a later migration (Phase 3.17 R3, allocation records): it REFERENCES the names of this one
-      if (/\d{4}_company_supplier_invoice_clearing_register\.sql$|CompanySchema\.SupplierInvoiceClearing\.cs$/.test(p)) continue;   // a later migration (0076 S6): it REFERENCES the names of this one
       if (!/\.(sql|cs)$/.test(e.name)) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }

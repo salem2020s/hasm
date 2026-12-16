@@ -98,9 +98,6 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         $"constraint {CompanySchema.SalesDocumentHeader.Table}.{CompanySchema.SalesDocumentHeader.CkValues}",   // company 0068 (Phase 3.16 S1): the char_length BETWEEN ranges, re-printed after a restore
         $"constraint {CompanySchema.ChequeTransition.Table}.{CompanySchema.ChequeTransition.CkValues}",   // company 0071 (Phase 3.19): the transition-log value CHECK, re-printed after a restore; named, not a broad filter
         $"constraint {CompanySchema.ChequePolicyVersion.Table}.{CompanySchema.ChequePolicyVersion.CkValues}",   // company 0071 (Phase 3.19): the policy-version value CHECK (a BETWEEN range / IN list), re-printed after a restore; named, not a broad filter
-        $"constraint {CompanySchema.ChequeRepresentSetting.Table}.{CompanySchema.ChequeRepresentSetting.CkValues}",   // company 0085 (cheque forward fix B): the setting value CHECK (a char_length BETWEEN and a regex), re-printed after a restore; named, not a broad filter
-        $"constraint {CompanySchema.ChequeCycleTransition.Table}.{CompanySchema.ChequeCycleTransition.CkValues}",   // company 0085: nested AND groups flattened by the restore (identical operands and order; verified from the full texts of the PG run)
-        $"constraint {CompanySchema.ChequeStopMark.Table}.{CompanySchema.ChequeStopMark.CkValues}",   // company 0085: the same flattening of a nested AND group
     ];
 
     [PostgresRoleFact]
@@ -127,12 +124,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
             // below (review L4); every other entry (functions, triggers with their enabled state, keys, foreign keys, indexes, columns) and every CHECK of migration 0035 is compared byte for byte, and for the pinned
             // CHECKs the validity and deferrability must be identical.
             var differing = source.Where(kv => kv.Value != copy[kv.Key]).Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
-            // the full difference is in the failure message (the collection assertion truncates long lists): each unexpected key with its source and restored text
-            var expectedDiff = CosmeticCheckDifferences.Order(StringComparer.Ordinal).ToList();
-            var unexpected = differing.Except(expectedDiff).Select(k => $"{k}: source [{source[k]}] copy [{copy[k]}]").ToList();
-            var missingDiff = expectedDiff.Except(differing).ToList();
-            Assert.True(unexpected.Count == 0 && missingDiff.Count == 0, "unexpected differences: " + string.Join(" ;; ", unexpected) + " | pinned but identical: " + string.Join(", ", missingDiff));
-            Assert.Equal(expectedDiff, differing);
+            Assert.Equal(CosmeticCheckDifferences.Order(StringComparer.Ordinal), differing);
             foreach (var key in differing)
             {
                 Assert.StartsWith("CHECK ", source[key]);

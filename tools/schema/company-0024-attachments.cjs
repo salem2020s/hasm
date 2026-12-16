@@ -99,7 +99,6 @@ function existingNames() {
       if (/\d{4}_company_receipt_valuation\.sql$|CompanySchema\.ReceiptValuation\.cs$/.test(p)) continue;   // a later migration (Phase 3.15 S5, 0067): it REFERENCES the names of this one
       if (/0031_company_attachment_retention\.sql$|CompanySchema\.AttachmentRetention\.cs$/.test(p)) continue;   // a later migration: it REFERENCES the names of this one (same rule as the 0028 generator)
       if (/_company_attachment_scan_quota\.sql$|CompanySchema\.AttachmentScanQuota\.cs$/.test(p)) continue;   // a later migration (Phase 3.12 remainder): it REFERENCES the names of this one
-      if (/_company_migration_evidence\.sql$|CompanySchema\.MigrationEvidence\.cs$/.test(p)) continue;   // a later migration (Phase 3.27 M8, 0084): it REFERENCES the names of this one
       if (!/\.(sql|cs)$/.test(e.name)) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }

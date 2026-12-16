@@ -269,7 +269,6 @@ function existingNames() {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
       if (/\d{4}_company_cheque_register\.sql$/.test(p) || p === outCs) continue;
-      if (/_company_cheque_represent_outgoing_states\.sql$|CompanySchema\.ChequeRepresentOutgoing\.cs$/.test(p)) continue;   // a later migration (0085, cheque forward fix B): it REFERENCES the names of this one
       if (!/\.(sql|cs)$/.test(e.name)) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }

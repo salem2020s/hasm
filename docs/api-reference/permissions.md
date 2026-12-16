@@ -306,7 +306,7 @@ One row per permission code of the catalog. Columns:
 | `company.allocations.allocate` | no | none | none documented |
 | `company.allocations.unallocate.request` | no | none | none documented |
 | `company.allocations.unallocate.approve` | yes | none | none documented |
-| `company.migration.analyze` | yes | migration-analyst | none documented |
+| `company.migration.analyze` | yes | none | none documented |
 | `company.migration.prepare` | yes | none | none documented |
 | `company.migration.approve` | yes | none | none documented |
 | `company.migration.apply` | yes | none | none documented |
