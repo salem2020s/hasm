@@ -36,7 +36,7 @@ Owner: claude/repo-hygiene-01 (session_01JFrf3ZBnAJiwKhccGDcYgQ). Updated at eve
 - Before every deletion: `git ls-remote` head recheck against the SHA in the tsv; stop if changed.
 
 ## PRs
-- Archive PR (claude/repo-hygiene-01-archive, base main, docs only): preserves 399 distinct files (about 16 MB; review records, design-fidelity QA evidence, security notes). Status in the report to the lead.
+- Archive PR (claude/repo-hygiene-01-archive, base main, docs only): preserves 399 distinct files (about 16 MB; review records, design-fidelity QA evidence, security notes). PR 826 (draft), head e09c451d2. Hosted checks on that head: secret-scan, docs-traceability, ci-guard, guard-selftest success; dependency-scan FAILED and merge-gate failed because of it. Root cause, unrelated to the PR (docs only): new critical npm advisory GHSA-p4f5-76q4-ffq7 against vite 8.3.0 to 8.3.6 (src/frontend/package.json ^8.3.6; fixAvailable 8.3.7), hits every PR to main now (main's own last run 2026-12-14 was green). Needs a vite bump PR by the lead's frontend owner; not done here.
 
 ## Eligibility answers (per group)
 - Review/evidence branches: scope complete (records), relevant (evidence), no active dependency (older than 72 h, not in registers), no migration/protected file (docs only, `.github`, `tools/verify`, `tools/schema`, migrations excluded), correct target main (docs-only, independent). Excluded from the archive: docs/protected-diffs/* (5 branches, two paths exist in two differing versions), LOCAL-SDK docs and claude/ls-* branches (active Local SDK workstream), phase readiness / UI-WAVE2 plan docs (stale statuses), docs/VALIDATION-MERGE-GATE-RED-2026-12-04.md (deliberately broken link, fails check-docs; branch validation/merge-gate-red retained), ci/diag-* workflows (protected path).
@@ -56,7 +56,7 @@ Owner: claude/repo-hygiene-01 (session_01JFrf3ZBnAJiwKhccGDcYgQ). Updated at eve
 - validation/merge-gate-red: validation evidence branch; retain.
 
 ## CI failures investigated / review findings / forgotten work recovered
-- None yet. Recovered: 399 evidence files (archive PR, pending).
+- dependency-scan failure on PR 826 diagnosed (above), not caused by the PR. Review findings: none yet. Recovered: 399 evidence files (archive PR, pending).
 
 ## Roadmap items completed or recovered
 - None (no roadmap phase work in scope; forgotten-implementation candidates listed above are pending the lead's assignment recommendations: mobile-web-slice-4 to Codex UI track, pg-template-db to Cloud PG track, ls-* to Local SDK workstream).
