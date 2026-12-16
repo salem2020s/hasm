@@ -84,7 +84,7 @@ public class AccessModelTests
         Assert.All(noPresetCu1, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
         Assert.All(noPresetCu1, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.All(noPresetPrereq, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
-        Assert.All(noPresetPrereq, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetPrereq, code => Assert.DoesNotContain(PresetRoles.Definitions.Where(d => d.Key != PresetRoles.MigrationAnalystId), d => d.Value.Permissions.Contains(code)));   // only the Migration Analyst (system migration 0049) holds company.migration.analyze
         Assert.All(noPresetLwm14, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
         Assert.All(noPresetLwm14, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.All(noPresetChequeReceivables, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));

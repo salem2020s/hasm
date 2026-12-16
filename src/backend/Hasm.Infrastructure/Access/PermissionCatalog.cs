@@ -480,6 +480,8 @@ public static class PresetRoles
     public static readonly Guid CommercialDocumentCloserId = new("5c1b0f6e-0000-4a00-8000-00000000000c");
     /// <summary>X4-PRESET-ROLE (D-254 Option A, ODP-03 C; Phase 3.14 follow-up PA-7; system migration 0046, owner-authorized 2026-12-11): approve and reverse of cash vouchers and cash transfers with the view of both. PRIVILEGED. Company Administrator is not widened. Inert: the approval itself stays behind the D-214 gate.</summary>
     public static readonly Guid CashApproverId = new("5c1b0f6e-0000-4a00-8000-00000000000d");
+    /// <summary>M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659; system migration 0049): the read-only migration analysis role, one permission (company.migration.analyze). PRIVILEGED (the resource is privileged). Granted to nobody; Company Administrator is not widened.</summary>
+    public static readonly Guid MigrationAnalystId = new("5c1b0f6e-0000-4a00-8000-00000000000e");
 
     public const string CompanyAdministratorKey = "company-administrator";
 
@@ -570,6 +572,8 @@ public static class PresetRoles
                 PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse,
                 PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse,
             }),
+            // M2b (system migration 0049): the migration analyst. Exactly the analyze code; assigned offline only; not in Company Administrator.
+            [MigrationAnalystId] = ("migration-analyst", new HashSet<string> { "company.migration.analyze" }),
             [AccessAuditorId] = ("access-auditor", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.RolesView,
