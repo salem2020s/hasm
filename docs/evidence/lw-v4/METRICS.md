@@ -4,7 +4,7 @@
 |---|---|
 | Session | 2026-12-17, one Claude Local CLI session (lead Opus 5.5 + Sonnet implementer/reviewer agents) |
 | Agents | lead + up to 3 concurrent (3 implementers, 2 reviewers, sequential reuse); max 4 including the lead |
-| New files | 24 (8 production/catalog, 6 unit/component test, 7 E2E specs, 7 evidence docs incl. this) |
+| New files | 28 (9 production/catalog, 5 unit/component test, 7 E2E specs, 7 evidence docs) |
 | Unit/component tests added | 92 executed passing (29 lw, 46 aggregation, 17 statement import) |
 | E2E scenarios added | 42 (discovered; NOT RUN) |
 | Full frontend suite | 3676 passed, 7 failed (pre-existing, identical at base), 3 m 40 s |

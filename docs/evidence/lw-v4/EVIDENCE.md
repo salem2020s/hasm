@@ -14,7 +14,7 @@ Dependencies: `npm ci` in src/frontend (exit 0, locked versions).
 | Targeted: `npm --prefix src/frontend/packages/api-client run test -- src/lw` | 3 files, 29 passed |
 | Targeted: `npm --prefix src/frontend/apps/web run test -- src/pages/Lw16/aggregation` | 1 file, 46 passed (includes 28 cases proving the LW route table accepts every screen and export path the existing kit specs build) |
 | Targeted: `npm --prefix src/frontend/apps/web run test -- src/pages/Lw26/bank-workbench/statementImport.test.tsx` | 1 file, 17 passed |
-| Allowlist check of `git diff --name-only dc476ca75..HEAD` against LW-V4-ALLOWLIST.txt | 24 paths, all inside; 0 modified existing files (all new) |
+| Allowlist check of `git diff --name-only dc476ca75..HEAD` against LW-V4-ALLOWLIST.txt | 24 paths at 1210cb3 (28 with the final evidence files), all inside; 0 modified existing files (all new) |
 
 ## The 7 failing web tests are PRE-EXISTING
 Same 7 tests fail on an exported copy of the base commit dc476ca75 (`git archive`, same node_modules; `vitest run src/messages.test.ts src/errorCodes.test.ts src/mobileFormsCss.test.ts`: 7 failed, 30 passed): errorCodes.test.ts x5 (backend service codes without translations), mobileFormsCss.test.ts x1 (stylesheet contract; this branch changes no CSS), messages.test.ts x1 ("defines every literal translation key used by the screens").
