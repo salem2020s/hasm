@@ -147,6 +147,18 @@ jobs:
         run: node tools/schema/company-0075-print-templates.cjs --check
       - name: Verify the company 0076 (supplier invoice clearing register, Phase 3.15 S6) generated schema is current
         run: node tools/schema/company-0076-supplier-invoice-clearing-register.cjs --check
+      - name: Verify the company 0077 (report designer, T-RPT-006) generated schema is current
+        run: node tools/schema/company-0077-report-designer.cjs --check
+      - name: Verify the company 0078 (stock reservations, T-INV-003) generated schema is current
+        run: node tools/schema/company-0078-stock-reservations.cjs --check
+      - name: Verify the company 0079 (recurring template, T-PRT-002) generated schema is current
+        run: node tools/schema/company-0079-recurring-template.cjs --check
+      - name: Verify the company 0080 (reversal dimension guard, PA-3 T-CASH-001) generated schema is current
+        run: node tools/schema/company-0080-reversal-dimension-guard.cjs --check
+      - name: Verify the company 0081 (FX rate sources and monetary classification, T-FX-001) generated schema is current
+        run: node tools/schema/company-0081-fx-rate-sources.cjs --check
+      - name: Verify the company 0082 (indexed audit evidence source, V-58) generated schema is current
+        run: node tools/schema/company-0082-audit-upload-evidence.cjs --check
       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
         run: node --test tools/loadtest/tests/smoke.test.js
       - run: dotnet restore src/backend/Hasm.slnx
@@ -332,7 +344,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3792 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3900 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -660,7 +672,11 @@ jobs:
                 # LW-M14 integration (raise-only DP-02 registry bookkeeping): 18 new PostgreSQL classes under Lw14/ = 53 facts, counts equal to whole-assembly discovery (`dotnet test --list-tests`, 0 inherited, no theories) and to the source ([PostgresFact]); there is no non-PostgreSQL class in the assembly part of this package (discovery names exactly these 18). NOT YET EXECUTED on PostgreSQL by the integration (Local evidence only): the lead runs them via cloud-validate.sh and corrects a line if execution differs.
                 "DocumentMovementEndpointTests": 7, "DocumentMovementIsolationTests": 2, "DailyTransactionEndpointTests": 6, "DailyTransactionIsolationTests": 2, "PrintSourcesEndpointTests": 6, "CommercialPrintSourceTests": 5, "StandardTemplateEndpointTests": 2, "ReconciliationReportEndpointTests": 3, "ReconciliationReportIsolationTests": 1, "AllocationReadEndpointTests": 5, "AllocationReadIsolationTests": 1, "TrackingReportEndpointTests": 5, "TrackingReportIsolationTests": 1, "NumberingRegisterEndpointTests": 2, "NumberingRegisterIsolationTests": 1, "DocumentFlowEndpointTests": 2, "DocumentFlowIsolationTests": 1, "Lw14RouteHardeningTests": 1,
                 # DP-02 addendum 2026-12-15 (raise-only): seven PostgreSQL classes found unregistered by whole-assembly discovery; counts equal discovery and source ([PostgresFact], no theories) = 25. Validation branch only.
-                "EmergencyAccountDatabaseTests": 12, "ControlConfigurationReaderTests": 3, "MigrationReferenceDataReaderTests": 3, "AllocationOpenGateTests": 1, "AllocationWriteSeamTests": 1, "ChequeWriteSeamTests": 1, "CashPostingD214QaTests": 4,
+                "EmergencyAccountDatabaseTests": 13, "ControlConfigurationReaderTests": 3, "MigrationReferenceDataReaderTests": 3, "AllocationOpenGateTests": 2, "AllocationWriteSeamTests": 1, "ChequeWriteSeamTests": 1, "CashPostingD214QaTests": 4,
+                # Validation branch r6-run-b ONLY (DP-02 raise-only, not merged): classes of pg-tests-0077-0082 (34), qr7-guard (19), resv-resolution (11), n4 (11) and the Local LB classes already in the integration tree (15); counts equal source discovery ([PostgresFact]/[PostgresRoleFact], no theories). AllocationOpenGateTests 1 -> 2 comes from pg-tests-local-v2-m1.
+                "Chain0077ReportDesignerTests": 3, "Chain0077ReportDesignerRuntimeRoleTests": 1, "Chain0078ReservationTests": 8, "Chain0078ReservationRuntimeRoleTests": 1, "Chain0079RecurringTemplateTests": 3, "Chain0079RecurringTemplateRuntimeRoleTests": 1, "ReversalDimensionGuardTests": 8, "Chain0081FxRateSourceTests": 7, "Chain0081FxRateSourceRuntimeRoleTests": 1, "Chain0082AuditEvidenceIndexTests": 1, "EntityLookupPostgresTests": 11, "OfflineDraftDatabaseTests": 6, "ReservationPostingGuardFacts": 17, "ReservationPostingGuardCompensationFacts": 2, "ReservationResolutionStoreFacts": 11, "StatementSourceDatabaseTests": 5, "UpdateTrialMigrationDatabaseTests": 4,
+                # LB-NEXT Batch 1 and Batch 2 integration invariants (DP-02 raise-only; owner exact-hash authorization requested separately): +16 facts, 4 classes.
+                "RecurringRunLedgerInvariantTests": 5, "ReservationResolutionInvariantTests": 5, "RecurringClaimRaceInvariantTests": 3, "StockLedgerReconcileInvariantTests": 3,
                 # DP-02 bookkeeping 2026-12-16 (raise-only; four new PostgreSQL classes, counts equal source: [PostgresRoleFact]/[PostgresFact] only, no theories) = 20. Phase 4.1 slice 1 (7+7), Phase 3.8D slice 1 (5), Phase 3.13 receivable_due source (1). Not yet executed: run through scripts/test-pg/cloud-validate.sh.
                 "IdentityReviewedTaggingTests": 7, "IdentityRotationTests": 7, "CompensationJournalWriterTests": 5, "NotificationCenterReceivablesDueTests": 1,
             }

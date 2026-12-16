@@ -81,10 +81,10 @@ public class RecurringTemplateModelTests
     [Fact] public async Task Skip_needs_an_existing_template_and_is_written_once()
     {
         Assert.Equal(RecurringTemplateRules.SkipUnknownTemplate, Rule(await Assert.ThrowsAsync<RecurringTemplateRuleViolationException>(() =>
-            _s.WithTemplateLockAsync(Guid.NewGuid(), u => u.AddSkipAsync(new RecurringSkip(Guid.NewGuid(), 0, new DateOnly(2026, 1, 1), "x", Guid.NewGuid(), T0), default), default))));
+            _s.WithTemplateLockAsync(Guid.NewGuid(), RecurringTemplateLockMode.Edit, u => u.AddSkipAsync(new RecurringSkip(Guid.NewGuid(), 0, new DateOnly(2026, 1, 1), "x", Guid.NewGuid(), T0), default), default))));
         var t = Make(); await _s.InsertAsync(t, default);
-        Assert.True(await _s.WithTemplateLockAsync(t.Id, u => u.AddSkipAsync(new RecurringSkip(t.Id, 0, new DateOnly(2026, 1, 31), "x", Guid.NewGuid(), T0), default), default));
-        Assert.False(await _s.WithTemplateLockAsync(t.Id, u => u.AddSkipAsync(new RecurringSkip(t.Id, 0, new DateOnly(2026, 1, 31), "y", Guid.NewGuid(), T0), default), default));
+        Assert.True(await _s.WithTemplateLockAsync(t.Id, RecurringTemplateLockMode.Edit, u => u.AddSkipAsync(new RecurringSkip(t.Id, 0, new DateOnly(2026, 1, 31), "x", Guid.NewGuid(), T0), default), default));
+        Assert.False(await _s.WithTemplateLockAsync(t.Id, RecurringTemplateLockMode.Edit, u => u.AddSkipAsync(new RecurringSkip(t.Id, 0, new DateOnly(2026, 1, 31), "y", Guid.NewGuid(), T0), default), default));
         Assert.Single(await _s.ListSkipsAsync(t.Id, default));
     }
 

@@ -18,11 +18,91 @@ public class PurchasingNoPostingScanTests
         ["PurchaseDocumentManagementService.cs"] = "management façade over the document store (reviewed, no posting)",
         ["SupplierInvoiceClearingService.cs"] = "clearing orchestration over the S6 matcher; posts only through the reviewed gate seam, closed by D-214",
         ["PurchaseSealedPrices.cs"] = "sealed price snapshot reader (Npgsql read)",
+        ["SqlSupplierInvoiceClearingReader.cs"] = "N-6: read-only adapter of the 0076 clearing register facts (Npgsql SELECT only; see NarrowAdapters)",
+        ["SqlSupplierInvoiceClearingWriter.cs"] = "N-6: append adapter of the 0076 register inside the CALLER's audited work (Npgsql; INSERT only into the clearing register table; posting stays the caller's job; see NarrowAdapters)",
         ["PurchaseReturnPlanner.cs"] = "return plan: builds journal LINES as plan values, performs no write",
     };
 
+    /// <summary>
+    /// N-6 (review M-1): the two SQL clearing adapters are allow-listed for Npgsql and register writes ONLY. Matching is case-insensitive over text normalised for SQL comments and string concatenation. Every OTHER forbidden token stays out; the
+    /// only write is the Writer's INSERT into the clearing register <c>{SIC.Table}</c> (UPDATE, DELETE, MERGE and TRUNCATE are refused everywhere, and the Reader writes nothing); no literal physical table name; the <c>using</c> lines are pinned exactly (an alias such as <c>using SIC = ...JournalEntry</c> fails);
+    /// every function-like call inside a SQL literal must be on the reviewed list (a writing SQL function fails); no transaction control or connection of their own.
+    /// </summary>
+    internal static readonly string[] NarrowAdapters = ["SqlSupplierInvoiceClearingReader.cs", "SqlSupplierInvoiceClearingWriter.cs"];
+    internal static readonly string[] AdapterTolerated = ["Npgsql", "INSERT INTO"];
+    /// <summary>The Writer may only INSERT into the register; the Reader may write nothing.</summary>
+    internal static IReadOnlyCollection<string> AllowedWriteTargets(string file) => file == "SqlSupplierInvoiceClearingWriter.cs" ? ["INSERT INTO {SIC.Table}"] : [];
+    internal static readonly string[] AllowedSqlFunctions = ["coalesce", "sum", "btrim", "repeat", "ROW", "FILTER", "txid_current", "VALUES", "{SIC.Table}", "{SIC.FnHash}"];
+    private const string Ns = "using Hasm.Infrastructure.CompanyDatabase.CompanySchema";
+    internal static readonly string[] PinnedUsings =
+    [
+        "using Hasm.Infrastructure.CompanyDatabase;", "using Npgsql;",
+        "using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;", "using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;",
+        "using RV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReceiptValuation;", "using SIC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing;",
+    ];
+
+    internal static IReadOnlyList<string> NarrowViolations(IEnumerable<(string Name, string Text)> files) =>
+        files.Where(f => NarrowAdapters.Contains(f.Name) && NarrowProblems(f.Name, f.Text).Count > 0).Select(f => f.Name).Order().ToList();
+
+    internal static readonly System.Text.RegularExpressions.Regex ReviewedHoles = new(@"^\{((SIC|CD|CL|RV)\.\w+|args)\}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    internal static IReadOnlyList<string> NarrowProblems(string file, string text)
+    {
+        var p = new List<string>();
+        var views = GuardScan.Views(text);
+        foreach (var t in ForbiddenTokens.Except(AdapterTolerated)) if (text.Contains(t, StringComparison.OrdinalIgnoreCase) || views.Any(v => v.Contains(t, StringComparison.OrdinalIgnoreCase))) p.Add("token " + t);
+        p.AddRange(GuardScan.ForeignWrites(text, AllowedWriteTargets(file)).Select(w => "write " + w));
+        p.AddRange(GuardScan.PhysicalNames(text, []).Select(n => "physical " + n));
+        if (!GuardScan.UsingLines(text).SequenceEqual(PinnedUsings)) p.Add("using lines differ");
+        p.AddRange(GuardScan.UnlistedSqlCalls(text, AllowedSqlFunctions, ReviewedHoles).Select(f => "sql call " + f));
+        foreach (var v in views)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(v, @"BeginTransaction|\.Commit(Async)?\(|new\s+NpgsqlConnection|OpenAsync|\.Open\(\)|\.(PostAsync|AppendAuditAsync)\s*\(|\b(PERFORM|CALL)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) p.Add("transaction control or post");
+            if (GuardScan.CopyApi.IsMatch(v)) p.Add("copy api");
+        }
+        var code = GuardScan.CodeOnly(text);
+        if (GuardScan.Lex(text).Directives.Count > 0) p.Add("preprocessor directive");
+        if (code.Contains("\\u", StringComparison.Ordinal) || code.Contains("\\U", StringComparison.Ordinal)) p.Add("unicode escape");
+        if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\bpartial\b")) p.Add("partial class (a part elsewhere is invisible to a folder scan)");
+        return p.Distinct().ToList();
+    }
+
+    [Fact] public void Narrow_sql_adapters_keep_every_non_register_forbidden_token_out_and_write_only_the_register_table() { Assert.Empty(NarrowViolations(Sources())); }
+
+    [Fact]
+    public void Mutation_proof_a_posting_or_foreign_write_in_a_narrow_adapter_fails_the_narrow_scan()
+    {
+        foreach (var name in NarrowAdapters)
+        {
+            var src = Sources().First(s => s.Item1 == name);
+            Assert.Empty(NarrowViolations([src]));
+            foreach (var bad in new[]
+            {
+                "journals.PostAsync(x);", "var j = new JournalService();", "INSERT INTO {JE.Table} (a) VALUES (1)", "var t = costing as InventoryCostingService;", "conn.BeginTransaction();", "x.Commit();",
+                "var q = \"insert into {JE.Table} (a) values (1)\";", "var q = \"INSERT/**/INTO {JE.Table} (a) values (1)\";", "var q = \"INSERT\n-- c\nINTO {JE.Table} (a)\";", "var q = \"UPDATE t_85678713 SET a = 1\";",
+                "var q = \"update {SIC.Table} set a = 1\";", "var q = \"DELETE FROM {SIC.Table}\";", "var q = \"INSERT INTO {SIC.Table} (a)\" + \"x\"; var r = \"MERGE INTO {SIC.Table} USING y\";", "var q = \"MERGE INTO {JE.Table} USING x ON true\";", "var q = \"Delete From {JE.Table}\";", "var q = \"TRUNCATE {JE.Table}\";", "var q = \"INSERT \" + \"INTO {JE.Table} (a)\";",
+                "var q = \"insert into t_deadbeef (a) values (1)\";", "var q = \"SELECT post_everything(1)\";", "var q = \"SELECT nextval('s')\";",
+                "var a = \"/*\"; var q = $\"INSERT INTO {JE.Table} SELECT 1\"; var b = \"*/\";", "var u = \"http://x\"; work.Connection.BeginTransaction();", "var q = \"SELECT 1 --\\ninsert into {JE.Table} (a)\";", "var q = \"SELECT 1 --\\nUPDATE {JE.Table} SET a = 1\";",
+                "using SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace X; using SIC = global :: A.B;", "var q = \"SELECT \\\"f_post_entry\\\"(1)\";", "var fn = \"f_post_entry(@x)\"; var q = $\"SELECT {fn}\";", "var q = \"call f_post()\";", "var q = \"Perform f_post()\";",
+                "var s = $\"{\"/*\"}\"; var q = \"insert into {JE.Table} (a)\"; var t = $\"{\"*/\"}\";", "var s = $\"{\"//\"}\"; work.Connection.BeginTransaction();", "var s = $@\"{\"//\"}\"; var q = \"SELECT f_post_entry(1)\";", "var s = $\"{\"//\"}\"; call f_post();",
+                "x--; var q = \"insert/**/into {JE.Table} (a)\";", "x--; var q = $\"INSERT/**/INTO {JE.Table} (a)\";", "var q = \"SELECT f_post_entry/**/(1)\";", "var c = '\"'; var q = \"SELECT f_post_entry(1)\";", "var q = \"COMMIT\";", "var q = \"commit\";", "var j = new Journal\\u0053ervice();", "var q = \"x\"; var t = new \\u004Aournal\\u0053ervice();", "#region \"\nvar q = \"insert into {JE.Table} (a)\";\n#endregion \"", "var a = @\"\"\"\"; var q = \"insert into {JE.Table} (a)\"; var b = \"x\";", "var q = \"\\x0069nsert into {JE.Table} (a)\";", "var q = \"/* a /* b */ c */insert into {JE.Table} (a)\";", "var q = \"DROP TABLE {JE.Table}\";", "var q = $@\"update \"\"{T}\"\" set a = 1\";",
+                "using @SIC = global::Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;", "namespace Q; using @SIC = global::A.B;", "var q = $\"SELECT {fn}\";", "var q = $\"{\"SELECT\"} 1\";",
+                "var s = $\"\"\"{(\"/*\")}\"\"\"; var q = \"insert into {JE.Table} (a)\";",
+                "var q = \"COPY {JE.Table} FROM STDIN (FORMAT BINARY)\";", "var w = conn.BeginBinaryImport(\"x\");", "var j = new Jour\\u006EalService();", "partial class Z { }", "var q = \"SELECT lower(a) FROM {SIC.Table}\";", "var q = \"select journalservice\";",
+            })
+                Assert.True(NarrowViolations([(name, src.Item2 + "\n" + bad)]).Contains(name), $"{name} + {bad}");
+            // alias redirect and extra using
+            Assert.Contains(name, NarrowViolations([(name, src.Item2.Replace("CompanySchema.SupplierInvoiceClearing;", "CompanySchema.JournalEntry;"))]));
+            Assert.Contains(name, NarrowViolations([(name, "using Hasm.Infrastructure.Ledger;\n" + src.Item2)]));
+        }
+    }
+
     internal static IReadOnlyList<string> Violations(IEnumerable<(string Name, string Text)> files) =>
-        files.Where(f => !AllowList.ContainsKey(f.Name) && ForbiddenTokens.Any(t => f.Text.Contains(t, StringComparison.Ordinal))).Select(f => f.Name).Order().ToList();
+        files.Where(f => !AllowList.ContainsKey(f.Name) && (ForbiddenTokens.Any(t => f.Text.Contains(t, StringComparison.Ordinal) || GuardScan.CodeOnly(f.Text).Contains(t, StringComparison.Ordinal)) || SqlWriteForm(f.Text))).Select(f => f.Name).Order().ToList();
+
+    /// <summary>N-6 (review M-1): the token list is case-sensitive; a SQL write in any case, split by a comment or by string concatenation (also in a new partial-class file) is a violation too.</summary>
+    internal static bool SqlWriteForm(string text) =>
+        GuardScan.Views(text).Any(v => System.Text.RegularExpressions.Regex.IsMatch(v, @"(?i)\b(insert\s+into|delete\s+from|merge\s+into|truncate\s+table)\b|\bupdate\s+(?:only\s+)?(""?\{[^}]*\}""?|[\w.""]+)\s+set\b|\b(alter|drop|create)\s+(or\s+replace\s+)?(table|trigger|function|schema|index|view)\b")) || GuardScan.Views(text).Any(v => GuardScan.CopyApi.IsMatch(v));
 
     private static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "src", "backend"))) d = d.Parent; return d!.FullName; }
     private static IEnumerable<(string, string)> Sources() => Directory.EnumerateFiles(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Purchasing"), "*.cs", SearchOption.AllDirectories).Select(p => (Path.GetFileName(p), File.ReadAllText(p)));
@@ -37,5 +117,12 @@ public class PurchasingNoPostingScanTests
         var planner = Sources().First(s => s.Item1 == "GrniCloseProbe.cs");
         Assert.Empty(Violations([planner]));
         foreach (var token in ForbiddenTokens) Assert.Equal(["GrniCloseProbe.cs"], Violations([(planner.Item1, planner.Item2 + "\n// " + token)]));
+        foreach (var form in new[] { "var q = \"insert into x (a) values (1)\";", "var q = \"INSERT/**/INTO x (a)\";", "var q = \"INSERT \" + \"INTO x\";", "var q = \"update {T} set a = 1\";", "var q = \"Delete From x\";", "var q = \"MERGE INTO x USING y\";" })
+            Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
+        foreach (var form in new[] { "x--; var q = \"insert/**/into x (a)\";", "var s = $\"{\"/*\"}\"; var q = \"insert into x (a)\"; var t = $\"{\"*/\"}\";", "var s = $\"{\"//\"}\"; var q = \"INSERT INTO x\";", "var q = \"COPY x FROM STDIN\";", "var c = '\"'; var q = \"insert into x\";" })
+            Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
+        foreach (var form in new[] { "var j = new Journal\\u0053ervice();", "var j = new \\u004Aournal\\u0053ervice();" })
+            Assert.Equal(["GrniCloseProbe.cs"], Violations([("GrniCloseProbe.cs", planner.Item2 + "\n" + form)]));
+        Assert.Equal(["PartialNew.cs"], Violations([("PartialNew.cs", "public partial class PurchaseDocumentService { string q = \"insert into t_1 (a) values (1)\"; }")]));
     }
 }

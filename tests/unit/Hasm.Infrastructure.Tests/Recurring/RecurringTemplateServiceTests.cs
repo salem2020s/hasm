@@ -113,12 +113,12 @@ public class RecurringTemplateServiceTests
     [Fact] public async Task Update_can_clear_an_end_date_only_through_the_explicit_flag()
     {
         var t = await Create();
-        var set = (await _svc.UpdateAsync(_actor, t.Id, 1, new RecurringTemplateChange(new DateOnly(2027, 1, 1), null))).Value!;
-        var kept = (await _svc.UpdateAsync(_actor, t.Id, 2, new RecurringTemplateChange(null, "p3"))).Value!;
+        var set = (await _svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(new DateOnly(2027, 1, 1), null))).Value!;
+        var kept = (await _svc.UpdateAsync(_actor, _company, t.Id, 2, new RecurringTemplateChange(null, "p3"))).Value!;
         Assert.Equal(new DateOnly(2027, 1, 1), kept.End);   // null still means keep
-        var cleared = (await _svc.UpdateAsync(_actor, t.Id, 3, new RecurringTemplateChange(null, null, ClearEnd: true))).Value!;
+        var cleared = (await _svc.UpdateAsync(_actor, _company, t.Id, 3, new RecurringTemplateChange(null, null, ClearEnd: true))).Value!;
         Assert.Null(cleared.End); Assert.Equal(4, cleared.Revision); Assert.Equal("p3", cleared.PayloadRef);
-        Assert.Equal(ConfigStatus.Invalid, (await _svc.UpdateAsync(_actor, t.Id, 4, new RecurringTemplateChange(new DateOnly(2027, 1, 1), null, ClearEnd: true))).Status);
+        Assert.Equal(ConfigStatus.Invalid, (await _svc.UpdateAsync(_actor, _company, t.Id, 4, new RecurringTemplateChange(new DateOnly(2027, 1, 1), null, ClearEnd: true))).Status);
     }
 
     [Fact] public async Task Create_invalid_or_anonymous_is_refused_and_stores_nothing()
@@ -132,12 +132,12 @@ public class RecurringTemplateServiceTests
     [Fact] public async Task Update_changes_only_mutable_columns_and_advances_revision()
     {
         var t = await Create(); _clock.Now = T0.AddHours(1);
-        var u = (await _svc.UpdateAsync(_other, t.Id, 1, new RecurringTemplateChange(new DateOnly(2027, 1, 1), "payload-2"))).Value!;
+        var u = (await _svc.UpdateAsync(_other, _company, t.Id, 1, new RecurringTemplateChange(new DateOnly(2027, 1, 1), "payload-2"))).Value!;
         Assert.Equal(2, u.Revision); Assert.Equal(new DateOnly(2027, 1, 1), u.End); Assert.Equal("payload-2", u.PayloadRef);
         Assert.True(t.FrozenColumnsEqual(u)); Assert.Equal(_other, u.UpdatedBy); Assert.Equal(T0.AddHours(1), u.UpdatedAtUtc);
-        Assert.Equal(RecurringTemplateCodes.RevisionMismatch, (await _svc.UpdateAsync(_actor, t.Id, 1, new RecurringTemplateChange(null, "x"))).Code);
-        Assert.Equal(ConfigStatus.Invalid, (await _svc.UpdateAsync(_actor, t.Id, 2, new RecurringTemplateChange(new DateOnly(2020, 1, 1), null))).Status);   // end before start
-        Assert.Equal(RecurringTemplateCodes.NotFound, (await _svc.UpdateAsync(_actor, Guid.NewGuid(), 1, new RecurringTemplateChange(null, "x"))).Code);
+        Assert.Equal(RecurringTemplateCodes.RevisionMismatch, (await _svc.UpdateAsync(_actor, _company, t.Id, 1, new RecurringTemplateChange(null, "x"))).Code);
+        Assert.Equal(ConfigStatus.Invalid, (await _svc.UpdateAsync(_actor, _company, t.Id, 2, new RecurringTemplateChange(new DateOnly(2020, 1, 1), null))).Status);   // end before start
+        Assert.Equal(RecurringTemplateCodes.NotFound, (await _svc.UpdateAsync(_actor, _company, Guid.NewGuid(), 1, new RecurringTemplateChange(null, "x"))).Code);
     }
 
     [Fact] public async Task Pause_and_resume_set_and_clear_the_pause_triple_and_stale_revision_is_refused()
@@ -249,7 +249,7 @@ public class RecurringTemplateServiceTests
     [Fact] public async Task Unit_that_throws_rolls_the_skip_back()
     {
         var t = await Create();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.WithTemplateLockAsync<int>(t.Id, async u =>
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.WithTemplateLockAsync<int>(t.Id, RecurringTemplateLockMode.Edit, async u =>
         {
             await u.AddSkipAsync(new RecurringSkip(t.Id, 0, new DateOnly(2026, 10, 1), "x", _actor, T0), default); throw new InvalidOperationException("boom");
         }, default));

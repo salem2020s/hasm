@@ -19,6 +19,8 @@ public interface IFxRateRecordStore
     Task<FxRateSource?> GetSourceAsync(Guid id, CancellationToken ct);
     Task AddAsync(FxRateRecord rate, CancellationToken ct);
     Task<FxRateRecord?> GetAsync(Guid companyId, Guid id, CancellationToken ct);
+    /// <summary>M-FX-03 read path: every stored rate of ONE company for a currency whose effective date is exactly <paramref name="asOf"/> (any status; the caller decides what is usable). Ordered by entry time then id. Another company's rows are never returned.</summary>
+    Task<IReadOnlyList<FxRateRecord>> ListForDateAsync(Guid companyId, string currencyCode, DateOnly asOf, CancellationToken ct);
     /// <summary>The UPDATE guard of 0081 (content never changes, revision + 1, transitions 1 to 2 / 1 to 4 / 2 to 3 only, decision shape, link rule, one confirmed rate per currency, kind and date).</summary>
     Task UpdateAsync(FxRateRecord next, CancellationToken ct);
     Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken ct);
@@ -111,6 +113,12 @@ public sealed class InMemoryFxRateRecordStore(Func<DateTimeOffset>? clock = null
     }, ct);
 
     public Task<FxRateRecord?> GetAsync(Guid companyId, Guid id, CancellationToken ct) { lock (_gate) return Task.FromResult(_rates.TryGetValue(id, out var r) && r.CompanyId == companyId ? r : null); }
+
+    public Task<IReadOnlyList<FxRateRecord>> ListForDateAsync(Guid companyId, string currencyCode, DateOnly asOf, CancellationToken ct)
+    {
+        lock (_gate)
+            return Task.FromResult<IReadOnlyList<FxRateRecord>>([.. _rates.Values.Where(r => r.CompanyId == companyId && r.AsOf == asOf && string.Equals(r.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase)).OrderBy(r => r.EnteredAtUtc).ThenBy(r => r.Id)]);
+    }
 
     public Task UpdateAsync(FxRateRecord next, CancellationToken ct) => Run(() =>
     {

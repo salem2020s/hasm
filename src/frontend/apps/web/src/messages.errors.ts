@@ -93,6 +93,7 @@ const ar2 = dual({
   unit_missing: "وحدة القياس غير موجودة.",
   user_not_member: "المستخدم ليس عضواً في الشركة.",
   warehouse_has_open_documents: "للمستودع مستندات مخزون مفتوحة فلا يمكن إيقافه.",
+  warehouse_has_active_reservations: "للمستودع حجوزات مخزون فعّالة فلا يمكن إيقافه.",
   // import file rejections
   binary_content: "الملف يحتوي على بيانات ثنائية وليس ملفاً نصياً.",
   content_does_not_match_extension: "محتوى الملف لا يطابق امتداده.",
@@ -287,6 +288,7 @@ const en2 = dual({
   unit_missing: "The unit of measure does not exist.",
   user_not_member: "The user is not a member of the company.",
   warehouse_has_open_documents: "The warehouse has open stock documents, so it cannot be deactivated.",
+  warehouse_has_active_reservations: "The warehouse has active stock reservations, so it cannot be deactivated.",
   binary_content: "The file contains binary data, not a text file.",
   content_does_not_match_extension: "The file content does not match its extension.",
   corrupt_zip_entry: "An entry of the compressed file is corrupt.",

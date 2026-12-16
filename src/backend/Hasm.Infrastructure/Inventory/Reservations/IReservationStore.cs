@@ -2,7 +2,7 @@ namespace Hasm.Infrastructure.Inventory.Reservations;
 
 /// <summary>
 /// N3-T1 additions to the reservation store port (the base <see cref="IReservationStore"/> lives in ReservationModel.cs, outside this admission, and is not changed).
-/// INERT: no registration, no SQL store (SqlReservationStore on 0078 is PENDING-CLOUD, N3-T4).
+/// INERT: no registration, no SQL store (its SQL implementation SqlReservationStore on 0078 exists, M-RES-01, and is likewise inert and unregistered).
 /// </summary>
 public interface IReservationHousekeeping
 {

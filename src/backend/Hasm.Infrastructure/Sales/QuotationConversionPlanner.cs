@@ -2,7 +2,8 @@ using Hasm.Infrastructure.Commercial;
 
 namespace Hasm.Infrastructure.Sales;
 
-public sealed record QuotationLineFact(Guid ItemId, decimal Quantity);
+/// <summary>UnitId is the stored line's unit of measure (N-26): the server refuses an order line without one, so the conversion must carry it. Null means the reader could not supply it and the real service refuses the draft (fail closed).</summary>
+public sealed record QuotationLineFact(Guid ItemId, decimal Quantity, Guid? UnitId = null);
 
 /// <summary>The quotation facts the plan needs. No price, tax or discount is carried (the server prices at order creation).</summary>
 public sealed record QuotationFact(string? Number, CommercialStatus Status, Guid CustomerId, Guid BranchId, string? CurrencyCode, IReadOnlyList<QuotationLineFact> Lines);
@@ -11,7 +12,7 @@ public sealed record QuotationFact(string? Number, CommercialStatus Status, Guid
 public sealed record OrderHeaderPlan(string ReferenceText, Guid CustomerId, Guid BranchId, string CurrencyCode);
 
 /// <summary><see cref="PriceFromQuotePath"/> is always true: the order line is priced by the server quote path, never copied from the quotation.</summary>
-public sealed record OrderLinePlan(Guid ItemId, decimal Quantity, bool PriceFromQuotePath);
+public sealed record OrderLinePlan(Guid ItemId, decimal Quantity, bool PriceFromQuotePath, Guid? UnitId = null);
 
 public sealed record QuotationConversionPlan(OrderHeaderPlan Header, IReadOnlyList<OrderLinePlan> Lines);
 
@@ -38,6 +39,6 @@ public static class QuotationConversionPlanner
         if (q.CustomerId == Guid.Empty || q.BranchId == Guid.Empty || string.IsNullOrWhiteSpace(q.CurrencyCode)) return No(Incomplete);
         if (q.Lines is null || q.Lines.Count == 0) return No(NoLines);
         if (q.Lines.Any(l => l.Quantity <= 0m || l.ItemId == Guid.Empty)) return No(QuantityNotPositive);
-        return new(new QuotationConversionPlan(new OrderHeaderPlan(q.Number.Trim(), q.CustomerId, q.BranchId, q.CurrencyCode), [.. q.Lines.Select(l => new OrderLinePlan(l.ItemId, l.Quantity, true))]), null);
+        return new(new QuotationConversionPlan(new OrderHeaderPlan(q.Number.Trim(), q.CustomerId, q.BranchId, q.CurrencyCode), [.. q.Lines.Select(l => new OrderLinePlan(l.ItemId, l.Quantity, true, l.UnitId))]), null);
     }
 }
