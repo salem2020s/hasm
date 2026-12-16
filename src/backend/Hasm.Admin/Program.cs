@@ -187,7 +187,7 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
     "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
-    "update-health" => args.Length == 1,                                                    // CLOUD-OPS-1 C10: the new binary's read-only health mode
+    "update-health" => args.Length == 1 || UpdateCatalogProof.ParseTag(args) is not null,                                                    // CLOUD-OPS-1 C10: the new binary's read-only health mode
     "update-resume" => Hasm.Admin.Commands.UpdateResumeCommand.IsValid(args),               // CLOUD-OPS-1 C11 (REQUEST-006)
     "update-commit" => Hasm.Admin.Commands.UpdateCommitCommand.IsValid(args),               // CLOUD-OPS-1 C12 (REQUEST-007)
     "update-release" => Hasm.Admin.Commands.UpdateReleaseCommand.IsValid(args),
@@ -1135,6 +1135,14 @@ try
             catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is NpgsqlException) { Console.Error.WriteLine("Refused: database_unreachable. Nothing was changed."); return Failed; }
+        }
+        case "update-health" when args.Length == 3:
+        {
+            // CLOUD-OPS-1 C09: READ-ONLY catalog privilege proof of one target (system or a company) against THIS build's catalog; exit 0 holds, 1 differs, 2 unreadable. Codes only.
+            var catalogRc = await UpdateCatalogProof.RunAsync(UpdateCatalogProof.ParseTag(args)!, options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
+            if (catalogRc != UpdateCatalogProof.Passed) Console.Error.WriteLine(catalogRc == UpdateCatalogProof.Differs ? "Refused: health_catalog_failed." : "Refused: health_catalog_unavailable.");
+            else Console.WriteLine("catalog ok");
+            return catalogRc;
         }
         case "update-health":
         {

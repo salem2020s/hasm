@@ -13,7 +13,6 @@ public static class UpdateApplyReadiness
     public static IReadOnlyList<string> UnbuiltPrerequisites { get; } =
     [
         "run_retention_restore_provisioning_locks",  // D-175 step 2: the backup run, retention, restore and provisioning locks held for the window
-        "full_health_check",                         // D-175 step 8: schema gate, catalog privilege proof, audit-verify heads, key ids, new-binary health mode (only the migration-name comparison exists)
         "runtime_grants_after_migration",            // the privilege part of grant-company-runtime / grant-system-runtime needs a no-LOGIN mode; tables added by an update are not granted to the runtime roles
     ];
 

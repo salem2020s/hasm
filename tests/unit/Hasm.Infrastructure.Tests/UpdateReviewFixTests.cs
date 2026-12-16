@@ -121,9 +121,10 @@ public sealed class UpdateReviewFixTests : IDisposable
     public void L4_migrate_database_is_refused_before_anything_is_read_unless_the_switch_is_on_and_ready()
     {
         var program = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Admin", "Program.cs"));
-        var g = program.IndexOf("if (command == \"migrate-database\" && !updateGate.Wire)", StringComparison.Ordinal);
+        var g = program.IndexOf("if ((command == \"migrate-database\" || trialAuditVerify is not null) && !updateGate.Wire)", StringComparison.Ordinal);
         Assert.True(g > 0);
         Assert.True(g < program.IndexOf("case \"migrate-database\":", StringComparison.Ordinal));      // before any database option or connection is used
+        Assert.True(g < program.IndexOf("case \"audit-verify\" when trialAuditVerify is not null:", StringComparison.Ordinal));      // C08: the trial audit verification is inert with the switch off, like the trial migration
     }
 
     // ---- N2 / N3

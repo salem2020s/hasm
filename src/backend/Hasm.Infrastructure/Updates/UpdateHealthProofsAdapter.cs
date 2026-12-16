@@ -49,7 +49,7 @@ public sealed class StoredAuditKeyIdsReader(HasmDatabaseOptions options, Company
 /// <summary>
 /// CLOUD-OPS-1 C09 (REQUEST-005): the proofs of the full health check (D-175 step 8). NO proof is skipped and none reports success without evidence:
 /// <list type="bullet">
-/// <item>Catalog privileges: FAILS CLOSED <c>health_catalog_unavailable</c>. The proof shares its logic with <c>runtime_grants_after_migration</c> (the privilege part of grant-company-runtime / grant-system-runtime needs a no-LOGIN mode; Cloud drafts, Opus reviews, owner approves); it cannot be built before that exists.</item>
+/// <item>Catalog privileges (CLOUD-OPS-1 C09): the NEW tool's read-only <c>update-health --catalog &lt;system|company-id&gt;</c> per target (<see cref="UpdateCatalogProof"/>: the NEW build's least-privilege catalog, no violation and every required privilege held); only exit 0 passes (1 = privileges differ from the catalog, anything else unavailable). A table added by the update without a grant therefore FAILS the check until the privilege part of the grant commands has a no-LOGIN mode (<c>runtime_grants_after_migration</c>, owner-gated): fail closed, never a skipped proof.</item>
 /// <item>Audit heads: the NEW tool's <c>audit-verify</c> for the system stream and, per company, the company and business streams; only exit 0 (verified against the anchored head) passes (exit 6 failed, 7 incomplete, anything else unavailable).</item>
 /// <item>Key ids: every audit key id stored in the databases is found by the new installation's key ring (<c>AuditKeyRing.Find</c>); an unreadable store or a missing key fails.</item>
 /// <item>New binary: the NEW tool's read-only <c>update-health</c> mode; only exit 0 passes.</item>
@@ -57,11 +57,24 @@ public sealed class StoredAuditKeyIdsReader(HasmDatabaseOptions options, Company
 /// </summary>
 public sealed class UpdateHealthProofsAdapter(IUpdateToolRunner tool, IUpdateStoredKeyIds storedKeyIds, Func<string, bool> keyIsKnown) : IUpdateHealthProofs
 {
-    public const string CatalogUnavailable = "health_catalog_unavailable", AuditFailed = "health_audit_failed", AuditIncomplete = "health_audit_incomplete", AuditUnavailable = "health_audit_unavailable",
+    public const string CatalogUnavailable = "health_catalog_unavailable", CatalogFailed = "health_catalog_failed", AuditFailed = "health_audit_failed", AuditIncomplete = "health_audit_incomplete", AuditUnavailable = "health_audit_unavailable",
         KeysUnreadable = "health_key_ids_unreadable", KeyUnknown = "health_key_unknown", BinaryUnhealthy = "health_new_binary_failed";
     public const string HealthCommand = "update-health";
 
-    public Task<UpdateHealthProof> CatalogPrivilegesAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(new UpdateHealthProof(CatalogUnavailable));
+    public async Task<UpdateHealthProof> CatalogPrivilegesAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct)
+    {
+        foreach (var t in targets)
+        {
+            var tag = t.Kind == UpdateTargetKind.System ? UpdateDbTarget.SystemTag : t.CompanyId?.ToString("D");
+            if (tag is null) return new UpdateHealthProof(CatalogUnavailable);                              // an unverifiable target is never skipped
+            int rc;
+            try { rc = await tool.RunAsync(context, UpdateCatalogProof.ArgumentsFor(tag), ct); }
+            catch (UpdateApplyException) { return new UpdateHealthProof(CatalogUnavailable); }
+            if (rc == 0) continue;
+            return new UpdateHealthProof(rc == 1 ? CatalogFailed : CatalogUnavailable);
+        }
+        return UpdateHealthProof.Pass;
+    }
 
     internal static IEnumerable<string> StreamsOf(IReadOnlyList<UpdateDbTarget> targets)
     {

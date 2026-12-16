@@ -160,7 +160,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
 
     private sealed class NoProofs : IUpdateHealthProofs
     {
-        public Task<UpdateHealthProof> CatalogPrivilegesAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> CatalogPrivilegesAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
         public Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
         public Task<UpdateHealthProof> KeyIdsAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
         public Task<UpdateHealthProof> NewBinaryHealthAsync(UpdateRunContext context, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
@@ -1073,7 +1073,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.False(asked.Wire);
         Assert.Equal("update_apply_prerequisites_unbuilt", asked.RefusalCode);               // M-4: refused with the list while anything is unbuilt
         // the list is pinned: an item leaves it only in the change that builds it (and updates this test and docs/PHASE-4.4.md)
-        Assert.Equal(["run_retention_restore_provisioning_locks", "full_health_check",
+        Assert.Equal(["run_retention_restore_provisioning_locks",
             "runtime_grants_after_migration"], UpdateApplyReadiness.UnbuiltPrerequisites);
         // and the tool calls it before wiring anything: the default path passes null ports
         var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
