@@ -7,7 +7,7 @@
 | M-SAL-03 | DONE | MasterSalesDraftWorkflow.CheckInvoiceLine over LineQuantityView; MasterSalesInvoiceBoundFlowTests (3) |
 | M-SAL-04 | DONE | Sales/MasterSalesReturnApplication.cs; MasterSalesReturnApplicationTests (5) |
 | M-SAL-05 | DONE | MasterSalesDraftWorkflow.ValidateTrackedDelivery; MasterSalesTrackingFlowTests (4) |
-| M-SAL-06 | DONE | SalesDocumentService.SaveHeaderAsync now routes the representative through SalesRepresentativeSeal (GateAsync returns the status); MasterSalesManagementFlowTests (8 incl. theory). The store path needs PostgreSQL to run; compile + source check only here (N-1 covers PG) |
+| M-SAL-06 | PARTIAL (proof by the existing Draft-only gate) | Behaviour today is protected by the existing GateAsync, which refuses every non-Draft document with document_not_draft; the SalesRepresentativeSeal call in SaveHeaderAsync is unreachable behind it at unit level, and MasterSalesManagementFlowTests proves only the pure seal/override components plus one STRUCTURAL source pin (not behavioural protection). The behavioural PostgreSQL test is pending under dependency N-8 (n6/REQUEST-sales-pg-seal-test.md) |
 | M-SAL-07 | DONE | MasterSalesDraftWorkflow.PrepareApprovalAsync; MasterSalesApprovalPreparationTests (5 incl. theory) |
 
 Sales namespace 147 passed, 0 skipped. Full Hasm.Infrastructure.Tests run: 7637 passed, 0 failed, 0 skipped.
