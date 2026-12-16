@@ -34,6 +34,9 @@ public class IdentityReviewedTaggingTests : RestrictedRuntimeIdentityTestBase
         var auth = RuntimeAuth(store);
         var id = (admin ? (await auth.BootstrapAdministratorAsync(login, login, Pw))!.User! : (await auth.CreateUserAsync(login, login, Pw, false)).User!).Id;
         Assert.Equal(1, await OwnerSql($"UPDATE {U.Table} SET {UT.KeyId} = NULL, {UT.Tag} = NULL WHERE {U.Id} = @i", ("i", id)));
+        // A genuinely legacy row predates the keyed writers: it has no identity anchor. Creating it through the keyed writer wrote one, and an untagged row with
+        // an anchor is (correctly) MISMATCH_TAG_REMOVED, so the fixture removes the anchors of this user only (owner connection, append-only trigger disabled for the statement).
+        await OwnerSql($"ALTER TABLE {A.Table} DISABLE TRIGGER {A.TrAppendOnly}; DELETE FROM {A.Table} WHERE {A.SubjectId} = @i; ALTER TABLE {A.Table} ENABLE TRIGGER {A.TrAppendOnly};", ("i", id));
         return id;
     }
 
