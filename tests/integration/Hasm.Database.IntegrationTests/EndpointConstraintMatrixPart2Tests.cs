@@ -259,6 +259,10 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         // and gate refusals are exercised by TrackingReassignmentApiTests and the service suites (TrackingReassignmentTests); every document change is fenced by the counted revision and a row lock, so a race ends in 412 revision_conflict or 409 invalid_status.
         "POST /api/v1/company/stock-tracking/reassignments/", "PUT /api/v1/company/stock-tracking/reassignments/{id:guid}", "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/submit",
         "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/cancel", "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/approve", "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/reject",
+        // Cheque register and receivables allocation write routes (DECLARED UNPROBED, 2026-12-16, found by the first PostgreSQL run of the integration head): no stale-revision or duplicate-key race probe exists for them yet;
+        // their 403 refusals are pinned in EndpointPermissionMatrixTests (the allocation approve route is excluded there because it answers 403 allocation_approval_not_authorized to every caller, D-637). A constraint race probe is a follow-up.
+        "POST /api/v1/company/cheques/", "POST /api/v1/company/cheques/{id}/transitions", "POST /api/v1/company/receivables/allocations", "POST /api/v1/company/receivables/allocations/{id}/approve",
+        "POST /api/v1/company/receivables/allocations/{id}/unallocation-requests", "POST /api/v1/company/receivables/allocation-unallocations/{id}/approve",
     ];
 
 
@@ -336,7 +340,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         Assert.True(unclassified.Count == 0, "mutating company routes neither probed nor listed as pending (classify them in EndpointConstraintMatrixPart2Tests):\n" + string.Join("\n", unclassified));
         var stale = listed.Except(all).Order(StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0, "listed routes the API no longer maps:\n" + string.Join("\n", stale));
-        Assert.Equal((141, 60, 26), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 26 pending: the 14 LW-M12 routes, the 6 LW-M6 report designer routes and the 6 tracking reassignment routes (3.8C S4b) declared unprobed above   // 140 with the two inert cash transfer routes approve and reverse (3.14 S3b); 138 with the two inert cash voucher routes (S2b); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
+        Assert.Equal((141, 60, 32), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 26 pending: the 14 LW-M12 routes, the 6 LW-M6 report designer routes and the 6 tracking reassignment routes (3.8C S4b) declared unprobed above   // 140 with the two inert cash transfer routes approve and reverse (3.14 S3b); 138 with the two inert cash voucher routes (S2b); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
         Assert.Equal([35, 5, 7, 5, 10, 10, 11, 9, 18, 5, 6, 6, 7, 6, 1], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 6 with approve and reverse (3.14 S2b, D-522; no withdraw route) the cash transfer share is 6 with approve and reverse (3.14 S3b)
         // AssertRan resolves each probed request to its route through the route table: every route must be reachable by exactly one template (no ambiguity)
         var ambiguous = all.Where(t => ConstraintRaces.TemplateOf(new HttpMethod(t[..t.IndexOf(' ')]), SamplePath(t[(t.IndexOf(' ') + 1)..]), all) != t).Order(StringComparer.Ordinal).ToList();
