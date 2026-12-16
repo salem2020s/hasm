@@ -29,6 +29,7 @@ public interface ISalesTrackingFactsReader
 
 public static class SalesWorkflowRefusal
 {
+    public const string TrackingFactsAmbiguous = "sales_tracking_facts_ambiguous";
     public const string FulfilmentReaderNotConfigured = "sales_fulfilment_reader_not_configured";
     public const string QuotationNotFound = "quotation_not_found";
     public const string TrackingFactsMissing = "sales_tracking_facts_missing";
@@ -92,6 +93,8 @@ public sealed class MasterSalesDraftWorkflow(IQuotationReader quotations, ISales
             if (l is null || s is null) return SalesTrackedPlanResult.Refuse(SalesWorkflowRefusal.TrackingFactsMissing);
             lots = [.. l.Where(x => items.Contains(x.ItemId))]; serials = [.. s.Where(x => items.Contains(x.ItemId))];
         }
+        // the B1 planner takes the FIRST matching fact; contradictory or duplicate facts for one identity are ambiguous and refuse before planning
+        if (lots.GroupBy(x => (x.ItemId, x.LotCode)).Any(g => g.Count() > 1) || serials.GroupBy(x => (x.ItemId, x.Serial)).Any(g => g.Count() > 1)) return SalesTrackedPlanResult.Refuse(SalesWorkflowRefusal.TrackingFactsAmbiguous);
         return SalesTrackedLinePlanner.PlanDelivery(lines, sourceWarehouseId, lots, serials, operativeDate);
     }
 
