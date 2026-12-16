@@ -109,7 +109,7 @@ public class ChequeRepresentOutgoingTests : B6TestBase
         foreach (var (legal, approver, cap) in new[] { ("NULL", $"'{U2}'", "3"), ("'LV'", "NULL", "3"), ("'LV'", $"'{U1}'", "3"), ("'LV'", $"'{U2}'", "NULL"), ("'LV'", $"'{U2}'", "0"), ("'LV'", $"'{U2}'", "101") })
             Assert.Contains(St.CkValues, M(await FailMessage(RC, $"INSERT INTO {St.Table} ({St.Version},{St.Enabled},{St.LegalValidationReference},{St.MaxRepresentCount},{St.RecordedBy},{St.ApprovedBy},{St.IdempotencyKey},{St.PayloadHash},{St.CreatedAtUtc}) VALUES (1,true,{legal},{cap},'{U1}',{approver},'{Key()}','{Hash}',now())")));
         await AddSetting(1, true, 3);
-        foreach (var stmt in new[] { $"UPDATE {St.Table} SET {St.Enabled}=false", $"DELETE FROM {St.Table}", $"TRUNCATE {St.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+        foreach (var stmt in new[] { $"UPDATE {St.Table} SET {St.Enabled}=false", $"DELETE FROM {St.Table}", $"TRUNCATE {St.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
     }
 
     [PostgresFact] public async Task A_later_disabling_version_closes_representation_again()
@@ -261,7 +261,10 @@ public class ChequeRepresentOutgoingTests : B6TestBase
     {
         await Setup(); await AddSetting(1, true); var id = await Returned();
         var before = await Footprint(); await Run(Cyc(id, 4, 1, 1, 4, 0, "r")); var after = await Footprint();
-        Assert.Equal(new[] { Ch.Table, Cy.Table }.OrderBy(x => x), after.Where(kv => !before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).OrderBy(x => x));   // no journal, stock, receivable or bank table
+        // the footprint is a ROW COUNT per table: the register row is UPDATED (state and revision; the row count does not move) and exactly the cycle log gains a row; no other table changes (no journal, stock, receivable, bank or 0071 transition log row)
+        Assert.Equal(new[] { Cy.Table }, after.Where(kv => !before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).OrderBy(x => x));
+        Assert.Equal(before[Cy.Table] + 1, after[Cy.Table]);
+        Assert.Equal((short)0, await Sql<short>($"SELECT {Ch.State} FROM {Ch.Table} WHERE {Ch.Id}='{id}'"));   // Portfolio again
     }
 
     [PostgresFact] public async Task Two_concurrent_representations_of_one_cheque_serialise_and_exactly_one_commits()
