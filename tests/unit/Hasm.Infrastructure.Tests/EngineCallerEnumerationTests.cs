@@ -187,6 +187,116 @@ public class EngineCallerEnumerationTests
     /// <summary>N-6 (review M-17): the setter scan runs over the lexer's DECODED code (comments removed, identifier escapes decoded, invisible format characters dropped), never over the raw file text.</summary>
     internal static bool SetsTrackedOptIn(string source) => Regex.IsMatch(GuardScan.CodeOnly(source), @"[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])");
 
+    /// <summary>The files that legitimately mention the opt-in identifier: the request types, the engine, the wrapper parameter, and the two posting files (which are additionally pinned exactly below).</summary>
+    internal static readonly string[] OptInFiles = ["Costing/CostingModel.cs", "Costing/InventoryCostingService.cs", "Inventory/StockPosting.Negative.cs", "Inventory/StockPosting.cs", "Inventory/StockPosting.Reversal.cs"];
+
+    /// <summary>Positional index of the TrackedItemsAccepted constructor parameter of each request type (CostingModel.cs); a call with MORE arguments than the index passes it positionally.</summary>
+    internal static readonly Dictionary<string, int> OptInPosition = new(StringComparer.Ordinal) { ["CostingIssueRequest"] = 5, ["CostingReceiptRequest"] = 6, ["CostingTransferRequest"] = 6, ["CostingReversalRequest"] = 5 };
+
+    /// <summary>Reviewed wide target-typed <c>new(...)</c> sites (count per file): StockAdjustment.cs builds a <c>JournalLineInput</c> (nine arguments), not a costing request.</summary>
+    internal static readonly Dictionary<string, int> TargetNewExempt = new(StringComparer.Ordinal) { ["Inventory/StockAdjustment.cs"] = 1 };
+
+    /// <summary>
+    /// N-6 (review M-19): FAIL-CLOSED opt-in guard for every backend file OUTSIDE the five that legitimately mention it. Any occurrence of the identifier (case-insensitive; named argument, <c>with</c> initializer, property read, local, parameter) is refused unless it is
+    /// exactly the literal <c>false</c> as the whole value; any positional call of a request type with the opt-in position filled, and any target-typed <c>new(...)</c> with six or more arguments in a file that names a request type, is refused (an unparsable call site too).
+    /// </summary>
+    internal static IReadOnlyList<string> OptInProblems(string rel, string source)
+    {
+        var problems = new List<string>();
+        if (OptInFiles.Contains(rel, StringComparer.Ordinal)) return problems;
+        var lx = GuardScan.Lex(source);
+        if (lx.IdentifierEscapes > 0 || lx.FormatChars > 0) problems.Add("identifier escape or invisible format character in code");
+        var code = GuardScan.CodeOnly(source);
+        foreach (Match m in Regex.Matches(code, @"(?i)trackedItemsAccepted"))
+        {
+            var tail = code[(m.Index + m.Length)..];
+            if (!Regex.IsMatch(tail, @"^\s*(:|=)\s*false\s*(,|\)|\}|;)")) problems.Add("opt-in identifier not followed by the exact literal false: " + code.Substring(Math.Max(0, m.Index - 20), Math.Min(60, code.Length - Math.Max(0, m.Index - 20))).Replace('\n', ' '));
+        }
+        foreach (var (type, pos) in OptInPosition)
+            foreach (var c in GuardScan.Calls(code, type))
+                if (c is null || c.Count > pos) problems.Add("positional opt-in or unparsable call of " + type);
+        if (OptInPosition.Keys.Any(t => Regex.IsMatch(code, @"\b" + t + @"\b")))
+        {
+            var wide = 0;
+            foreach (Match m in Regex.Matches(code, @"\bnew\s*\("))
+            {
+                int depth = 0, commas = 0, i = m.Index + m.Length - 1; var closed = false;
+                for (; i < code.Length && !closed; i++)
+                    switch (code[i]) { case '(' or '[' or '{': depth++; break; case ')' or ']' or '}': if (--depth == 0) closed = true; break; case ',' when depth == 1: commas++; break; }
+                if (!closed || commas >= 5) wide++;
+            }
+            if (wide != TargetNewExempt.GetValueOrDefault(rel)) problems.Add($"target-typed new(...) with six or more arguments (or unbalanced) in a file that names a request type: {wide} found, {TargetNewExempt.GetValueOrDefault(rel)} reviewed");
+        }
+        return problems;
+    }
+
+    [Fact]
+    public void Outside_the_five_opt_in_files_nothing_mentions_the_opt_in_except_the_literal_false()
+    {
+        var infra = Path.Combine(Backend(), "Hasm.Infrastructure");
+        foreach (var f in Sources(Backend()))
+        {
+            var rel = Path.GetRelativePath(infra, f).Replace('\\', '/');
+            Assert.Empty(OptInProblems(rel, File.ReadAllText(f)).Select(x => rel + ": " + x));
+        }
+        foreach (var f in OptInFiles) Assert.True(File.Exists(Path.Combine(infra, f)), f);
+        var sp = GuardScan.CodeOnly(File.ReadAllText(Path.Combine(infra, "Inventory/StockPosting.cs")));
+        Assert.Equal(3, Regex.Matches(sp, @"(?i)trackedItemsAccepted").Count);                                    // exactly the three named arguments pinned below, no other mention
+        var rv = GuardScan.CodeOnly(File.ReadAllText(Path.Combine(infra, "Inventory/StockPosting.Reversal.cs")));
+        Assert.Equal(1, Regex.Matches(rv, @"(?i)trackedItemsAccepted").Count);
+        var model = File.ReadAllText(Path.Combine(infra, "Costing/CostingModel.cs"));
+        foreach (var (type, pos) in OptInPosition)                                                                 // the pinned positions match the real declarations
+        {
+            var d = Regex.Match(model, @"record " + type + @"\((.*)\)\s*(\{|;)");
+            Assert.True(d.Success, type);
+            var ps = d.Groups[1].Value; string prev; do { prev = ps; ps = Regex.Replace(ps, @"\([^()]*\)", "()"); } while (ps != prev);
+            var parts = ps.Split(',');
+            Assert.Equal(pos, Array.FindIndex(parts, x => x.Contains("TrackedItemsAccepted")));
+        }
+        // permanent forms: every one must be refused
+        foreach (var form in new[]
+        {
+            "var r = new CostingIssueRequest(k, d, s, lines, false, true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, false, flag);",
+            "var r = new CostingReceiptRequest(k, d, s, lines, false, null, true);",
+            "var r = new CostingTransferRequest(k, d, s, a, b, lines, true);",
+            "var r = new CostingReversalRequest(k, rk, d, s, null, true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, TrackedItemsAccepted: false || true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, TrackedItemsAccepted: forced);",
+            "var r = req with { TrackedItemsAccepted = flag };",
+            "var r = req with { TrackedItemsAccepted = true };",
+            "var r = new CostingIssueRequest(k, d, s, lines, TrackedItemsAccepted: falsey);",
+            "var r = new CostingIssueRequest(k, d, s, lines, TrackedItemsAccepted: false || true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, TrackedItemsAccepted: false ? x : y);",
+            "var r = new CostingIssueRequest(k, d, s, lines, trackeditemsaccepted: true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, @TrackedItemsAccepted: true);",
+            "var b = req.TrackedItemsAccepted;",
+            "bool trackedItemsAccepted = true;",
+            "CostingIssueRequest r = new(k, d, s, lines, false, true);",
+            "var f = CostingIssueRequest.Create; var r = new CostingIssueRequest(k, d, s, lines, false, true) ;",
+            "var m = new CostingIssueRequest;",
+            "var r = new CostingIssueRequest(k, d, s, lines, Tracked\u00ADItemsAccepted: true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, Tracked\\u00ADItemsAccepted: true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, \\u0054rackedItemsAccepted: true);",
+            "var r = new CostingIssueRequest(k, d, s, lines, false, true\u00AD);",
+        })
+            Assert.NotEmpty(OptInProblems("Inventory/Other.cs", form));
+        foreach (var ok in new[]
+        {
+            "var r = new CostingIssueRequest(k, d, s, lines);", "var r = new CostingIssueRequest(k, d, s, lines, false);",
+            "var r = new CostingIssueRequest(k, d, s, lines, TrackedItemsAccepted: false);", "var r = new CostingIssueRequest(k, d, s, lines, TrackedItemsAccepted:false)  ;",
+            "var r = new CostingReceiptRequest(k, d, s, lines, false, null);", "var r = new CostingTransferRequest(k, d, s, a, b, lines);",
+            "var r = req with { TrackedItemsAccepted = false };", "var r = new CostingIssueRequest(k, d, s, lines, false); // TrackedItemsAccepted: true",
+        })
+            Assert.Empty(OptInProblems("Inventory/Other.cs", ok));
+        var adj = File.ReadAllText(Path.Combine(infra, "Inventory/StockAdjustment.cs"));
+        Assert.Empty(OptInProblems("Inventory/StockAdjustment.cs", adj));
+        Assert.NotEmpty(OptInProblems("Inventory/StockAdjustment.cs", adj + "\nclass Z { void M() { CostingIssueRequest r = new(k, d, s, lines, false, true); } }"));   // a second wide new(...) in the real file is refused
+        Assert.NotEmpty(OptInProblems("Inventory/StockAdjustment.cs", adj.Replace("CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))])", "CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))], false, true)")));
+        Assert.NotEmpty(OptInProblems("Inventory/StockAdjustment.cs", adj.Replace("CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))])", "CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))], TrackedItemsAccepted: false || true)")));
+        Assert.Empty(OptInProblems("Costing/InventoryCostingService.cs", "var b = request.TrackedItemsAccepted;"));      // the engine itself is exempt by name (its reads are pinned by the engine tests)
+    }
+
     [Fact]
     public void Only_the_receipt_posting_opts_in_to_tracked_items_and_only_for_the_tracked_items_it_tracks_so_every_other_caller_keeps_the_refusal()
     {
@@ -381,6 +491,21 @@ public class EngineCallerEnumerationTests
         Assert.Equal(1, TypeDeclarations("internal record struct SqlReservedStockReader(int X);", "SqlReservedStockReader"));
     }
 
+    /// <summary>N-6 (review L-14): a using alias (also global) NAMED like the type behind the pinned R constant redirects it, whatever its target; none may exist anywhere in the backend.</summary>
+    [Fact]
+    public void No_using_alias_is_named_like_the_type_behind_the_pinned_R_constant()
+    {
+        foreach (var f in Sources(Backend()))
+            Assert.DoesNotContain(AliasShadows(File.ReadAllText(f)), x => x.Contains("using alias named SqlReservedStockReader"));
+        foreach (var form in new[]
+        {
+            "using SqlReservedStockReader = Hasm.Other.Table;", "global using SqlReservedStockReader = Hasm.Other.Table;", "global   using   @SqlReservedStockReader=A.B;",
+            "using SqlReserved\u00ADStockReader = A.B;", "using \\u0053qlReservedStockReader = A.B;", "using Sql\\u0052eservedStockReader = A.B;",
+        })
+            Assert.NotEmpty(AliasShadows(form));
+        Assert.Empty(AliasShadows("using Reader = Hasm.Infrastructure.Inventory.Reservations.SqlReservedStockReader;"));
+    }
+
     internal static readonly string[] PinnedAliases = ["SIC", "R", "PO", "NG", "CD", "CL", "RV"];
 
     internal static IReadOnlyList<string> AliasShadows(string source, bool members = false)
@@ -391,6 +516,7 @@ public class EngineCallerEnumerationTests
         bare = Regex.Replace(bare, @"\\U([0-9A-Fa-f]{8})", m => { var v = Convert.ToInt32(m.Groups[1].Value, 16); return v is >= 0 and <= 0x10FFFF ? char.ConvertFromUtf32(v) : "?"; });
         if (GuardScan.Lex(source) is var lxa && (lxa.IdentifierEscapes > 0 || lxa.FormatChars > 0)) found.Add("identifier escape or invisible format character in code");
         if (GuardScan.Lex(source).Directives.Any(d => d.Contains('"') || d.Contains('\'') || Regex.IsMatch(d, @"^\s*#\s*(if|elif|else|endif|region|endregion)\b"))) found.Add("preprocessor directive with a quote, conditional or region (the lexer treats directive lines as opaque)");
+        if (Regex.IsMatch(bare, @"(?m)\busing\s+@?SqlReservedStockReader\s*=")) found.Add("using alias named SqlReservedStockReader (redirects the pinned R constant)");
         bare = Regex.Replace(bare, @"(?m)^[ \t]*(global\s+)?using\s[^;]*;", "");                                  // the pinned alias directives themselves are checked by the using-line pins
         foreach (Match m in Regex.Matches(bare, @"\b(class|struct|enum|interface|record(\s+(class|struct))?|namespace)\s+(?:[\w.]*\.)?@?(" + names + @")\b")) found.Add("type or namespace " + m.Groups[4].Value);
         if (!members) return found.Distinct().ToList();                                                         // the whole backend: types and namespaces only (a local or member in another file cannot shadow in a guarded file)
