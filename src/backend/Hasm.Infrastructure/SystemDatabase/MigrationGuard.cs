@@ -89,14 +89,22 @@ public static partial class MigrationGuard
     private static partial Regex SystemName();
 
     // pg_advisory_xact_lock must be called with exactly ONE integer literal that is a valid PostgreSQL bigint: the text right after the name is "(", an optional "-", ASCII digits, ")"
-    // (whitespace only OUTSIDE the literal). The digits are then parsed with long.TryParse (invariant culture) so the value must lie in -9223372036854775808..9223372036854775807; no "+",
+    // (whitespace only OUTSIDE the literal, and only the ASCII whitespace of the PostgreSQL scanner: space, tab, newline, CR, FF, VT; .NET \s would also match NBSP, U+3000, U+2028 that PostgreSQL reads as identifier characters). The digits are then parsed with long.TryParse (invariant culture) so the value must lie in -9223372036854775808..9223372036854775807; no "+",
     // no decimal point, exponent, hex, underscore, cast, second argument, nested call, column or parameter. [0-9] (not \d: .NET \d also matches non-ASCII digits).
-    [GeneratedRegex(@"\A\s*\(\s*(-?[0-9]+)\s*\)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[ \t\n\r\f\v]*\([ \t\n\r\f\v]*(-?[0-9]+)[ \t\n\r\f\v]*\)", RegexOptions.CultureInvariant)]
     private static partial Regex AdvisoryLockArgument();
 
-    // The same strict call text in the RAW migration text (comments included): a comment inside the argument list makes this count smaller than the number of calls read from the comment-free text.
-    [GeneratedRegex(@"\bpg_advisory_xact_lock\s*\(\s*-?[0-9]+\s*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // The same strict call text in the RAW migration text (comments included). Every strict call is blanked (each character becomes a space, line breaks are kept so comment structure is unchanged) and the blanked text is
+    // lexed again: a call of the function that is still left (a comment inside the argument list, an unusual whitespace, anything not written as one plain literal) is refused, call by call, no counting.
+    [GeneratedRegex(@"\bpg_advisory_xact_lock[ \t\n\r\f\v]*\([ \t\n\r\f\v]*-?[0-9]+[ \t\n\r\f\v]*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AdvisoryLockStrictCallRaw();
+
+    private static bool AdvisoryLockLeftoverAfterBlankingStrictCalls(string sql)
+    {
+        var blanked = AdvisoryLockStrictCallRaw().Replace(sql, m => string.Concat(m.Value.Select(c => c is '\n' or '\r' ? c : ' ')));
+        try { return SystemName().Matches(MigrationSqlLexer.Lex(blanked).Scan).Any(m => m.Value.Equals("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase)); }
+        catch (MigrationException) { return true; }
+    }
 
     private static bool IsBigintLiteralArgument(string textAfterName) =>
         AdvisoryLockArgument().Match(textAfterName) is { Success: true } m
@@ -246,23 +254,21 @@ public static partial class MigrationGuard
         foreach (var (pattern, reason) in Neutralizers)
             if (pattern.IsMatch(lexed.Scan)) return Refuse($"{reason}; not allowed.");
 
-        var advisoryCalls = 0;
         foreach (Match m in SystemName().Matches(lexed.Scan))
         {
             var quoted = m.Index > 0 && lexed.Scan[m.Index - 1] == '"';
             var qualified = lexed.Scan.AsSpan(0, m.Index).TrimEnd().EndsWith(".");
             var called = lexed.Scan.AsSpan(m.Index + m.Length).TrimStart().StartsWith("(");
-            if (quoted || qualified || !called || !AllowedSystemFunctions.Contains(m.Value.ToLowerInvariant()))
+            if (quoted || qualified || !called || m.Value.Any(c => c > 0x7F) || !AllowedSystemFunctions.Contains(m.Value.ToLowerInvariant()))
                 return Refuse($"mentions the system name {m.Value} (every name starting with pg_ is refused, in code and in strings alike, except a plain call of: {string.Join(", ", AllowedSystemFunctions.Order(StringComparer.Ordinal))}); not allowed.");
             if (m.Value.Equals("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase))
             {
-                advisoryCalls++;
                 if (!IsBigintLiteralArgument(lexed.Scan.Substring(m.Index + m.Length)))
                     return Refuse($"calls {m.Value} with something other than exactly one integer literal within the bigint range (a single bigint key); not allowed.");
             }
         }
-        if (advisoryCalls > 0 && AdvisoryLockStrictCallRaw().Count(sql) < advisoryCalls)
-            return Refuse("calls pg_advisory_xact_lock with a comment inside the argument list (a single bigint key written as one plain literal is required); not allowed.");
+        if (sql.Contains("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase) && AdvisoryLockLeftoverAfterBlankingStrictCalls(sql))
+            return Refuse("calls pg_advisory_xact_lock in a form that is not one plain ASCII integer literal (a comment or an unusual character inside the call): a single bigint key written as one plain literal is required; not allowed.");
         if (CopyOrMerge().IsMatch(lexed.Code))
             return Refuse("contains COPY or MERGE (bulk or conditional data changes, including deletion and file access, that the guard does not judge); not allowed.");
         if (ForeignLanguage().IsMatch(lexed.Code))

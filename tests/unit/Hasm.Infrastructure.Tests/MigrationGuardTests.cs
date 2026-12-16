@@ -386,6 +386,20 @@ public class MigrationGuardTests
     [InlineData("SELECT pg_advisory_xact_lock(1 /* c */);")]
     [InlineData("SELECT pg_advisory_xact_lock(/* c */ 1);")]
     [InlineData("SELECT pg_advisory_xact_lock(1 -- c\n);")]
+    [InlineData("SELECT PG_ADVISORY_XACT_LOCK(abs(1));")]                                          // upper-case name, non-literal argument (kills the OrdinalIgnoreCase -> Ordinal mutant)
+    [InlineData("SELECT Pg_Advisory_Xact_Lock(1, 2);")]
+    [InlineData("SELECT pg_advisory_xact_lock\u00A0(1);")]                                           // NBSP between name and parenthesis
+    [InlineData("SELECT pg_advisory_xact_lock(\u00A01);")]                                           // NBSP is an identifier character for PostgreSQL, not whitespace
+    [InlineData("SELECT pg_advisory_xact_lock(1\u00A0);")]
+    [InlineData("SELECT pg_advisory_xact_lock(\u30001);")]                                           // ideographic space
+    [InlineData("SELECT pg_advisory_xact_lock(\u20281);")]                                           // line separator
+    [InlineData("SELECT pg_advisory_xact_lock(\u200B1);")]                                           // zero-width space
+    [InlineData("SELECT pg_advisory_xact_lock(1\uFEFF);")]                                           // BOM / zero-width no-break space
+    [InlineData("SELECT pg_advisory_xact_lock(\uFF11);")]                                            // full-width digit
+    [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE \u00A01 bigint := hashtext(NEW.x); BEGIN PERFORM pg_advisory_xact_lock(\u00A01); RETURN NEW; END; $$;")]
+    [InlineData("SELECT 1; -- pg_advisory_xact_lock(9)\nSELECT pg_advisory_xact_lock(/*c*/1);")]     // a valid call text in a comment must not compensate a comment inside a real call
+    [InlineData("SELECT 1; /* pg_advisory_xact_lock(9) */ SELECT pg_advisory_xact_lock(1/*c*/);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1); SELECT pg_advisory_xact_lock(/* x */ 2);")]        // the first call is plain, the second is not: call by call
     [InlineData("SELECT pg_advisory_xact_lock(\u0661);")]                                          // non-ASCII digit
     public void The_advisory_transaction_lock_is_accepted_only_with_exactly_one_bigint_literal(string sql) => Assert.Contains("single bigint key", Refused(sql));
 
@@ -399,6 +413,19 @@ public class MigrationGuardTests
     [InlineData("SELECT PG_ADVISORY_XACT_LOCK(0007);")]
     [InlineData("SELECT 1; -- pg_advisory_xact_lock(1, 2) is only mentioned in a comment\nSELECT 2;")]
     public void The_advisory_transaction_lock_with_one_bigint_literal_is_accepted(string sql) => P(sql);
+
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock\u200B(1);")]
+    [InlineData("SELECT pg_advisory_xact_lock\uFF08" + "1\uFF09;")]                                 // full-width parentheses
+    [InlineData("SELECT pg_advisory_xact_loc\u212A(abs(1));")]                                       // KELVIN SIGN would fold to k under ToLowerInvariant
+    [InlineData("CREATE FUNCTION pg_advisory_xact_loc\u212A(a bigint) RETURNS bigint LANGUAGE sql AS 'SELECT 1';")]
+    [InlineData("SELECT pg_advisory_xact_lock\u00E9(1);")]
+    public void A_pg_name_with_a_non_ascii_character_is_never_an_allowed_call(string sql) => Assert.Contains("system name", Refused(sql));
+
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock(\t\n1\r\n\f\v);")]
+    [InlineData("SELECT 1; -- pg_advisory_xact_lock(9)\nSELECT pg_advisory_xact_lock(1);")]
+    public void The_advisory_transaction_lock_with_ascii_whitespace_around_one_literal_is_accepted(string sql) => P(sql);
 
     [Fact]
     public void The_list_of_allowed_system_functions_is_pinned_and_no_existing_migration_mentions_a_system_name()
