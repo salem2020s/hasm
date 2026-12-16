@@ -27,3 +27,10 @@
 | L1 | company target without id fails audit proof closed | L1 test | not yet run |
 | L2 | new candidate/trust files owner-only; replacement keeps existing mode (Unix); Windows ACL NOT VERIFIED | L2 test | not yet run |
 Mutation runs: NOT YET RUN (will be run once builds are released).
+
+## Group B/C (source-only while builds are held; nothing below is built or run)
+| Slice | Status | Notes |
+|---|---|---|
+| C16 bundle contents | PARTIAL, UNBUILT | Diagnostics/SupportBundleLiveInputs.cs maps the existing read-only `UpdateLiveFactsReader` facts to the `SupportBundleSections` inputs (pure; unreadable journal = down/`journal_unreadable`; not-Ready company = degraded); tests SupportBundleLiveInputsTests (3). NOT wired into `support-bundle`: that command runs before database options exist and is classified ReadOnly "no database"; wiring changes its classification and must come with C17 (audited, independently approved creation). Dependency: C17 decision on approval/audit path. |
+| C15, C17, C18, C19, C20 | NOT STARTED | held back: each needs compile/test cycles (Admin call-site edits, audit/approval integration, SMTP secure credential source) and builds are paused; no unbuilt code was added for them to avoid breaking the group A delta review |
+| C21..C26 | NOT STARTED | same reason; C23 is host config only (Codex owns design) |
