@@ -20,7 +20,7 @@ Status: evidence only, nothing deleted, nothing approved. Prepared by the HYG2 a
 | PARTIALLY-MERGED / ABANDONED-OBSOLETE | 0 (see limits; the partial cases are inside ACTIVE and UNMERGED-VALID-WORK, ABANDONED could not be proven by method) |
 | Total | 1030 |
 
-Of the FULLY-MERGED 617: 447 are plain ancestors of the integration branch (512 ancestors in all, protected ones included); 170 are not ancestors but their commits are patch-equivalent (git cherry) or every changed blob exists in the integration tree.
+Of the FULLY-MERGED 617: 446 are plain ancestors of the integration branch (512 ancestors in all, protected ones included); 19 have all commits patch-equivalent (git cherry) to commits on it; 152 have unique commits whose every changed blob already exists in the integration tree (content-preserved, history not preserved).
 
 ## Method (all read-only plumbing)
 1. `git for-each-ref` heads (fetched, verified against `git ls-remote`: 1028 of 1030 equal).
@@ -45,3 +45,6 @@ All are docs-only unique content (planned: handover/readiness/package/protected-
 ## Projected counts (draft, nothing approved)
 - Deletion register draft: 621 rows (T1 359, T1-B 28, T2-HOLD 230, T3-DUPLICATE 4). 
 - Projected remaining after all 621: 409. After only T1+T1-B+T3: 1030-391 = 639. The 15-30 target is NOT reachable now: 128 protected, 93 active, 140 evidence branches (reducible after PR 826 merges, and after archive of the other unique review docs), 61 review/recovery/triage rows. Realistic floor after PR 826 merges and the 22+14 reviews: about 230 (protected 128 + active 93 + a few); it falls further as in-flight work merges.
+
+## Recoverability and deliverable pointers
+- 449 of the 621 candidates are reachable from main or the integration branch; 172 are not and are covered by a verified bundle (sha256 a25757ac6a37c166b9cd3ad8722a39746786cab85782dd8ef177c32d65dd90a1, 488,416 bytes): see HYG2-RECOVERABILITY.md. Other files: HYG2-INVENTORY.tsv, HYG2-DELETION-REGISTER-DRAFT.tsv, HYG2-RETAIN-LIST.tsv (409 retained rows), HYG2-RECOVERY-CANDIDATES.md, HYG2-PR826-NOTES.md.
