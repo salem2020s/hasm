@@ -9,14 +9,14 @@ namespace Hasm.Infrastructure.PrintTemplates.CommercialSources;
 
 /// <summary>
 /// B-4: the cheque as a printable source, READ-ONLY. The cheque is loaded ONLY through <see cref="ChequeReadService.GetAsync"/> as the user (view permission, branch scope, permissions re-read on every call); the register service is never
-/// used. Any refusal of the read service (forbidden, hidden branch, unknown id) and any other failure is the same answer, null, so a caller never learns whether a cheque exists. Amounts are the exact stored decimals (never rounded);
+/// used. Any non-OK answer of the read service (forbidden, hidden branch, unknown id), a null value and an id mismatch are the same answer, null, so a caller never learns whether a cheque exists; an exception of the read service or the label resolver is NOT swallowed (it propagates, no document is produced). Amounts are the exact stored decimals (never rounded);
 /// names come only from the label resolver (ids unless the caller may view the master data). The document is NEVER final: <see cref="PrintDocumentData.IsFinal"/> stays false until the owner decides what a final cheque print is
-/// (open decision), so the print engine can neither seal nor issue it. NOT registered anywhere: registration, the document type and the print contract are Cloud requests; nothing here seals, activates or posts.
+/// (open decision), so the print engine can neither seal nor issue it. Registered as an <see cref="IExtendedPrintSource"/> by <c>AddHasmPrintSources</c> (M3 wiring); nothing here seals, activates or posts.
 /// </summary>
 public sealed class ChequePrintSource : IExtendedPrintSource
 {
-    /// <summary>The document type string of this source. It is declared here because the shared type list is not edited by this task.</summary>
-    public const string ChequeDocumentType = "cheque";
+    /// <summary>The document type string of this source (the shared <see cref="ExtendedPrintDocumentTypes.Cheque"/>).</summary>
+    public const string ChequeDocumentType = ExtendedPrintDocumentTypes.Cheque;
 
     public static readonly PrintDataDictionary Layout = new(
         ["doc.number", "doc.direction", "doc.state", "doc.bank", "doc.party", "doc.branch", "doc.currency", "doc.amount", "doc.issue_date", "doc.due_date", "doc.status"],

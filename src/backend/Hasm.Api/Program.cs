@@ -194,6 +194,7 @@ app.MapJournalEndpoints();
 app.MapCostCenterPolicyEndpoints();
 app.MapFiscalClosingEndpoints();
 app.MapLedgerReportEndpoints();
+app.MapReportDiscoveryEndpoints();
 app.MapAggregationEndpoints();
 app.MapFinancialStatementEndpoints();
 app.MapImportEndpoints();

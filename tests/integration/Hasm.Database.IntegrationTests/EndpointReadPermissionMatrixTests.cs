@@ -43,6 +43,7 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
         ["GET /api/v1/company/stock-documents/capabilities"] = Cap,
         ["GET /api/v1/company/stocktakes/capabilities"] = Cap,
         ["GET /api/v1/company/reports/definitions"] = "the catalogue of reports the caller may open: empty without a grant (filtered per permission), no company data",
+        ["GET /api/v1/company/reports/discovery"] = "report discovery (M3 wiring): the reports the caller may open, filtered per permission and exercisable scope; empty without a grant, no company data",
         ["GET /api/v1/company/inbox/"] = Nc,
         ["GET /api/v1/company/inbox/alerts"] = Nc,
         ["GET /api/v1/company/inbox/my-requests"] = Nc,

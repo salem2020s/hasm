@@ -26,6 +26,8 @@ public static class ReportDefinitionCatalog
         new("bank-reconciliation", BankReconciliationReportDefinitions.All),
         new("numbering", NumberingRegisterReportDefinitions.All),
         new("tracking", TrackingReportDefinitions.All),
+        // LB-MASTER-03 wiring: only the stock valuation passes the lint (real view and export codes). The receivables, cheque and aggregation lists stay unregistered until their permission codes are decided (docs/evidence/m3-wiring/WIRING-NOTES.md).
+        new(StockReportDefinitions.Family, [.. StockReportDefinitions.All.Select(e => e.Definition)]),
     ];
 
     private static readonly HashSet<string> AllowedFormats = new(StringComparer.Ordinal) { "csv", "xlsx", "pdf" };
