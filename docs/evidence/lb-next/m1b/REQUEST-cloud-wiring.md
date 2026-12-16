@@ -10,7 +10,8 @@ Any Cloud adapter that implements `IClearingFactsReader` for `MasterSupplierClea
 | class | expected | evidence |
 |---|---|---|
 | MasterRecurringTemplateSqlTests | 11 | m1b/A1.md (strict gate PASS, 0 skipped) |
-(more classes are appended by A7: MasterRecurringLifecyclePgTests, MasterRecurringPersistenceInvariantTests)
+| MasterRecurringLifecyclePgTests | 7 | m1b/A7.md (PASS, 0 skipped) |
+| MasterRecurringPersistenceInvariantTests | 4 | m1b/A7.md (PASS, 0 skipped) |
 
 Guard-test allow-list REQUESTs found so far: none for the new files (the designer, purchasing and engine-caller guards passed with `SqlRecurringTemplateStore` present; filter runs of `ReportDesign` and `Purchasing` classes green).
 Wiring calls of Part B adapters (R-M2-02): written after S1 when Part B starts.
