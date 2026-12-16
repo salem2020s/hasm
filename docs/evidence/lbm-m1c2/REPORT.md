@@ -20,7 +20,7 @@ Base: origin/local/lb-next 065c7c27, then MERGED origin/local/lb-next @ 3a741ace
 
 ## Patches (docs/evidence/lbm-m1c2/patches/), apply with `git apply` on the merged head
 * F6-atomic-disabled-import.patch sha256 c93aa3a37039cf45a8378dacc2366a543f1d90642c7648a35804b3fbcfb7ff9b (ReportDesignService.SaveDisabledAsync, MasterReportPortableService.ImportAsync, MasterReportPortableServiceTests: the two failure-path tests replaced)
-* F11-recurring-alert-dedup-bounded.patch sha256 FILLED_BELOW (BoundedDedupSet with an O(1) linked eviction queue: Remove unlinks its entry, so repeated failures stay bounded and a re-added key is never evicted early; RecurringAlertObserver, new RecurringAlertDedupBoundTests)
+* F11-recurring-alert-dedup-bounded.patch sha256 0843cd2a5785dfd289ea132107e9ef140b44862c1eb2e77cb9421b0f819ae644 (BoundedDedupSet with an O(1) linked eviction queue: Remove unlinks its entry, so repeated failures stay bounded and a re-added key is never evicted early; RecurringAlertObserver, new RecurringAlertDedupBoundTests)
 * Old F5 and F7 patches are superseded: Local's head already contains those shapes.
 
 ## Tests actually executed (Hasm.Infrastructure.Tests, via the heavy-build lock; no PostgreSQL run)
@@ -50,3 +50,4 @@ Integration project (Hasm.Database.IntegrationTests) compiled on the merged head
 * L-4: N9.md class name corrected (`MasterReportDesignerAtomicCreatePgTests`), unit-test count corrected, N-2 numbering rewritten per D-668 (0083+ provisional; allocation is the lead's, not 0083 by default).
 * L-5: the guard exemption in `RecoveryRecheckSourceTests` now compares exact repository-relative paths of the two adapter files, not EndsWith.
 * L-6: NOT added. A failure AFTER the disable UPDATE inside the SQL transaction cannot be injected without a test seam in the store (no seam exists, and the single transaction makes any such failure roll back the header, version and update together by construction of PostgreSQL). Existing facts cover the failure before the update (hash mismatch leaves no design). No PG fact was added, so the registry note is unchanged: `MasterReportDesignerAtomicCreatePgTests = 3`.
+F11 patched-tree Recurring run: 261 passed, 0 failed. Full unit run on this head: Total 7730, Passed 7727, Failed 3 (only the known N-6 guards), Skipped 0.
