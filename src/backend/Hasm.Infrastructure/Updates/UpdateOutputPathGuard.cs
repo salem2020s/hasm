@@ -84,7 +84,7 @@ public static class UpdateOutputPathGuard
     ];
 
     /// <summary>Null when the output path is acceptable, otherwise the stable refusal code.</summary>
-    public static string? Check(string outputPath, IReadOnlyList<string> protectedRoots, IOutputPathFileSystem? fs = null)
+    public static string? Check(string outputPath, IReadOnlyList<string> protectedRoots, IOutputPathFileSystem? fs = null, bool outputIsDirectory = false)
     {
         ArgumentNullException.ThrowIfNull(protectedRoots);
         fs ??= new RealOutputPathFileSystem();
@@ -92,7 +92,8 @@ public static class UpdateOutputPathGuard
         if (protectedRoots.Count == 0) return UnresolvableCode;
         if (fs.CaseInsensitive && HasWindowsAlias(outputPath)) return UnresolvableCode;                       // G-3: a spelling the text comparison cannot canonicalise is refused, not guessed
         string? target;
-        try { target = fs.ResolveEntry(outputPath); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { target = null; }
+        try { target = outputIsDirectory ? fs.Resolve(outputPath) : fs.ResolveEntry(outputPath); }   // L3: a directory output (support-bundle --out, audit-copy --dest) is written INTO, so its final link is followed
+         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { target = null; }
         if (string.IsNullOrEmpty(target)) return UnresolvableCode;
         var t = Normalise(target, fs.CaseInsensitive);
         foreach (var root in protectedRoots)

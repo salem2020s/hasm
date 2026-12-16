@@ -116,6 +116,45 @@ public sealed class UpdateReviewFixTests : IDisposable
         Assert.Null(UpdateCandidateTrustFile.Read(dir, Id, installed));
     }
 
+    // ---- L4
+    [Fact]
+    public void L4_migrate_database_is_refused_before_anything_is_read_unless_the_switch_is_on_and_ready()
+    {
+        var program = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Admin", "Program.cs"));
+        var g = program.IndexOf("if (command == \"migrate-database\" && !updateGate.Wire)", StringComparison.Ordinal);
+        Assert.True(g > 0);
+        Assert.True(g < program.IndexOf("case \"migrate-database\":", StringComparison.Ordinal));      // before any database option or connection is used
+    }
+
+    // ---- N2 / N3
+    [Fact]
+    public async Task N2_N3_a_genuinely_signed_manifest_of_another_version_is_refused_with_its_code_and_audited()
+    {
+        var state = Path.Combine(dir, "n2"); Directory.CreateDirectory(state);
+        var journal = new UpdateApplyJournal(state);
+        journal.Append("begin", UpdateJournalPhase.Begin, $"id={Id};from=1.0.0");
+        journal.Append("install", UpdateJournalPhase.Intent, "existed=0;version=1.3.0");          // this update installed 1.3.0; the signed manifest below says 1.2.0
+        var (kid, key, pem) = UpdateSigningKeys.Generate();
+        var tf = Path.Combine(dir, "n2-trust.json");
+        File.WriteAllBytes(tf, UpdateCandidateTrustFile.Serialize(new UpdateManifestTrust(1, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)])));
+        var (m, sig) = SignedManifest(kid, key, new UpdateManifestTrust(2, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)]));
+        UpdateCandidateTrustFile.Write(state, Id, m, sig);
+        var audit = new RecordingAudit();
+        var (ports, code) = await UpdateCommitWiring.TryBuildAsync(state, tf, audit, "admin");
+        Assert.Null(ports); Assert.Equal("manifest_not_this_update", code);
+        var ev = Assert.Single(audit.Events);
+        Assert.Equal(UpdateAuditEvents.UpdateRefused, ev.Type); Assert.Contains("code=manifest_not_this_update", ev.Detail); Assert.Contains("by=admin", ev.Detail);
+        // the matching version passes
+        journal.Append("install", UpdateJournalPhase.Intent, "existed=0;version=1.2.0");
+        Assert.NotNull((await UpdateCommitWiring.TryBuildAsync(state, tf, null, "admin")).Ports);
+    }
+
+    private sealed class RecordingAudit : IUpdateAuditWriter
+    {
+        public List<(short Type, string Detail)> Events { get; } = [];
+        public Task WriteAsync(short eventType, string detail, CancellationToken ct) { Events.Add((eventType, detail)); return Task.CompletedTask; }
+    }
+
     // ---- M3
     [Fact]
     public void M3_a_refused_window_lock_is_audited_as_refused_not_rolled_back()
