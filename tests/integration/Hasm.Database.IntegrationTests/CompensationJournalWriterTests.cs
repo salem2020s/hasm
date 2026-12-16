@@ -139,16 +139,27 @@ public class CompensationJournalWriterTests : CompensationPlanTestBase
     public async Task A_refusal_of_the_journal_service_in_the_writer_rolls_the_whole_execution_back_and_the_same_execution_then_succeeds()
     {
         var (plan, executor, grant) = await Arrange((4m, "2026-03-12"));
-        var account = await Sql<Guid>($"SELECT {CL.AccountId} FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' AND {CL.Debit} > 0 LIMIT 1");
-        await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = false, {CompanySchema.Account.Revision} = {CompanySchema.Account.Revision} + 1 WHERE {CompanySchema.Account.Id} = '{account}'");
+        // The trigger is a live (non-cancelled) journal already holding the writer's source key "stock-compensation:<plan>:1". It is NOT the inactive-account trigger used before:
+        // ClassificationEvidence refuses an inactive account earlier, as "open_decision" (ClassificationEvidence.cs:385), so the writer was never reached. Evidence loads journals only through the
+        // plan's postings, so this stray automatic draft is invisible to it; the writer's JournalService.CreateInWorkAsync (JournalService.cs:232) inserts the header AFTER the epoch was written in the
+        // same transaction and hits the unique index on the source key of non-cancelled entries (0008_company_general_ledger.sql:437), which JournalService.cs:261 maps to Abort(Conflict, "duplicate_source");
+        // the executor returns it through the JournalService.Abort catch (CompensationPlanExecutor.cs:141) and the whole transaction rolls back.
+        var key = $"stock-compensation:{plan.Id:D}:1";
+        var debitLine = $"SELECT {CL.AccountId} FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' AND {CL.Debit} > 0 LIMIT 1";
+        var creditLine = $"SELECT {CL.AccountId} FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' AND {CL.Credit} > 0 LIMIT 1";
+        var branch = await Sql<Guid>($"SELECT {CL.BranchId} FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' LIMIT 1");
+        var amount = await Sql<decimal>($"SELECT {CL.Debit} FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}' AND {CL.Debit} > 0 LIMIT 1");
+        var blocker = Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput(key, new JournalInput(new DateOnly(2026, 3, 12), "occupies the compensation key", branch,
+            [new JournalLineInput(await Sql<Guid>(debitLine), null, null, amount, null, branch, null, null, null), new JournalLineInput(await Sql<Guid>(creditLine), null, null, null, amount, branch, null, null, null)], null)), false));
         var before = (await Digest(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table), await Digest(CompanySchema.CostEntry.Table), await Digest(SP.Table));
         var result = await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant);
-        // the refusal is the journal service's own (an inactive account on a line), reached AFTER the epoch was written inside the transaction and rolled back with it
-        Assert.Equal((ConfigStatus.Invalid, "validation_failed"), (result.Status, result.Code));
+        // the refusal is the journal service's own (duplicate source key), reached AFTER the epoch was written inside the transaction and rolled back with it
+        Assert.Equal((ConfigStatus.Conflict, "duplicate_source"), (result.Status, result.Code));
         Assert.Equal(before, (await Digest(JE.Table), await Rows(CJ.Table), await Rows(CX.Table), await Rows(RGU.Table), await Digest(CompanySchema.CostEntry.Table), await Digest(SP.Table)));
         Assert.Equal(CompensationPlanStore.Approved, await PlanStatus(plan.Id));
-        // nothing else changed: re-activating the account makes the SAME grant and plan execute, so the refusal came from the writer's journal creation and nothing else
-        await Sql($"UPDATE {CompanySchema.Account.Table} SET {CompanySchema.Account.IsActive} = true, {CompanySchema.Account.Revision} = {CompanySchema.Account.Revision} + 1 WHERE {CompanySchema.Account.Id} = '{account}'");
+        // nothing else changed: cancelling the blocker (status 6 frees the key in the unique index) makes the SAME grant and plan execute, so the refusal came from the writer's journal creation and nothing else
+        var cancelled = await Journal.CancelAsync(Admin.Id, Company.Id, blocker.Header.Id, blocker.Header.Revision);
+        Assert.True(cancelled.IsOk, cancelled.Code);
         Ok(await RealWriterExecutor().ExecuteAsync(executor.Id, Company.Id, plan.Id, grant));
         Assert.Equal(1L, await Rows(CJ.Table));
     }
