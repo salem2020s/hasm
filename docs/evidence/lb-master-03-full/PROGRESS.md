@@ -6,3 +6,9 @@
 - Statement entries: SourceNotRegistered (501). Open items: NoRoute (inert builder; today's date, caller-filtered rows).
 - Command: `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore --filter FullyQualifiedName~ExtraReportDefinitionsTests` -> Passed 10, Failed 0, Skipped 0.
 - Old open-items export tests (10) NOT RUN here (absent from base); only scoped builder assertions added.
+
+## P-B-2 Authorized report discovery
+- ReportDiscoveryService (read-only; one EffectivePermissions read for one company). Ledger family uses the exact ScopeAsync "allowed" rule (company-wide, branch or cost-centre grant) + AlsoAllowedAsync; B-1 families use held-anywhere + Listable; CanExport only for an entry with its own export code and one target holding view AND export (stock). Aggregation, statements, open items never listed.
+- Unit: `dotnet test ... --filter FullyQualifiedName~ReportDiscoveryServiceTests` -> Passed 9, Failed 0, Skipped 0.
+- PG: `bash scripts/test-pg/local-pg-test.sh --class ReportDiscoveryPgTests --expect ReportDiscoveryPgTests=1` -> PASS 1/1, 0 skipped, 0 failed. Runs services as the restricted system runtime role (asserts current_user = runtime role), compares ledger family with LedgerReportManagementService.DefinitionsAsync for 5 users, company isolation.
+- Cost-centre grants not covered by the PG equivalence (would need a journal service); covered by rule parity in code only. NOT RUN.
