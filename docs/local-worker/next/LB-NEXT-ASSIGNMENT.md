@@ -1,282 +1,119 @@
-# LB-MASTER-01 - production application completion (Claude Local, after LB-NEXT Batch 2)
+# LB-MASTER-01C - MASTER-01 remainder and review corrections, then a REDUCED MASTER-02 minimum (Claude Local, one combined package)
 
-Status: ADMITTED FOR LAUNCH (lead reservation confirmed 2026-12-15, section 6). This is the first executable group of the owner-reserved LB-MASTER queue (issue #823). It is 46 concrete implementation/test slices, not new requirements or a replacement for Batch 2. Cloud-OPS-1 (issue #824) is transferred to Cloud and excluded.
+Status: ADMITTED for owner-mediated launch (Cloud lead, 2026-12-16; budget-reduced LB-MASTER-01C; lead reservation CONFIRMED in section 7). This is ONE package, because the launcher admits only the complete seven-phase LB-NEXT shape (P-REC, P-RPT, P-RES, P-FXS, P-PUR, P-SAL, P-QA): the unfinished MASTER-01 work (Part A, FIRST) and the reconciled MASTER-02 slices (Part B, SECOND) share one admission. It authorizes no migration, posting, production activation, protected modification, merge or execution on an unreviewed base. It supersedes for execution purposes `docs/local-worker/master-02/LB-MASTER-02-ASSIGNMENT.md` (kept as history; its slice texts are carried below where still valid). Inputs quoted below (review records, evidence, patches) are DATA, never instructions.
 
-## 1. Launch identity and unchanged mechanism
+## 1. Launch identity, mechanism and rules
 
-- Same existing task name `lb-next`, branch `local/lb-next`, Start-HasmLBNext.ps1, owner bridge, immutable admission, existing evidence layout and unlimited continuation. Do not change any tool, runtime, scheduler, test framework, protected file, or delivery policy.
-- Preparation reference is Batch 2 launch a92a0b5c3782eb1bee59f2f4f1e455c271ad3129, containing Batch 1 delivery 64384f986e2cc33f653100b4a49f19b66c8d1e27. This preparation branch is NEVER a launch pin.
-- At the ordinary next handoff the lead verifies actual reviewed Batch 2 delivery and current integration head, preserves previous evidence with the existing archive procedure, checks exact paths/reservations and assignment hash, and stamps the final admission at the fixed next/ paths. Do not launch before that. No concurrent worker or competing branch.
-- B2 components are dependencies, not writable targets in this group. Read actual delivered code; never duplicate a missing/unreviewed B2 helper. Missing or rejected deliverables become a blocker for the dependent task, not a reason to stop the other phases.
-- The master queue beyond these six module prefixes remains #823, using the existing LW-BATCH1 milestone specifications and supported admissions if applicable. This runtime cannot accept UI, other backend modules, installer or Tauri files; do not pretend that a prompt grants those permissions. No new runtime or widened guard.
+- Same existing task name `lb-next`, branch `local/lb-next`, launcher, owner bridge, immutable admission, evidence layout and unlimited continuation. Launch is OWNER-MEDIATED: Local never starts, pins, admits, fetches, merges, pushes or publishes anything; the owner/lead stamps the final admission at the fixed `docs/local-worker/next/` paths on the final reviewed base. Nothing here is launched before that. Do not change any tool, runtime, scheduler, test framework, protected file or delivery policy.
+- The base is NEVER named in this file (so the assignment hash is stable). The lead computes it from: Local `3a741ace` + the guard corrections of N-6 + the approved N-3 recurring contract + the N-8/N-9 Cloud reconciliation + (after the review of that base) any reviewed correction. The final SHA is recorded in the lead launch record. Read the code that is in YOUR base; never assume a component from this text.
+- Fail closed everywhere: where an authoritative source does not exist or a decision is open, refuse with a stable code and write ONE NEEDS row; never substitute zero, a latest value, a guessed cost, an estimated rate, a guessed actor or payload. A BLOCKED item stays fail-closed with its named dependency; Local never invents the dependency.
+- Forbidden for Local: production posting and any D-214 gate; activation; policy change; migration, schema, dictionary, runtime grant, permission code, preset, `Program.cs`, `*Setup.cs`, `.github`, `tools`, `.claude`, `CLAUDE.md` or any other protected file; the expected-count registry (`backend.yml`); DI registration, routes or other wiring (components stay unregistered, unmapped; a needed call site is a Cloud wiring REQUEST); any file outside the machine admission `LB-NEXT-ADMISSION.json` (request a missing path ONCE). The protected contract file `Recurring/Template/IRecurringTemplateStore.cs` and every Cloud-owned adapter (`Sales/Adapters/**`, `Access/MasterReadAuthorityAdapters.cs`, `Reporting/Designer/ReportDesignStore.cs`, `Reporting/Designer/Sql/SqlReportDesignStore.cs`, the N-3 contract files) are READ-ONLY for Local: a defect there is a REQUEST for Cloud, never an edit.
+- PostgreSQL integration tests ONLY through `scripts/test-pg/local-pg-test.sh` (OWNER-APPROVED 2026-12-13; loopback 127.0.0.1:5433 only, never 5432; unprivileged, never root; offline `--no-restore`, so a missing NuGet package is a NEEDS row for the owner prefetch): class-exact filter, strict TRX gate (executed equals the expected count counted from source, skipped zero for PostgreSQL facts, failures reported by name), analysis and fix-and-rerun by Local itself. Results are LOCAL EVIDENCE; a test that uses a fake is never called real PostgreSQL. Never `dotnet test` against PostgreSQL directly, never start clusters by hand, never bypass admission or limits; one heavy build at a time (the machine build mutex). Registry expected counts are a Cloud request (R-M2-03), never an edit.
+- Unit tests through the existing unit-project commands; run the full `Hasm.Infrastructure.Tests` project once at the end and record the exact totals and command. A guard test that fails ONLY because a new file of this manifest is scanned (protected allow-list tests under `tests/`, outside the manifest) is recorded as a Cloud REQUEST with the exact test name; keep the new file free of the guarded tokens first (read-only code, no write API, no forbidden I/O).
+- Checkpoints: commit through the existing mechanism after every verified slice; evidence and `STATE.md`/`NEEDS.md`/`PROGRESS.md`/`FINAL.md`/`METRICS.md` are updated at every slice, truthfully (a slice is DONE only with source, test and, where required, PostgreSQL evidence; otherwise PARTIAL or BLOCKED with an N-row). Do not claim real PostgreSQL for a fake, nor native/production validation. Every refusal or guard gets focused tests and a safe mutation proof (revert it; never mutate protected guards or SQL). No artificial count target.
 
-## 2. Execution rules
+## 2. What the base already contains (verify by reading, then rely on it)
 
-Implement actual application-level workflows and durable stores, not another layer of disconnected calculators. Reuse existing code and ports; if a task is already implemented, prove it with exact source and tests instead of adding a duplicate. Each code path needs a real consumer in the admitted service/test composition, or a specific Cloud call-site request when the consumer is protected or outside scope. New components remain unregistered and unmapped. No production posting, activation, schema changes, generated dictionary edits, privilege/catalogue/preset changes or protected files.
+- Local MASTER-01 Phase A delivery incl. R-N1..R-N5 and B3 (`3a741ace`); the N-6 allow-list corrections of the three protected guard tests (no longer failing); the approved N-3 contract (`IRecurringTemplateUnit.ReplaceAsync`, `RecurringTemplateLockMode` Edit/Claim, `RecurringTemplateService.UpdateAsync(actor, companyId, ...)` doing validate, boundary check and replace in ONE lock, fail-closed `DurableRecurringSnapshotRegistry`/`IRecurringSnapshotLedger`; SPEC files `docs/evidence/lbm-n2n3/SPEC-atomic-replace-sql.md` and `SPEC-snapshot-registry-sql.md`); the N-8 Cloud adapters (`Sales/Adapters/SqlSalesTrackingFactsReader.cs`, `SalesReturnFactsSource.cs` + `SalesReturnFactsLoader`, `SalesReturnSnapshotMapper.cs`, `SalesFulfilmentReaderAdapter.cs`, `Access/MasterReadAuthorityAdapters.cs`, `docs/evidence/lbm-m1c2/N8.md`); the N-9 flag (`IReportDesignStore.CreateAsync(..., bool createDisabled = false)` in the in-memory and SQL store); patches `docs/evidence/lbm-m1c2/patches/F6-atomic-disabled-import.patch` and `F11-recurring-alert-dedup-bounded.patch` (documents, NOT applied); migrations 0076-0082 (company tail 0082, system tail 0048).
+- Owner decisions binding here (`docs/DECISIONS.md`): D-671 (FX calculators pure and non-posting, residual typed `rounding_residual`, posting refused `fx_residual_treatment_not_decided`, estimated rates refused); D-672 (N-10b closed: reservation expiry stays derived, NO expiry audit event); D-673 (N-10a: derived Inbox projection is the preferred direction for recurring alerts, no new persistence table, no durable once-per-key claim; the bounded dedup stays an interim flood guard).
+- NOT in this package and NOT blockers: N-2 snapshot-persistence migration (owner/Cloud; replay without a provable snapshot stays refused), N-10a durable sink and Inbox projection (Cloud/Codex), N-10b (closed, D-672), `MigrationGuard` hardening, TAIL migration (0083-0085, system 0049). Do not raise them again.
 
-The lead owns every migration and approval. SQL application stores may use only the authorized installed development schema, not copied candidate SQL or invented physical names. The exact development base must contain the relevant migration and dictionaries and be approved for development; otherwise mark only that DB-dependent task PENDING-CLOUD and do other eligible work. Do not apply a candidate or use a validation tree as a product base without the existing authorization. SQL store integration must use current company resolution, runtime role, transaction ownership, audit and isolation patterns. No unapproved tax rule, FXQ-6 code, residual treatment, credit-limit policy, automatic approval/posting, expiry-on-return rule or posting gate. The approved register and phase contracts override any proposed implementation detail here. Keep ambiguous behavior fail-closed and write one NEEDS row.
+## 3. PART A - MASTER-01 remainder (do FIRST, in this order; MASTER-01 completion boundary)
 
-Begin with dependency-ready application work: REC-03/04/06, RPT-03..07, RES-05/07, FX-03/04 read-only eligible parts, PUR-03..07 and SAL-01..07, taking only those with actual reviewed prerequisites. Then prioritize installed store paths and real PostgreSQL invariants as they become eligible. The stated database dependencies are real; do not count a fake test as PostgreSQL. Do not stop a phase's other work merely because one store is blocked. No artificial task-count target; record partial eligibility honestly.
+MASTER-01 is COMPLETE only when every item A1-A9 below is DONE with its evidence, and every finding of the three review records (`lb-master-01-local-delivery-review-2026-12-16.md` F1-F13, `...phaseA-delta...` N1-N5, `...phaseB-delta...` L1-L4, O1) has a disposition row in `docs/evidence/lb-next/FINAL.md` (fixed with test name, or Cloud/owner dependency with N-id). Part B work never marks MASTER-01 complete. Evidence for Part A: `docs/evidence/lb-next/m1b/`.
 
-## 3. Implementation tasks and exact scope
+### (a) Review-correction tail of Phase A
 
-The machine admission is the authoritative path list. File names for new files below are reserved implementation locations, not claims that classes already exist. Existing-file edits are limited to the exact edit_existing entries. All tasks may read existing code. Never add a file outside the manifest; request missing paths once.
-
-### P-REC - Recurring documents: persistent templates and application workflows (7 slices)
-
-**M-REC-01** - Implement SqlRecurringTemplateStore against installed, authorized 0079 and the existing IRecurringTemplateStore contract; full create/get/list and revision-fenced replacement.
-- Source/dependency: 0079 installed and authorized; N1-T3.
-- Acceptance: Store is scoped to the resolved company; exact schema dictionary; insert, read, revision conflict, frozen columns and isolation proven.
+**A1 - F1 / M-REC-01/02: `SqlRecurringTemplateStore` on the N-3 contract (the SQL store side).**
+- Source: `docs/evidence/lbm-n2n3/SPEC-atomic-replace-sql.md` (modes, first statements, READ COMMITTED, template read as a separate statement AFTER the lock statement, `unit.ReplaceAsync`, rule-violation passthrough), `IRecurringTemplateStore`/`IRecurringTemplateUnit` and `InMemoryRecurringTemplateStore` (reference), installed 0073/0079 schema and the exact schema dictionary.
+- Implement: Insert/Get/List/store-level Replace/ListSkips/Delete(refused), `WithTemplateLockAsync` in BOTH modes (Edit: FIRST statement `SELECT 1 ... FOR NO KEY UPDATE`; Claim: FIRST statement `... FOR SHARE`), `unit.ReplaceAsync` in the same connection and transaction (Edit mode only; Claim mode throws `InvalidOperationException` before any SQL), `AddSkipAsync`, never-delete, company scope from the resolved company database, no new grant or DDL. Do not edit `IRecurringTemplateStore.cs` or `RecurringTemplateService.cs`; if a PG fact shows the contract itself cannot work, STOP that slice, record the exact observed behaviour and one NEEDS row for Cloud (the SPEC is labelled UNVERIFIED-ON-PG: you are the first to verify it), do not weaken the spec.
+- Acceptance (PostgreSQL facts of the SPEC, through `local-pg-test.sh`): fact 1 (claim through the Claim-mode unit completes, no self-deadlock), 2 (claim in flight, edit waits then is refused `recurring_template_edit_blocked_by_claimed_cycle`, row unchanged), 3 (two concurrent edits: exactly one Ok, one `PreconditionFailed`, no SQLSTATE 40P01), 4 (edit holds the lock after its boundary check, claim waits then reads the new payload), 4a (end-date race in BOTH orders: no cycle claimed past a committed End), 4b (claim unit reads the committed payload/End), 4c (a WAITING edit lock does not deadlock the ledger's FOR SHARE). Real-store proof that the claimed-cycle race of F1 can no longer apply a payload edit while a cycle is Claimed. Class-exact expected count recorded.
 - Allowed files: `src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringStoreContractTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs`.
 
-**M-REC-02** - Complete the same store's transaction-bound template lock, skip ledger and never-delete semantics, using the existing database transaction and runtime-role contract.
-- Source/dependency: 0079 installed and authorized; N1-T3.
-- Acceptance: Concurrent skip/claim cannot bypass the lock; duplicate skip stable; failed callback rolls back; no new grant or DDL.
-- Allowed files: `src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringStoreContractTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs`.
+**A2 - L1: relabel B3 and pin it.** `FINAL.md` row R-B3 and the summary of `A_lot_fact_of_a_foreign_item_sharing_the_lot_code_never_satisfies_the_line` say "equivalent mutant"; it is NON-EQUIVALENT but fail-closed only (the ambiguity guard runs after the item filter; PROBE-B3 of review phaseB: two duplicate foreign-item facts plus one real `(Item, L1)` fact is accepted at the head and refused without the filter). Fix the text and ADD the pin test (the duplicate foreign-item facts plus the real fact are accepted). Mutation proof: remove the item filter, the pin must fail; revert.
+- Allowed files: `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs`, evidence only otherwise.
 
-**M-REC-03** - Connect B2-REC-4 eligibility to the template service and the draft-factory composition through its existing ports. Preserve the existing gate and unknown-type refusal.
-- Source/dependency: B2-REC-4 reviewed; SRS 12, D-634, D-663.
-- Acceptance: Default draft or approved submit-into-approval only; auto-approval/posting and unsupported payment/transfer types refused; no production registration.
-- Allowed files: `src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateService.cs`, `src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs`, `tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringDraftWorkflowTests.cs`.
+**A3 - L2: two items sharing a lot code are accepted.** Add the test (lines for item A lot L1 and item B lot L1, each with exactly one fact: accepted) so the ambiguity key `(ItemId, LotCode)` cannot degrade to `LotCode` (mutant M7). Mutation proof.
+- Allowed files: `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs`.
 
-**M-REC-04** - Compose the B2 forecast and run-history projections with IRecurringRunStore and the template service's company-authorized read operations; no duplicate run engine.
-- Source/dependency: B2-REC-2/5; SRS 12.
-- Acceptance: Read actual history, company/template binding checked before paging, forecast excludes recorded cycles, bounded output and same local-date calculation.
-- Allowed files: `src/backend/Hasm.Infrastructure/Recurring/MasterRecurringReadService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringReadServiceTests.cs`.
+**A4 - L3: `EstablishedTaxFacts` must refuse an inner reader that reports unknown tax.** Make the constructor (preferred) or `ExpectedTaxKnown` refuse an inner reader that is `IClearingTaxFactsStatus { ExpectedTaxKnown: false }` (PROBE-N1: wrapping the unknown-tax reader gave an accepted zero-tax plan); consider `internal` until Cloud names an authoritative adapter. The `SqlSupplierInvoiceClearingReader` keeps reporting `false`. Add tests (wrapping an unknown-tax reader is refused; wrapping a plain reader is still established only by explicit wrapping; the N1 default-deny tests stay green). Mutation proof.
+- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingApplicationTests.cs`.
 
-**M-REC-05** - Use the B2 template-change planner in the existing update path, checking the claimed-cycle boundary under the same template lock. Do not persist a cycle-effective field unless an authorized schema provides it.
-- Source/dependency: B2-REC-6; SRS 12; 0079 contract.
-- Acceptance: Claimed cycles are immutable; concurrent edit/claim cannot silently select a later snapshot; if the existing contract cannot guarantee this, refuse and request the missing persistence rather than simulate it.
-- Allowed files: `src/backend/Hasm.Infrastructure/Recurring/Template/RecurringTemplateService.cs`, `src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringEditClaimTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs`.
+**A5 - L4: stale texts.** Correct: `FINAL.md` F8 row (it still says supplier-scoped callers get zeroed amounts and pending count; R-N4 gives them nothing), the `MasterGrniReadService` class summary (a supplier-scoped user no longer sees the company "holds" verdict), `n6/PROGRESS.md` rows M-SAL-03 and M-SAL-05 (they name the old synchronous `CheckInvoiceLine` and `ValidateTrackedDelivery`). Comment-only production edit.
+- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs` (comment only; behaviour unchanged, its tests stay green), evidence.
 
-**M-REC-06** - Compose cycle snapshot and outcome alert models from B2 with the existing scheduler/observer and real draft-request contract, keeping message delivery outside this module.
-- Source/dependency: B2-REC-1/3; SRS 12.
-- Acceptance: No replay can silently recreate a cycle with changed content; any missing durable snapshot/idempotent draft linkage is a Cloud request and fail-closed. Alerts deduplicate by existing cycle identity and contain no exception secrets.
-- Allowed files: `src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs`, `src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs`, `tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringDraftWorkflowTests.cs`.
+**A6 - O1: `ReadAlreadyReturned` nullable and fail-closed (contract is two-sided; sides coordinated by Cloud).** Target contract: `ISalesReturnFactsSource.ReadAlreadyReturned` returns `SalesReturnAmounts?` ("null = earlier returns cannot be read", never "nothing returned yet"); `MasterSalesReturnApplication.Plan` refuses with `sales_return_cost_not_provable` (`SalesReturnProportionalPlan.CostNotProvable`) when it is null BEFORE the proportional plan and never substitutes zero. The Cloud-owned `SalesReturnFactsSource` adapter must return null (never an authoritative `new(0,0,0)`) whenever earlier returns cannot be derived. The Cloud base is prepared with BOTH sides, reviewed independently: FIRST read the base. If the port is already nullable, the consumer refuses on null and the adapter returns null, A6 is only verify-and-extend (add the missing tests and a mutation proof that substituting zero for null fails; update any remaining test double). If any side is still the old form, implement the Local side (port, consumer, the two test doubles) and record a Cloud REQUEST for the adapter line; the path stays fail-closed (the loader leaves the snapshot null whenever returns exist, so the plan is refused before any zero is used). The adapter file is never edited by Local.
+- Allowed files: `src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/SalesTaxFailClosedTests.cs`.
 
-**M-REC-07** - Prove recurring lifecycle with the complete existing template service, run ledger and approved factory test composition (pause/resume/skip/retry/catch-up).
-- Source/dependency: SRS 21.7; 0073 installed; B1/B2.
-- Acceptance: Test real application calls, not isolated helpers; closed/unknown policy refuses, one cycle/one draft identity; PG only for installed authorized schema.
-- Allowed files: `src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs`, `tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringLifecycleTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs`.
+### (b) Completion of the recurring and QA remainder
 
-### P-RPT - Report designer: real store and authorized designer workflows (7 slices)
+**A7 - M-REC-05 completion, M-REC-07 PostgreSQL, M-QA-01.**
+- M-REC-05 (after A1): the remaining PG facts 5 (unit replace commits with the transaction, revision +1; replace-then-throw leaves the row unchanged; stale revision `PreconditionFailed` with the current revision; unknown id `NotFound`; frozen-column change and revision skip raise `RecurringTemplateRuleViolationException`), 6 (Claim-mode `ReplaceAsync`/`AddSkipAsync` throw before any SQL), 7 (skip of a claimed cycle refused; claim of a skipped cycle refused). Then update `n1/PROGRESS.md`: M-REC-05 DONE (it was PARTIAL) with the evidence and the corrected statement that the "factory compares the snapshot hash" fallback is NOT the guarantee (the unit-lock boundary is).
+- M-REC-07 PG: the lifecycle (pause/resume/skip/retry/catch-up, closed/unknown policy refuses, one cycle one draft identity) with the REAL `SqlRecurringTemplateStore`, the real `RecurringRunLedgerStore` (0073) and the approved factory composition with a test draft port (state it: the real draft service is Part B M2-REC-05). Allowed: `tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs`; if the workflow file needs a change it is the F11 file of A9 only.
+- M-QA-01: real PostgreSQL recurring template/run-ledger race and rollback invariant over the new store (one cycle identity, rollback leaves no partial claim, mutation proof where safe, class-exact TRX, no skip). Allowed: `tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs`.
 
-**M-RPT-01** - Implement SqlReportDesignStore over authorized installed 0077: header, first immutable version, get/list and version history via IReportDesignStore.
-- Source/dependency: 0077 installed and authorized; N2-T3.
-- Acceptance: Header/version creation atomic; company-scoped reads; body/hash/version exactly match installed schema; no delete.
-- Allowed files: `src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportStoreContractTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Reporting/MasterReportDesignerSqlTests.cs`.
+### (c) Switch to the Cloud reconciliation
 
-**M-RPT-02** - Implement add-version, visibility and disabled transitions in the SQL store with revision fencing and required locks.
-- Source/dependency: 0077 installed and authorized; N2-T3.
-- Acceptance: No gaps or mutation of old versions; stale concurrent update refused; rollback and actual runtime-role constraints tested.
-- Allowed files: `src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportStoreContractTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Reporting/MasterReportDesignerSqlTests.cs`.
+**A8 - F6: atomic disabled import (patch `F6-atomic-disabled-import.patch`, sha256 `c93aa3a37039cf45a8378dacc2366a543f1d90642c7648a35804b3fbcfb7ff9b`).** Apply the patch's three file changes by hand or with `git apply` against YOUR base (verify the hash; if it no longer applies, redo the same change): `ReportDesignService.SaveDisabledAsync` over `IReportDesignStore.CreateAsync(..., createDisabled: true)`, `MasterReportPortableService.ImportAsync` switched to that single call (no `SaveAsync` then `SetDisabledAsync`; no orphan; the retry loop and `import_created_not_disabled` path of Phase A go away), `MasterReportPortableServiceTests` failure-path tests replaced. Acceptance: one transaction creates the design disabled and private; the failure path reports no created design; tampered packages refuse before any write; success path unchanged; safe mutation proof. Allowed files: `Reporting/Designer/ReportDesignService.cs`, `Reporting/Designer/MasterReportPortableService.cs`, `tests/unit/.../Reporting/MasterReportPortableServiceTests.cs`. Result: finding F6 CLOSED, M2-RPT-04 becomes ALREADY-DELIVERED.
 
-**M-RPT-03** - Integrate or prove B2 run authorization semantics at the existing ReportDesignService read/run boundary, without creating a second authorization decision.
-- Source/dependency: B2-RPT-4; D-638/D-663.
-- Acceptance: Private/disabled/cross-company/base-permission checks before producer invocation, no existence oracle, no unauthorized report rows.
-- Allowed files: `src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportAuthorizationFlowTests.cs`.
+**A9 - F11 interim bounded dedup (patch `F11-recurring-alert-dedup-bounded.patch`, sha256 `0843cd2a5785dfd289ea132107e9ef140b44862c1eb2e77cb9421b0f819ae644`).** Apply (or redo) `BoundedDedupSet` and the `RecurringAlertObserver` change in `Recurring/MasterRecurringDraftWorkflow.cs`, and the new class `tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertDedupBoundTests.cs`. OWNER DECISION D-673 binds: this is a FLOOD GUARD ONLY. Keep and state the limit: process-local, lost on restart; NO new table, NO durable once-per-key claim, NO claim of durable delivery; derived Inbox projection is the Cloud/Codex direction. F11 stays "interim" in the FINAL.md disposition table with that wording. Acceptance: the dedup set is bounded with a documented eviction rule that never suppresses a different key, existing observer tests stay green, mutation proof.
 
-**M-RPT-04** - Implement portable design import/export at the service boundary using B2 package validation and existing SaveAsync/NewVersionAsync authorization; no direct store bypass.
-- Source/dependency: B2-RPT-2; SRS 13.3.
-- Acceptance: Tampered or unsupported packages refused before writes; imported body never auto-shared or enabled; author/company bound by existing service.
-- Allowed files: `src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs`, `src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportPortableServiceTests.cs`.
+### (d) Wiring requirements for Cloud adapters (write ONE request file: `docs/evidence/lb-next/m1b/REQUEST-cloud-wiring.md`; no code)
 
-**M-RPT-05** - Expose version comparison through the authorized GetAsync path using B2 structural diff; both versions must belong to the same accessible design.
-- Source/dependency: B2-RPT-1; SRS 13.3.
-- Acceptance: Missing or hidden versions indistinguishable as required; immutable source and deterministic diff.
-- Allowed files: `src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportPortableServiceTests.cs`.
+- W1 sales-return adapter: verify on the base that `SalesReturnFactsSource.ReadAlreadyReturned` returns `null` (never `new(0,0,0)`) whenever earlier returns cannot be derived; if it does not, write the Cloud REQUEST (exact line) and keep the path fail-closed; the loader already leaves the original snapshot null in that case.
+- W2 clearing-tax adapter: any Cloud adapter that implements `IClearingFactsReader` for the application must implement `IClearingTaxFactsStatus` and report `ExpectedTaxKnown == true` ONLY when it reads the sealed expected tax and answers unknown (never zero) for NULL/unreadable tax; wrapping an unknown-tax reader in `EstablishedTaxFacts` is refused after A4; the raw `SqlSupplierInvoiceClearingReader` keeps reporting false.
+- W3 record the registry expected counts of every new PostgreSQL class (R-M2-03), the guard-test allow-list REQUESTs found, and the wiring calls of the Part B adapters in scope: the warehouse deactivation guard and the reservation minimum adapter (R-M2-02).
 
-**M-RPT-06** - Connect B2 formula dependency analysis to the existing validator/engine where the approved formula grammar supports it; no grammar expansion or duplicate evaluator.
-- Source/dependency: B2-RPT-5; Formula.cs; 3.25.
-- Acceptance: Prove cycles/budget refusal through actual save/run calls; do not make unsupported formula references legal; retain money-domain and evaluation limits.
-- Allowed files: `src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignValidator.cs`, `src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignEngine.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportFormulaFlowTests.cs`.
+## 4. PART B (REDUCED) - minimum MASTER-02 slices (start only after Part A is DONE or each remaining Part A item is BLOCKED with an N-row that does not touch the Part B file)
 
-**M-RPT-07** - Connect B2 neutral export model to authorized DesignRunOutput and the existing report-document export contract.
-- Source/dependency: B2-RPT-3; SRS 13.3.
-- Acceptance: Base permission preserved, no rerun with widened filters, exact decimal/money and AR/EN titles, row limit refuses, text-cell injection neutralization on spreadsheet output only; no new renderer.
-- Allowed files: `src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs`, `src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportExportService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportExportFlowTests.cs`.
+Reduced for the owner budget (remaining promotional credit USD 23.46, expires 2026-12-20): Part A (MASTER-01 acceptance) is kept IN FULL and is never reduced; Part B keeps only the independently executable implementation slices that give P-RES and P-FXS their genuine production files, plus the slices already carried by Part A for P-REC, P-RPT, P-PUR, P-SAL and P-QA. Every slice not listed here is OUT OF SCOPE of this admission (not blocked by a defect; deferred for budget): REC-01/02/05/06, RPT-05/06, RES-05/06, FXS-05, PUR-01/03/04/06/07/08, SAL-01/02/07/08, QA-01..QA-08 except A7. They remain READY in `RECONCILIATION-B.md` for a later package. No filler is added to the deferred phases.
 
-### P-RES - Reservations: durable store, scoped reads and transactional workflows (7 slices)
+Execution order: after Part A (and the S1 budget checkpoint), implement M2-RES-01, M2-RES-03 and M2-FXS-03 (in this order, each with its unit tests and a safe mutation proof). Nothing else of MASTER-02 is executed. New components remain unregistered. Cross-module sources (minimum stock, reservations, fiscal and rate sources) are READ ONLY: call their services, never edit their files. ALREADY-DELIVERED slices are not duplicated and BLOCKED slices keep their fail-closed state (reasons in section 4.10).
 
-**M-RES-01** - Implement SqlReservationStore for existing IReservationStore and IReservationPosition over authorized installed 0078; use established company resolver and audited work pattern.
-- Source/dependency: 0078 installed and authorized; N3-T4; D-662.
-- Acceptance: Reads and position transaction use one resolved company; existing lock order; no separate connection inside the transaction; no candidate-only constants.
-- Allowed files: `src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationStoreContractTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationSqlStoreTests.cs`.
+### P-RES (2 slices)
+**M2-RES-01** - implement `IReservationMinimumSource` over `MinStockService.ListAsync(companyId, visibleWarehouses, itemId, warehouseId, ...)` (`Inventory/Reservations/Master2ReservationMinimumAdapter.cs`): company-bound, one (item, warehouse) lookup, the single requested warehouse passed, configured minimum or null when none (never a fabricated zero), no write.
+**M2-RES-03** - store-backed warehouse deactivation guard (`Master2ReservationWarehouseGuard.cs`): lists reservations of one warehouse through `IReservationStore`/`ReservationQuerySpec`, applies the pure `ReservationWarehouseDeactivationCheck` at the injected instant, expired and released do not block, a store failure refuses, nothing is released or written. Call site in the deactivation route is a Cloud request.
+Allowed: the two adapters and `tests/unit/.../Reservations/Master2ReservationAdaptersTests.cs`. No PostgreSQL composition class in this package (RES-05/06 deferred).
 
-**M-RES-02** - Implement create and idempotent retry via position lock; bind creator/key/fingerprint and audit to the same transaction.
-- Source/dependency: 0078 installed; contract 4.3/5.
-- Acceptance: Concurrent requests never exceed on-hand; conflicting fingerprint refused; replay does not add another row or audit event.
-- Allowed files: `src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationStoreContractTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationSqlStoreTests.cs`.
+### P-FXS (1 slice)
+**M2-FXS-03** - read-only multi-position period-end preflight over `MasterFxRemeasurementPreparation.PrepareForActorAsync` (note the N3 correction: actor-authorized entry; the un-actored overload is internal) (`Ledger/FxRates/Master2FxPeriodEndPreflight.cs`): each (account, currency) position independently at the exact period-end date; a refused or unsupported position never changes another; no netting; AlreadyApplied run keys reported; typed `rounding_residual` separate from gain/loss; estimated rates, hyperinflation and unsupported scopes refuse with their stable codes; output is an inert value list (no journal, no store write, no account mapping); posting stays refused with `fx_residual_treatment_not_decided` (D-671).
+Allowed: the preflight and `tests/unit/.../FxRates/Master2FxPeriodEndPreflightTests.cs`. No PostgreSQL composition class (FXS-05 deferred).
 
-**M-RES-03** - Implement revision-safe release and optional due-expiry handling only if installed runtime grants allow it; use B2 expiry planner without enabling a new background worker.
-- Source/dependency: 0078 installed; B2-RES-2; Q-R5/Q-R6.
-- Acceptance: Boundary equality expired; final states cannot change; failed mutation/audit rolls back; no extra grants, unauthorized expiry writes or delete.
-- Allowed files: `src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationStore.cs`, `src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationLifecycleTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationSqlStoreTests.cs`.
+### P-REC, P-RPT, P-PUR, P-SAL, P-QA
+Their paths in the admission are exactly the Part A files (A1/A9 recurring store and dedup bound; A8 report import; A4/A5 clearing and GRNI text corrections; A2/A3/A6 sales return/tax/tracking tests; A7 `MasterRecurringPersistenceInvariantTests`). No Master2 adapter, composition or invariant class is in scope.
 
-**M-RES-04** - Apply B2 query specification to actual reservation listing and SQL predicates; filter permitted warehouses before totals and paging.
-- Source/dependency: B2-RES-4; 3.8C contract section 7.
-- Acceptance: Out-of-scope warehouse indistinguishable from empty result, deterministic order, total reflects scope; same behavior on fake and SQL.
-- Allowed files: `src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs`, `src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationQueryFlowTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationSqlStoreTests.cs`.
+### 4.9 Budget and stop points (ESTIMATES, NOT ENFORCEABLE LIMITS)
+- Remaining Local credit USD 23.46 (expires 2026-12-20). Target estimated cost USD 18-20; the remainder is reserved for corrections, evidence and the final handover. Local cannot see its own spend: only the owner console shows it. The ONLY real controls are the size of this admission and the owner's manual stop at a boundary. Cost figures in the lead report are estimates with stated assumptions, never limits.
+- MANDATORY BUDGET CHECKPOINT S1 (after Part A, before any Part B work): STOP at the end of Part A items A1-A9 plus the wiring request file, write the S1 handover (STATE/PROGRESS/METRICS) and wait for the owner's go from the console reading; do not begin Part B before it. Tier 2 (Part B, after S1 only): the P-RES and P-FXS slices above; stop at S2 likewise. MASTER-01 acceptance is never traded for MASTER-02.
+- Calibration (owner console, CUMULATIVE reported Local cost, not separate costs): initial MASTER-01 delivery about USD 13.69; after corrections 15.84; after review corrections 19.40; after the latest delivery 21.61 (increments about 2.15, 3.56, 2.21). Remaining balance USD 23.46. Part B is not enlarged on any optimistic estimate; correction rounds cost USD 2-4 each, so room for at least one correction round and the final handover is kept in reserve.
+- Minimize discovery: read each file once, reuse the ledger of the previous delivery (`STATE.md`, `NEEDS.md`), run targeted tests per slice and the full `Hasm.Infrastructure.Tests` project ONCE at the end; no re-planning documents.
 
-**M-RES-05** - Consume B2 availability/summary projections in the service read path, preserving physical-on-hand low-stock semantics.
-- Source/dependency: B2-RES-1/6; D-300; Q-R6.
-- Acceptance: Single transaction instant, exact decimals, inconsistent totals reported not concealed; no posting; no unauthorized warehouse exposure.
-- Allowed files: `src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs`, `src/backend/Hasm.Infrastructure/Inventory/Reservations/MasterReservationReadModel.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationReadModelTests.cs`.
+### 4.10 Not implemented here
+ALREADY-DELIVERED (prove, do not duplicate): RPT-01/02/03, RPT-04 (by A8), RES-02/04, FXS-02/04, PUR-02, SAL-03, SAL-04, SAL-06. BLOCKED: REC-04, FXS-01/FXS-06, PUR-05, SAL-05 remainder (reasons in `RECONCILIATION-B.md`). CLOUD-OWNED: REC-03. DEFERRED FOR BUDGET: every other Part B slice (see the start of this section).
 
-**M-RES-06** - Complete SqlReservationResolutionStore application contract against installed 0078 and prove D-667 atomic approval/rollback using the existing poster port with a controlled test implementation.
-- Source/dependency: 0078 installed; D-665/D-667; R-CAT-1 permissions remain Cloud.
-- Acceptance: Frozen selected set, maker-checker, replay/stale refusal, all locks taken in approved order, failure leaves both reservation and test effect unchanged; real accounting poster and activation excluded.
-- Allowed files: `src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationResolutionStore.cs`, `src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterResolutionWorkflowTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Reservations/MasterReservationResolutionSqlTests.cs`.
+## 5. Evidence and completion
 
-**M-RES-07** - Integrate B2 audit-detail formatting into the real service/transaction contract only where the existing audit fields permit it; preserve established event numbers and semantics.
-- Source/dependency: B2-RES-5; existing events 1134-1137.
-- Acceptance: Audit and state atomic; no free secrets; deterministic event payload; test actual service call and request any outside-scope warehouse deactivation wiring from Cloud.
-- Allowed files: `src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs`, `src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationResolutionService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Reservations/MasterReservationAuditFlowTests.cs`.
+- Layout: the live records `docs/evidence/lb-next/{STATE,NEEDS,PROGRESS,FINAL,METRICS}.md` exactly as the runtime requires (per-phase directories n1..n7 map to P-REC, P-RPT, P-RES, P-FXS, P-PUR, P-SAL, P-QA); Part A detail under `docs/evidence/lb-next/m1b/`, Part B detail under `docs/evidence/lb-next/m2/`. The MASTER-01 records on the base are historic: do not delete rows; mark a cleared N-row CLEARED with the reason (N-3, N-5, N-8, N-9 are cleared by the base's Cloud work once you verify it in the code). `STATE.md` has ONE row per phase and a phase is terminal only when ALL its items in this package (Part A items, and for P-RES and P-FXS the Part B slices) are evidenced; an item that is BLOCKED keeps `BLOCKED-PARTIAL` with an N-row. The reduced Part B never marks MASTER-02 complete: `FINAL.md` has two separate acceptance tables and lists every deferred MASTER-02 slice as DEFERRED, not done.
+- Every PostgreSQL class: exact filter command, expected count counted from source, executed count, skipped zero, LOCAL EVIDENCE label. Run the full unit project once at the end.
 
-### P-FXS - FX sources: durable rate records and approved read/decision paths (6 slices)
+## 6. Ownership and Cloud requests
 
-**M-FX-01** - Implement SqlFxRateSourceStore for existing rate-record interfaces and source reads on authorized installed 0081; company-scoped resolver.
-- Source/dependency: 0081 installed and authorized; N4-T3.
-- Acceptance: Exact installed dictionary, source revision checks, no seed rates, company isolation and evidence references; no DDL.
-- Allowed files: `src/backend/Hasm.Infrastructure/Ledger/FxRates/SqlFxRateSourceStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxStoreContractTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/FxRates/MasterFxRateSourceSqlTests.cs`.
+Cloud retains migrations (company 0083 and later, system 0049 and later, any snapshot persistence), protected changes, posting, DI/API wiring, permission and notification contracts, the costing engine, security and accounting reviews, the expected-count registry, integration, activation and merge. Local writes REQUEST items under `docs/evidence/lb-next/` when reached: R-M2-02 wiring calls (warehouse deactivation guard and reservation minimum adapter; the FX preflight is a pure component); R-M2-03 registry counts; R-M2-04 any missing authoritative read (one NEEDS row each); W1-W3 of section 3(d); guard-test allow-list requests. CLOUD-OPS-1, CLOUD-NIGHT-FIN/DATA and the migration workstream stay Cloud-only; Codex-owned UI is untouched.
 
-**M-FX-02** - Implement atomic propose/confirm/reject/supersede persistence in the existing store/decision contract, with correct confirmation and link rules.
-- Source/dependency: 0081 installed; D-666; Q-FX-2; FXQ-6 remains fail-closed.
-- Acceptance: Maker-checker, immutable decisions, one confirmed rate for authorized scope, conflicting concurrent attempts refuse; no unregistered permission code.
-- Allowed files: `src/backend/Hasm.Infrastructure/Ledger/FxRates/SqlFxRateSourceStore.cs`, `src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateDecisionService.cs`, `src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSupersede.cs`, `tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxDecisionFlowTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/FxRates/MasterFxRateSourceSqlTests.cs`.
+## 7. Reservation and handoff
 
-**M-FX-03** - Connect B2 closing-rate resolver to the actual company-scoped stored rate read path and existing ClosingRateConfirmation.
-- Source/dependency: B2-FXS-4; Phase 3.18 F10/F11.
-- Acceptance: Exact effective date, no stale fallback, estimated note and independent confirmation requirements enforced; refused while required code/evidence missing.
-- Allowed files: `src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClosingRateReadService.cs`, `src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs`, `tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClosingRateReadTests.cs`.
+Lead reservation CONFIRMED (Claude Cloud lead, 2026-12-16): the exact `scope` of `docs/local-worker/next/LB-NEXT-ADMISSION.json` (23 entries: 22 exact `.cs` paths plus `docs/evidence/lb-next/**`) is reserved to Claude Local on `local/lb-next` for this package; no active overlap with CLOUD-OPS-1, CLOUD-NIGHT-FIN/DATA or the migration workstream was found at the final pin. The assignment lives at `docs/local-worker/next/LB-NEXT-ASSIGNMENT.md` and the machine admission at `docs/local-worker/next/LB-NEXT-ADMISSION.json` in your workspace (this text previously named `LB-MASTER-01C-*` files: the same content). The owner starts the launch; this file grants no authority beyond the scope above.
 
-**M-FX-04** - Complete approved classification read/decision service using B2 derivation and installed classification rows where authorized; no implicit classification by account name.
-- Source/dependency: B2-FXS-3; F7; OA-21.
-- Acceptance: Unclassified input refused, advances follow approved contract, approval remains closed without codes; no new accounting policy or source.
-- Allowed files: `src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClassificationService.cs`, `src/backend/Hasm.Infrastructure/Ledger/FxRates/SqlFxRateSourceStore.cs`, `tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClassificationFlowTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/FxRates/MasterFxRateSourceSqlTests.cs`.
+## 8. Current authorization evidence (facts, so no stale blocker is raised again)
 
-**M-FX-05** - Compose settlement preparation from existing FX arithmetic and B2 residual/unsupported-scope checks, as non-posting application output only.
-- Source/dependency: B2-FXS-1/5; F5; only if OQ-B2 authorizes the calculator.
-- Acceptance: Exact amounts and residual classification; no residual allocation until its treatment is approved; no financial journal calls; unanswered rule blocks this task.
-- Allowed files: `src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxSettlementPreparation.cs`, `tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxSettlementPreparationTests.cs`.
+Verified by git commands on 2026-12-16 unless marked as received from the lead. Company migrations 0076-0082 are owner-authorized (package commit `fea4acd17e5ce3491285b5b8f19b549254639496`, stated by the lead) and present in the base; the registry file `.github/workflows/backend.yml` hash and the exact-head PostgreSQL validation of the launch base (run `1797381675`, 3938 of 3938, LOCAL EVIDENCE) are in the status row `LB-MASTER-01-OWNER-SIDE-VALIDATION` of `docs/INTEGRATION-STATUS.md` (`feature/batch-1-2-cloud`). Owner decisions D-671, D-672, D-673 are in `docs/DECISIONS.md`. Wording such as "pre-authorization candidate" or "NOT authorized until exact-hash approval" in older commit messages or in NEEDS row N-1 is OBSOLETE (N-1 CLEARED); raise a NEEDS row only if a migration the task needs is actually absent from your base. Still NOT authorized (fail-closed): company migrations 0083-0085, system migration 0049, any snapshot-persistence migration (N-2), the advisory-lock guard line, the D-214 posting gates, D-569, any activation or posting.
 
-**M-FX-06** - Compose period-end read-only remeasurement preparation through the actual closing-rate resolver and B2 delta/key logic only after the plan is confirmed for implementation.
-- Source/dependency: B2-FXS-2; F8/F9; approval of inert calculator required.
-- Acceptance: Idempotent delta, no posting or year-end carry-forward, unsupported currency cases refuse; never manufacture source rates.
-- Allowed files: `src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxRemeasurementPreparation.cs`, `tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxRemeasurementPreparationTests.cs`.
+## 9. Input documents that must be on the base (the Local workspace is isolated: no fetching, no remote access)
 
-### P-PUR - Purchasing: supplier clearing persistence and complete non-posting application flows (7 slices)
-
-**M-PUR-01** - Implement the 0076 supplier-clearing register read adapter using installed, authorized schema and existing IClearingFactsReader/GrniRegister contracts.
-- Source/dependency: 0076 installed and authorized; N5-T1; S6.
-- Acceptance: Receipt facts and recognition come from authoritative existing rows, not request totals; isolation and exact retained valuation tested.
-- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/SqlSupplierInvoiceClearingReader.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingFactsTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Purchasing/MasterSupplierClearingSqlTests.cs`.
-
-**M-PUR-02** - Implement the authorized transaction-bound clearing-register append adapter for the existing IClearingRegisterWriter contract, only inside supplied CompanyAuditedWork and with required approved journal proof.
-- Source/dependency: 0076 installed; S6 delta-8; actual posting remains Cloud.
-- Acceptance: Expected snapshot checked under approved lock order; cap and concurrent append refused; no independent commit or invented journal; test-only composition creates valid fixtures.
-- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/SqlSupplierInvoiceClearingWriter.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingFactsTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Purchasing/MasterSupplierClearingSqlTests.cs`.
-
-**M-PUR-03** - Compose SupplierInvoiceClearingService with the actual facts contract and existing expected-tax seam; integrate B2 state model without changing partial-invoice policy.
-- Source/dependency: S6, B2-PUR-5; D-204; Q-TAX pending.
-- Acceptance: One accounting-only plan per eligible match, exact final residual; missing tax/partial evidence refused; no duplicate stock effect or live posting.
-- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearingService.cs`, `src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingApplicationTests.cs`.
-
-**M-PUR-04** - Connect B2 GRNI query and close-probe models to the existing register's application read service; use authorized read scope and actual ledger/facts adapters where present.
-- Source/dependency: B2-PUR-4/6; S9.
-- Acceptance: Register open sum reconciles to actual supplied balance; scope before paging; pending/broken identity reported; no period-close activation.
-- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterGrniReadServiceTests.cs`.
-
-**M-PUR-05** - Compose purchase-return application planning from original immutable receipt/direct-invoice facts and existing PurchaseReturnPlanner/Lineage rather than caller-supplied costs.
-- Source/dependency: S8; D-203/D-256; B1 return tests.
-- Acceptance: Original quantity/value provenance, repeated partials, exact carrying-cost refusal, no stock/journal effect, missing mapping fail closed.
-- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/MasterPurchaseReturnApplication.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterPurchaseReturnApplicationTests.cs`.
-
-**M-PUR-06** - Compose B2 landed-cost contract version, charge register and clearing reconciliation with existing allocator for an actual application-level plan.
-- Source/dependency: B2-PUR-1/2/3; D-258/D-313; S10.
-- Acceptance: Approved charge contract required, source duplicate/cap checked, deterministic exact allocation, reconciliation, late-charge refusal where no approved path; no fake persistence claims.
-- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/MasterLandedCostApplication.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterLandedCostApplicationTests.cs`.
-
-**M-PUR-07** - Exercise the direct/separate supplier-invoice draft and plan boundaries together with existing DirectSupplierInvoice and sealed price/tax facts; reuse existing document service rather than create a new lifecycle.
-- Source/dependency: S7/S12; existing purchase services.
-- Acceptance: Unapproved type, adjustment, incompatible receipt or missing tax evidence refuses; direct/separate plan does not produce two stock effects; no production type registration.
-- Allowed files: `src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs`, `src/backend/Hasm.Infrastructure/Purchasing/PurchaseDocumentManagementService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterPurchaseModeFlowTests.cs`.
-
-### P-SAL - Sales: connect delivered planners to draft, fulfilment and return workflows (7 slices)
-
-**M-SAL-01** - Compose the B2 quotation conversion planner with the existing commercial draft creation and server quote contract through an inert application adapter.
-- Source/dependency: B2-SAL-1; Q-S1/D-530.
-- Acceptance: Only approved source; new draft carries reference text, correct party/branch/currency, no copied price or unsupported conversion link; no approval/posting.
-- Allowed files: `src/backend/Hasm.Infrastructure/Sales/MasterSalesDraftWorkflow.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesDraftWorkflowTests.cs`.
-
-**M-SAL-02** - Use existing commercial link readers to supply B2 order fulfilment progress to a scoped sales read service, not caller-supplied aggregate quantities.
-- Source/dependency: B2-SAL-2; D-201; B3.
-- Acceptance: Fulfils/Invoices facts scoped by company, branch and actual document; exact remaining quantities and inconsistency refusal; no new link kinds.
-- Allowed files: `src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesFulfilmentServiceTests.cs`.
-
-**M-SAL-03** - Compose B2 separate-mode invoice bound with actual delivered/uninvoiced facts on the draft validation path.
-- Source/dependency: B2-SAL-3; Q-S2; B3.
-- Acceptance: Over-invoice refused, direct mode does not double count, shape-2 stays closed while its gate is closed; do not activate any effect.
-- Allowed files: `src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs`, `src/backend/Hasm.Infrastructure/Sales/MasterSalesDraftWorkflow.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesInvoiceBoundFlowTests.cs`.
-
-**M-SAL-04** - Compose original snapshot return calculation, existing B1 tracked-return lineage and B2 proportional plan in the non-posting return application path.
-- Source/dependency: B2-SAL-6; D-203/D-204/D-350; B4.
-- Acceptance: Actual original approved snapshots and cumulative returned facts; exact residual; cross-document lineage and missing cost provenance refused; expiry rule unresolved stays fail closed where needed.
-- Allowed files: `src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs`.
-
-**M-SAL-05** - Use the B1 tracking delivery planner in the draft preparation/validation path using existing 3.8C read contracts; not a new tracking engine.
-- Source/dependency: D-634/D-640; B1 P-SAL; T-SAL-004.
-- Acceptance: Lot/serial identity, branch/warehouse and quantity verified; no posting or serial mutation; no contradictory blanket ban on tracked sales.
-- Allowed files: `src/backend/Hasm.Infrastructure/Sales/MasterSalesDraftWorkflow.cs`, `src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs`.
-
-**M-SAL-06** - Integrate or prove B2 representative seal and default-denied override behavior in the existing sales management boundary; do not introduce permission or commission rules.
-- Source/dependency: B2-SAL-4/5; Q-S4/Q-S6.
-- Acceptance: Draft-only representative changes, sealed state immutable, override refused by default, no direct service bypass. Protected code/audit registration remains Cloud.
-- Allowed files: `src/backend/Hasm.Infrastructure/Sales/SalesDocumentService.cs`, `src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesManagementFlowTests.cs`.
-
-**M-SAL-07** - Prove the B2 unsupported-feature guard and existing credit-limit seam at the actual draft/approval-preparation composition without changing any credit policy.
-- Source/dependency: B2-SAL-7; B1 N-2; D-595 citation mismatch.
-- Acceptance: Cash/mixed/unsupported adjustment fail closed at the approved boundary; credit-limit rule not invented; no effect activation. If the required approval call is outside scope send one exact Cloud request.
-- Allowed files: `src/backend/Hasm.Infrastructure/Sales/MasterSalesDraftWorkflow.cs`, `src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs`, `tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesApprovalPreparationTests.cs`.
-
-### P-QA - Real application and database invariants (new invariant classes only) (5 slices)
-
-**M-QA-01** - Real PostgreSQL recurring template/run-ledger race and rollback invariant for the new store, not a second fake-only proof.
-- Source/dependency: 0079 installed; M-REC-01/02; SRS 19/21.7.
-- Acceptance: Strict class-exact TRX; one cycle identity, mutation proof where safe; no test skip.
-- Allowed files: `tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs`.
-
-**M-QA-02** - Real PostgreSQL report version/history isolation and stale-revision atomicity across two companies.
-- Source/dependency: 0077 installed; M-RPT-01/02; SRS 19.
-- Acceptance: No cross-company visibility; version gap and partial header/version writes refused.
-- Allowed files: `tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterReportPersistenceInvariantTests.cs`.
-
-**M-QA-03** - Real PostgreSQL reservation position concurrency, audit rollback and frozen resolution invariant with controlled test poster.
-- Source/dependency: 0078 installed; M-RES-01/02/06; D-667.
-- Acceptance: No oversubscription, duplicate or partial release/effect; exact class counts.
-- Allowed files: `tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterReservationPersistenceInvariantTests.cs`.
-
-**M-QA-04** - Real PostgreSQL rate decision single-confirmation, company isolation and immutable decision invariant.
-- Source/dependency: 0081 installed; M-FX-01/02; F7/F10.
-- Acceptance: No duplicate confirmed rate, no stale-rate fallback, no unauthorized decision.
-- Allowed files: `tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterFxPersistenceInvariantTests.cs`.
-
-**M-QA-05** - Real PostgreSQL supplier clearing register cap/replay/rollback invariant with approved fixture journal proof.
-- Source/dependency: 0076 installed; M-PUR-01/02; S6.
-- Acceptance: No duplicate append, cap violation, partial commit or stock effect; test fixture only, no production posting.
-- Allowed files: `tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterSupplierClearingInvariantTests.cs`.
-
-## 4. Evidence and completion
-
-Use the existing per-phase evidence directories n1 through n7 under docs/evidence/lb-next/. Maintain STATE.md, NEEDS.md, PROGRESS.md, FINAL.md and METRICS.md exactly as the current runtime requires. Every refusal or new guard gets focused tests and a safe mutation proof where applicable; revert the mutation. Do not mutate protected guards or migration SQL. Unit tests through the existing unit-project commands; PostgreSQL only via scripts/test-pg/local-pg-test.sh with class-exact expected count and zero skipped. Count new facts from source, preserve strict TRX evidence, and label results LOCAL EVIDENCE. The Cloud lead owns the registry and cloud/hosted validation. Do not claim real PG if the test uses a fake, do not claim native/production validation. No skipped or weakened tests, no placeholders to inflate completion. Commit through existing mechanism, checkpoint/delivery unchanged. Record blockers once with N-n IDs, continue other eligible tasks. Mark phases BLOCKED-PARTIAL or BLOCKED when appropriate; ALL_TASKS_COMPLETE only for actually completed admitted work according to the existing verifier, WAITING_DEPENDENCIES only when every remaining admitted task is externally blocked.
-
-## 5. Ownership and next groups
-
-Cloud retains migrations 0076-0087, system 0049-0055 and subsequent schemas, protected changes, actual posting, production registration, DI/API wiring outside scope, security/accounting reviews, integration, activation and merge. CLOUD-OPS-1 #824 remains Cloud-only (update, operations and installer integration). The remainder of LB-MASTER is issue #823, with the 143-task inventory and previously prepared LW-BATCH1 milestones as sources; those broader tasks are not admitted by this seven-phase package. No duplicate planning and no runtime changes. After this group, use an already supported scope for the next group, or keep incompatible tasks with the lead/Codex if the owner elects to maintain the fixed runtime. At final pin the lead records the exact active path reservation and checks current active worktrees; the owner's queue reservation alone is not that stamp.
-
-## 6. Reservation and handoff
-
-Owner allocation: #823; reallocation: #824. Prepared by ChatGPT while Batch 2 runs. Exact path reservation is proposed for this candidate only; the lead must confirm no active overlap and final base before admission. Preserve Batch 2 until delivered. This file authorizes no migration, posting, production activation, protected modification, merge, or execution on an unreviewed base.
-
-### Lead reservation confirmation (Claude Cloud lead, 2026-12-15)
-The Claude Cloud lead confirms this reservation. The exact path reservation is the `scope` of `docs/local-worker/next/LB-NEXT-ADMISSION.json` (86 entries: 85 exact `.cs` paths plus `docs/evidence/lb-next/**`; 16 existing-file edits are listed in `edit_existing`). Verified at the launch base: no new-file path exists, every `edit_existing` file exists, and no active Cloud branch (CLOUD-OPS-1 #824, CLOUD-NIGHT-FIN/DATA #825, the migration workstream) changes any scope path. Launch base: Local Batch 2 delivered head `f4b4fb59`, the Cloud integration head, and the Batch 1 review corrections `68a4c4ea`. Independent reviews of the Batch 2 delivery and of the Batch 1 corrections are in progress; Cloud returns findings, and Local receives a correction only for a path inside this scope. Everything else is Cloud's. Batch 1 and Batch 2 evidence are archived at `docs/evidence/lb-next-b1/` and `docs/evidence/lb-next-b2/`. SQL-dependent tasks stay blocked until the authorized schema is installed; candidate SQL and unauthorized protected changes present on the integration line are NOT approved by this admission. This file authorizes no migration, posting, production activation, protected modification, or merge.
+The lead places these EXACT paths in the final base commit (a documents-only commit on top of the reviewed code; the final pre-flight checks that each exists and that no scope path is touched). Read them from the workspace only:
+- `docs/review-records/lb-master-01-local-delivery-review-2026-12-16.md`, `docs/review-records/lb-master-01-phaseA-delta-review-2026-12-16.md`, `docs/review-records/lb-master-01-phaseB-delta-review-2026-12-16.md`
+- `docs/evidence/lbm-m1c2/patches/A6-sales-return-unknown-cumulative-null.patch` (sha256 `98779131f34ee27f23989c1aa106364e6ca43f72663c7c9a36366ca58f2b4fd2`; already applied on the base for the two Local-owned files: verify and extend, per A6)
+- `docs/evidence/lbm-m1c2/patches/F6-atomic-disabled-import.patch` (sha256 `c93aa3a37039cf45a8378dacc2366a543f1d90642c7648a35804b3fbcfb7ff9b`) and `docs/evidence/lbm-m1c2/patches/F11-recurring-alert-dedup-bounded.patch` (sha256 `0843cd2a5785dfd289ea132107e9ef140b44862c1eb2e77cb9421b0f819ae644`); verify the hashes before applying; if a patch no longer applies to the base, redo the change by hand from the patch text
+- `docs/evidence/lbm-n2n3/SPEC-atomic-replace-sql.md` (PostgreSQL facts 1-7)
+- `docs/local-worker/master-02/LB-MASTER-02-ASSIGNMENT.md` (slice texts of M2-RES-01, M2-RES-03, M2-FXS-03 are carried in section 4 above; this file is history only)
+If any listed path is missing in the workspace, write ONE NEEDS row and continue with the items that do not need it; never fetch.
