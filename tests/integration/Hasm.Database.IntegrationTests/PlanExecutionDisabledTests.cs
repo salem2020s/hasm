@@ -62,9 +62,12 @@ public class PlanExecutionDisabledTests : JournalTestBase
         Assert.Null(provider.GetService(typeof(CompensationPlanApprovalService)));
         // and nothing registered in the container is a plan, epoch or execution type
         var registered = provider.GetRequiredService<IServiceProviderIsService>();
-        foreach (var type in typeof(CompensationPlanService).Assembly.GetTypes().Where(t => PlanTypeName.IsMatch(t.Name) && t.DeclaringType != typeof(CompanySchema) && !t.IsAbstract))
+        foreach (var type in typeof(CompensationPlanService).Assembly.GetTypes().Where(t => ContainerTypeName.IsMatch(t.Name) && t.DeclaringType != typeof(CompanySchema) && !t.IsAbstract))
             Assert.False(registered.IsService(type), type.FullName);
     }
+
+    // 3.8D review L-3: the CONTAINER pin also covers the compensation journal types (the real writer may be registered only in slice E5, which then changes this pin deliberately; today nothing is registered)
+    private static readonly Regex ContainerTypeName = new(@"Execut(or|ion)|CompensationPlan|CompensationJournal|Epoch|Replay(Executor|Writer)", RegexOptions.CultureInvariant);
 
     private static readonly Regex PlanTypeName = new(@"Execut(or|ion)|CompensationPlan|Epoch|Replay(Executor|Writer)", RegexOptions.CultureInvariant);
 
