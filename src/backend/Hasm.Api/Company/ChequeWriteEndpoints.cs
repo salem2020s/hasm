@@ -28,7 +28,7 @@ public static class ChequeWriteSetup
 /// <summary>
 /// POST /api/v1/company/cheques and POST /api/v1/company/cheques/{id}/transitions over <see cref="AuthorizedChequeService"/> (<c>company.cheques.register</c> ordinary, <c>company.cheques.transition</c> privileged, BRANCH scope; no new code).
 /// Order: 401, 409 company_not_selected, then the service guard (403 forbidden when the code is held nowhere; 404 <c>branch_not_found</c> / <c>cheque_not_found</c> when the branch is not covered, so existence never leaks; 501 <c>cheque_writes_not_enabled</c> while the gate is closed),
-/// and only then the register rules (400 / 409 / 412 / 428). The company comes only from the session. An unparseable body field is passed on as missing and judged by the service AFTER the guard. A refused write changes nothing; nothing is posted.
+/// and only then the register rules (400 / 409 / 412 / 428). NOTE (review L-1): the only 400s answered BEFORE the service guard are purely syntactic (null body, malformed id, malformed or missing If-Match); they read no company data and name no resource, so they leak nothing (same pattern as AllocationEndpoints); every 400 that depends on the cheque or the branch comes after the guard. The company comes only from the session. An unparseable body field is passed on as missing and judged by the service AFTER the guard. A refused write changes nothing; nothing is posted.
 /// </summary>
 public static class ChequeWriteEndpoints
 {

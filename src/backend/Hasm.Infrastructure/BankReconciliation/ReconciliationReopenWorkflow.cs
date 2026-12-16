@@ -65,7 +65,7 @@ public interface IReconciliationReopenPort
     bool TryTransition(Guid requestId, ReopenRequestStatus expected, ReopenRequest updated);
     /// <summary>
     /// ATOMIC execution (FIN-14): in ONE transaction compare-and-set the request Approved to Executed AND create the successor session (seeded with the closed session's active matches as proposals only), linking both; returns the successor id.
-    /// Null means another actor won the race or the request is no longer Approved: NOTHING was created (a lost race must never leave an orphan successor). The closed session row is never updated.
+    /// Null means another actor won the race, the request is no longer Approved, OR the session already has an Executed request (the contract is per SESSION, not only per request: a closed session is superseded once, so the durable implementation must also refuse then, e.g. a unique constraint on the executed session; the pre-check HasExecutedRequest is not atomic): NOTHING was created (a lost race must never leave an orphan successor). The closed session row is never updated.
     /// </summary>
     Guid? TryExecute(Guid requestId, Guid closedSessionId);
     void Append(ReconciliationAuditEntry e);

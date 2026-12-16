@@ -48,3 +48,9 @@ PG facts written, compile OK, NOT RUN (lead via cloud-validate.sh): Hasm.Databas
 - One pin had to change with the lead-ordered wiring: CreditLimitEvaluatorTests "the check is wired nowhere" now allows exactly FinanceCompositionSetup.cs and asserts WarnOnly + NullCreditLimitWarningSink + no Refuse there (any other wiring still fails; renamed ..._wired_only_in_the_warn_only_finance_composition).
 - Mutation checks: composing an OPEN cheque gate (FixedChequeWriteGate(true)) fails FinanceWiringTests (1 failed), restored; Reopen Execute superseded guard removed fails 1 fact, restored.
 - Blocked items unchanged: FIN-05 (OA-23 / dated allocation), FIN-07 (T-AR-005 P11), FIN-08 (posting gate), FIN-09 (0083/0084 authorization).
+
+### Activation and handover notes (review fin-2, L-2)
+- ACTIVATION: setting the configuration key `Reconciliation:StatementSourceDirectory` (absolute directory) opens the live statement import (the reconciliation codes are registered); without it the import is unconditionally 501. It is operator-controlled and must be listed in the owner-facing activation handover.
+- Failure mode: a relative/invalid value, a path that is an existing file, or an existing directory the process cannot list now fails CLOSED at composition (NoStatementSourceStore, 501, nothing written). Before the fix an IOException/UnauthorizedAccessException was not caught at composition. A directory that lists fine but fails on first write still surfaces as an error at first use (nothing is retained).
+- L-1: the 400s that precede the 403 in ChequeWriteEndpoints are syntax-only (null body, malformed id or If-Match) and leak nothing; documented in the endpoint comment.
+- L-3: the durable port contract of TryExecute is per session (also refuses when the session already has an Executed request); in-memory ports pinned by a test.

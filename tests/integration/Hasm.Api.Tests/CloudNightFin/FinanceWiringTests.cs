@@ -96,10 +96,17 @@ public class FinanceWiringTests(WebApplicationFactory<Program> baseFactory) : IC
     }
 
     [Fact]
-    public void The_credit_limit_check_is_the_warn_only_enforcement_and_never_refuses()
+    public async Task The_credit_limit_check_is_the_warn_only_enforcement_and_never_refuses()
     {
         var sp = factory.Services;
-        Assert.IsType<ReceivableCreditLimitCheck>(sp.GetRequiredService<ICreditLimitCheck>());
+        var check = Assert.IsType<ReceivableCreditLimitCheck>(sp.GetRequiredService<ICreditLimitCheck>());
+        // BEHAVIOURAL pin (review M-1): limit 1 against a gross total of 100 with no receivable types registered (empty exposure, no database connection) is an EXCEEDED decision; under WarnOnly the outcome is NotEvaluated
+        // and nothing throws, under the Refuse policy the very same call throws CreditLimitExceededException (so a mutation of the production composition to Refuse fails this fact).
+        var request = new CreditLimitRequest(Guid.NewGuid(), "sales_invoice", Guid.NewGuid(), Guid.NewGuid(), Hasm.Infrastructure.Parties.PartyPaymentMode.Credit, 1m, 100m, "JOD", "JOD", 1m);
+        Assert.Equal(CreditLimitOutcome.NotEvaluated, await check.DecideAsync(Guid.NewGuid(), request, CancellationToken.None));
+        // the detector itself is live: a Refuse policy over the same exposure source is refused for this request
+        var refusing = new ReceivableCreditLimitCheck(new OpenItemExposureSource(sp.GetRequiredService<OpenItemReader>(), sp.GetRequiredService<IReceivableDocumentTypes>().Receivable.ToArray()), NullCreditLimitWarningSink.Instance, CreditLimitPolicy.Refuse);
+        await Assert.ThrowsAsync<CreditLimitExceededException>(() => refusing.DecideAsync(Guid.NewGuid(), request, CancellationToken.None));
         Assert.NotNull(sp.GetRequiredService<OpenItemsExportService>());
         // the Refuse policy is never composed by the product (Q-R6 default: record and warn): the registration names only the WarnOnly policy
         var text = File.ReadAllText(Path.Combine(Repo(), "src", "backend", "Hasm.Api", "Company", "FinanceCompositionSetup.cs"));
@@ -131,6 +138,21 @@ public class FinanceWiringTests(WebApplicationFactory<Program> baseFactory) : IC
         using var bad = Host(baseFactory, "relative/path");
         Assert.IsType<NoStatementSourceStore>(bad.Services.GetRequiredService<IStatementSourceStore>());
         Assert.Null(bad.Services.GetRequiredService<FinanceCompositionSetup.StatementSourceComposition>().Pipeline);
+    }
+
+    [Fact]
+    public void A_configured_path_that_is_an_existing_file_fails_closed_at_composition_and_writes_nothing()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "hasm-stmt-file-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(file, "x");
+        try
+        {
+            using var host = Host(baseFactory, file);
+            Assert.IsType<NoStatementSourceStore>(host.Services.GetRequiredService<IStatementSourceStore>());
+            Assert.Null(host.Services.GetRequiredService<FinanceCompositionSetup.StatementSourceComposition>().Pipeline);
+            Assert.Equal("x", File.ReadAllText(file));
+        }
+        finally { File.Delete(file); }
     }
 
     private static string Repo()

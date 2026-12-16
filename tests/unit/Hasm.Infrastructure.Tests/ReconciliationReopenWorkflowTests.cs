@@ -30,6 +30,7 @@ public class ReconciliationReopenWorkflowTests
         {
             if (FailNextExecute) { FailNextExecute = false; return null; }
             if (!Rs.TryGetValue(requestId, out var c) || c.Status != ReopenRequestStatus.Approved) return null;
+            if (HasExecutedRequest(sessionId)) return null;   // port contract (review L-3): per SESSION, a closed session is superseded once
             Successors++; var s = Guid.NewGuid(); Rs[requestId] = c with { Status = ReopenRequestStatus.Executed, SuccessorSessionId = s }; return s;
         }
         public void Append(ReconciliationAuditEntry e) => Log.Add(e);
@@ -41,6 +42,17 @@ public class ReconciliationReopenWorkflowTests
 
     private static readonly DateTimeOffset T0 = new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
     private static ReconciliationReopenWorkflow Wf(Port p, bool gate = true) => new(p, p, () => p.Now, gate);
+
+    [Fact] public void TryExecute_also_refuses_a_session_that_already_has_an_executed_request()
+    {
+        var p = new Port(); var session = Guid.NewGuid();
+        var executed = new ReopenRequest(Guid.NewGuid(), session, "h", Guid.NewGuid(), "r", T0, T0.AddDays(1), ReopenRequestStatus.Executed, SuccessorSessionId: Guid.NewGuid());
+        var approved = executed with { Id = Guid.NewGuid(), Status = ReopenRequestStatus.Approved, SuccessorSessionId = null };
+        p.Rs[executed.Id] = executed; p.Rs[approved.Id] = approved;
+        Assert.Null(p.TryExecute(approved.Id, session));
+        Assert.Equal(0, p.Successors);
+        Assert.Equal(ReopenRequestStatus.Approved, p.Rs[approved.Id].Status);
+    }
 
     [Fact] public void Seal_is_deterministic_and_order_independent()
     {

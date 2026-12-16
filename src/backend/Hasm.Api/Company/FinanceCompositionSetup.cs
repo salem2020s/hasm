@@ -60,7 +60,13 @@ public static class FinanceCompositionSetup
     private static EncryptedStatementSourceStore? Build(string? directory, IServiceProvider sp)
     {
         if (string.IsNullOrWhiteSpace(directory)) return null;
-        try { return new EncryptedStatementSourceStore(directory, sp.GetRequiredService<EnvelopeEncryptor>(), sp.GetRequiredService<EncryptionOptions>()); }
-        catch (Exception ex) when (ex is StatementSourceException or ArgumentException or InvalidOperationException) { return null; }   // unusable configuration: fail closed (no store, 501)
+        try
+        {
+            // read-only probe (review L-2): a path that is an existing FILE, or an existing directory the process cannot list, fails closed here instead of as a 500 at first use; nothing is created or written
+            if (File.Exists(directory)) return null;
+            if (Directory.Exists(directory)) _ = Directory.EnumerateFileSystemEntries(directory).FirstOrDefault();
+            return new EncryptedStatementSourceStore(directory, sp.GetRequiredService<EnvelopeEncryptor>(), sp.GetRequiredService<EncryptionOptions>());
+        }
+        catch (Exception ex) when (ex is StatementSourceException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException) { return null; }   // unusable configuration: fail closed (no store, 501)
     }
 }
