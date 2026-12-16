@@ -65,7 +65,7 @@ internal static class GuardScan
             {
                 var e = c.I; while (e < t.Length && t[e] != '\n') e++;
                 c.Directives.Add(t[c.I..e].TrimEnd('\r'));
-                for (var k = c.I; k < e; k++) c.Emit(t[k], true, bare: false);
+                c.Emit(' ', false);                                      // N-6 (M-24): the directive TEXT never reaches the scanned code (it stays in Directives); both branches of #if/#else remain code, and tokens on either side become adjacent
                 c.I = e; continue;
             }
             if (ch == '\'')

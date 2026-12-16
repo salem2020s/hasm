@@ -602,24 +602,49 @@ public class EngineCallerEnumerationTests
         return res;
     }
 
-    private static readonly Regex BuildInfluencingFile = new(@"^(Directory\..*|.*\.(props|targets|rsp|user|proj|projitems|globalconfig)|.*\.csproj\..*)$", RegexOptions.IgnoreCase);
+    /// <summary>Classification of a file name for the MSBuild check: a reviewed <c>project</c> file, a file that must not exist at all (<c>refuse</c>: props, targets, response files, Directory.* files), a <c>scan</c> file whose CONTENT is checked (<c>*.csproj.*</c> such as the VS <c>.csproj.user</c>), or <c>ignore</c> (IDE settings that MSBuild never reads, e.g. Rider <c>*.DotSettings.user</c>).</summary>
+    internal static string ClassifyBuildFile(string name)
+    {
+        if (name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)) return "project";
+        if (Regex.IsMatch(name, @"^Directory\.(Build|Solution|Packages)\..*$", RegexOptions.IgnoreCase) || Regex.IsMatch(name, @"\.(props|targets|rsp|proj|projitems|globalconfig)$", RegexOptions.IgnoreCase)) return "refuse";
+        if (Regex.IsMatch(name, @"\.csproj\..+$", RegexOptions.IgnoreCase)) return "scan";
+        return "ignore";
+    }
+
+    /// <summary>The generated project-level files of a restore (<c>obj/*.csproj.*.props</c>, <c>*.nuget.g.props</c>, <c>*.g.targets</c>) are auto-imported: their content may not add a Using item, an Alias or a Compile item (their package Imports are not followed, see the report).</summary>
+    internal static IReadOnlyList<string> GeneratedMsbuildProblems(string msbuild) => MsbuildProblems(msbuild).Where(x => x is "Using item" or "Alias" or "Compile item").ToList();
 
     /// <summary>
-    /// N-6 (review L-16): the backend contains exactly the three reviewed project files and no other build-influencing file (props, targets, response files, .user files, Directory.Build.* and friends, here and in every folder above up to the repository root);
-    /// the reviewed project files contain no Using item, no Alias text, no Compile item, no Import and no output or default-glob property, so no alias or global using can come from MSBuild (child-element, item-indirection and .user forms included).
+    /// N-6 (review L-16, L-20, L-21): the backend contains exactly the three reviewed project files and no other props, targets, response, projitems or globalconfig file, and no Directory.Build/Solution/Packages file in the backend or in any folder up to the filesystem root;
+    /// the reviewed project files contain no Using item, Alias text, Compile item, Import or output/default-glob property; any <c>*.csproj.*</c> file (the VS <c>.csproj.user</c>) is content-scanned the same way; the generated <c>obj</c> props/targets of each project may not add a Using, Alias or Compile.
     /// </summary>
     [Fact]
     public void No_msbuild_using_alias_item_exists_in_any_backend_project_props_or_targets_file()
     {
-        var backend = Backend(); var all = new List<string>();
+        var backend = Backend(); var projects = new List<string>(); var refused = new List<string>(); var scanned = new List<string>();
         foreach (var f in Directory.EnumerateFiles(backend, "*", SearchOption.AllDirectories).Where(f => !IsProjectBuildOutput(backend, f)))
-            if (BuildInfluencingFile.IsMatch(Path.GetFileName(f)) || f.EndsWith(".csproj", StringComparison.Ordinal)) all.Add(Path.GetRelativePath(backend, f).Replace('\\', '/'));
-        var repoRoot = Directory.GetParent(backend)!.Parent!.FullName;
-        for (var d = new DirectoryInfo(backend); d is not null && d.FullName.Length >= repoRoot.Length; d = d.Parent)
-            foreach (var f in Directory.EnumerateFiles(d.FullName, "*", SearchOption.TopDirectoryOnly))
-                if (BuildInfluencingFile.IsMatch(Path.GetFileName(f)) && !f.EndsWith(".csproj", StringComparison.Ordinal)) all.Add("^" + Path.GetRelativePath(repoRoot, f).Replace('\\', '/'));
-        Assert.Equal(["Hasm.Admin/Hasm.Admin.csproj", "Hasm.Api/Hasm.Api.csproj", "Hasm.Infrastructure/Hasm.Infrastructure.csproj"], all.Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray());
-        foreach (var f in all.Where(x => !x.StartsWith('^'))) Assert.True(MsbuildProblems(File.ReadAllText(Path.Combine(backend, f))).Count == 0, f + ": " + string.Join(",", MsbuildProblems(File.ReadAllText(Path.Combine(backend, f)))));
+        {
+            var rel = Path.GetRelativePath(backend, f).Replace('\\', '/');
+            switch (ClassifyBuildFile(Path.GetFileName(f))) { case "project": projects.Add(rel); break; case "refuse": refused.Add(rel); break; case "scan": scanned.Add(rel); break; }
+        }
+        for (var d = new DirectoryInfo(backend); d is not null; d = d.Parent)
+            foreach (var f in Directory.EnumerateFiles(d.FullName, "Directory.*", SearchOption.TopDirectoryOnly))
+                if (Regex.IsMatch(Path.GetFileName(f), @"^Directory\.(Build|Solution|Packages)\..*$", RegexOptions.IgnoreCase)) refused.Add("^" + f);
+        Assert.Empty(refused);
+        Assert.Equal(["Hasm.Admin/Hasm.Admin.csproj", "Hasm.Api/Hasm.Api.csproj", "Hasm.Infrastructure/Hasm.Infrastructure.csproj"], projects.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        foreach (var f in projects.Concat(scanned)) { var pr = MsbuildProblems(File.ReadAllText(Path.Combine(backend, f))); Assert.True(pr.Count == 0, f + ": " + string.Join(",", pr)); }
+        foreach (var proj in new[] { "Hasm.Admin", "Hasm.Api", "Hasm.Infrastructure" })
+        {
+            var obj = Path.Combine(backend, proj, "obj"); if (!Directory.Exists(obj)) continue;
+            foreach (var f in Directory.EnumerateFiles(obj, "*", SearchOption.TopDirectoryOnly).Where(f => Regex.IsMatch(Path.GetFileName(f), @"\.(props|targets)$", RegexOptions.IgnoreCase)))
+            { var pr = GeneratedMsbuildProblems(File.ReadAllText(f)); Assert.True(pr.Count == 0, f + ": " + string.Join(",", pr)); }
+        }
+        Assert.Equal(["ignore", "scan", "refuse", "refuse", "refuse", "project", "scan", "ignore", "refuse"], new[] { "Hasm.slnx.DotSettings.user", "Hasm.Api.csproj.user", "Directory.Build.props", "Zz.targets", "Directory.Packages.props", "Hasm.Api.csproj", "Hasm.Infrastructure.csproj.user", "Program.cs", "Directory.Build.rsp" }.Select(ClassifyBuildFile).ToArray());
+        Assert.NotEmpty(MsbuildProblems("<Project><ItemGroup><Using Include=\"A.B\"><Alias>CIR</Alias></Using></ItemGroup></Project>"));   // a malicious .csproj.user fails the content scan
+        Assert.Empty(MsbuildProblems("<Project><PropertyGroup><ProjectView>ProjectFiles</ProjectView></PropertyGroup></Project>"));          // a benign VS .csproj.user passes
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><ItemGroup><Compile Include=\"x.cs\" /></ItemGroup></Project>"));
+        Assert.NotEmpty(GeneratedMsbuildProblems("<Project><ItemGroup><Using Include=\"A.B\" Alias=\"X\" /></ItemGroup></Project>"));
+        Assert.Empty(GeneratedMsbuildProblems("<Project><Import Project=\"$(NuGetPackageRoot)x/build/x.props\" /><PropertyGroup><RestoreSuccess>True</RestoreSuccess></PropertyGroup></Project>"));
         Assert.True(HasUsingAliasItem("<ItemGroup><Using Include=\"A.B\" Alias=\"SqlReservedStockReader\" /></ItemGroup>"));
         Assert.True(HasUsingAliasItem("<Using Alias=\"X\" Include=\"A.B\"/>"));
         Assert.True(HasUsingAliasItem("<using\n  Include=\"A.B\"\n  alias = \"X\" />"));
@@ -627,9 +652,6 @@ public class EngineCallerEnumerationTests
         foreach (var form in new[] { "<ItemGroup><Using Include=\"A.B\"><Alias>CIR</Alias></Using></ItemGroup>", "<ItemGroup><X Include=\"A.B\" Alias=\"CTR\"/><Using Include=\"@(X)\"/></ItemGroup>", "<ItemGroup><Using Include=\"System.Linq\" /></ItemGroup>", "<ItemGroup><Compile Include=\"..\\Other\\Zz.cs\" /></ItemGroup>", "<Import Project=\"..\\x.props\" />", "<PropertyGroup><BaseOutputPath>Inventory\\bin</BaseOutputPath></PropertyGroup>", "<PropertyGroup><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>" })
             Assert.NotEmpty(MsbuildProblems(form));
         Assert.Empty(MsbuildProblems("<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><EmbeddedResource Include=\"X\\*.sql\" /><InternalsVisibleTo Include=\"T\" /><PackageReference Include=\"Npgsql\" Version=\"1\" /></ItemGroup></Project>"));
-        foreach (var name in new[] { "Hasm.Infrastructure.csproj.user", "Directory.Build.props", "Directory.Build.rsp", "Directory.Build.targets", "Zz.targets", "Zz.props", "Directory.Packages.props", "Directory.Build.rsp", "Foo.rsp" })
-            Assert.True(BuildInfluencingFile.IsMatch(name), name);
-        Assert.False(BuildInfluencingFile.IsMatch("Program.cs"));
         // L-18
         var be = "/r/src/backend";
         Assert.True(IsProjectBuildOutput(be, be + "/Hasm.Infrastructure/obj/x.cs")); Assert.True(IsProjectBuildOutput(be, be + "/Hasm.Infrastructure/bin/Debug/x.cs"));
@@ -654,6 +676,50 @@ public class EngineCallerEnumerationTests
         Assert.Equal(1, TypeDeclarations("internal partial class InventoryCostingService(int x) { }", "InventoryCostingService"));
         Assert.Equal(1, TypeDeclarations("class Outer { partial class InventoryCostingService { } }", "InventoryCostingService"));
         Assert.Equal(1, TypeDeclarations("partial class \\u0049nventoryCostingService { }", "InventoryCostingService"));
+    }
+
+    /// <summary>N-6 (review M-23): the exact number of the opt-in parameter tokens per file. Any lambda or local-function parameter, local or second declaration named like the opt-in adds tokens and changes the count (the pinned lock-helper argument TEXT alone cannot tell which variable it names).</summary>
+    internal static readonly Dictionary<string, int> PinnedOptInTokenCounts = new(StringComparer.Ordinal)
+    {
+        ["Hasm.Infrastructure/Inventory/NegativeStock.cs"] = 2, ["Hasm.Infrastructure/Inventory/StockPosting.Negative.cs"] = 4, ["Hasm.Infrastructure/Costing/InventoryCostingService.cs"] = 7,
+    };
+
+    internal static int OptInTokens(string source) => Regex.Matches(GuardScan.CodeOnly(source), @"\b(trackedAccepted|trackedItemsAccepted)\b").Count;
+
+    [Fact]
+    public void The_opt_in_parameter_tokens_appear_exactly_as_often_as_reviewed_so_no_lambda_or_local_shadows_them()
+    {
+        var backend = Backend();
+        foreach (var f in Sources(backend))
+        {
+            var rel = Path.GetRelativePath(backend, f).Replace('\\', '/');
+            Assert.Equal(PinnedOptInTokenCounts.GetValueOrDefault(rel), OptInTokens(File.ReadAllText(f)));
+        }
+        var negative = File.ReadAllText(Path.Combine(backend, "Hasm.Infrastructure/Inventory/NegativeStock.cs"));
+        const string call = "costing.LockPositionsInWorkAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct, trackedAccepted)";
+        Assert.Contains(call, negative);
+        var lambda = negative.Replace(call, "((Func<bool, Task<IReadOnlyDictionary<(Guid ItemId, Guid WarehouseId), LockedPosition>>>)(trackedAccepted => costing.LockPositionsInWorkAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct, trackedAccepted)))(true)");
+        Assert.NotEqual(negative, lambda);
+        Assert.NotEqual(2, OptInTokens(lambda));                                                                  // the shadowing lambda adds tokens
+        Assert.Equal(["Inventory/NegativeStock.cs|4|trackedAccepted"], LockHelperSites("Inventory/NegativeStock.cs", lambda));   // the TEXT pin alone stays green: the token count is what catches it
+        Assert.Equal(2, OptInTokens("Func<bool,int> f = (trackedItemsAccepted) => trackedItemsAccepted ? 1 : 0;"));
+        Assert.Equal(1, OptInTokens("void M(){ void local(bool trackedAccepted) { } }"));
+        Assert.Equal(2, OptInTokens("void M(){ var trackedItemsAccepted = true; M2(trackedItemsAccepted); }"));
+    }
+
+    /// <summary>N-6 (review M-24): no backend source contains a preprocessor directive; the lexer also keeps directive text out of the scanned code, so token-sequence scans see adjacent tokens across a directive line.</summary>
+    [Fact]
+    public void No_backend_source_contains_a_preprocessor_directive_and_directive_lines_never_split_a_declaration_scan()
+    {
+        foreach (var f in Sources(Backend())) Assert.Empty(GuardScan.Lex(File.ReadAllText(f)).Directives);
+        Assert.Equal(1, TypeDeclarations("public sealed partial class\n#pragma warning disable CS0168\nInventoryCostingService { }", "InventoryCostingService"));
+        Assert.Equal(1, TypeDeclarations("public sealed partial class\n#nullable enable\n  InventoryCostingService { }", "InventoryCostingService"));
+        Assert.Equal(1, TypeDeclarations("public sealed partial class /* c */ InventoryCostingService { }", "InventoryCostingService"));
+        Assert.Equal(1, TypeDeclarations("public sealed partial // c\n class InventoryCostingService { }", "InventoryCostingService"));
+        Assert.Equal(2, TypeDeclarations("#if X\nclass InventoryCostingService { }\n#else\nclass InventoryCostingService { }\n#endif", "InventoryCostingService"));
+        Assert.Equal(1, TypeDeclarations("public static class\n#line 5\nSqlReservedStockReader { }", "SqlReservedStockReader"));
+        Assert.Equal(1, TypeDeclarations("public static class\n#pragma warning disable CS0168\n@SqlReservedStockReader { }", "SqlReservedStockReader"));
+        Assert.Contains("#pragma warning disable CS0168", GuardScan.Lex("class\n#pragma warning disable CS0168\nX { }").Directives);
     }
 
     internal static readonly string[] PinnedAliases = ["SIC", "R", "PO", "NG", "CD", "CL", "RV"];
