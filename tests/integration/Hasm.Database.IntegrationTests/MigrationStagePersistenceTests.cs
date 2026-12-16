@@ -51,7 +51,7 @@ public class MigrationStagePersistenceTests : B6TestBase
     {
         await PrepareB6(); var (id, _) = await StageIn(3);
         Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.StageId}='{id}'"));
-        foreach (var stmt in new[] { $"UPDATE {Ev.Table} SET {Ev.Note}='x'", $"DELETE FROM {Ev.Table}", $"TRUNCATE {Ev.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+        foreach (var stmt in new[] { $"UPDATE {Ev.Table} SET {Ev.Note}='x'", $"DELETE FROM {Ev.Table}", $"TRUNCATE {Ev.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
     }
 
     [PostgresFact] public async Task A_stage_change_needs_its_event_an_event_needs_its_stage_change_and_several_transitions_of_one_stage_may_share_a_transaction()
@@ -138,7 +138,8 @@ public class MigrationStagePersistenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Event(a, 4, 6, 3, 7, P), Upd(a, 4, $"{St.State}=7")));
         Assert.Contains("opening_data_immutable", M(await FailMessage(RC, Upd(a, 5, $"{St.CutoverDate}=DATE '2027-01-01'"))));
         Assert.Contains("never deleted", M(await FailMessage(RC, $"DELETE FROM {St.Table}")));
-        await AssertTruncateRefused($"{St.Table}, {Ev.Table}");                                                                                 // named together: the event table references the stage table (a lone TRUNCATE fails on the foreign key before any trigger)
+        await AssertTruncateRefused(St.Table, "migration stages are never deleted");                                       // CASCADE reaches the guards past the foreign keys; the stage table is first in the list, so ITS trigger (not the event table's) must answer
+        await AssertTruncateRefused(Ev.Table, "migration stage events are append-only");
     }
 
     [PostgresFact] public async Task Withdraw_clears_the_approval_keeps_the_withdrawn_hash_in_the_log_and_cancel_is_limited_to_the_preparer_and_the_approver()
@@ -197,7 +198,8 @@ public class MigrationStagePersistenceTests : B6TestBase
         Assert.Null(await FailMessage(RC, Decide(r1)));
         Assert.Contains("never changes", M(await FailMessage(RC, $"UPDATE {Rq.Table} SET {Rq.DecisionNote}='x' WHERE {Rq.Id}='{r1}'")));
         Assert.Contains("never deleted", M(await FailMessage(RC, $"DELETE FROM {Rq.Table}")));
-        await AssertTruncateRefused($"{Rq.Table}, {Vr.Table}");
+        await AssertTruncateRefused(Rq.Table, "duty profile requests are never deleted");
+        await AssertTruncateRefused(Vr.Table, "duty profile versions are append-only");
     }
 
     [PostgresFact] public async Task An_origin_one_version_needs_its_approved_request_copies_both_actors_from_it_and_is_append_only()
@@ -209,7 +211,7 @@ public class MigrationStagePersistenceTests : B6TestBase
         Assert.Equal(P, await Sql<Guid>($"SELECT {Vr.RequestedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
         Assert.Equal(A, await Sql<Guid>($"SELECT {Vr.DecidedBy} FROM {Vr.Table} WHERE {Vr.SeqNo}=1"));
         Assert.NotNull(await FailMessage(RC, Ver(2, 2, 1, r)));                                                                                 // one version per request
-        foreach (var stmt in new[] { $"UPDATE {Vr.Table} SET {Vr.Profile}=1", $"DELETE FROM {Vr.Table}", $"TRUNCATE {Vr.Table}" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
+        foreach (var stmt in new[] { $"UPDATE {Vr.Table} SET {Vr.Profile}=1", $"DELETE FROM {Vr.Table}", $"TRUNCATE {Vr.Table} CASCADE" }) Assert.Contains("append-only", M(await FailMessage(RC, stmt)));
     }
 
     [PostgresFact] public async Task Origin_two_is_refused_for_every_profile_and_with_or_without_a_request_and_origin_one_without_a_request_is_refused()
@@ -329,11 +331,12 @@ public class MigrationStagePersistenceTests : B6TestBase
         foreach (var t in new[] { St.Table, Ev.Table, Rq.Table, Vr.Table }) { Assert.NotNull(await TryRt(rt, $"DELETE FROM {t}")); Assert.NotNull(await TryRt(rt, $"TRUNCATE {t}")); }
     }
 
-    private async Task AssertTruncateRefused(string tables)
+    /// <summary>TRUNCATE ... CASCADE of ONE table: PostgreSQL's foreign-key check is passed and the BEFORE TRUNCATE triggers fire in list order (the named table first, then the cascaded ones), so the table-specific message proves that table's own trigger exists.</summary>
+    private async Task AssertTruncateRefused(string table, string tableSpecificMessage)
     {
-        var m = M(await FailMessage(RC, $"TRUNCATE {tables}"));
-        Assert.DoesNotContain("foreign key", m);                                                                                                  // the trigger path is really reached
-        Assert.True(m.Contains("never deleted") || m.Contains("append-only"), m);
+        var m = M(await FailMessage(RC, $"TRUNCATE {table} CASCADE"));
+        Assert.DoesNotContain("foreign key", m);
+        Assert.Contains(tableSpecificMessage, m);
     }
     /// <summary>Waits until some session waits for an advisory lock (no fixed delay).</summary>
     private async Task WaitForAdvisoryWait()
