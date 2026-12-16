@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Hasm.Infrastructure.Recurring.Alerts;
 using Hasm.Infrastructure.Recurring.Cycle;
 using Hasm.Infrastructure.Recurring.Policy;
@@ -117,24 +116,64 @@ public interface IRecurringAlertSink
 }
 
 /// <summary>
-/// M-REC-06: observer that turns engine events into <see cref="RecurringAlert"/>s with the existing builder. One alert per (template, cycle, kind) however often the event repeats; the event detail
-/// (a failure reason) is deliberately dropped, so no exception text or secret can reach an alert. Never throws.
-/// F11 LIMIT (open): the suppression set is PROCESS-LOCAL. It is not durable deduplication: after a restart (or in a second process) the same cycle event is published again, and the set grows with the number of distinct
-/// (template, cycle, kind) keys seen by the process. Keys are never evicted, because eviction would let a duplicate alert through; the durable fix is deduplication at the notification sink by the stable
-/// <see cref="RecurringAlert.DedupKey"/>, which needs an authorized durable notification sink (none exists in the admitted scope: Cloud request, see docs/evidence/lb-next/n1/PROGRESS.md).
+/// Bounded, process-local, thread-safe "already published" set with first-in-first-out eviction. INTERIM FLOOD GUARD ONLY (owner decision D-673): it is lost on restart and an evicted key may alert again; it is NOT a durable
+/// once-per-key claim, there is NO table and NO claim of durable delivery. The durable direction is a derived Inbox projection (Cloud/Codex, N-10a). Eviction rule: only the OLDEST key is dropped when the set is full, so a key is
+/// never suppressed because of a DIFFERENT key; the worst case is that an old evicted key may alert once more. Memory is O(capacity).
 /// </summary>
-public sealed class RecurringAlertObserver(IRecurringAlertSink sink) : IRecurringRunObserver
+public sealed class BoundedDedupSet(int capacity = BoundedDedupSet.DefaultCapacity)
 {
-    private readonly ConcurrentDictionary<string, byte> _published = new();
+    public const int DefaultCapacity = 10_000;
+    private readonly object _gate = new();
+    private readonly Dictionary<string, LinkedListNode<string>> _nodes = [];
+    private readonly LinkedList<string> _order = new();
+    private readonly int _capacity = capacity > 0 ? capacity : throw new ArgumentOutOfRangeException(nameof(capacity));
+
+    public int Count { get { lock (_gate) return _nodes.Count; } }
+
+    /// <summary>Entries held in the eviction queue (always equal to <see cref="Count"/>: Remove unlinks its entry, so repeated add/remove cycles never grow the structure).</summary>
+    public int QueueLength { get { lock (_gate) return _order.Count; } }
+
+    /// <summary>True when the key was not present (it is now); evicts the oldest key when full.</summary>
+    public bool TryAdd(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        lock (_gate)
+        {
+            if (_nodes.ContainsKey(key)) return false;
+            _nodes[key] = _order.AddLast(key);
+            while (_nodes.Count > _capacity) { var oldest = _order.First!; _order.RemoveFirst(); _nodes.Remove(oldest.Value); }
+            return true;
+        }
+    }
+
+    /// <summary>Forgets a key (used when the publish failed, so a later event can try again). Its queue entry is unlinked at once, so a re-added key is never evicted early by a stale entry and the structure stays bounded.</summary>
+    public void Remove(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        lock (_gate) { if (_nodes.Remove(key, out var node)) _order.Remove(node); }
+    }
+}
+
+/// <summary>
+/// M-REC-06: observer that turns engine events into <see cref="RecurringAlert"/>s with the existing builder. One alert per (template, cycle, kind) while the key stays in the BOUNDED process-local set (it was an unbounded dictionary);
+/// the event detail (a failure reason) is deliberately dropped, so no exception text or secret can reach an alert. A key whose publish failed is forgotten so it can be retried. Never throws.
+/// F11 stays INTERIM (D-673): a flood guard only, process-local and lost on restart; not durable deduplication and not durable delivery (N-10a, derived Inbox projection is the Cloud/Codex direction).
+/// </summary>
+public sealed class RecurringAlertObserver(IRecurringAlertSink sink, BoundedDedupSet? published = null) : IRecurringRunObserver
+{
+    private readonly BoundedDedupSet _published = published ?? new BoundedDedupSet();
 
     public void Observe(RecurringCycleEvent evt, Guid companyId, Guid templateId, int cycleIndex, string? detail)
     {
+        string? added = null;
         try
         {
             if (RecurringAlertBuilder.KindOf(evt) is not { } kind) return;
             var alert = RecurringAlertBuilder.Build(templateId, cycleIndex, kind);
-            if (_published.TryAdd(alert.DedupKey, 0)) sink.Publish(alert);
+            if (!_published.TryAdd(alert.DedupKey)) return;
+            added = alert.DedupKey;
+            sink.Publish(alert);
         }
-        catch { /* an observer never changes an outcome */ }
+        catch { if (added is not null) _published.Remove(added); /* an observer never changes an outcome */ }
     }
 }

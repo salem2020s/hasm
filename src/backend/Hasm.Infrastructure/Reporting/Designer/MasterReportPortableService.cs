@@ -33,23 +33,9 @@ public sealed class MasterReportPortableService(ReportDesignService designs)
     {
         var imp = ReportDesignPackage.Import(package);
         if (imp.Body is null) return Refuse<(ReportDesignHeader, ReportDesignVersion)>(imp.Code ?? ReportDesignPackage.InvalidJson);
-        var saved = await designs.SaveAsync(user, company, ReportDesignCodec.Canonical(imp.Body), ct);
-        if (!saved.IsOk) return saved;
-        // F6 (OPEN, Cloud dependency): creating the design disabled in ONE store call needs a disabled flag on IReportDesignStore.CreateAsync (protected contract) and the Cloud-owned SqlReportDesignStore. Until then import is
-        // two service calls and is NOT atomic: this method never claims atomicity. It retries the disable once against the freshly read revision, and when the design still cannot be disabled it reports the failure with the
-        // CREATED design in the result value, so the caller can see exactly which private, still-ENABLED design needs recovery (disable it, or it stays owner-private and runnable only by its owner).
-        var off = await designs.SetDisabledAsync(user, company, saved.Value.Header.Id, saved.Value.Header.Revision, true, ct);
-        if (!off.IsOk)
-        {
-            var fresh = await designs.GetAsync(user, company, saved.Value.Header.Id, null, ct);
-            if (fresh.IsOk) off = await designs.SetDisabledAsync(user, company, saved.Value.Header.Id, fresh.Value.Header.Revision, true, ct);
-        }
-        if (off.IsOk) return ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Ok((off.Value!, saved.Value.Version));
-        return new(off.Status == ConfigStatus.Ok ? ConfigStatus.Conflict : off.Status, ImportCreatedNotDisabled, saved.Value);
+        // N-9/F6: ONE atomic store call creates the design DISABLED; there is no instant at which an imported design is enabled and no second call that can fail. A refusal or failure leaves nothing behind.
+        return await designs.SaveDisabledAsync(user, company, ReportDesignCodec.Canonical(imp.Body), ct);
     }
-
-    /// <summary>The package was imported as a new PRIVATE design but could not be disabled (not atomic, F6): the failure result carries the created header/version so the orphan can be found and disabled. Never a clean import.</summary>
-    public const string ImportCreatedNotDisabled = "import_created_not_disabled";
 
     /// <summary>Imports a package as the next version of an existing design the user owns (the service enforces owner, revision fence and the immutable base report).</summary>
     public Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> ImportAsNewVersionAsync(Guid user, Guid company, Guid id, int expectedRevision, string? package, CancellationToken ct)

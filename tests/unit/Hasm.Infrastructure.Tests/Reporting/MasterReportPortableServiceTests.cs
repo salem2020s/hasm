@@ -94,47 +94,55 @@ public class MasterReportPortableServiceTests
 
     private const string RevisionMismatch = "stale_revision";
 
-    /// <summary>A store whose disable step fails (the failure path of the two-call import).</summary>
-    private sealed class DisableFails(IReportDesignStore inner, int failures) : IReportDesignStore
+    /// <summary>N-9/F6: records how the store was used by the import.</summary>
+    private sealed class Recording(IReportDesignStore inner, bool failCreate = false) : IReportDesignStore
     {
-        public int Attempts;
-        public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid c, Guid o, ReportDesignBody b, string j, string h, DateTimeOffset n, CancellationToken ct, bool createDisabled = false) => inner.CreateAsync(c, o, b, j, h, n, ct, createDisabled);
+        public int CreateCalls, DisableCalls; public bool? LastCreateDisabled;
+        public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid c, Guid o, ReportDesignBody b, string j, string h, DateTimeOffset n, CancellationToken ct, bool createDisabled = false)
+        {
+            CreateCalls++; LastCreateDisabled = createDisabled;
+            return failCreate ? throw new InvalidOperationException("store down") : inner.CreateAsync(c, o, b, j, h, n, ct, createDisabled);
+        }
         public Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> AddVersionAsync(Guid c, Guid d, int r, ReportDesignBody b, string j, string h, Guid a, DateTimeOffset n, CancellationToken ct) => inner.AddVersionAsync(c, d, r, b, j, h, a, n, ct);
         public Task<ConfigResult<ReportDesignHeader>> SetVisibilityAsync(Guid c, Guid d, int r, ReportDesignVisibility v, CancellationToken ct) => inner.SetVisibilityAsync(c, d, r, v, ct);
-        public Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid c, Guid d, int r, bool x, CancellationToken ct) => ++Attempts <= failures ? Task.FromResult(ConfigResult<ReportDesignHeader>.Fail(ConfigStatus.Conflict, "store_unavailable")) : inner.SetDisabledAsync(c, d, r, x, ct);
+        public Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid c, Guid d, int r, bool x, CancellationToken ct) { DisableCalls++; return inner.SetDisabledAsync(c, d, r, x, ct); }
         public Task<ReportDesignHeader?> GetAsync(Guid c, Guid d, CancellationToken ct) => inner.GetAsync(c, d, ct);
         public Task<ReportDesignVersion?> GetVersionAsync(Guid c, Guid d, int? n, CancellationToken ct) => inner.GetVersionAsync(c, d, n, ct);
         public Task<IReadOnlyList<ReportDesignHeader>> ListAsync(Guid c, CancellationToken ct) => inner.ListAsync(c, ct);
         public Task<IReadOnlyList<ReportDesignVersion>> ListVersionsAsync(Guid c, Guid d, CancellationToken ct) => inner.ListVersionsAsync(c, d, ct);
     }
 
-    private (MasterReportPortableService Portable, DisableFails Store) WithFailingDisable(int failures)
+    private (MasterReportPortableService Portable, Recording Store) WithRecording(bool failCreate = false)
     {
-        var failing = new DisableFails(_store, failures);
-        var svc = new ReportDesignService(failing, _access, new ReportProducerRegistry([new Producer()]), _audit, TimeProvider.System);
-        return (new MasterReportPortableService(svc), failing);
+        var rec = new Recording(_store, failCreate);
+        var svc = new ReportDesignService(rec, _access, new ReportProducerRegistry([new Producer()]), _audit, TimeProvider.System);
+        return (new MasterReportPortableService(svc), rec);
     }
 
-    [Fact] public async Task A_failed_disable_never_reports_a_clean_import_and_names_the_created_design_for_recovery()
+    [Fact] public async Task The_import_creates_the_design_disabled_in_ONE_store_call_and_never_calls_disable()
     {
         var h = await Saved(Body()); var pkg = (await _portable.ExportAsync(Owner, CoA, h.Id, null, default)).Value!;
-        var (portable, failing) = WithFailingDisable(failures: 99);
+        var (portable, rec) = WithRecording();
         var r = await portable.ImportAsync(Owner, CoB, pkg, default);
-        Assert.False(r.IsOk); Assert.Equal(MasterReportPortableService.ImportCreatedNotDisabled, r.Code); Assert.Equal(2, failing.Attempts);   // first attempt plus one retry
-        var orphan = Assert.Single(await _store.ListAsync(CoB, default));
-        Assert.Equal(orphan.Id, r.Value.Header.Id);                              // the failure result tells the caller which design needs recovery
-        Assert.False(orphan.Disabled); Assert.Equal(ReportDesignVisibility.Private, orphan.Visibility);   // honest: it is private but still enabled (non-atomic, F6 stays open)
-        var recovered = await _svc.SetDisabledAsync(Owner, CoB, orphan.Id, orphan.Revision, true, default);   // recovery with the reported identity works
-        Assert.True(recovered.IsOk, recovered.Code);
-    }
-
-    [Fact] public async Task One_transient_disable_failure_is_retried_and_the_import_then_succeeds_disabled()
-    {
-        var h = await Saved(Body()); var pkg = (await _portable.ExportAsync(Owner, CoA, h.Id, null, default)).Value!;
-        var (portable, failing) = WithFailingDisable(failures: 1);
-        var r = await portable.ImportAsync(Owner, CoB, pkg, default);
-        Assert.True(r.IsOk, r.Code); Assert.True(r.Value.Header.Disabled); Assert.Equal(2, failing.Attempts);
+        Assert.True(r.IsOk, r.Code); Assert.True(r.Value.Header.Disabled); Assert.Equal(ReportDesignVisibility.Private, r.Value.Header.Visibility);
+        Assert.Equal((1, 0, true), (rec.CreateCalls, rec.DisableCalls, rec.LastCreateDisabled));
         Assert.True((await _store.GetAsync(CoB, r.Value.Header.Id, default))!.Disabled);
+        Assert.Contains(DesignAuditKind.Disabled, _audit.Kinds);
+    }
+
+    [Fact] public async Task A_failing_create_leaves_no_enabled_design_behind_and_reports_no_created_design()
+    {
+        var h = await Saved(Body()); var pkg = (await _portable.ExportAsync(Owner, CoA, h.Id, null, default)).Value!;
+        var (portable, rec) = WithRecording(failCreate: true);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => portable.ImportAsync(Owner, CoB, pkg, default));
+        Assert.Empty(await _store.ListAsync(CoB, default)); Assert.Equal(0, rec.DisableCalls);
+    }
+
+    [Fact] public async Task A_tampered_package_makes_no_store_call_at_all()
+    {
+        var (portable, rec) = WithRecording();
+        var r = await portable.ImportAsync(Owner, CoB, "{ not a package", default);
+        Assert.False(r.IsOk); Assert.Equal((0, 0), (rec.CreateCalls, rec.DisableCalls));
     }
 
     [Fact] public async Task Compare_is_a_deterministic_read_of_two_versions_of_one_visible_design()

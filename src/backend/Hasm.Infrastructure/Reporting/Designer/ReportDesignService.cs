@@ -49,14 +49,20 @@ public sealed class ReportDesignService(IReportDesignStore store, IDesignerAcces
         return ConfigResult<(ReportDesignBody, string, string, ValidatedDesign)>.Ok((body, json, ReportDesignCodec.Sha256(json), checkedDesign!));
     }
 
-    public async Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> SaveAsync(Guid user, Guid company, string? bodyJson, CancellationToken ct)
+    public Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> SaveAsync(Guid user, Guid company, string? bodyJson, CancellationToken ct) => SaveCoreAsync(user, company, bodyJson, false, ct);
+
+    /// <summary>N-9/F6: the same as <see cref="SaveAsync"/> but the new private design exists ONLY disabled (one atomic store call); used by the package import. The Saved and Disabled audit events are appended in that order, like the former two-call import.</summary>
+    public Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> SaveDisabledAsync(Guid user, Guid company, string? bodyJson, CancellationToken ct) => SaveCoreAsync(user, company, bodyJson, true, ct);
+
+    private async Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> SaveCoreAsync(Guid user, Guid company, string? bodyJson, bool disabled, CancellationToken ct)
     {
         if (!await Holds(user, company, ReportDesignerPermissions.Design, ct)) return Denied<(ReportDesignHeader, ReportDesignVersion)>();
         var c = Check(bodyJson);
         if (!c.IsOk) return new(c.Status, c.Code, default, c.Fields, c.CurrentRevision);
         var (body, json, hash, _) = c.Value;
-        var created = await store.CreateAsync(company, user, body, json, hash, clock.GetUtcNow(), ct);
+        var created = await store.CreateAsync(company, user, body, json, hash, clock.GetUtcNow(), ct, disabled);
         await audit.AppendAsync(company, user, DesignAuditKind.Saved, created.Header.Id, 1, ct);
+        if (disabled) await audit.AppendAsync(company, user, DesignAuditKind.Disabled, created.Header.Id, 1, ct);
         return ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Ok(created);
     }
 
