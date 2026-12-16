@@ -2,7 +2,7 @@
   "version": 1,
   "task": "lb-next",
   "status": "APPROVED_FOR_LAUNCH",
-  "assignment_sha256": "556f67d8d549c9b91dd8138eb75b4aef53a8fab2dd22b195c82f03bc7e85991c",
+  "assignment_sha256": "1115fa93d0d2226f49a24898ae606b53a3b8bdc5890df3a74e2fddef7ba42b96",
   "scope": [
     "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringAlertProjection.cs",
     "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringDraftAdapter.cs",
@@ -49,19 +49,28 @@
     "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2PersistedFactConsistencyInvariantTests.cs",
     "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2RollbackCancellationInvariantTests.cs",
     "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2RuntimeRoleInvariantTests.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs",
     "docs/evidence/lb-next/**"
   ],
   "edit_existing": [
     "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
     "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationMinimumAdapter.cs",
     "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationWarehouseGuard.cs",
-    "src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs"
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs"
   ],
   "phases": [
     {
       "id": "P-REC",
       "title": "Recurring documents: real draft adapter, derived alert projection and real-store lifecycle proof",
       "acceptance": [
+        "M2-REC-00: the UPDATE sets only the granted mutable columns; an attempt to change a frozen column is refused in C# with a stable code BEFORE any SQL; the N-3 lock modes and ordering are unchanged (Edit FOR NO KEY UPDATE, Claim FOR SHARE, first statement of one READ COMMITTED transaction); new PostgreSQL facts run the replace, pause, resume and edit paths and the claim race THROUGH THE RUNTIME ROLE (not the admin connection) and a mutation (SET including a frozen column) fails them; the existing facts stay green; also fix L-2 (replace `ThrowsAnyAsync<Exception>` with the exact expected exception/SQLSTATE), L-3 (remove the always-true `Assert.InRange(committedEnds, 0, 5)` or make it meaningful), L-4 (restore the `Header.Revision == 2` assertion of the F6 patch in `MasterReportPortableServiceTests.cs` ONLY if that file is in your write scope; otherwise record one NEEDS row) and L-6 (map every trigger refusal including \"cannot be skipped\" to a stable code, not by English message text where a SQLSTATE or constraint name is available). Class-exact expected counts counted from source (the three existing classes grow); strict TRX gate, zero skipped. Do not state any of M-REC-05, M-QA-01, F1 or A1 as DONE in the evidence until this slice is green under the runtime role. N-6 stays OPEN: passing guard tests are not closure of the independent N-6 review findings; never write \"N-6 cleared\".",
         "M2-REC-01a: Typed draft-input and actor seams with fail-closed defaults for scheduled drafts. New seam interfaces `IRecurringDraftPayloadSource` (PayloadRef + company + document type to an explicit draft input or a stable refusal) and `IRecurringDraftActorSource` (company to the actor identity of scheduled drafts or a refusal), plus `Unregistered*` defaults that refuse with `recurring_payload_source_not_registered` / `recurring_draft_actor_not_registered`. No payload shape, numbering rule or actor is invented; PayloadRef is never parsed into a price or a tax. Unit tests: defaults refuse, a registered fake is passed through unchanged, null and empty input refuse, safe mutation proof (default returning success is caught).",
         "M2-REC-01b: IRecurringDraftPort adapter over the existing server draft-creation path. Draft ONLY: no submit, approve, post, price copy or effect. The template document type must equal the created draft type and be registered, else a stable refusal; the draft input comes only from the M2-REC-01a seams, which are consulted in a fixed order, and an unresolved seam refuses fail-closed. The service result is mapped to `RecurringDocumentOutcome` without exception text. Unit tests with the in-memory seams and a fake of the service boundary: unregistered type, payload/type mismatch, seam refusal, service refusal, success; safe mutation proof per refusal.",
         "M2-REC-02: Carry the cycle identity into the draft idempotency contract; replay and conflict outcomes. The request IdempotencyKey is passed unchanged as the draft idempotency key; replay with the same payload returns the existing draft id as success; replay with a changed payload is a conflict that fails the cycle (never a second draft). The snapshot-hash durability (N-2) is NOT part of this slice and stays fail-closed: no storage is added. Tests in the adapter test class (new methods in the file of M2-REC-01b); safe mutation proof (key rewritten per attempt is caught).",
@@ -71,6 +80,10 @@
         "M2-REC-07: Derived alert projection on the real run ledger. Failed and stale-claimed rows written through the real ledger produce exactly the expected alerts and DedupKeys; Produced rows produce none; company B rows never appear in company A; projection performs no write (row counts and checksums unchanged)."
       ],
       "paths": [
+        "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs",
         "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringAlertProjection.cs",
         "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringDraftAdapter.cs",
         "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringDraftSeams.cs",
@@ -82,6 +95,7 @@
         "tests/unit/Hasm.Infrastructure.Tests/Recurring/Master2RecurringDraftSeamsTests.cs"
       ],
       "requirements": [
+        "M2-REC-00: source/dependency: independent Cloud review H-1 of the S1 checkpoint; N-3 spec; CompanyRuntimePrivileges.ColumnUpdates (no new grant). Depends on: base only.",
         "M2-REC-01a: source/dependency: MasterRecurringDraftWorkflow.cs (IRecurringDraftPort, RecurringDraftCommand); RecurringTemplateModel (PayloadRef is an opaque string); CommercialDocumentInput (read only); R-M2-01. Depends on: base only.",
         "M2-REC-01b: source/dependency: MasterRecurringDraftWorkflow.cs; CommercialDocumentService.CreateAsync (read only); RecurringDocumentEligibility; SRS 12 and 21.7; D-634/D-663. Depends on: M2-REC-01a.",
         "M2-REC-02: source/dependency: RecurringDocumentRequest.IdempotencyKey; CommercialDocumentService.CreateAsync unique key (doc_type, created_by, idempotency_key) with payload hash; SRS 21.7. Depends on: M2-REC-01b.",

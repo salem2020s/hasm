@@ -4,11 +4,11 @@ Base for classification: `origin/local/lb-next` @ `3647f4ae752ea65f1c17d2a5bfafc
 
 ## COUNTS
 
-- Total slices: **32** = production **12** + verification **19** + evidence **1**.
+- Total slices: **33** = production **13** + verification **19** + evidence **1** (M2-REC-00 added by the lead: A1 runtime-role correction, finding H-1 of the independent S1 review; first slice of Stage 1).
 - Production components: 12 slices in 11 new files (M2-REC-02 edits the file of M2-REC-01b). By phase: P-REC 4, P-PUR 6, P-SAL 2; P-RPT, P-RES, P-FXS 0.
 - Verification: 19 slices; 12 of them are PostgreSQL compositions over real services and stores (REC-05/06/07, RPT-05/06, RES-05/06, FXS-05, PUR-07/08, SAL-07/08) and 7 are cross-module invariant classes (QA-01..07). No slice is a text correction; no slice is a fake-only test.
 - Per phase: P-REC 7, P-RPT 2, P-RES 2, P-FXS 1, P-PUR 8, P-SAL 4, P-QA 8.
-- Files: 45 exact `.cs` paths (11 new production, 11 new unit test, 19 new integration test, 4 defect-contingent existing production files) plus `docs/evidence/lb-next/**`.
+- Files: 49 exact `.cs` paths (45 prepared + 4 existing A1 store/test files for M2-REC-00) (11 new production, 11 new unit test, 19 new integration test, 4 defect-contingent existing production files) plus `docs/evidence/lb-next/**`.
 - Honest limit: the owner target of 30-45 slices is reached (32) only because three components are split along REAL file/source boundaries (REC-01a/01b, PUR-01a/01b, PUR-03/04/06/09). The owner expectation of MOSTLY production is NOT reachable: after Part A and Part B only 12 genuine eligible production components remain inside the six admitted module prefixes (see BLOCKERS-AND-DEPENDENCIES.md, section 5). Nothing was added as filler.
 
 ## Slices
