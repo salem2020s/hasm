@@ -20,11 +20,11 @@ namespace Hasm.Database.IntegrationTests;
 /// and a real posted automatic journal entry (fixtures of the existing 0076 case class; the receipt valuation guards are not under test and are switched off there too). No production posting is called; the journal is the test fixture. The writer runs inside a real
 /// CompanyAuditedWork: it never commits by itself.
 /// </summary>
-public class MasterSupplierClearingSqlTests : PurchaseSkeletonBase
+public abstract class MasterSupplierClearingFixtureBase : PurchaseSkeletonBase
 {
     protected override bool RolesRequired => true;
-    private const int Minor = 3;
-    private const short FixtureAuditEvent = 1100;
+    protected const int Minor = 3;
+    protected const short FixtureAuditEvent = 1100;
     private static string F(decimal v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private InventoryCostingService Cost = null!;
     private InventoryAccountingService Acc = null!;
@@ -32,16 +32,16 @@ public class MasterSupplierClearingSqlTests : PurchaseSkeletonBase
     private StockPostingService Posting = null!;
     private StockDocumentService StockDocs = null!;
     private CompanyWarehouseService Warehouses = null!;
-    private CompanyAuditedTransactions Atx => new(Resolver, Audit, Clock);
-    private Guid W1, StockApprover, StockSubmitter, Grni, TaxAcc, Ap, Misc;
+    protected CompanyAuditedTransactions Atx => new(Resolver, Audit, Clock);
+    protected Guid W1, StockApprover, StockSubmitter, Grni, TaxAcc, Ap, Misc;
     private int seq;
     private static readonly string[] StockApproverCodes = [PermissionCatalog.Codes.StockDocsApprove, PermissionCatalog.Codes.StockDocsPost];
     private static readonly string[] StockSubmitCodes = [PermissionCatalog.Codes.StockDocsCreate, PermissionCatalog.Codes.StockDocsSubmit];
 
-    private sealed record Rc(Guid Doc);
-    private sealed record Fl(Rc R, Guid Inv, Guid Je);
+    protected sealed record Rc(Guid Doc);
+    protected sealed record Fl(Rc R, Guid Inv, Guid Je);
 
-    private async Task Setup()
+    protected async Task Setup()
     {
         await PrepareSkeleton();
         Ok(await Pricing.SavePolicyAsync(Admin.Id, Company.Id, 0, new PricingPolicyInput(6, Minor, null, (int)MarginAction.Warn, (int)PriceListPrecedence.ScopeThenPriority, (int)DiscountPrecedence.SpecificityThenPriority)));
@@ -80,7 +80,7 @@ public class MasterSupplierClearingSqlTests : PurchaseSkeletonBase
         return Ok(await Posting.PostAsync(Admin.Id, Company.Id, a.Id, a.Revision, new StockPostInput([.. amounts.Select((x, i) => new StockPostLineInput(i + 1, x))]))).Id;
     }
 
-    private async Task<Rc> Receipt(params (decimal Qty, decimal Value)[] lines)
+    protected async Task<Rc> Receipt(params (decimal Qty, decimal Value)[] lines)
     {
         var input = new CommercialDocumentInput(PurchaseDocumentTypes.GoodsReceipt, Branch, Supplier, "jod", Day, 2, null, "gr-" + Guid.NewGuid().ToString("N")[..12], [.. lines.Select(l => new CommercialLineInput(Item, Unit, l.Qty, null, null))]);
         var doc = Ok(await PDocs.CreateAsync(Admin.Id, Company.Id, input));
@@ -95,7 +95,7 @@ public class MasterSupplierClearingSqlTests : PurchaseSkeletonBase
         return new Rc(approved.Id);
     }
 
-    private async Task<Guid> Invoice(int mode, params (decimal Qty, decimal Price, (Guid Doc, int Line, decimal Qty)[]? Src)[] lines)
+    protected async Task<Guid> Invoice(int mode, params (decimal Qty, decimal Price, (Guid Doc, int Line, decimal Qty)[]? Src)[] lines)
     {
         var inputs = lines.Select(l => new CommercialLineInput(Item, Unit, l.Qty, null, l.Src is null ? null : [.. l.Src.Select(s => Src(s.Doc, s.Line, CommercialLinkKind.Invoices, s.Qty))])).ToArray();
         var input = new CommercialDocumentInput(PurchaseDocumentTypes.SupplierInvoice, Branch, Supplier, "jod", Day, mode, null, "si-" + Guid.NewGuid().ToString("N")[..12], inputs);
@@ -108,7 +108,7 @@ public class MasterSupplierClearingSqlTests : PurchaseSkeletonBase
 
     private JournalLineInput L(Guid account, decimal amount, bool debit) => new(account, null, "jod", debit ? amount : null, debit ? null : amount, Branch, null, null, null);
 
-    private async Task<Guid> Je(Guid inv, decimal grni)
+    protected async Task<Guid> Je(Guid inv, decimal grni)
     {
         var lines = new List<JournalLineInput> { L(Grni, grni, true), L(Ap, grni, false) };
         var input = new JournalInput(Day, "reclass", Branch, lines, null);
@@ -121,19 +121,19 @@ public class MasterSupplierClearingSqlTests : PurchaseSkeletonBase
     }
 
     /// <summary>One receipt line of qty 10 valued 100.000, one invoice line of 10 at 10 (net 100.000), its posted journal (the test fixture of the posting that stays outside this module).</summary>
-    private async Task<Fl> Std()
+    protected async Task<Fl> Std()
     {
         var r = await Receipt((10m, 100m));
         var inv = await Invoice(2, (10m, 10m, [(r.Doc, 1, 10m)]));
         return new Fl(r, inv, await Je(inv, 100m));
     }
 
-    private ClearingRow Row(Fl f, decimal qty = 10m, decimal grni = 100m) => new(f.Inv, 1, ClearingKind.Invoice, f.R.Doc, 1, qty, grni, 0m, null, true, Minor, Grni, f.Je);
-    private static ClearingSnapshot Snap(Fl f, decimal qty = 0m, decimal amount = 0m) => new(f.R.Doc, 1, qty, amount, 10m, 100m);
-    private Task<long> Rows() => Sql<long>($"SELECT count(*) FROM {SIC.Table}");
+    protected ClearingRow Row(Fl f, decimal qty = 10m, decimal grni = 100m) => new(f.Inv, 1, ClearingKind.Invoice, f.R.Doc, 1, qty, grni, 0m, null, true, Minor, Grni, f.Je);
+    protected static ClearingSnapshot Snap(Fl f, decimal qty = 0m, decimal amount = 0m) => new(f.R.Doc, 1, qty, amount, 10m, 100m);
+    protected Task<long> Rows() => Sql<long>($"SELECT count(*) FROM {SIC.Table}");
 
     /// <summary>One real audited transaction: the writer appends (or refuses), the fixture audit event satisfies the audited-transaction rule, the transaction commits.</summary>
-    private Task<ClearingAppendResult> AppendTx(Fl f, IReadOnlyList<ClearingRow> rows, IReadOnlyList<ClearingSnapshot> snaps, Func<ClearingAppendResult, Task>? after = null) =>
+    protected Task<ClearingAppendResult> AppendTx(Fl f, IReadOnlyList<ClearingRow> rows, IReadOnlyList<ClearingSnapshot> snaps, Func<ClearingAppendResult, Task>? after = null) =>
         Atx.ExecuteAsync(Company.Id, async w =>
         {
             var result = new SqlSupplierInvoiceClearingWriter(w).Append(rows, snaps);
@@ -141,7 +141,10 @@ public class MasterSupplierClearingSqlTests : PurchaseSkeletonBase
             await w.AppendAuditAsync(new AuditEventData(FixtureAuditEvent, ActorUserId: Admin.Id, SubjectId: f.Inv, Detail: "fixture"), default);
             return result;
         });
+}
 
+public class MasterSupplierClearingSqlTests : MasterSupplierClearingFixtureBase
+{
     [PostgresRoleFact]
     public async Task C01_the_reader_derives_the_facts_from_the_register_and_the_receipt_rows_and_omits_unknown_lines()
     {
