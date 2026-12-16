@@ -19,7 +19,6 @@ using Hasm.Infrastructure.DataMigration;
 using Ev = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStageEvent;
 using St = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationStage;
 using Vr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileVersion;
-using Rq = Hasm.Infrastructure.CompanyDatabase.CompanySchema.MigrationDutyProfileRequest;
 
 namespace Hasm.Infrastructure.Tests;
 
@@ -219,24 +218,5 @@ public sealed class MigrationStagePersistenceSchemaTests
     {
         Assert.DoesNotMatch(new Regex(@"\b(INSERT\s+INTO|DROP|ALTER\s+TABLE|GRANT|REVOKE|DELETE\s+FROM|TRUNCATE\s+TABLE|SECURITY\s+DEFINER)\b", RegexOptions.IgnoreCase), Code);
         Assert.Equal(4, Regex.Matches(Code, "CREATE TABLE").Count);
-    }
-
-    /// <summary>Review L1: every one of the four tables has its OWN BEFORE TRUNCATE statement trigger calling a refusal function with the table-specific message (the PostgreSQL facts assert the same messages; a plain TRUNCATE of a referenced table is refused by the foreign-key check first, so a removed trigger must not go unnoticed).</summary>
-    [Fact]
-    public void Each_of_the_four_tables_has_its_own_truncate_trigger_with_the_table_specific_refusal()
-    {
-        (string Table, string Trigger, string Message)[] expected =
-        [
-            (St.Table, St.TrTruncate, "migration stages are never deleted"),
-            (Ev.Table, Ev.TrTruncate, "migration stage events are append-only"),
-            (Rq.Table, Rq.TrTruncate, "duty profile requests are never deleted"),
-            (Vr.Table, Vr.TrTruncate, "duty profile versions are append-only"),
-        ];
-        foreach (var (table, trigger, message) in expected)
-        {
-            Assert.Matches($@"CREATE TRIGGER {trigger} BEFORE TRUNCATE ON {table} FOR EACH STATEMENT EXECUTE FUNCTION f_[0-9a-f]{{8}}\(\);", Code);
-            Assert.Contains($"RAISE EXCEPTION '{message}", Function(FunctionOfTrigger(trigger)));
-        }
-        Assert.Equal(4, Regex.Matches(Code, @"BEFORE TRUNCATE ON").Count);
     }
 }

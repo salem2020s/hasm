@@ -15,7 +15,7 @@
 //  P8  max count not enforced                                                              -> The_maximum_number_of_representations_is_enforced
 //  P9  outgoing 4 to 0 or incoming 0 to 4 becomes legal                                    -> Outgoing_returned_needs_a_reason_and_no_other_new_edge_exists
 //  P10 stop mark allowed for an incoming cheque, outside the cancelling transaction, twice, or with a blank reason -> The_stop_mark_* (two facts)
-//  P11 the replaced row guard stops freezing a column (for example a later cheque identity column reverted by this replacement) -> The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time
+//  P11 the replaced row guard stops freezing a column (for example a 0083 identity column reverted by this replacement) -> The_replaced_row_guard_still_freezes_every_column_except_state_revision_and_update_time
 //  P12 legacy edge broken by the replacement (0071 consistency branch)                    -> Legacy_first_cycle_transitions_behave_exactly_as_before
 //  P13 runtime role may UPDATE, DELETE or TRUNCATE a new table, or INSERT the setting                -> The_runtime_role_can_only_select_the_setting_and_select_and_insert_the_other_new_tables_and_the_guard_still_freezes_the_register
 //  P15 the cycle guard accepts a key already used in the 0071 log                         -> A_key_already_used_in_the_original_log_cannot_be_replayed_as_a_new_cycle_transition
