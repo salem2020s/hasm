@@ -11,3 +11,6 @@
 | M3-G08 | Cloud lead | API drift | conformance run unfinished; rerun sanctioned command, record actual undocumented count | other lanes |
 | M3-G09 | Cloud/owner | Existing external gates | D-214/D-569, paid restore, UPD-002, migration and wiring gates unchanged | no activation |
 No new internal owner checkpoints for routine decisions; only existing mandatory boundaries. Package cannot be launched until G01/G02/G03/G07 and existing launch authorization are satisfied.
+
+## Update: candidate runtime delivered
+M3-G02 now has a proposed resolution: hasm_console_packages.py and Invoke-HasmPackageOwnerBridge.ps1 with a backend/docs-only new-file profile. It is not installed or independently approved; RUNTIME-VALIDATION.md names the exact candidate and target gates. G01 now has an independent M2 REQUEST CHANGES review (4 Medium, 10 Low), which must be resolved/dispositioned before final pin. The 11-slice first-admission template remains unapproved. No frontend or E2E capability expansion was made.
