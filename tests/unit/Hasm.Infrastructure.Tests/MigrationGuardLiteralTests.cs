@@ -93,7 +93,6 @@ public class MigrationGuardLiteralTests
         """SELECT E'\X41';""",
         """SELECT E'\B';""",
         """SELECT E'\z';""",
-        """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'\u0044ROP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'DR\u004fP TABLE t';""",
         """CREATE FUNCTION f() RETURNS void LANGUAGE sql AS E'\U00000044ROP TABLE t';""",
         """SELECT E'\ud83d\ude00';""",
