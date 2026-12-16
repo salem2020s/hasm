@@ -203,32 +203,68 @@ public class EngineCallerEnumerationTests
     internal static IReadOnlyList<string> OptInProblems(string rel, string source)
     {
         var problems = new List<string>();
-        if (OptInFiles.Contains(rel, StringComparer.Ordinal)) return problems;
+        if (rel is "Costing/CostingModel.cs" or "Costing/InventoryCostingService.cs") return problems;      // the request types and the engine itself (its reads are pinned by the engine tests)
         var lx = GuardScan.Lex(source);
         if (lx.IdentifierEscapes > 0 || lx.FormatChars > 0) problems.Add("identifier escape or invisible format character in code");
         var code = GuardScan.CodeOnly(source);
+        var posting = PostingPins.TryGetValue(rel, out var pin);
+        var sites = new List<string>(); var calls = new List<string>();
         foreach (Match m in Regex.Matches(code, @"(?i)trackedItemsAccepted"))
         {
             var tail = code[(m.Index + m.Length)..];
+            if (posting) { var end = code.IndexOfAny([',', ';', ')'], m.Index); sites.Add(Regex.Replace(code[m.Index..(end < 0 ? code.Length : end)], @"\s+", " ")); continue; }
             if (!Regex.IsMatch(tail, @"^\s*(:|=)\s*false\s*(,|\)|\}|;)")) problems.Add("opt-in identifier not followed by the exact literal false: " + code.Substring(Math.Max(0, m.Index - 20), Math.Min(60, code.Length - Math.Max(0, m.Index - 20))).Replace('\n', ' '));
         }
         foreach (var (type, pos) in OptInPosition)
             foreach (var c in GuardScan.Calls(code, type))
-                if (c is null || c.Count > pos) problems.Add("positional opt-in or unparsable call of " + type);
-        if (OptInPosition.Keys.Any(t => Regex.IsMatch(code, @"\b" + t + @"\b")))
-        {
-            var wide = 0;
-            foreach (Match m in Regex.Matches(code, @"\bnew\s*\("))
             {
-                int depth = 0, commas = 0, i = m.Index + m.Length - 1; var closed = false;
-                for (; i < code.Length && !closed; i++)
-                    switch (code[i]) { case '(' or '[' or '{': depth++; break; case ')' or ']' or '}': if (--depth == 0) closed = true; break; case ',' when depth == 1: commas++; break; }
-                if (!closed || commas >= 5) wide++;
+                if (c is null) { problems.Add("unparsable call of " + type); continue; }
+                if (posting) calls.Add(type + ":" + c.Count); else if (c.Count > pos) problems.Add("positional opt-in call of " + type);
             }
-            if (wide != TargetNewExempt.GetValueOrDefault(rel)) problems.Add($"target-typed new(...) with six or more arguments (or unbalanced) in a file that names a request type: {wide} found, {TargetNewExempt.GetValueOrDefault(rel)} reviewed");
+        // (i) EVERY file: an argument of a costing entry call that contains a target-typed new(...) builds the request with no type name in the file (review M-20a); the literal-aware argument parser is GuardScan.CallSites
+        foreach (var method in new[] { "IssueAsync", "ReceiveAsync", "TransferAsync", "ReverseAsync" })
+            foreach (var c in GuardScan.CallSites(source, method))
+                if (!c.IsDeclaration && (c.Args is null ? false : c.Args.Any(a => Regex.IsMatch(a, @"\bnew\s*\(")))) problems.Add("target-typed new(...) as (part of) an argument of " + method);
+        // (ii) a file that names a request type: wide target-typed new(...) (literal-aware, review M-20b)
+        var wide = OptInPosition.Keys.Any(t => Regex.IsMatch(code, @"\b" + t + @"\b")) ? WideTargetNews(source) : 0;
+        if (posting)
+        {
+            if (!sites.Order(StringComparer.Ordinal).SequenceEqual(pin.Sites.Order(StringComparer.Ordinal))) problems.Add("opt-in identifier sites differ from the reviewed pins: " + string.Join(" | ", sites));
+            if (!calls.Order(StringComparer.Ordinal).SequenceEqual(pin.Calls.Order(StringComparer.Ordinal))) problems.Add("request construction shapes differ from the reviewed pins: " + string.Join(" | ", calls));
+            if (wide != pin.Wide) problems.Add($"target-typed new(...) with six or more arguments: {wide} found, {pin.Wide} reviewed");
         }
+        else if (wide != TargetNewExempt.GetValueOrDefault(rel)) problems.Add($"target-typed new(...) with six or more arguments (or unbalanced): {wide} found, {TargetNewExempt.GetValueOrDefault(rel)} reviewed");
         return problems;
     }
+
+    /// <summary>Count of target-typed <c>new(...)</c> with six or more top-level arguments (or unbalanced), literal-aware: text inside string and char literals is never code (review M-20).</summary>
+    internal static int WideTargetNews(string source)
+    {
+        var x = GuardScan.Lex(source); var code = x.Code; var wide = 0;
+        foreach (Match m in Regex.Matches(code, @"\bnew\s*\("))
+        {
+            if (x.InText[m.Index]) continue;
+            int depth = 0, commas = 0; var closed = false;
+            for (var i = m.Index + m.Length - 1; i < code.Length && !closed; i++)
+            {
+                if (x.InText[i]) continue;
+                switch (code[i]) { case '(' or '[' or '{': depth++; break; case ')' or ']' or '}': if (--depth == 0) closed = true; break; case ',' when depth == 1: commas++; break; }
+            }
+            if (!closed || commas >= 5) wide++;
+        }
+        return wide;
+    }
+
+    /// <summary>
+    /// N-6 (review L-17): the three posting files are pinned EXACTLY: every opt-in identifier site (text up to the next delimiter), every request construction (type:argument count) and the count of wide target-typed new(...); a hard-coded opt-in added there changes a pin.
+    /// </summary>
+    internal static readonly Dictionary<string, (string[] Sites, string[] Calls, int Wide)> PostingPins = new(StringComparer.Ordinal)
+    {
+        // two nine-argument JournalLineInput builders (not costing requests)
+        ["Inventory/StockPosting.cs"] = (new[] { "TrackedItemsAccepted: trackedItems.Count > 0", "TrackedItemsAccepted: trackedItems.Count > 0", "TrackedItemsAccepted: trackedItems.Count > 0" }, new[] { "CostingIssueRequest:5", "CostingIssueRequest:5", "CostingReceiptRequest:5", "CostingReceiptRequest:6", "CostingTransferRequest:7" }, 2),
+        ["Inventory/StockPosting.Negative.cs"] = (new[] { "trackedItemsAccepted = false", "trackedItemsAccepted" }, Array.Empty<string>(), 0),
+        ["Inventory/StockPosting.Reversal.cs"] = (new[] { "TrackedItemsAccepted: tracked" }, new[] { "CostingReversalRequest:6" }, 0),
+    };
 
     [Fact]
     public void Outside_the_five_opt_in_files_nothing_mentions_the_opt_in_except_the_literal_false()
@@ -237,7 +273,7 @@ public class EngineCallerEnumerationTests
         foreach (var f in Sources(Backend()))
         {
             var rel = Path.GetRelativePath(infra, f).Replace('\\', '/');
-            Assert.Empty(OptInProblems(rel, File.ReadAllText(f)).Select(x => rel + ": " + x));
+            { var ps = OptInProblems(rel, File.ReadAllText(f)); Assert.True(ps.Count == 0, rel + ": " + string.Join(" || ", ps)); }
         }
         foreach (var f in OptInFiles) Assert.True(File.Exists(Path.Combine(infra, f)), f);
         var sp = GuardScan.CodeOnly(File.ReadAllText(Path.Combine(infra, "Inventory/StockPosting.cs")));
@@ -294,6 +330,29 @@ public class EngineCallerEnumerationTests
         Assert.NotEmpty(OptInProblems("Inventory/StockAdjustment.cs", adj + "\nclass Z { void M() { CostingIssueRequest r = new(k, d, s, lines, false, true); } }"));   // a second wide new(...) in the real file is refused
         Assert.NotEmpty(OptInProblems("Inventory/StockAdjustment.cs", adj.Replace("CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))])", "CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))], false, true)")));
         Assert.NotEmpty(OptInProblems("Inventory/StockAdjustment.cs", adj.Replace("CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))])", "CostingIssueRequest(IssueKeyOf(adj.Id), date, source, [.. shortages.Select(l => new CostingIssueLine(l.ItemId, adj.WarehouseId, l.Quantity))], TrackedItemsAccepted: false || true)")));
+        // M-20a: a target-typed new(...) argument of a costing call in a file that names no request type
+        Assert.NotEmpty(OptInProblems("Inventory/NegativeStock.cs", "class Z { async Task M(){ await costing.IssueAsync(work, actor, new(\"zz\", default, null, [], false, true), ct); } }"));
+        Assert.NotEmpty(OptInProblems("Inventory/NegativeStock.cs", "class Z { async Task M(){ await costing.TransferAsync(work, actor, new(\"zz\", d, s, a, b, [], true), ct); } }"));
+        Assert.NotEmpty(OptInProblems("Inventory/NegativeStock.cs", "class Z { async Task M(){ await costing.ReceiveAsync(work, actor, Wrap(new(\"zz\", d, s, [])), ct); } }"));
+        Assert.NotEmpty(OptInProblems("Inventory/NegativeStock.cs", File.ReadAllText(Path.Combine(infra, "Inventory/NegativeStock.cs")) + "\nclass Z { async Task M(){ await costing.IssueAsync(work, actor, new(\"zz\", default, null, [], false, true), ct); } }"));
+        // M-20b: the comma counter is literal-aware
+        Assert.Equal(1, WideTargetNews("var r = new(\")\".Length > 0 ? \"zz\" : \"zz\", d, s, [], false, true);"));
+        Assert.Equal(1, WideTargetNews("var r = new(\",\", \"(\", ')', d, s, [], false);"));
+        Assert.Equal(0, WideTargetNews("var s = \"new(a,b,c,d,e,f)\"; // new(a,b,c,d,e,f)\n/* new(a,b,c,d,e,f) */ var q = new(1, \",,,,,,,\");"));
+        Assert.NotEmpty(OptInProblems("Inventory/StockAdjustment.cs", adj + "\nclass Z { void M(){ CostingIssueRequest r = new(\")\".Length > 0 ? \"zz\" : \"zz\", date, source, [], false, true); } }"));
+        // L-17: a hard-coded opt-in in a posting file changes a pin
+        string Mut(string rel, string from, string to) { var t = File.ReadAllText(Path.Combine(infra, rel)); Assert.Contains(from, t); return t.Replace(from, to); }
+        foreach (var (rel, from, to) in new[]
+        {
+            ("Inventory/StockPosting.cs", "TrackedItemsAccepted: trackedItems.Count > 0)", "TrackedItemsAccepted: true)"),
+            ("Inventory/StockPosting.cs", "covered.Count == 0)", "covered.Count == 0, true)"),
+            ("Inventory/StockPosting.cs", "TrackedItemsAccepted: trackedItems.Count > 0)", "TrackedItemsAccepted: trackedItems.Count > 0 || true)"),
+            ("Inventory/StockPosting.Reversal.cs", "TrackedItemsAccepted: tracked)", "TrackedItemsAccepted: true)"),
+            ("Inventory/StockPosting.Reversal.cs", "TrackedItemsAccepted: tracked)", "TrackedItemsAccepted: tracked) with { TrackedItemsAccepted = true }"),
+            ("Inventory/StockPosting.Negative.cs", "var positions = await costing.LockPositionsInWorkAsync(work, pairs, ct, trackedItemsAccepted);", "var positions = await costing.LockPositionsInWorkAsync(work, pairs, ct, trackedItemsAccepted); var xx = trackedItemsAccepted || true;"),
+        })
+            Assert.NotEmpty(OptInProblems(rel, Mut(rel, from, to)));
+        Assert.NotEmpty(OptInProblems("Inventory/StockPosting.cs", File.ReadAllText(Path.Combine(infra, "Inventory/StockPosting.cs")) + "\nclass Z { void M(){ CostingIssueRequest r = new(\"zz\", d, s, [], false, true); } }"));
         Assert.Empty(OptInProblems("Costing/InventoryCostingService.cs", "var b = request.TrackedItemsAccepted;"));      // the engine itself is exempt by name (its reads are pinned by the engine tests)
     }
 
@@ -504,6 +563,25 @@ public class EngineCallerEnumerationTests
         })
             Assert.NotEmpty(AliasShadows(form));
         Assert.Empty(AliasShadows("using Reader = Hasm.Infrastructure.Inventory.Reservations.SqlReservedStockReader;"));
+    }
+
+    internal static bool HasUsingAliasItem(string msbuild) => Regex.IsMatch(msbuild, @"<\s*Using\b[^>]*\bAlias\s*=", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+    /// <summary>N-6 (review L-16): an MSBuild <c>&lt;Using Include=... Alias=... /&gt;</c> item creates a global alias that no .cs scan can see. None may exist in any backend project, props or targets file, nor in a Directory.Build.* file above them.</summary>
+    [Fact]
+    public void No_msbuild_using_alias_item_exists_in_any_backend_project_props_or_targets_file()
+    {
+        var backend = Backend(); var files = new List<string>();
+        foreach (var ext in new[] { "*.csproj", "*.props", "*.targets" })
+            files.AddRange(Directory.EnumerateFiles(backend, ext, SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)));
+        for (var d = new DirectoryInfo(backend); d is not null; d = d.Parent)
+            files.AddRange(Directory.EnumerateFiles(d.FullName, "Directory.Build.*", SearchOption.TopDirectoryOnly));
+        Assert.Contains(files, f => f.EndsWith("Hasm.Infrastructure.csproj", StringComparison.Ordinal));
+        foreach (var f in files.Distinct()) Assert.False(HasUsingAliasItem(File.ReadAllText(f)), f);
+        Assert.True(HasUsingAliasItem("<ItemGroup><Using Include=\"A.B\" Alias=\"SqlReservedStockReader\" /></ItemGroup>"));
+        Assert.True(HasUsingAliasItem("<Using Alias=\"X\" Include=\"A.B\"/>"));
+        Assert.True(HasUsingAliasItem("<using\n  Include=\"A.B\"\n  alias = \"X\" />"));
+        Assert.False(HasUsingAliasItem("<ItemGroup><Using Include=\"System.Linq\" /></ItemGroup>"));
     }
 
     internal static readonly string[] PinnedAliases = ["SIC", "R", "PO", "NG", "CD", "CL", "RV"];
