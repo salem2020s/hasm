@@ -18,3 +18,11 @@ No defect on this head. Draft: `CommercialLineInput` has no price/tax field, the
 
 ## Mutation evidence (scratch, reverted)
 Applied together: `using Npgsql;` in Formula.cs; System.IO file in Sql/; `c.ReceiveAsync(.. new CostingReceiptRequest())` text in SqlReservationStore; new unlisted caller file Inventory/ZzCaller.cs; `new JournalService()` text in the clearing Writer. Result: the original designer test failed ("Formula.cs contains Npgsql"), the new designer test failed (Formula.cs, ZzIo.cs), the lock-only test failed (SqlReservationStore), the enumeration test failed (unlisted caller), the narrow purchasing scan failed (Writer). All reverted.
+
+## Review round 1 (Opus, REQUEST CHANGES M-1..M-3) - fixes
+- Shared `GuardScan` helper (case-insensitive SQL verb scan over text normalised for SQL comments and string concatenation; exact-shape call parser; pinned `using` lines).
+- M-1: narrow Purchasing scan pins the using lines, forbids every write other than the Writer's `INSERT INTO {SIC.Table}` (Reader writes nothing; UPDATE/DELETE/MERGE/TRUNCATE refused), literal `t_` names, unlisted SQL function calls, case-insensitive tokens; the main scan now also refuses SQL write forms in any case (new partial-class file).
+- M-2: lock-only scan requires the exact call `costing.LockPositionsInWorkAsync(w, [(itemId, warehouseId)], ct)` (3 arguments; 4th positional/named fails), no other use of the costing service, no costing entry identifiers, no request types, no opt-in in any case, write targets pinned per file, using lines pinned. New global test: only NegativeStock.cs and StockPosting.Negative.cs pass a 4th argument and it is a forwarded parameter.
+- M-3: Sql/ gets the original full forbidden list; non-Sql files at any depth get it incl. Npgsql; float forms (1.5f, 2d, 1e3, double, float, Single) flagged.
+- L-1 tracked-original case added; L-2 recorded in DEFECTS.md; L-3 recorded; L-4 stale PENDING-CLOUD comment in IReservationStore.cs corrected (file not in the LB-NEXT admission).
+Mutation evidence (real files on disk, reverted): 4th positional `true` in SqlReservationStore, `insert/**/into t_1` in the Writer, new Purchasing/ZzP.cs with lowercase `insert into`, new Designer/Sub/ZzSub.cs with System.IO: each failed its guard. In-test mutants cover the other evasion forms (see the Mutation_proof tests).

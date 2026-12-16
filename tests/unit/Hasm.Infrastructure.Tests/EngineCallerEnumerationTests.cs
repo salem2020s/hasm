@@ -21,11 +21,41 @@ public class EngineCallerEnumerationTests
     // The plan's list also names these; they only MIRROR the engine (derive or read its figures) and never call an entry point. They refuse tracked items by their own checks. If one starts calling the engine it must move to the list above.
     private static readonly string[] Mirrors = ["Costing/CostReplay.cs", "Costing/EpochContent.cs", "Costing/CostFlowSnapshot.Source.cs"];
 
-    /// <summary>N-6: the reservation stores may be listed as entry callers ONLY because they use nothing but the position-lock helper. This scan is what keeps that true: a posting request, a posting entry call, the tracked-item opt-in or a journal API in either file fails it.</summary>
-    internal static readonly string[] LockOnlyCallers = ["Inventory/Reservations/SqlReservationResolutionStore.cs", "Inventory/Reservations/SqlReservationStore.cs"];
-    internal const string PostingSurface = @"Costing(Receipt|Issue|Transfer|Reversal)Request\b|\.(Receive|Issue|Transfer|Reverse)Async\s*\(|\bRunAsync\s*\(|[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])|\bJournalService\b|\bJournalManagementService\b|\bLedgerPosting|INSERT\s+INTO\s+(\{(?!R\.Table\}|RqTable\}|ItTable\}|ApTable\})|[a-z])";
+    /// <summary>
+    /// N-6 (review M-2): the reservation stores may be listed as entry callers ONLY because they use nothing but the position-lock helper, called in EXACTLY the reviewed shape. The scan pins: the <c>using</c> lines (alias redirect of R), every
+    /// reference of the lock helper is the call <c>costing.LockPositionsInWorkAsync(w, [(itemId, warehouseId)], ct)</c> with exactly three arguments (a fourth positional or any named argument fails), the costing service is referenced nowhere else,
+    /// no costing entry method name appears as an identifier (method group, target-typed new), no request type, no tracked-item opt-in in any case, no journal API, and every SQL write (INSERT/UPDATE/DELETE/MERGE/TRUNCATE, any case, comments and concatenation normalised)
+    /// targets one of the file's own reservation tables.
+    /// </summary>
+    internal static readonly Dictionary<string, (string[] Usings, string[] Targets, string[] Physical, string[] Functions)> LockOnly = new()
+    {
+        ["Inventory/Reservations/SqlReservationResolutionStore.cs"] = (["using Hasm.Infrastructure.Audit;", "using Hasm.Infrastructure.CompanyDatabase;", "using Hasm.Infrastructure.Costing;", "using Npgsql;"],
+            ["{RqTable}", "{ItTable}", "{ApTable}", "{R}"], ["t_fe5696fa", "t_1006366a", "t_bb064b99"], []),
+        ["Inventory/Reservations/SqlReservationStore.cs"] = ([
+            "using Hasm.Infrastructure.Audit;", "using Hasm.Infrastructure.CompanyDatabase;", "using Hasm.Infrastructure.Costing;", "using Npgsql;",
+            "using NG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeStockGuard;", "using PO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;", "using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;"],
+            ["{R.Table}"], [], []),
+    };
+    internal static string[] LockOnlyCallers => [.. LockOnly.Keys];
 
-    internal static bool LockOnlyViolation(string text) => Regex.IsMatch(text, PostingSurface);
+    internal static IReadOnlyList<string> LockOnlyProblems(string rel, string text)
+    {
+        var (usings, targets, physical, _) = LockOnly[rel];
+        var p = new List<string>();
+        var code = GuardScan.CodeOnly(GuardScan.NormalizeSql(text));
+        if (!GuardScan.UsingLines(text).SequenceEqual(usings)) p.Add("using lines differ");
+        var calls = GuardScan.Calls(code, "LockPositionsInWorkAsync");
+        if (calls.Count != 1 || calls[0] is null || !calls[0]!.SequenceEqual(["w", "[(itemId, warehouseId)]", "ct"])) p.Add("lock call shape");
+        if (Regex.Matches(code, @"\bcosting\b").Count != 2 || !Regex.IsMatch(code, @"InventoryCostingService costing\b") || !Regex.IsMatch(code, @"costing\.LockPositionsInWorkAsync\(")) p.Add("costing referenced outside the one lock call");
+        if (Regex.Matches(code, @"\bInventoryCostingService\b").Count != 1) p.Add("costing service type referenced more than once");
+        if (Regex.IsMatch(code, @"\b(ReceiveAsync|IssueAsync|TransferAsync|ReverseAsync|RunAsync|PostAsync)\b")) p.Add("costing entry method name");
+        if (Regex.IsMatch(code, @"\bCosting\w*Request\b|\bCostingResult\b")) p.Add("costing request or result type");
+        if (Regex.IsMatch(code, @"(?i)trackedItemsAccepted|trackedAccepted")) p.Add("tracked-item opt-in");
+        if (Regex.IsMatch(code, @"\bJournal\w*(Service|Entry|Posting)\w*\b|\bLedgerPosting|IReservationReversalPoster")) p.Add("journal api");
+        p.AddRange(GuardScan.ForeignWrites(text, targets).Select(w => "write " + w));
+        p.AddRange(GuardScan.PhysicalNames(text, physical).Select(n => "physical " + n));
+        return p;
+    }
 
     [Fact]
     public void The_lock_only_reservation_stores_reach_no_posting_entry_and_the_scan_catches_an_injected_one()
@@ -34,10 +64,31 @@ public class EngineCallerEnumerationTests
         foreach (var rel in LockOnlyCallers)
         {
             var text = File.ReadAllText(Path.Combine(infra, rel));
-            Assert.Matches(@"\bLockPositionsInWorkAsync\b", text);
-            Assert.False(LockOnlyViolation(text), rel);
-            foreach (var injected in new[] { "var r = new CostingReceiptRequest();", "await costing.ReceiveAsync(w, actor, req, ct);", "await costing.IssueAsync(w, actor, req, ct);", "await costing.RunAsync(id, b, ct);", "x(trackedItemsAccepted: true);", "new JournalService();" })
-                Assert.True(LockOnlyViolation(text + "\n" + injected), $"{rel} + {injected}");
+            Assert.Empty(LockOnlyProblems(rel, text));
+            var lockCall = rel.EndsWith("ResolutionStore.cs", StringComparison.Ordinal) ? "await costing.LockPositionsInWorkAsync(w, [(itemId, warehouseId)], ct);" : "(await costing.LockPositionsInWorkAsync(w, [(itemId, warehouseId)], ct))";
+            Assert.Contains(lockCall, text);
+            var mutants = new Dictionary<string, string>
+            {
+                ["positional 4th argument"] = text.Replace("[(itemId, warehouseId)], ct", "[(itemId, warehouseId)], ct, true"),
+                ["named 4th argument"] = text.Replace("[(itemId, warehouseId)], ct", "[(itemId, warehouseId)], ct, trackedItemsAccepted: true"),
+                ["second lock call"] = text + "\n// x\nvar z = costing.LockPositionsInWorkAsync(w, [], ct);",
+                ["method group"] = text + "\nvar g = costing.ReceiveAsync;",
+                ["target-typed new"] = text + "\nCostingReceiptRequest r = new(a, b);",
+                ["issue call"] = text + "\nawait costing.IssueAsync(w, a, r, ct);",
+                ["costing alias"] = text + "\nvar c2 = costing;",
+                ["opt-in any case"] = text + "\nvar x = TRACKEDITEMSACCEPTED;",
+                ["journal api"] = text + "\nvar j = new JournalService();",
+                ["lowercase insert"] = text + "\nvar q = \"insert into t_85678713 (a) values (1)\";",
+                ["uppercase physical insert"] = text + "\nvar q = \"INSERT INTO T_85678713 (a)\";",
+                ["concatenated insert"] = text + "\nvar q = \"INSERT \" + \"INTO {JE.Table} (a)\";",
+                ["comment-split insert"] = text + "\nvar q = \"INSERT/**/INTO {JE.Table} (a)\";",
+                ["foreign update"] = text + "\nvar q = $\"UPDATE {JE.Table} SET a = 1\";",
+                ["foreign delete"] = text + "\nvar q = $\"DELETE FROM {JE.Table}\";",
+                ["merge"] = text + "\nvar q = $\"MERGE INTO {JE.Table} USING x ON true\";",
+                ["truncate"] = text + "\nvar q = $\"TRUNCATE {JE.Table}\";",
+                ["alias redirect"] = text.Replace("using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;", "using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;") + (rel.EndsWith("ResolutionStore.cs", StringComparison.Ordinal) ? "\nusing R = X.Y;" : ""),
+            };
+            foreach (var (name, mutant) in mutants) { Assert.NotEqual(text, mutant); Assert.True(LockOnlyProblems(rel, mutant).Count > 0, $"{rel}: {name}"); }
         }
     }
 
@@ -91,6 +142,29 @@ public class EngineCallerEnumerationTests
         Assert.Equal(3, Regex.Matches(text, @"TrackedItemsAccepted: trackedItems\.Count > 0\)").Count);
         Assert.Contains("PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0)", text);
         Assert.Contains("PrepareSettlementAsync(work, doc, warehouse, date, amounts, ct, trackedItems.Count > 0)", text);
+    }
+
+    /// <summary>N-6 (review M-2): the POSITIONAL form of the opt-in. Outside the engine itself, only two files pass a fourth argument to the position-lock helper, each forwarding a parameter (never a literal), and nobody uses the named form.</summary>
+    [Fact]
+    public void Only_two_files_pass_a_fourth_positional_argument_to_the_position_lock_and_it_is_a_forwarded_parameter()
+    {
+        var infra = Path.Combine(Backend(), "Hasm.Infrastructure");
+        var four = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in Sources(infra))
+        {
+            var rel = Path.GetRelativePath(infra, f).Replace('\\', '/');
+            if (rel == "Costing/InventoryCostingService.cs") continue;
+            foreach (var c in GuardScan.Calls(GuardScan.CodeOnly(File.ReadAllText(f)), "LockPositionsInWorkAsync"))
+            {
+                Assert.NotNull(c);                                    // never a method group or delegate
+                Assert.DoesNotContain(c!, a => a.Contains("trackedItemsAccepted", StringComparison.OrdinalIgnoreCase) && a.Contains(':'));
+                if (c!.Count > 3) four[rel] = c[3];
+                else Assert.Equal(3, c.Count);
+            }
+        }
+        Assert.Equal([("Inventory/NegativeStock.cs", "trackedAccepted"), ("Inventory/StockPosting.Negative.cs", "trackedItemsAccepted")], four.Select(kv => (kv.Key, kv.Value)).ToArray());
+        var mutated = "x = costing.LockPositionsInWorkAsync(w, k, ct, true);";
+        Assert.Equal("true", GuardScan.Calls(mutated, "LockPositionsInWorkAsync")[0]![3]);
     }
 
     [Fact]

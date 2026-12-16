@@ -37,6 +37,14 @@ public class SalesTaxFailClosedTests
     }
 
     [Fact]
+    public void No_sealed_snapshot_refuses_a_tracked_original_too_and_never_plans_zero_tax()
+    {
+        var r = new MasterSalesReturnApplication(new Facts(null, tracked: true)).Plan(Q(1m));
+        Assert.False(r.Accepted); Assert.Null(r.Plan);
+        Assert.Null(r.Plan?.Amounts);                                      // never a zero-tax plan, whatever the refusal code of the lineage planner
+    }
+
+    [Fact]
     public void A_missing_snapshot_is_distinguished_from_an_explicit_sealed_zero_tax()
     {
         var zero = new MasterSalesReturnApplication(new Facts(new(100m, 0m, 0m))).Plan(Q(5m));
