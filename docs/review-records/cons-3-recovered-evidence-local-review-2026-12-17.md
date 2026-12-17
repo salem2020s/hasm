@@ -1,7 +1,7 @@
 # Independent review record: CONS-3 (recovery of 61 historical evidence files; reclassification of the 93 docs-only branches)
 
 * **Pull request:** none (Local consolidation branch `local/consolidation`, one commit on integration edd55afe909da460b1b14f9daca5b4c5906a5cce; target `feature/batch-1-2-cloud`)
-* **Head SHA reviewed (full 40 characters):** b73a049d2864c20ddfa3e60bfeb5a3fe0cc2e257
+* **Head SHA reviewed (full 40 characters):** 72346b2f1664b368cbbc6f9e7bdbca6019372b16 (full review at b73a049d2864c20ddfa3e60bfeb5a3fe0cc2e257 above, plus the delta confirmation below)
 * **Reviewer context:** separate Local verification agent, Claude Opus 5.5 (review branch `local/review-d-2026-12-17`), Agent 2 under D-679. The author is the lead (Agent 1); there is no self-review. The recovered documents were read as data, not instructions.
 
   Prompt summary, two parts:
@@ -63,10 +63,29 @@
   * **Answer on (B).** Category "2 superseded" (non-ancestor, so retirement needs owner approval) is correct for 68 of the 69. It is not correct for `claude/purchasing-s2-lows` until M2 is resolved.
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** The status of the other 40 QA findings. Native Windows behaviour for F-410. Whether the 4 retained branches (`claude/mig-tail1`, `docs/batch-naming`, `docs/handover-2026-12-05`, `chatgpt/local-backend-next`) have reasons beyond the lead's. Hosted CI: not applicable, no PR.
-* **Verdict:** request changes
+* **Verdict:** approve
 
-## Required to approve
+## Required to approve (first round; all met, see the delta confirmation)
 M1: remove the two unscreened V3 files from the import (or import the screened text). M2: carry the PURCHASING-S2-FOLLOWUPS L2/L5 resolution into integration, or keep `claude/purchasing-s2-lows` out of the superseded list. The 59 other recovered files (58 QA plus the protected-diffs batch 3 review) are approved as byte copies.
+
+## Delta confirmation: b73a049d..72346b2f (one commit, 72346b2f; author: the lead; confirmed independently by this reviewer)
+* **Scope.** One commit, parent b73a049d, five paths: `docs/INTEGRATION-STATUS.md` M (1 line), `docs/QA/findings/2026-12-05/README.md` A, `RECOVERED-EVIDENCE-2026-12-17.md` M, and the two V3 launch docs D. Against edd55afe the net change is 61 A and 1 M, with no product code. At the head, `check-docs.js` passes and `scan-secrets.js` passes (8248 tracked files, 2 documented allowances).
+* **M1: CLOSED.**
+  * Both V3 files are gone from their paths. Their 3 screened archive copies stay in integration.
+  * A scan of every added or modified file against edd55afe finds no local account name, no home or WSL mount path, and no token or key.
+  * `feature/local-v3-launch-candidate` keeps no unique content: 17 files are byte-identical in the archive, and 2 are in the archive with only the privacy placeholders.
+  * Further mitigation within the rules (no force-push, no history rewrite):
+    * (a) bring this work into integration as ONE new squash commit of the net tree on the integration head, not as a merge of `local/consolidation`. Integration history then never carries the unscreened blobs of b73a049d. This is a normal new commit, not a rewrite.
+    * (b) list `feature/local-v3-launch-candidate` and, once consolidation is done, `local/consolidation` for retirement under the normal safeguards. The commits stay in the owner bundles; the public refs disappear.
+
+    Objects already fetched by others, or cached by GitHub, cannot be withdrawn within the rules. This is acceptable, since the name was already public on the source branch.
+* **M2: CLOSED.**
+  * The `PURCHASING-S2-FOLLOWUPS` row at 72346b2f equals the row at `claude/purchasing-s2-lows` 233f3e6d byte for byte. The replaced integration row equals the row at 233f3e6d's parent, so the edit carries exactly the branch's own change, and it is the only line changed in the file.
+  * `claude/purchasing-s2-lows` (head 233f3e6d) is now superseded-only. Its single branch-only commit changes only `docs/INTEGRATION-STATUS.md`, and its diff against the merge base 0077a055 (an integration ancestor) is exactly that row, which integration now holds. Every other line comes from the merge base.
+  * So the branch has no unique content, and "2 superseded" (owner approval to retire, since it is a non-ancestor) is now correct for all 69.
+* **L1: CLOSED.** `docs/QA/findings/2026-12-05/README.md` marks the folder as historical, points to the provenance file, says `NEXT-SESSION-STARTUP.md` describes 2026-12-05 only, and gives the `QA-2026-12-05/F-nnn` citation rule.
+* **L2: CLOSED.** The note in RECOVERED-EVIDENCE gives the citation rule and records QA-2026-12-05/F-120 as the open reconciliation item.
+* Delta verdict: approve at 72346b2f1664b368cbbc6f9e7bdbca6019372b16. Nothing was run against the real origin except `fetch`.
 
 ## Design fidelity
 Documentation recovery only; no UI effect.
