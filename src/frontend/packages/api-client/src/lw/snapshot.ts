@@ -187,7 +187,11 @@ export function parseReport(body: unknown): ReportView {
 export interface SnapshotReader {
   /** Reads the session, then the report; one re-read of the pair when the states disagree. Rejects with the source's `ApiError` or `SnapshotShapeError`. */
   read(bankAccountId: string, sessionId: string): Promise<Snapshot>;
-  /** Like `read`, but a failure keeps the previous unit (revision and tables replaced together or not at all): `stale: true` carries the error. */
+  /**
+   * Like `read`, but a failure keeps the previous unit (revision and tables replaced together or not at all): `stale: true` carries the error.
+   * EVERY failure is mapped this way, including an `AbortError` of a deliberately aborted read: the result is `stale: true` with `error` set to the AbortError, never a
+   * rejection. A caller that aborts on purpose (unmount, navigation) must check `error` (name `AbortError`) and not show the stale banner for it.
+   */
   refresh(previous: Snapshot, bankAccountId: string, sessionId: string): Promise<{ snapshot: Snapshot; stale: boolean; error?: unknown }>;
   /** `GET /flags?bankAccountId&onlyOpen` for the "Open and reviewed" toggle. */
   flags(bankAccountId: string, onlyOpen: boolean): Promise<FlagsView>;

@@ -32,6 +32,24 @@ export function isMatchAmountText(text: string): boolean {
   return typeof text === "string" && AMOUNT_GRAMMAR.test(text) && !ALL_ZERO.test(text);
 }
 
+/**
+ * CLEARANCE-C2 section 12 (lead decision 2026-12-17, binding): a typed Match amount that has no digit before the decimal mark (".5", "-.5", ",5", Arabic "٫5") is REFUSED,
+ * although the shared normaliser would read it as the exact 0.5. This is the Match field's OWN validation of the TYPED text (the shared parser is unchanged); it ignores
+ * leading blanks, bidi marks and an optional sign. Returns true when the typed text may go on to the shared normaliser.
+ */
+export function hasLeadingDigit(typed: string): boolean {
+  if (typeof typed !== "string") return false;
+  const t = typed.replace(/^[\s\u00a0\u202f\u2009\u200e\u200f\u202a-\u202e\u2066-\u2069]+/, "").replace(/^[-+\u2212\u2012-\u2015]/, "");
+  return /^[0-9\u0660-\u0669\u06f0-\u06f9]/.test(t);
+}
+
+/** Typed text -> sendable canonical text or null: the leading-digit rule first, then the injected shared normaliser, then the grammar guard. */
+export function matchAmountFromTyped(typed: string, normalise: (typed: string) => string | null): string | null {
+  if (!hasLeadingDigit(typed)) return null;
+  const value = normalise(typed);
+  return value !== null && isMatchAmountText(value) ? value : null;
+}
+
 /** The raw JSON request body. Throws `MatchBodyError` for a malformed id or amount text; never rounds, never quotes the amount. */
 export function buildMatchBody(statementLineId: string, journalLineId: string, amountText: string): string {
   if (typeof statementLineId !== "string" || !GUID.test(statementLineId)) throw new MatchBodyError("statement_line_id");

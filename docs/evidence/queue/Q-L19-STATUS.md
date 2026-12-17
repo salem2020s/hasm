@@ -42,3 +42,6 @@ Additions beyond the literal key table (necessary, derived from spec section 4 i
 
 ## HELD (not touched)
 `messages.ts`, `screenRegistry.tsx`, `App.tsx`, api-client `index.ts` (incl. the R-8 raw-body option and re-exports), `kit/catalog.ts` index line (18th file), `packages/ui/**`, `app.css`. WP-C2-3, C2-6, C2-7, C2-8 not started (not in the released scope).
+
+## Update (Q-L29, 2026-12-17): deviation 1 closed
+The `.5` deviation recorded above is resolved by the lead's decision (approved CLEARANCE-C2 is binding): the Match amount input now refuses a typed amount without a leading digit via `hasLeadingDigit` / `matchAmountFromTyped` (`lw/matchBody.ts`); the shared `parseAmount` is unchanged and still reads `.5` as 0.5. Original text above left as written.
