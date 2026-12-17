@@ -71,3 +71,8 @@ Single-flight drain; draft persisted `syncing` before its request (id = idempote
 ## Self-review findings fixed
 - A bare 404 of validate (route not yet mapped) parked every draft as needs_review: now treated as route-absent, put decides (test added).
 - Tests exposed enqueue followed by drain causing one extra no-op pass (benign, documented in the test).
+
+## Lead verification (after delivery)
+* Remote head 7df8ffc94755 equals the delivered HEAD; merges cleanly with the integration head d7e04ea9576c.
+* Base finding confirmed by the lead: neither d45d05eee nor d7e04ea9576c contains the Q-L5 files; `claude/q-c14-l5-fixes` is not an ancestor of the integration branch (Cloud request Q-L10-5).
+* Merge of the Cloud branch: the Q-C14 content on this branch (`draft_store.rs`, `lib.rs`, `types.ts`, `syncMachine.ts`, `fakeDraftStore.ts`, the Q-C14 review record) is byte-identical to `origin/claude/q-c14-l5-fixes` @ 13a9abcf4 (`git diff` empty): Local made no change to Cloud-authored files. `docs/COORDINATION.md` and `Q-C14-NOTES.md` are identical to the start commit (no edit of the central queue). Deviation noted: the authorized start-source rule speaks of merging the integration source; this Cloud branch was merged because the integration head lacked the declared prerequisite files.
