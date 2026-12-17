@@ -107,8 +107,8 @@ public sealed class WindowsInstallFileSystem(IWinFs fs) : IInstallFileSystem
     {
         var n = WinPaths.Normalize(path);
         if (n is null || sha256Hex is null || sha256Hex.Length != 64 || !AncestorsPlain(n)) return false;
-        var (st, h) = _fs.Open(n, WinAccess.Read | WinAccess.Delete, WinOpenMode.OpenExistingNoFollow);
-        if (h is null) return false;
+        var (st, h) = _fs.Open(n, WinAccess.Read | WinAccess.Delete, WinOpenMode.OpenExistingNoFollowDenyWrite);
+        if (h is null) return false;                                   // an existing writer (or any open that does not share read) is a clear refusal: nothing is deleted
         using (h)
         {
             if (h.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return false;

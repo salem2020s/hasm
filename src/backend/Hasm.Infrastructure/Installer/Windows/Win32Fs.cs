@@ -12,7 +12,7 @@ public sealed class Win32Fs : IWinFs
     private const uint ReadControl = 0x00020000, WriteDac = 0x00040000, WriteOwner = 0x00080000;
     private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, Delete = 0x00010000, ReadAttributes = 0x80;
     private const uint FileFlagBackupSemantics = 0x02000000, FileFlagOpenReparsePoint = 0x00200000;
-    private const uint ShareAll = 7, CreateNewDisposition = 1, OpenExistingDisposition = 3;
+    private const uint ShareAll = 7, ShareRead = 1, CreateNewDisposition = 1, OpenExistingDisposition = 3;
     internal const uint FileAttributeDirectory = 0x10, FileAttributeReparsePoint = 0x400;
 
     public (WinStatus Status, IWinFileHandle? Handle) Open(string path, WinAccess access, WinOpenMode mode)
@@ -27,7 +27,8 @@ public sealed class Win32Fs : IWinFs
         var create = mode == WinOpenMode.CreateNew;
         var exclusive = mode == WinOpenMode.OpenExistingExclusive;
         // a new file is created without sharing (nobody reads half a file); BACKUP_SEMANTICS is not set for create-new so that a directory name can never be "opened" instead
-        var h = Native.CreateFileW(path, a, create || exclusive ? 0u : ShareAll, IntPtr.Zero, create ? CreateNewDisposition : OpenExistingDisposition,
+        var share = create || exclusive ? 0u : mode == WinOpenMode.OpenExistingNoFollowDenyWrite ? ShareRead : ShareAll;
+        var h = Native.CreateFileW(path, a, share, IntPtr.Zero, create ? CreateNewDisposition : OpenExistingDisposition,
             FileFlagOpenReparsePoint | (create ? 0u : FileFlagBackupSemantics), IntPtr.Zero);
         if (h.IsInvalid) { var err = Marshal.GetLastWin32Error(); h.Dispose(); return (Map(err), null); }
         return (WinStatus.Ok, new Handle(h));
