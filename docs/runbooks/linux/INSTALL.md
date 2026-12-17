@@ -31,6 +31,14 @@ The directories and modes are created by `deploy/linux/hasm-tmpfiles.conf` (inst
 `hasm-backup.timer` runs `Hasm.Admin backup-run /srv/hasm-backups` nightly at 02:17 (persistent). `hasm-backup-status.timer` runs `backup-status` hourly; a non-zero exit (1 failed, missing or stale; 8 partial) fails the unit: wire your monitoring to unit failure. Retention deletion is an owner decision and is not automated. After the first run, run the restore drill of `docs/evidence/lw-batch1/lw-m20/T-QA-006-DRILLS.md` (Cloud's real run).
 
 ## 4. Known limits
-- Units, timers and nginx template are drafts; `systemd-analyze verify` and `nginx -t` have NOT been run.
+- Units, timers and nginx template are drafts. `systemd-analyze verify` has been run on the five unit and timer files in WSL2 (section 5: exit 0, no warnings); `nginx -t` has NOT been run (nginx not installed there); nothing has been run on a real Linux server.
 - Log rotation of files under `/var/log/hasm` is not configured (the API logs to the journal).
 - Firewall, SELinux or AppArmor profiles, and certificate renewal are the operator's.
+
+## 5. Executed so far (Q-L3, WSL2 Ubuntu 24.04.5 with systemd as PID 1, unprivileged user: LOCAL EVIDENCE, NOT a server host)
+Evidence: `docs/evidence/queue/q-l3/` and `docs/evidence/queue/Q-L3-STATUS.md`.
+- Step 1: offline restore (`dotnet restore src/backend/Hasm.slnx --source <local NuGet cache>`) and `build-package.sh --out <new dir> --version wsl-check`: exit 0, 148 manifest entries; `sha256sum -c` of the archive `.sha256` and `sha256sum --check --strict` of `SHA256SUMS`: OK.
+- Step 2, `--dry-run` only (as non-root): the real package passes the integrity check and prints the plan (exit 0); a modified file, an extra file, a missing file, a symlink, a duplicate entry, a `..` path and a missing `SHA256SUMS` each give exit 4 before any action. The real (root) install has NOT been run.
+- Step 4: only the fail-closed paths (non-validating TLS mode and `AllowInsecureTransport` refused with exit 3; incomplete settings give `configuration FAIL`, exit 3, nothing contacted). The check against a real PostgreSQL server has NOT been run.
+- Steps 5 to 7 (system database, TLS edge, service start, `/api/v1/health/ready`): NOT run.
+
