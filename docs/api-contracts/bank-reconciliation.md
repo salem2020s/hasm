@@ -4,9 +4,9 @@ Base `/api/v1/company/bank-reconciliation`. Company and actor come only from the
 
 | Method and path | Permission | Notes |
 |---|---|---|
-| POST `/accounts/{bankAccountId}/sessions` | match | no body; 201 session, `ETag` = revision |
+| POST `/accounts/{bankAccountId}/sessions` | match | no body; 201 session, `ETag` = revision; one open session per account: `409 session_already_open` with body `{error, existingSessionId}` (C2 R-1; the id of the open session of THIS account, read after the permission check; `null` only if it was closed in between) |
 | GET `/sessions/{id}` | view | session with `state` open/reviewed/closed, `ETag` |
-| POST `/accounts/{id}/statements` | import | body = raw canonical CSV bytes, `Content-Type` text/csv, text/plain, application/csv or application/octet-stream (else 415); max 10 MiB (413); `501 statement_source_store_not_configured` until a source store is registered; 201 created / 200 all duplicates; same bytes again: `409 statement_file_already_imported` |
+| POST `/accounts/{id}/statements` | import | body = raw canonical CSV bytes, `Content-Type` text/csv, text/plain, application/csv or application/octet-stream (else 415); max 10 MiB (413); `501 statement_source_store_not_configured` until a source store is registered; 201 created / 200 all duplicates; same bytes again for the same account: `409 statement_file_already_imported` with body `{error, importId, importedAtUtc}` (C2 R-4; the ORIGINAL import of that account and file hash, never another account's; no line or file content; `null` only if it cannot be found) |
 | GET `/accounts/{id}/statement-lines/unmatched?limit&offset` | view | limit 1..1000 (default 200) |
 | GET `/accounts/{id}/suggestions?dateWindowDays&maxGroupSize&allowPartial` | view | defaults 3, 2, false; ranges 0..31, 1..6 |
 | GET `/accounts/{id}/difference` | view | exact decimals per currency |
