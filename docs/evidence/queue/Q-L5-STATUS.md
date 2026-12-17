@@ -23,3 +23,6 @@
 
 ## Decisions to review
 - `forbidden`/unknown failures map to pending with attempts (no invented states); `draft_license_read_only` keeps the draft pending, `approvalBlocked`, parked from auto retry.
+
+## Sequencing correction (lead, after reading integration 60da3d3f2 overlap register)
+* Q-C9 (Cloud) is the sole writer of `src-tauri/src/lib.rs` until it is merged. The one `mod draft_store;` line is therefore REMOVED from this branch again (follow-up commit, no history rewrite). Once Q-C9 is on the integration branch, the integration branch is merged into this branch and that single line is re-applied (or Cloud adds it while wiring). Until then `draft_store.rs` is not part of the crate build (it was never compiled in the crate: NOT VERIFIED either way).
