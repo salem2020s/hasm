@@ -1,0 +1,9 @@
+RP-05 (SecondAdministratorBootstrapTests), branch local/q-h1-recover-rp05, LOCAL EVIDENCE (not Cloud validation)
+Command: flock -o /tmp/hasm-q-heavy.lock scripts/test-pg/local-pg-test.sh --class SecondAdministratorBootstrapTests --expect SecondAdministratorBootstrapTests=14 --workers 1
+Run 1 (claude/v20-fix2 file as is, commit 92accc899): 13 passed, 1 FAILED:
+  Approve_refuses_before_the_second_factor_and_refuses_self_approval_bad_rows_and_closed_requests_through_the_tool
+  Npgsql.PostgresException P0001: the accepted TOTP step never decreases and is never cleared
+  Cause: fix2's RewindLastStepAsync sets user_totp.last_step to NULL, which the migration 0031 guard trigger forbids. The fix2 review record states PG was NOT VERIFIED; the branch cannot pass as written.
+Adaptation (this branch, follow-up commit): drop the rewinds; secret2 spends three strictly increasing steps (wall-1, wall, wall+1) after AlignToFreshStepAsync (kept from the integration mitigation); fix2's exact consumed-step assertions kept.
+Run 2 (adapted): total=14 executed=14 passed=14 failed=0 skipped=0, gate PASS (strict TRX gate), duration 66 s.
+Residual: boundary sensitivity is bounded by the align (22 s margin), as on the integration branch; a boundary crossing on a very loaded host remains possible. Opus review of fix2 approved a version that could not pass: re-review needed of the adapted file.
