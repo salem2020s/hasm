@@ -121,3 +121,25 @@ Fidelity audits of Local implementations, all source-level (no builds or tests; 
 C24 first-run address + installer content: rev 2 `claude/design-clearance-c24b` @ 618e8cdb9620, `claude/c24-delta-review` @ c1d126e7222d, APPROVE (2 Low: native probe needs result codes for a refused (busy/too frequent) or oversized call and a number for the minimum interval before WP-C24-5; the capability "denied without grant" statement must stay NOT VERIFIED and its test needs a second window or the Tauri mock runtime). Releasable now (new files only): WP-C24-1 (`messages.backendtest.ts` + `apps/web/src/backendtestMessages.test.ts`), WP-C24-2 (`first-run-address.spec.ts`). Held: WP-C24-3..8. Q-24-1..3 remain owner questions.
 
 C27 desktop offline drafts: rev 3 `claude/design-clearance-c27c` @ 7582a13beb49; `claude/c27-delta-review` @ 4d86aadabf7e (REQUEST-CHANGES: 1 Medium DM-1, all eleven earlier findings closed); confirmation review in progress. Nothing releasable until it is confirmed.
+
+## 11. Final update (2026-12-17): C27 approved; A7-M1 reviewed; consolidated owner questions
+
+### 11.1 C27 and A7-M1
+
+- **C27 desktop offline drafts** rev 3 `claude/design-clearance-c27c` @ 7582a13beb49; confirmation review `claude/c27-confirm-review` @ 60f332395cde: APPROVE (0 Critical/High/Medium; 1 Low CL-1: tracker rows C27-W1..W4 should say "after confirmation review"). Releasable now (new files only): WP-C27-1, WP-C27-2 (catalogue file, unregistered), WP-C27-3, WP-C27-4. Held: WP-C27-2b, 5, 6, 7 (BR-27-2), 8 (R-27-3/C7/BR-27-8), 9. Defect for Local: `syncEngine.ts:361-385` wipes unsent drafts on logout/switchScope against decided Q2/SRS 19 rule 6.
+- **A7-M1 effective-date default** (Opus accounting review, `claude/a7m1-review` @ 751eddfd058e, record `docs/review-records/a7-m1-effective-date-default-review-2026-12-17.md`, audited head 0657114b9458): confirmed real, **Medium**. `ExchangeRates.tsx:16` seeds "Effective from" with the UTC date; the company business date is defined in the company time zone (`FiscalCalendarService.TodayAsync`, D-278), so no new accounting rule is needed. Between 00:00 and 03:00 local in UTC+3 the default is the previous day. Not High: posted journals keep their own rate copy, and the field is visible, required and editable.
+  - Covered for Exchange Rates by C8 F-4, acceptance A3, WP-C8-1 and the WP-C8-4 company-zone helper (fixed-clock test across midnight; `formatDateOnly` is display-only). No C8 addendum needed.
+  - R-1 (Medium, outside C8, one tracker row for Local after WP-C8-4, Journal first): the same UTC default on `Journal.tsx:135` and `:101` (decides fiscal period and rate); UTC report "to" defaults in `CashMovementReport.tsx:17`, `FinancialStatements.tsx:22`, `LedgerReports.tsx:20`; `journalGuide.test.tsx:228` asserts the UTC value; browser-zone defaults correct only when it equals the company zone in `cashDocs.tsx:18`, `CommercialDocuments.tsx:32`, `StockDocuments.tsx:32`, `StockAdjustmentPanel.tsx:15`, `StockBalances.tsx:16/18`, `Stocktakes.tsx:31`, `NegativeStock.tsx:15`, `Pricing.tsx:27`, `Taxes.tsx:20`. `FiscalYears.tsx:294` is already correct. No owner decision needed.
+  - R-2 (Low): C8's UTC fallback while the zone is unset is acceptable. NOT VERIFIED: runtime behaviour, whether a journal draft gets its rate at save or at posting, native Windows/Tauri, real backend. Design side functional-only.
+
+### 11.2 Status of every clearance (all approved; design gate G1 OPEN for all)
+
+C3/C4, C5, C6, C7, C8, C9a, C9b/C9c, C11, C16, C17, C19, C20, C24, C27, C31, C34, C35 (rev 4) are APPROVED at the revisions and reviews listed in sections 1-10 and above. Blocked, with blockers in `DESIGN-QUEUE-FULL-ROADMAP.md`: C12, C21 (D-569), C22, C23, C25, C26, C28, C29, C30, C32. Audits A1-A12 complete (REQUEST-CHANGES, 0 Critical/High). No independently executable design work remains.
+
+### 11.3 Consolidated owner questions (open)
+
+C4 OQ-1; C5 OQ-C5-1..4; C6 OQ-C6-1/2/4; C7 OQ-C7-1/2/3/4/6; C8 Q-C8-1..7 (Q-C8-6: D-637 vs D-646 FX-2/D-649); C9a OQ-1; C9b OQ-C9b-1; C9c OQ-C9c-1 (residual, owner-reserved); C10 OQ-C10-1; C11 OQ-C11-1/3; C16 OQ-C16-1..5; C17 OQ-C17-1/2; C19 OQ-C19-1/2; C20 Q-20-1..3 (Q-20-2: D-577 mode 2 vs desktop offline drafts); C24 Q-24-1 (loopback http vs https-only), Q-24-2, Q-24-3; C27 OQ-27-1; C31 OQ-C31-1..3; C34 Q-34-1/2; C35 OQ-C35-1/2. Carried over: HYG6/HYG9 deletion groups, Q-C4 protected package, vite lockfile PR, Q-L2 tick-driver activation, PostgreSQL template-database revival.
+
+### 11.4 Open Lows for Local / later revisions (non-blocking)
+
+C35 N4-L1..L3 (rev 5 also for C20's four extra licence codes, installation-wide wording, G16 write-control rule); C16 criterion 5 assertions; C31 D-1..D-3; C19 M-2 text reconciliation with C35 rev 4; C20 six Lows; C24 native-probe result codes and interval; C27 CL-1; stale "open" decision texts in C17 section 13.
