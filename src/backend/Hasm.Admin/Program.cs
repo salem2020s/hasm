@@ -97,6 +97,7 @@ const int Ok = 0, Failed = 1, Usage = 2, BadConfig = 3, InProgress = 4, AdminExi
 var command = args.Length > 0 ? args[0] : null;
 Guid companyId = Guid.Empty;
 AuditStream auditStream = default;
+UpdateTrialAuditVerifyCommand.Parsed? trialAuditVerify = null;
 string? checkpointDirOverride = null;
 Guid? onlyCompany = null;
 var rotateCredential = false;
@@ -177,8 +178,9 @@ var validUsage = command switch
             && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "audit-keygen" => args.Length == 2 && AuditKeyRing.IsValidKeyId(args[1]),
     "encryption-keygen" => args.Length == 2 && KekRing.IsValidKeyId(args[1]),
-    "audit-verify" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
-        && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
+    "audit-verify" => (args.Length == 6 && (trialAuditVerify = UpdateTrialAuditVerifyCommand.Parse(args)) is not null && (auditStream = trialAuditVerify.Stream) == trialAuditVerify.Stream)   // CLOUD-OPS-1 C08: one stream on an owned trial copy
+        || (trialAuditVerify is null && AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
+            && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3])))),
     "audit-readiness" => args.Length == 1,
     "audit-export" => (auditExportArgs = AuditCliArgs.ParseExport(args)) is not null,
     "audit-export-verify" => (auditVerifyArgs = AuditCliArgs.ParseVerify(args)) is not null,
@@ -188,7 +190,7 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
     "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
-    "update-health" => args.Length == 1,                                                    // CLOUD-OPS-1 C10: the new binary's read-only health mode
+    "update-health" => args.Length == 1 || UpdateCatalogProof.ParseTag(args) is not null,                                                    // CLOUD-OPS-1 C10: the new binary's read-only health mode
     "update-resume" => Hasm.Admin.Commands.UpdateResumeCommand.IsValid(args),               // CLOUD-OPS-1 C11 (REQUEST-006)
     "update-commit" => Hasm.Admin.Commands.UpdateCommitCommand.IsValid(args),               // CLOUD-OPS-1 C12 (REQUEST-007)
     "update-release" => Hasm.Admin.Commands.UpdateReleaseCommand.IsValid(args),
@@ -275,7 +277,7 @@ if (UpdateOutputPathCommandGate.Evaluate(command, outputPathOfCommand, configura
 var updateGate = UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName]);
 var updateOwnCommand = command is "update-apply" or "update-rollback" or "update-resume" or "update-commit" or "update-release";
 var updateWired = updateOwnCommand && updateGate.Wire;
-if (command == "migrate-database" && !updateGate.Wire)
+if ((command == "migrate-database" || trialAuditVerify is not null) && !updateGate.Wire)
 {
     // L4: the trial-copy migration belongs to the update and is inert with it: same switch, same readiness refusal, nothing is read or connected
     Console.Error.WriteLine($"Refused: {updateGate.RefusalCode ?? "update_apply_not_wired"}. Nothing was changed.");
@@ -565,7 +567,7 @@ try
     options = HasmDatabaseOptions.FromConfiguration(configuration);
     if (allowSuperuserForDevelopment) options.AllowSuperuserMigrationAccountForDevelopment();
     // Verification and anchoring are read-only with respect to the database and use the least-privilege runtime account.
-    options.EnsureValid(requireAdmin: command is not ("audit-verify" or "audit-anchor" or "identity-audit-report" or "identity-verify" or "audit-readiness" or "audit-export" or "audit-retention-report" or "audit-retention-preview"));
+    options.EnsureValid(requireAdmin: trialAuditVerify is not null || command is not ("audit-verify" or "audit-anchor" or "identity-audit-report" or "identity-verify" or "audit-readiness" or "audit-export" or "audit-retention-report" or "audit-retention-preview"));
 }
 catch (DatabaseConfigurationException ex)
 {
@@ -1022,6 +1024,16 @@ try
                     return Failed;
             }
         }
+        case "audit-verify" when trialAuditVerify is not null:
+        {
+            // CLOUD-OPS-1 C08: READ-ONLY verification of one stream on an owned trial copy; refusals happen before the copy is connected, the live databases are never addressed
+            var (keys, store) = BuildAuditEvidence(auditOptions, null, requireActiveKey: false);
+            await using var trialOps = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), new PgBackupTool(options));
+            var (trialRefusal, trialVerdict) = await UpdateTrialAuditVerifyCommand.RunAsync(trialAuditVerify, n => trialOps.DatabaseExistsAsync(n, CancellationToken.None), (n, id) => trialOps.IsOwnedByUpdateAsync(n, id, CancellationToken.None),
+                async (n, stream) => { var r = await new AuditVerifier(options.BuildCompanyAdminConnectionString(n), keys, store).VerifyAsync(stream); PrintReport(r); return r.Verdict; });
+            if (trialRefusal is not null) { Console.Error.WriteLine($"Refused: {trialRefusal}. The live databases were not touched."); return Failed; }
+            return trialVerdict switch { AuditVerdict.Verified => Ok, AuditVerdict.Failed => AuditFailed, _ => AuditIncomplete };
+        }
         case "audit-verify":
         {
             var (keys, store) = BuildAuditEvidence(auditOptions, checkpointDirOverride, requireActiveKey: false);
@@ -1163,6 +1175,14 @@ try
             catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is NpgsqlException) { Console.Error.WriteLine("Refused: database_unreachable. Nothing was changed."); return Failed; }
+        }
+        case "update-health" when args.Length == 3:
+        {
+            // CLOUD-OPS-1 C09: READ-ONLY catalog privilege proof of one target (system or a company) against THIS build's catalog; exit 0 holds, 1 differs, 2 unreadable. Codes only.
+            var catalogRc = await UpdateCatalogProof.RunAsync(UpdateCatalogProof.ParseTag(args)!, options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
+            if (catalogRc != UpdateCatalogProof.Passed) Console.Error.WriteLine(catalogRc == UpdateCatalogProof.Differs ? "Refused: health_catalog_failed." : "Refused: health_catalog_unavailable.");
+            else Console.WriteLine("catalog ok");
+            return catalogRc;
         }
         case "update-health":
         {
@@ -1508,7 +1528,7 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops)), new UpdateHealthProofsAdapter(new UpdateToolRunner(), new StoredAuditKeyIdsReader(options, new CompanyRegistry(systemConnection)), keyId => new FileAuditKeyRing(auditOptions).Find(keyId) is not null), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : args[0] == "update-resume" ? UpdateForwardResume.Parse(args)?.StateDir : null, UpdateApplyCommands.DbSpaceAckOf(args));
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops, new UpdateToolRunner())), new UpdateHealthProofsAdapter(new UpdateToolRunner(), new StoredAuditKeyIdsReader(options, new CompanyRegistry(systemConnection)), keyId => new FileAuditKeyRing(auditOptions).Find(keyId) is not null), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : args[0] == "update-resume" ? UpdateForwardResume.Parse(args)?.StateDir : null, UpdateApplyCommands.DbSpaceAckOf(args));
         return args[0] == "update-resume" ? Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports) : UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }

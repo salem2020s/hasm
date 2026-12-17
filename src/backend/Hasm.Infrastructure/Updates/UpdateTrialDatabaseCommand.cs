@@ -68,15 +68,76 @@ public sealed class UpdateTrialToolMigrator(Func<UpdateRunContext, string>? tool
 }
 
 /// <summary>
-/// The proofs on a migrated trial copy. The schema gate is real (applied migration names of the COPY against the signed manifest). The audit-verify proof on a copy needs the audit verifier pointed at the copy with the audit keys and anchored checkpoints of the
-/// live streams; that adapter does not exist yet, so it FAILS CLOSED (<c>trial_audit_verify_unavailable</c>): the trial step refuses and the update cannot proceed on an unproven copy. Never reports success without verifying.
+/// The proofs on a migrated trial copy. The schema gate is real (applied migration names of the COPY against the signed manifest). The audit proof runs the NEW tool's <c>audit-verify &lt;stream&gt; --trial-database ...</c> (<see cref="UpdateTrialAuditVerifyCommand"/>) for every stream the copy
+/// stores: the system copy holds the system stream and every company's access stream, a company copy its business stream (<c>VerifierConnection</c> stores them the same way). Only exit 0 passes (6 failed, 7 incomplete, anything else unavailable); without a tool runner it FAILS CLOSED
+/// (<c>trial_audit_verify_unavailable</c>). Never reports success without verifying.
 /// </summary>
-public sealed class UpdateTrialProofsAdapter(IUpdateDatabaseOps ops) : IUpdateTrialProofs
+public sealed class UpdateTrialProofsAdapter(IUpdateDatabaseOps ops, IUpdateToolRunner? tool = null) : IUpdateTrialProofs
 {
-    public const string AuditUnavailableCode = "trial_audit_verify_unavailable";
+    public const string AuditUnavailableCode = "trial_audit_verify_unavailable", AuditFailedCode = "trial_audit_failed", AuditIncompleteCode = "trial_audit_incomplete";
     public Task<string?> SchemaGateAsync(UpdateRunContext context, UpdateDbTarget target, string trialDatabase, CancellationToken ct) => UpdateTrialSchemaGate.CheckAsync(ops, context, target, trialDatabase, ct);
-    public Task<string?> AuditVerifyAsync(UpdateRunContext context, UpdateDbTarget target, string trialDatabase, CancellationToken ct) => Task.FromResult<string?>(AuditUnavailableCode);
+
+    internal static IReadOnlyList<string> ArgumentsFor(string stream, string trialDatabase, string updateId) => ["audit-verify", stream, "--trial-database", trialDatabase, "--update-id", updateId];
+
+    public async Task<string?> AuditVerifyAsync(UpdateRunContext context, UpdateDbTarget target, string trialDatabase, CancellationToken ct)
+    {
+        if (tool is null) return AuditUnavailableCode;
+        if (!UpdateTrialDatabaseCommand.IsTrialNameOf(trialDatabase, context.UpdateId) || trialDatabase != UpdateDbNaming.TrialName(context.UpdateId, target.LiveName)) return AuditUnavailableCode;     // prevention at this end too
+        List<string> streams;
+        if (target.Kind == UpdateTargetKind.System)
+        {
+            streams = [Hasm.Infrastructure.Audit.AuditStream.SystemKey];
+            foreach (var t in await ops.ListTargetsAsync(ct))
+            {
+                if (t.Kind != UpdateTargetKind.Company) continue;
+                if (t.CompanyId is not { } id) return AuditUnavailableCode;                                // an unverifiable company is never skipped
+                streams.Add(id.ToString("D"));
+            }
+        }
+        else
+        {
+            if (target.CompanyId is not { } id) return AuditUnavailableCode;
+            streams = ["business:" + id.ToString("D")];
+        }
+        foreach (var stream in streams)
+        {
+            int rc;
+            try { rc = await tool.RunAsync(context, ArgumentsFor(stream, trialDatabase, context.UpdateId), ct); }
+            catch (UpdateApplyException) { return AuditUnavailableCode; }
+            if (rc == 0) continue;
+            return rc switch { 6 => AuditFailedCode, 7 => AuditIncompleteCode, _ => AuditUnavailableCode };
+        }
+        return null;
+    }
 }
 
 /// <summary>The three ports of the trial migration (check 4) that <see cref="UpdateDatabasePorts.CreateAsync"/> REQUIRES.</summary>
 public sealed record UpdateTrialPorts(IUpdateTrialCopier Copier, IUpdateTrialMigrator Migrator, IUpdateTrialProofs Proofs);
+
+/// <summary>
+/// CLOUD-OPS-1 C08: <c>audit-verify &lt;stream&gt; --trial-database &lt;trial name&gt; --update-id &lt;id&gt;</c>, the READ-ONLY verification of one audit stream on ONE owned trial copy (D-173 check 4: "audit-verify on the copy"). Same refusals as the migration mode, before the
+/// target is connected: a name that is not exactly this update's trial name, a missing database, a database without THIS update's ownership mark. The live databases can never be addressed through it. The verifier, keys and anchored checkpoints are the live ones
+/// (the streams' checkpoints are external files keyed by stream); only the connection points at the copy.
+/// </summary>
+public static class UpdateTrialAuditVerifyCommand
+{
+    public const string Name = "audit-verify";
+    public sealed record Parsed(Hasm.Infrastructure.Audit.AuditStream Stream, string Database, string UpdateId);
+
+    public static Parsed? Parse(string[] args)
+    {
+        if (args.Length != 6 || args[0] != Name || args[2] != "--trial-database" || args[4] != "--update-id") return null;
+        if (!Hasm.Infrastructure.Audit.AuditStream.TryParse(args[1], out var stream)) return null;
+        return new Parsed(stream, args[3], args[5]);
+    }
+
+    /// <summary>Validates, then calls <paramref name="verify"/> exactly once. Returns (refusal code, null) or (null, verdict).</summary>
+    public static async Task<(string? Refusal, Hasm.Infrastructure.Audit.AuditVerdict? Verdict)> RunAsync(Parsed p, Func<string, Task<bool>> databaseExists, Func<string, string, Task<bool>> isOwnedByUpdate,
+        Func<string, Hasm.Infrastructure.Audit.AuditStream, Task<Hasm.Infrastructure.Audit.AuditVerdict>> verify)
+    {
+        if (!UpdateTrialDatabaseCommand.IsTrialNameOf(p.Database, p.UpdateId)) return (UpdateTrialDatabaseCommand.InvalidCode, null);
+        if (!await databaseExists(p.Database)) return (UpdateTrialDatabaseCommand.NotFoundCode, null);
+        if (!await isOwnedByUpdate(p.Database, p.UpdateId)) return (UpdateTrialDatabaseCommand.NotOwnedCode, null);
+        return (null, await verify(p.Database, p.Stream));
+    }
+}

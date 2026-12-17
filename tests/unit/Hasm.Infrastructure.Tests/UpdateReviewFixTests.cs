@@ -121,9 +121,10 @@ public sealed class UpdateReviewFixTests : IDisposable
     public void L4_migrate_database_is_refused_before_anything_is_read_unless_the_switch_is_on_and_ready()
     {
         var program = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Admin", "Program.cs"));
-        var g = program.IndexOf("if (command == \"migrate-database\" && !updateGate.Wire)", StringComparison.Ordinal);
+        var g = program.IndexOf("if ((command == \"migrate-database\" || trialAuditVerify is not null) && !updateGate.Wire)", StringComparison.Ordinal);
         Assert.True(g > 0);
         Assert.True(g < program.IndexOf("case \"migrate-database\":", StringComparison.Ordinal));      // before any database option or connection is used
+        Assert.True(g < program.IndexOf("case \"audit-verify\" when trialAuditVerify is not null:", StringComparison.Ordinal));      // C08: the trial audit verification is inert with the switch off, like the trial migration
     }
 
     // ---- N2 / N3
@@ -147,6 +148,66 @@ public sealed class UpdateReviewFixTests : IDisposable
         // the matching version passes
         journal.Append("install", UpdateJournalPhase.Intent, "existed=0;version=1.2.0");
         Assert.NotNull((await UpdateCommitWiring.TryBuildAsync(state, tf, null, "admin")).Ports);
+    }
+
+    [Fact]
+    public async Task R1_N2_the_install_intent_binds_the_manifest_build_id_a_different_signed_manifest_of_the_same_version_is_refused()
+    {
+        var state = Path.Combine(dir, "n2b"); Directory.CreateDirectory(state);
+        var journal = new UpdateApplyJournal(state);
+        journal.Append("begin", UpdateJournalPhase.Begin, $"id={Id};from=1.0.0");
+        var (kid, key, pem) = UpdateSigningKeys.Generate();
+        var tf = Path.Combine(dir, "n2b-trust.json");
+        File.WriteAllBytes(tf, UpdateCandidateTrustFile.Serialize(new UpdateManifestTrust(1, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)])));
+        var (m, sig) = SignedManifest(kid, key, new UpdateManifestTrust(2, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)]));     // version 1.2.0, build id "b1"
+        UpdateCandidateTrustFile.Write(state, Id, m, sig);
+        // the intent of ANOTHER build of the same version: refused
+        journal.Append("install", UpdateJournalPhase.Intent, $"existed=0;version=1.2.0;build={UpdateCommitWiring.BuildDigest("other-build")}");
+        Assert.Equal("manifest_not_this_update", (await UpdateCommitWiring.TryBuildAsync(state, tf, null, "admin")).RefusalCode);
+        // the intent of THIS build passes
+        journal.Append("install", UpdateJournalPhase.Intent, $"existed=0;version=1.2.0;build={UpdateCommitWiring.BuildDigest("b1")}");
+        Assert.NotNull((await UpdateCommitWiring.TryBuildAsync(state, tf, null, "admin")).Ports);
+        Assert.Equal(64, UpdateCommitWiring.BuildDigest("b1").Length); Assert.DoesNotContain("b1", UpdateCommitWiring.BuildDigest("b1"));
+        // the rollback of the install step still recognises the extended intent (it only deletes a folder carrying this update's marker)
+        Assert.Matches(new System.Text.RegularExpressions.Regex(@"^existed=0;version=(\d{1,9}\.\d{1,9}\.\d{1,9})(;build=[0-9a-f]{64})?$"), $"existed=0;version=1.2.0;build={UpdateCommitWiring.BuildDigest("b1")}");
+        Assert.Contains("(;build=[0-9a-f]{64})?$", File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Updates", "UpdateFileSteps.cs")));
+    }
+
+    [Fact]
+    public async Task R2_a_missing_trust_configuration_and_an_empty_journal_are_the_same_audited_refusals_with_their_fixed_codes()
+    {
+        var state = Path.Combine(dir, "r2"); Directory.CreateDirectory(state);
+        var audit = new RecordingAudit();
+        var (p1, c1) = await UpdateCommitWiring.TryBuildAsync(state, null, audit, "admin");
+        Assert.Null(p1); Assert.Equal("trust_file_not_configured", c1);
+        var tf = Path.Combine(dir, "r2-trust.json");
+        var (kid, _, pem) = UpdateSigningKeys.Generate();
+        File.WriteAllBytes(tf, UpdateCandidateTrustFile.Serialize(new UpdateManifestTrust(1, [new TrustedUpdateKey(kid, pem, UpdateKeyStatus.Active)])));
+        var (p2, c2) = await UpdateCommitWiring.TryBuildAsync(state, tf, audit, "admin");
+        Assert.Null(p2); Assert.Equal("update_journal_empty", c2);
+        Assert.Equal(2, audit.Events.Count);
+        Assert.All(audit.Events, e => { Assert.Equal(UpdateAuditEvents.UpdateRefused, e.Type); Assert.StartsWith("command=update-commit;by=admin;code=", e.Detail); Assert.DoesNotContain(dir, e.Detail); });
+    }
+
+    [Fact]
+    public async Task L4_an_unreadable_installed_trust_file_is_the_same_audited_fixed_code_refusal()
+    {
+        var state = Path.Combine(dir, "l4"); Directory.CreateDirectory(state);
+        var journal = new UpdateApplyJournal(state);
+        journal.Append("begin", UpdateJournalPhase.Begin, $"id={Id};from=1.0.0");
+        var tfDir = Path.Combine(dir, "l4-trust-is-a-directory"); Directory.CreateDirectory(tfDir);       // reading it throws UnauthorizedAccessException / IOException
+        var audit = new RecordingAudit();
+        var (ports, code) = await UpdateCommitWiring.TryBuildAsync(state, tfDir, audit, "admin");
+        Assert.Null(ports); Assert.Equal("trust_file_unreadable", code);
+        var ev = Assert.Single(audit.Events); Assert.Contains("code=trust_file_unreadable", ev.Detail); Assert.DoesNotContain(dir, ev.Detail);
+    }
+
+    [Fact]
+    public void L_c_only_the_trust_file_read_maps_to_trust_file_unreadable()
+    {
+        var src = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Updates", "UpdateCommitWiring.cs"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(src, "TrustFileUnreadable\\)").Count);                                        // thrown at exactly one place
+        Assert.Contains("when (ex is UpdatePackageException or UpdateApplyException or UpdateJournalException)", src);                          // no blanket IOException mapping in TryBuildAsync
     }
 
     private sealed class RecordingAudit : IUpdateAuditWriter

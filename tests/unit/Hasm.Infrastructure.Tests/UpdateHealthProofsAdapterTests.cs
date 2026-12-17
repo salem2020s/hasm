@@ -63,10 +63,19 @@ public sealed class UpdateHealthProofsAdapterTests
     }
 
     [Fact]
-    public async Task The_catalog_privilege_proof_fails_closed_until_the_no_login_grant_mode_exists()
+    public async Task The_catalog_privilege_proof_runs_the_new_tool_per_target_and_only_exit_zero_passes()
     {
-        Assert.Equal("health_catalog_unavailable", (await Adapter(new Runner(_ => 0)).CatalogPrivilegesAsync(Targets, default)).Code);
-        Assert.Contains("full_health_check", UpdateApplyReadiness.UnbuiltPrerequisites);                              // the item stays: the catalog proof has no adapter
+        var r = new Runner(_ => 0);
+        Assert.True((await Adapter(r).CatalogPrivilegesAsync(Ctx(), Targets, default)).Ok);
+        Assert.Equal(["update-health --catalog system", $"update-health --catalog {A:D}", $"update-health --catalog {B:D}"], r.Calls);
+        Assert.DoesNotContain("full_health_check", UpdateApplyReadiness.UnbuiltPrerequisites);                        // all five proofs have adapters now
+        Assert.Contains("runtime_grants_after_migration", UpdateApplyReadiness.UnbuiltPrerequisites);                 // the grants of NEW tables stay owner-gated: such an update fails this proof, closed
+        Assert.Equal("health_catalog_failed", (await Adapter(new Runner(_ => 1)).CatalogPrivilegesAsync(Ctx(), Targets, default)).Code);
+        foreach (var rc in new[] { 2, 3, 139 }) Assert.Equal("health_catalog_unavailable", (await Adapter(new Runner(_ => rc)).CatalogPrivilegesAsync(Ctx(), Targets, default)).Code);
+        var stop = new Runner(a => a[2] == "system" ? 1 : 0);
+        Assert.Equal("health_catalog_failed", (await Adapter(stop).CatalogPrivilegesAsync(Ctx(), Targets, default)).Code); Assert.Single(stop.Calls);
+        var noId = new Runner(_ => 0);
+        Assert.Equal("health_catalog_unavailable", (await Adapter(noId).CatalogPrivilegesAsync(Ctx(), [new("x", UpdateTargetKind.Company, "hasm_x", null, null)], default)).Code); Assert.Empty(noId.Calls);
     }
 
     [Fact]
