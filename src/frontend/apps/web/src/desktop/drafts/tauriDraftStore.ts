@@ -1,16 +1,17 @@
 import { type DraftRecord, type DraftScope, type DraftStore, type DraftSyncState, isValidScope } from "./types";
 
 /**
- * `DraftStore` over the native sealed store (src/desktop/src-tauri/src/draft_store.rs) through an INJECTED invoke function: this file imports
- * nothing from Tauri and registers no command. The Rust side (Cloud wiring, CLOUD-REQUESTS) exposes the six commands below, each a thin wrapper of
- * the same-named `DraftStore<S>` method with a production `Sealer`:
- *   draft_store_put      { scope, id, data: number[] }  -> void
- *   draft_store_get      { scope, id }                  -> number[]  (NotFound resolves null or rejects with the string "NotFound")
- *   draft_store_list     { scope }                      -> string[]  (ids, sorted)
- *   draft_store_delete   { scope, id }                  -> void      (a missing id is not an error)
- *   draft_store_wipe     { scope }                      -> void
- *   draft_store_wipe_others { active }                  -> void
- * `scope` is `{ server, company, user }` (Rust `Scope`). The record is stored as UTF-8 JSON bytes; the native side only sees opaque bytes.
+ * `DraftStore` over the native sealed store (src/desktop/src-tauri/src/{draft_store,draft_commands}.rs) through an INJECTED invoke function: this
+ * file imports nothing from Tauri. The six Rust commands (registered, listed in the app manifest and granted to the main window only) are thin
+ * wrappers of the same-named `DraftStore<S>` method; the scope travels as three flat string arguments `server`, `company`, `user`:
+ *   draft_store_put      { server, company, user, id, data: number[], done: boolean } -> void  (`done` marks a finished draft: purged natively after retention)
+ *   draft_store_get      { server, company, user, id }          -> number[]  (a missing id REJECTS with the string "NotFound"; a null result is also read as missing)
+ *   draft_store_list     { server, company, user }              -> string[]  (ids, sorted; expired done drafts are purged first)
+ *   draft_store_delete   { server, company, user, id }          -> void      (a missing id is not an error)
+ *   draft_store_wipe     { server, company, user }              -> void
+ *   draft_store_wipe_others { server, company, user }           -> void      (the ACTIVE scope; every other scope is removed)
+ * Other native errors are the strings `scope`, `id`, `storage`, `seal`, `too_large`, `unavailable` (mapped to `draft_store_unavailable` here).
+ * The record is stored as UTF-8 JSON bytes; the native side only sees opaque bytes plus the `done` flag.
  */
 
 export type TauriInvoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -73,7 +74,7 @@ export function createTauriDraftStore(opts: TauriDraftStoreOptions): DraftStore 
   async function read(scope: DraftScope, id: string): Promise<DraftRecord | null> {
     let raw: unknown;
     try {
-      raw = await call(DRAFT_STORE_COMMANDS.get, { scope: nativeScope(scope), id });
+      raw = await call(DRAFT_STORE_COMMANDS.get, { ...nativeScope(scope), id });
     } catch (e) {
       if (isNotFound(e)) return null;
       throw e;
@@ -95,7 +96,7 @@ export function createTauriDraftStore(opts: TauriDraftStoreOptions): DraftStore 
       assertScope(scope);
       assertId(draft.id);
       const data = Array.from(new TextEncoder().encode(JSON.stringify(draft)));
-      await call(DRAFT_STORE_COMMANDS.put, { scope: nativeScope(scope), id: draft.id, data });
+      await call(DRAFT_STORE_COMMANDS.put, { ...nativeScope(scope), id: draft.id, data, done: draft.state === "done" });
     },
     async get(scope, id) {
       assertScope(scope);
@@ -104,7 +105,7 @@ export function createTauriDraftStore(opts: TauriDraftStoreOptions): DraftStore 
     },
     async list(scope) {
       assertScope(scope);
-      const ids = await call(DRAFT_STORE_COMMANDS.list, { scope: nativeScope(scope) });
+      const ids = await call(DRAFT_STORE_COMMANDS.list, { ...nativeScope(scope) });
       if (!Array.isArray(ids) || !ids.every((i) => typeof i === "string")) throw new DraftStoreError("draft_store_unavailable");
       const out: DraftRecord[] = [];
       for (const id of ids as string[]) {
@@ -121,15 +122,15 @@ export function createTauriDraftStore(opts: TauriDraftStoreOptions): DraftStore 
     async delete(scope, id) {
       assertScope(scope);
       assertId(id);
-      await call(DRAFT_STORE_COMMANDS.delete, { scope: nativeScope(scope), id });
+      await call(DRAFT_STORE_COMMANDS.delete, { ...nativeScope(scope), id });
     },
     async wipe(scope) {
       assertScope(scope);
-      await call(DRAFT_STORE_COMMANDS.wipe, { scope: nativeScope(scope) });
+      await call(DRAFT_STORE_COMMANDS.wipe, { ...nativeScope(scope) });
     },
     async wipeOthers(active) {
       assertScope(active);
-      await call(DRAFT_STORE_COMMANDS.wipeOthers, { active: nativeScope(active) });
+      await call(DRAFT_STORE_COMMANDS.wipeOthers, { ...nativeScope(active) });
     },
   };
 }

@@ -1,0 +1,13 @@
+# npx tauri build --debug --no-bundle (lead; CARGO_NET_OFFLINE=true; same checkout, head ae8cda1820a3; node_modules from the owner-authorized Q-L4 npm ci, no lockfile or manifest changed since 3d65f6bf: git diff --stat of package*.json/Cargo.* empty)
+dist/assets/registry-52zg9MVM.js         149.24 kB │ gzip:  40.77 kB
+dist/assets/index-PFPIB9xF.js          1,820.47 kB │ gzip: 451.04 kB
+
+[32m✓ built in 1.02s[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+   Compiling hasm-desktop v0.0.0 (%USERPROFILE%\hasm-q4-validate\src\desktop\src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.89s
+       Built application at: %USERPROFILE%\hasm-q4-validate\src\desktop\src-tauri\target\debug\hasm-desktop.exe

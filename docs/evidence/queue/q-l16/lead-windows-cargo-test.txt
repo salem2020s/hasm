@@ -1,0 +1,38 @@
+# Windows cargo test of the Q-L16 head ae8cda1820a3 (lead, dedicated checkout %USERPROFILE%\hasm-q4-validate, detached at that SHA; cargo test --locked --offline)
+     Running unittests src\lib.rs (target\debug\build\hasm-desktop/06f5732bd06d86ba\out\hasm_desktop_lib-06f5732bd06d86ba.exe)
+test backend_origin::tests::policy_replaces_the_build_origin_only ... ok
+test backend_origin::tests::accepts_normalised_origins ... ok
+test backend_origin::tests::refuses_everything_else ... ok
+test draft_commands::tests::production_store_is_available_on_windows ... ok
+test draft_store::tests::bad_scope_and_ids_are_refused ... ok
+test dpapi::tests::wrong_entropy_tampering_and_empty_context_are_refused ... ok
+test draft_commands::tests::unavailable_store_fails_closed_for_every_command ... ok
+test dpapi::tests::round_trip_under_the_same_user ... ok
+test draft_commands::tests::errors_map_to_stable_codes ... ok
+test dpapi::tests::works_as_the_store_sealer ... ok
+test draft_store::tests::file_renamed_to_another_id_is_refused ... ok
+test draft_store::tests::long_scope_names_are_hashed_and_short_ones_unchanged ... ok
+test draft_store::tests::ids_differing_only_by_case_are_refused ... ok
+test draft_store::tests::file_copied_between_scopes_is_refused ... ok
+test draft_store::tests::plaintext_and_key_never_on_disk ... ok
+test draft_store::tests::put_flushes_the_directory ... ok
+test draft_store::tests::sha256_known_vectors ... ok
+test draft_store::tests::scope_encoding_cannot_collide ... ok
+test draft_store::tests::only_stale_tmp_files_are_cleaned_by_list ... ok
+test draft_commands::tests::six_operations_round_trip_with_explicit_not_found ... ok
+test draft_store::tests::scopes_are_isolated ... ok
+test draft_store::tests::put_get_list_delete_round_trip ... ok
+test origin_store::tests::a_collision_on_the_first_candidate_name_retries_with_the_next_and_keeps_the_foreign_file ... ok
+test origin_store::tests::refuses_a_target_without_a_parent_or_file_name ... ok
+test origin_store::tests::suffixes_differ_per_call ... ok
+test draft_store::tests::wrong_key_and_tampering_are_refused ... ok
+test origin_store::tests::a_failed_write_keeps_the_previous_content_and_removes_its_temporary_file ... ok
+test origin_store::tests::a_stale_temporary_file_neither_blocks_the_save_nor_is_touched ... ok
+test draft_store::tests::wipe_and_user_switch ... ok
+test origin_store::tests::creates_and_replaces_without_leaving_a_temporary_file ... ok
+test draft_store::tests::only_old_done_drafts_are_purged ... ok
+test draft_store::tests::concurrent_puts_of_case_variant_ids_admit_exactly_one ... ok
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+     Running unittests src\main.rs (target\debug\build\hasm-desktop/a6233a1c7e66922f\out\hasm_desktop-a6233a1c7e66922f.exe)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
