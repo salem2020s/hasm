@@ -6,13 +6,15 @@ import { stripTashkeel } from "./qa/brandRules";
 import { GLOSSARY } from "./qa/glossary";
 
 /**
- * WP-C2-4 (CLEARANCE-C2 section 10, F7): the new family `lwb1.recon.*` plus the refusal texts that the shipped catalogs lack. The file is NOT registered in messages.ts or
- * kit/catalog.ts (held), so these tests apply the same rules as the registry-driven QA tests (languageQa, glossary, neutralWording, messagesUnique) to this file directly.
+ * WP-C2-4 (CLEARANCE-C2 section 10, F7): the new family `lwb1.recon.*` plus the refusal texts that the shipped catalogs lack. The file is registered through kit/catalog.ts (Q-L34), and
+ * these tests apply the same rules as the registry-driven QA tests (languageQa, glossary, neutralWording, messagesUnique) to this file directly.
  */
 const ph = (s: string): string[] => (s.match(/\{\w+\}/g) ?? ([] as string[])).sort();
 const escapeRe = (f: string) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const shippedAr = { ...catalog.ar, ...lwb1Ar };
-const shippedEn = { ...catalog.en, ...lwb1En };
+// The shell catalog now merges this very file (kit/catalog.ts index, Q-L34): "shipped" means everything EXCEPT this file, so the uniqueness rules stay meaningful.
+const without = (m: Record<string, string>, own: Record<string, string>) => Object.fromEntries(Object.entries(m).filter(([k]) => !(k in own)));
+const shippedAr = without({ ...catalog.ar, ...lwb1Ar }, reconAr);
+const shippedEn = without({ ...catalog.en, ...lwb1En }, reconEn);
 
 describe("lwb1.recon catalog (WP-C2-4)", () => {
   it("has identical Arabic and English keys, non-empty texts and the same placeholders", () => {
