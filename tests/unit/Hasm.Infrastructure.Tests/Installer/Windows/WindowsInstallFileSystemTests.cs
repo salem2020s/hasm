@@ -230,24 +230,6 @@ public sealed class WindowsInstallFileSystemTests
         Assert.Empty(fs.Deleted);                                                                  // nothing was even created and removed again: the refusal came before any temporary file
     }
 
-    [Fact]
-    public void Overwrite_renames_relative_to_the_verified_parent_directory_handle()
-    {
-        var (sut, fs) = Make();
-        fs.File(Root + @"\p", "old");
-        Assert.True(sut.OverwriteFile(Root + @"\p", [1]));
-        Assert.Equal(Root, Assert.Single(fs.RenameParents));                                       // the open parent directory handle, not a second path resolution
-    }
-
-    [Fact]
-    public void Overwrite_refuses_when_the_parent_directory_cannot_be_verified()
-    {
-        var (sut, fs) = Make();
-        fs.File(Root + @"\p", "old");
-        fs.OpenError[Root] = WinStatus.AccessDenied;
-        Assert.False(sut.OverwriteFile(Root + @"\p", [1])); Assert.Empty(fs.Renames); Assert.Equal("old", fs.Text(Root + @"\p"));
-    }
-
     private static string Sha(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
 
     [Fact]

@@ -90,19 +90,13 @@ public sealed class WindowsInstallFileSystem(IWinFs fs) : IInstallFileSystem
             if (probe.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return false;       // a link or a directory is never overwritten
             if (probe.FinalPath() is not { } pfp || !WinPaths.SameLocation(pfp, n)) return false;
         }
-        // the verified parent directory (no-follow handle, location checked) stays open for the rename, which is then relative to IT (review L3 of Q-L30: no second resolution of the ancestors)
-        var parentPath = n[..slash];
-        var (ps, parent) = _fs.Open(parentPath, WinAccess.Query, WinOpenMode.OpenExistingNoFollow);
-        if (parent is null) return false;
-        using var parentGuard = parent;
-        if (parent.Facts() is not { IsDirectory: true, IsReparsePoint: false } || parent.FinalPath() is not { } parentFp || !WinPaths.SameLocation(parentFp, parentPath)) return false;
         var temp = n[..(slash + 1)] + ".hasm-new-" + Guid.NewGuid().ToString("N");
         var (ts, h) = _fs.Open(temp, WinAccess.Write | WinAccess.Delete, WinOpenMode.CreateNew);
         if (h is null) return false;
         using (h)
         {
             if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, temp)) { h.MarkDelete(); return false; }
-            if (h.Write(content) == WinStatus.Ok && h.Flush() == WinStatus.Ok && h.RenameReplace(n, parent) == WinStatus.Ok) return true;
+            if (h.Write(content) == WinStatus.Ok && h.Flush() == WinStatus.Ok && h.RenameReplace(n) == WinStatus.Ok) return true;
             h.MarkDelete();                                                                              // not replaced: the temporary file goes, the target is untouched
             return false;
         }

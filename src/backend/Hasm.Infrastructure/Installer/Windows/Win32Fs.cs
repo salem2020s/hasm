@@ -150,25 +150,8 @@ public sealed class Win32Fs : IWinFs
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
         }
 
-        internal SafeFileHandle Raw => h;
-
-        public WinStatus RenameReplace(string normalizedTarget, IWinFileHandle? verifiedParent = null)
+        public WinStatus RenameReplace(string normalizedTarget)
         {
-            if (verifiedParent is Handle parent)
-            {
-                var leaf = normalizedTarget[(normalizedTarget.LastIndexOf('\\') + 1)..];
-                var leafBytes = System.Text.Encoding.Unicode.GetBytes(leaf);
-                var off = IntPtr.Size == 8 ? 20 : 12;
-                var rel = new byte[off + leafBytes.Length + 2];
-                rel[0] = 1;
-                var rootAt = IntPtr.Size == 8 ? 8 : 4;
-                var rootBytes = IntPtr.Size == 8 ? BitConverter.GetBytes(parent.Raw.DangerousGetHandle().ToInt64()) : BitConverter.GetBytes(parent.Raw.DangerousGetHandle().ToInt32());
-                rootBytes.CopyTo(rel, rootAt);
-                BitConverter.GetBytes(leafBytes.Length).CopyTo(rel, IntPtr.Size == 8 ? 16 : 8);
-                leafBytes.CopyTo(rel, off);
-                if (Native.SetFileInformationByHandle(h, 3 /* FileRenameInfo */, ref rel[0], (uint)rel.Length)) return WinStatus.Ok;
-                return Map(Marshal.GetLastWin32Error());
-            }
             // FILE_RENAME_INFO: BOOLEAN ReplaceIfExists (padded to the pointer size), HANDLE RootDirectory, DWORD FileNameLength, WCHAR FileName[]; the name is the full NT-style path (\\?\ prefix is kept as given by WinPaths).
             var name = normalizedTarget; var nameBytes = System.Text.Encoding.Unicode.GetBytes(name);
             var offset = IntPtr.Size == 8 ? 20 : 12;                                // offset of FileName: 8 (flag+pad) + 8 (root) + 4 (length) on x64

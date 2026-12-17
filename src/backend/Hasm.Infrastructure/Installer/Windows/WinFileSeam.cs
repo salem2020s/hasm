@@ -33,8 +33,8 @@ public interface IWinFileHandle : IDisposable
     byte[]? ReadAll(int maxBytes);
     /// <summary>Marks the OBJECT BEHIND THIS HANDLE for deletion (a link opened with reparse semantics: the link itself, never its target). A directory that is not empty yields <see cref="WinStatus.DirectoryNotEmpty"/>.</summary>
     WinStatus MarkDelete();
-    /// <summary>Atomically renames the object of this handle onto <paramref name="normalizedTarget"/> (same volume), replacing an existing FILE or link at that name (the name is replaced, a link is never followed) and failing for a directory. The handle needs <see cref="WinAccess.Delete"/>. When <paramref name="verifiedParent"/> (an open no-follow handle of the target's directory, location already verified by the caller) is given, the rename is relative to that handle (RootDirectory + leaf name), so the ancestors are not resolved again at rename time (Q-L30 review L3). Q-L30.</summary>
-    WinStatus RenameReplace(string normalizedTarget, IWinFileHandle? verifiedParent = null);
+    /// <summary>Atomically renames the object of this handle onto <paramref name="normalizedTarget"/> (same volume), replacing an existing FILE or link at that name (the name is replaced, a link is never followed) and failing for a directory. The handle needs <see cref="WinAccess.Delete"/>. Q-L30.</summary>
+    WinStatus RenameReplace(string normalizedTarget);
 }
 
 /// <summary>The file system as the adapters see it: opens by handle with NO reparse traversal on the leaf. Faked in unit tests; <see cref="Win32Fs"/> is the production implementation (NOT VERIFIED beyond the guarded Windows test run).</summary>

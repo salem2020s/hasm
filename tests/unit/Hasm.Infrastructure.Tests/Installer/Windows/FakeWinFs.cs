@@ -15,7 +15,6 @@ internal sealed class FakeWinFs : IWinFs
     public Action<string>? AfterCreateDirectory;
     public int Flushes;
     public bool FailRename;
-    public readonly List<string?> RenameParents = [];
     public Action<string>? BeforeRename;
     public readonly List<(string From, string To)> Renames = [];
     /// <summary>Final path a handle of that node reports instead of its own key: a location that differs WITHOUT a reparse flag (e.g. a mount point or a rename seen by the OS).</summary>
@@ -113,9 +112,8 @@ internal sealed class FakeWinFs : IWinFs
             N.Sd = WinAclCodec.BuildDescriptor(ownerSid, dacl, daclProtected: true); return WinStatus.Ok;
         }
         public byte[]? ReadAll(int maxBytes) => N.Content.Length > maxBytes ? null : [.. N.Content];
-        public WinStatus RenameReplace(string normalizedTarget, IWinFileHandle? verifiedParent = null)
+        public WinStatus RenameReplace(string normalizedTarget)
         {
-            fs.RenameParents.Add(verifiedParent is H ph ? ph.Key : null);
             fs.BeforeRename?.Invoke(normalizedTarget);
             if (fs.FailRename) return WinStatus.AccessDenied;
             var (rs, to) = fs.Resolve(normalizedTarget);
