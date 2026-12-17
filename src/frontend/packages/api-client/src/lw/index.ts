@@ -5,7 +5,7 @@ export { createReportTransport } from "./reportTransport";
 export type { LwReportTransport, ReportSource } from "./reportTransport";
 export { STATEMENT_MAX_BYTES, createUploadTransport } from "./uploadTransport";
 export type { UploadResult, UploadTransport, UploadTransportOptions } from "./uploadTransport";
-export { conflictRefFromResponse, errorFromResponse, isForbidden, isGated, parseConflictRef, toApiError } from "./errors";
+export { ConflictBodyConsumedError, conflictRefFromResponse, errorFromResponse, isForbidden, isGated, parseConflictRef, toApiError } from "./errors";
 export type { ConflictRef, ImportConflictRef, ServerErrorBody, SessionConflictRef } from "./errors";
 // Q-L11 operate adapters and their production transport (Q-L14 wiring). The generic request helpers (`send`, `guid`, `revision`, `isAbort`) stay internal to ./ops.
 export { OPS_GATE_CODES, OPS_ROUTE_PREFIXES, OpsBuildError, PRINT_BODY_MAX_CHARS, PRINT_TEMPLATE_REFUSAL_CODES, RECONCILIATION_REFUSAL_CODES, RECURRING_REFUSAL_CODES, createBankReconciliationAdapter, createOpsTransport, createPrintTemplateAdapter, createRecurringAdapter, opsGate } from "./ops";

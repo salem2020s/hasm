@@ -78,7 +78,8 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
                 Ses.UqOpen => "session_already_open",                // Release 1: ONE open reconciliation session per bank account
                 Rev.UqLine => "line_already_decided",
                 Flg.UqMatch => "reversal_already_flagged",
-                _ => "statement_file_already_imported",
+                Imp.UqFile => "statement_file_already_imported",   // the ONLY unique constraint that means "this file was already imported"
+                _ => "bank_reconciliation_refused",                // any other unique violation: the generic conflict, never a wrong specific reason
             });
         if (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation) return new Abort(ConfigStatus.NotFound, "reference_not_found");
         var m = ex.MessageText;

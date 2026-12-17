@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../index";
-import { conflictRefFromResponse, errorFromResponse, isForbidden, isGated, parseConflictRef, toApiError } from "./errors";
+import { ConflictBodyConsumedError, conflictRefFromResponse, errorFromResponse, isForbidden, isGated, parseConflictRef, toApiError } from "./errors";
 
 const res = (status: number, body: string | null, headers: Record<string, string> = {}) => new Response(body, { status, headers: { "Content-Type": "application/json", ...headers } });
 
@@ -76,5 +76,13 @@ describe("C2 conflict references (R-1, R-4)", () => {
     expect(await conflictRefFromResponse(r)).toEqual({ kind: "session_already_open", existingSessionId: G });
     expect((await errorFromResponse(r)).code).toBe("session_already_open");
     expect(await conflictRefFromResponse(res(409, "not json"))).toBeNull();
+  });
+  it("detects a consumed body: it THROWS instead of returning a silent null (call it before errorFromResponse)", async () => {
+    const r = res(409, JSON.stringify({ error: "session_already_open", existingSessionId: G }));
+    await errorFromResponse(r);
+    await expect(conflictRefFromResponse(r)).rejects.toBeInstanceOf(ConflictBodyConsumedError);
+    const r2 = res(409, JSON.stringify({ error: "session_already_open", existingSessionId: G }));
+    await r2.text();
+    await expect(conflictRefFromResponse(r2)).rejects.toMatchObject({ name: "ConflictBodyConsumedError", message: "conflict_body_consumed" });
   });
 });
