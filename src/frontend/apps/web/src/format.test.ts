@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FORMAT, formatAmountText, formatDate, formatDateOnly, formatDateTime, formatCountText, formatFileSizeText, formatMoneyText, isoMinorUnits, isZeroAmount } from "./format";
+import { companyToday, DEFAULT_FORMAT, formatAmountText, formatDate, formatDateOnly, formatDateTime, formatCountText, formatFileSizeText, formatMoneyText, isoMinorUnits, isZeroAmount } from "./format";
 
 const iso = "2026-03-09T21:05:00Z";
 
@@ -99,5 +99,23 @@ describe("report amount and date-only formatting (QA-19)", () => {
     expect(formatDateOnly("2026-03-09", { ...DEFAULT_FORMAT, dateFormat: "dd/MM/yyyy", timeZone: "America/Los_Angeles" })).toBe("09/03/2026");
     expect(formatDateOnly("2026-03-09", { ...DEFAULT_FORMAT, numeralSystem: "arabic-indic" })).toBe("٢٠٢٦-٠٣-٠٩");
     expect(formatDateOnly("n/a", DEFAULT_FORMAT)).toBe("n/a");
+  });
+});
+
+describe("companyToday (A7-M1, D-278)", () => {
+  const late = new Date("2026-12-17T22:30:00Z");
+  it("is the company-zone calendar date: after midnight local while UTC is still the previous day", () => {
+    expect(companyToday("Asia/Damascus", late)).toBe("2026-12-18");
+    expect(companyToday("Asia/Damascus", new Date("2026-12-17T20:59:59Z"))).toBe("2026-12-17");
+    expect(companyToday("Asia/Damascus", new Date("2026-12-17T21:00:00Z"))).toBe("2026-12-18");
+  });
+  it("is the UTC date for a null or unknown zone, and a western zone can be a day behind", () => {
+    expect(companyToday(null, late)).toBe("2026-12-17");
+    expect(companyToday("Not/AZone", late)).toBe("2026-12-17");
+    expect(companyToday("America/Los_Angeles", new Date("2026-12-18T03:00:00Z"))).toBe("2026-12-17");
+  });
+  it("uses Latin digits and a zero-padded date, never 24:00 rollover errors", () => {
+    expect(companyToday("UTC", new Date("2026-01-01T00:00:00Z"))).toBe("2026-01-01");
+    expect(companyToday("Asia/Damascus", new Date("2026-02-28T21:30:00Z"))).toBe("2026-03-01");
   });
 });
