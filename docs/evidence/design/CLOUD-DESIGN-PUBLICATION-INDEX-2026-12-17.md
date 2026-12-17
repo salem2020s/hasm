@@ -68,3 +68,15 @@ Full remaining design queue: `claude/design-gap-analysis` @ 7ae47006cd60 (`DESIG
 
 Updates to section 3 (owner questions): C11 adds OQ-C11-1 (grants for the eight tracking codes; two approvers suffice), OQ-C11-3 (screen 1 inert until the tracked-posting gate is activated); C8 Q-C8-1..7 (Q-C8-6: D-637 vs D-646 FX-2/D-649, narrowed to accounts no contractual fact covers); C7 OQ-C7-1 (D-214 and type registration), OQ-C7-2 (permission holders), OQ-C7-3 (lot read for sales users), OQ-C7-4 (sales-return expiry), OQ-C7-6 (trigger wording); C9b OQ-C9b-1 (mark-read and badge together once V-40); C9c OQ-C9c-1 (financial opening-data templates before R5-OD3..OD5: recommended no; permission long term). OQ-C6-3 and the Q-FX-001/Q-FX-008 questions are NOT open (already decided).
 Design gate G1 remains OPEN for every item: no implementation or screenshots exist.
+
+## 7. Update (later 2026-12-17): C35 and C34 approved; C16, C31 in revision
+
+| Item | Latest revision | Latest review | Verdict | Releasable now (new files only) | Held |
+|---|---|---|---|---|---|
+| C35 shared gated panel | `claude/design-clearance-c35c` @ b3f0844fb125 (rev 3) | `claude/c35-confirm-review` @ 72b87079ca76 (earlier: c35-review e65aa64c800d, c35-delta-review 5ae1c7f38fc2) | APPROVE (1 Low C-L1: "nine" licence codes is ten; WP-C35-1 status cell should read RELEASABLE) | WP-C35-1 (`gate/gateState.ts` + test, ten G16 codes), WP-C35-2 (`messages.gate.ts` + test; registration held) | WP-C35-3/4/5; Arabic editorial review R-C35-6 before catalogue merge; design gate open (no reference image) |
+| C34 Report Center launcher + C14 open-items export | `claude/design-clearance-c34b` @ abb9019b224e (rev 2) | `claude/c34-delta-review-2` @ a9d510f585f0 (earlier: c34-review-2 305d41a81917) | APPROVE (3 Low: L-A add `receivablesDeepLink` flag to `destinationOf`; L-B G-API wording circular; L-C WP-C34-2 is a creation, and `numberPolicy.test.ts` forbids toFixed/toLocaleString/Intl.NumberFormat in `launcherModel.ts`) | WP-C34-1, WP-C34-2, WP-C34-5 | WP-C34-2b (edits reserved messages.ts), 3, 4, 6, 7, 8 |
+| C16 recurring schedules | rev 1 `claude/design-clearance-c16` @ 1cd79d34471d; rev 2 in progress | `claude/c16-review` @ c3018efad01a (Opus) | REQUEST-CHANGES (6 Medium, 6 Low) | none until delta review | all |
+| C31 Learning Mode coverage | rev 2 `claude/design-clearance-c31b` @ e74b87a9e6d3 | `claude/c31-review` @ 57c9779bd015; delta review in progress | REQUEST-CHANGES on rev 1 (2 Medium); rev 2 under delta review | WP-C31-1 (ratchet test) pending delta review | WP-C31-2..6 |
+| C19 | author in progress | n/a | n/a | none | all |
+
+New owner questions: Q-34-1 (show withheld reports; recommend no), Q-34-2 (accept no separate receivables export permission; recommend accept); OQ-C16-1..4 (template content source, manual run-now, pause/resume permission code, catch-up window location) plus the DraftOnly default vs D-634 D4/D-663 conflict (review M-6); OQ-C31-1..3. Design gate G1 stays OPEN for all items.
