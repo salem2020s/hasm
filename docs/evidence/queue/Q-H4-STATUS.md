@@ -20,3 +20,6 @@ Name matcher ends a name at `.`, `,`, `;`, `:`, `)` or a quote; SHA match uses 8
 
 ## Checkpoint 5 (final package for the 251 rows)
 `h4/OWNER-CLEANUP-PACKAGE-FINAL.md`: N1 17, N2 35, held 69, extra 130 = 251 rows, one table with files, counts, bundles and sha256, run order, each part with its reviewed self-contained preflight. `quiet_hours` columns of `HELD-RECHECK.tsv` and `DRYRUN-EXTRA-231.tsv` refreshed (L-D1). Metrics: remote branches 1,220; +2 since the previous ls-remote (1,218), +85 since the H3 inventory (1,135); deleted (observed gone) 0; net change versus the H3 inventory +85; retirement candidates 251 here plus 345 in package 1 (separate); blockers: owner execution, 160 held KEEP, 20 OWNER-CONFIRM, 30 DEFER-48H rows (27 held plus 3 extra). Inventory-only work (classifying the ~190 new branches, proliferation note) dropped by the lead. NOT RUN: any deletion. NOT VERIFIED: hosted CI.
+
+## Checkpoint 6 (package 1 executed)
+`h4/EXECUTION-PACKAGE1.md`: 339 of 345 deleted, 6 skipped on connection failures (still present), remote 1,223 -> 885. Role ends after package 1 per lead; RESIDUAL-CLASSIFICATION cancelled (lead takes over). NOT VERIFIED: hosted CI.
