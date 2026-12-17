@@ -40,6 +40,27 @@ public sealed class WindowsUninstallOpsTests
     }
 
     [Fact]
+    public void ProbeReparse_an_ancestor_resolved_elsewhere_without_a_reparse_flag_is_unknown_on_its_own()
+    {
+        // Review L1 (M3): only the ancestor check (resolved location differs, no reparse flag) catches this; the leaf itself resolves at its own location.
+        var (fs, _, sut, _) = Make();
+        fs.File(P("a.dll"));
+        fs.FinalPathOverride[Layout.ProgramRoot] = @"D:\elsewhere";
+        Assert.Equal((false, (bool?)null), sut.ProbeReparse(P("a.dll")));
+        Assert.Equal(0, fs.OpenHandles);
+    }
+
+    [Fact]
+    public void ProbeReparse_a_leaf_resolved_elsewhere_with_every_ancestor_in_place_is_unknown_on_its_own()
+    {
+        // Review L1 (M4): every ancestor resolves at its own location, only the leaf does not: the final leaf rule alone answers "unknown", never "no link".
+        var (fs, _, sut, _) = Make();
+        fs.File(P("a.dll"));
+        fs.FinalPathOverride[P("a.dll")] = @"D:\elsewhere\a.dll";
+        Assert.Equal((false, (bool?)null), sut.ProbeReparse(P("a.dll")));
+    }
+
+    [Fact]
     public void ProbeReparse_answers_null_when_uncertain()
     {
         var (fs, _, sut, _) = Make();
@@ -153,6 +174,43 @@ public sealed class WindowsUninstallOpsTests
         svc.QuerySequence = [new(WinServiceState.Running, 0), new(WinServiceState.StopPending, 0), new(WinServiceState.StopPending, 0), new(WinServiceState.Stopped, 0)];
         sut.StopService();
         Assert.Equal(1, svc.StopCalls); Assert.Equal(3, delays.Count); Assert.All(delays, d => Assert.Equal(TimeSpan.FromMilliseconds(5), d));
+    }
+
+    [Fact]
+    public void StopService_waits_while_the_service_is_starting_and_sends_no_stop_control_until_it_runs()
+    {
+        var (_, svc, sut, delays) = Make(polls: 6);
+        svc.QuerySequence = [new(WinServiceState.StartPending, 0), new(WinServiceState.StartPending, 0), new(WinServiceState.Running, 0), new(WinServiceState.StopPending, 0), new(WinServiceState.Stopped, 0)];
+        svc.StopSequence = [new(WinServiceState.StopPending, 0)];
+        sut.StopService();
+        Assert.Equal(1, svc.StopCalls);                                                           // nothing sent while StartPending (Windows would answer 1061 and the uninstall aborted)
+        Assert.Equal([3], svc.StopAtQuery);                                                     // sent on the third poll, the first that saw Running
+        Assert.Equal(4, delays.Count);
+    }
+
+    [Fact]
+    public void StopService_sends_the_stop_control_once_even_while_the_service_still_reports_running()
+    {
+        var (_, svc, sut, _) = Make(polls: 6);
+        svc.QuerySequence = [new(WinServiceState.Running, 0), new(WinServiceState.Running, 0), new(WinServiceState.Running, 0), new(WinServiceState.Stopped, 0)];
+        sut.StopService();
+        Assert.Equal(1, svc.StopCalls);
+    }
+
+    [Fact]
+    public void StopService_repeats_a_stop_answered_cannot_accept_control_on_a_later_poll_and_still_times_out_bounded()
+    {
+        var (_, svc, sut, _) = Make(polls: 6);
+        svc.QuerySequence = [new(WinServiceState.Running, 0), new(WinServiceState.Running, 0), new(WinServiceState.StopPending, 0), new(WinServiceState.Stopped, 0)];
+        svc.StopSequence = [new(WinServiceState.Other, Win32Services.ErrorServiceCannotAcceptCtrl), new(WinServiceState.StopPending, 0)];
+        sut.StopService();
+        Assert.Equal(2, svc.StopCalls);
+
+        var (_, svc2, sut2, _) = Make(polls: 2);
+        svc2.QuerySequence = [new(WinServiceState.Running, 0)];
+        svc2.StopSequence = [new(WinServiceState.Other, Win32Services.ErrorServiceCannotAcceptCtrl)];
+        Assert.Throws<InvalidOperationException>(() => sut2.StopService());                    // never accepts: bounded timeout, fail closed
+        Assert.Equal(3, svc2.StopCalls);
     }
 
     [Fact]
