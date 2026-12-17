@@ -40,3 +40,9 @@ The lead withdrew the rollback-folder decision: it is not routine, because it wo
 
 ## Q-L30 review fixes merged
 This branch contains the Q-L30 round 2 fixes (M1 interrupted upgrade/repair finishes when repeated, Lows L1-L6, L3 documented as not feasible); see `Q-L30-STATUS.md`. The wording "rollback" in this file's earlier sections refers only to the withdrawn rollback FOLDER; the transaction's own in-run rollback is unchanged.
+
+### Evidence after merging Q-L30 round 2 (LOCAL EVIDENCE)
+- Real Windows filter `Installer|InstallTransaction`: 692 passed, 0 failed, 0 skipped (real second-process lock test included).
+- Linux same filter: 684 passed, 8 skipped (Windows-only), 0 failed.
+- Full Hasm.Infrastructure.Tests: 8593 passed, 1 failed (pre-existing PhysicalEventSchemaDerivation, fixed by Q-L21 on the integration branch), 8 skipped.
+- PlanExecutionDisabledTests=4 and PlanExecutionEpochScopeTests=8: 12 passed, gate PASS.
