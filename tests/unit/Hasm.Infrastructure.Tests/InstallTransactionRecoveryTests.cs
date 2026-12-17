@@ -152,6 +152,16 @@ public sealed class InstallTransactionRecoveryTests
         Assert.DoesNotContain(a, w.Fs.Removed); Assert.DoesNotContain(w.Layout.ProgramRoot + @"\lib\deep", w.Fs.Removed); Assert.DoesNotContain(w.Layout.ProgramRoot + @"\lib\deep\b.dll", w.Fs.Removed);
     }
 
+    [Fact]
+    public void Recover_does_not_remove_an_EMPTY_junction_at_a_listed_folder_even_when_the_port_would()
+    {
+        var w = InterruptedAfterIntent(out var req); w.Fs.PortSkipsSafetyChecks = true;
+        var deep = w.Layout.ProgramRoot + @"\lib\deep";
+        w.Fs.Nodes.Remove(deep + @"\b.dll"); w.Fs.Nodes[deep].Reparse = true;                                              // nothing below it: only the preservation decision keeps it
+        new InstallTransaction(w.Ports).Recover(req);
+        Assert.Contains(deep, w.Fs.Nodes.Keys); Assert.DoesNotContain(deep, w.Fs.Removed);
+    }
+
     [Theory]
     [InlineData(InstallOperation.Upgrade)]
     [InlineData(InstallOperation.Repair)]
