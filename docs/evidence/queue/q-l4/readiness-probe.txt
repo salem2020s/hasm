@@ -1,4 +1,4 @@
-# Q-L4 readiness probe (2026-12-17T00:10:57Z), WSL user salem, head 9251c12a212f1858dffc96963adb0c34e17c9a7a
+# Q-L4 readiness probe (2026-12-17T00:10:57Z), WSL user <user>, head 9251c12a212f1858dffc96963adb0c34e17c9a7a
 linux node: v24.24.0 npm: 11.6.2
 linux playwright browsers: chromium-1194 chromium_headless_shell-1194 ffmpeg-1011 
 linux cargo: absent

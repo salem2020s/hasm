@@ -1,6 +1,6 @@
 {"evidence":"LOCAL EVIDENCE","expected":{"RecurringRequeuePgTests":3},"expected_from":{"RecurringRequeuePgTests":"explicit"}}
 local-pg-test: classes=RecurringRequeuePgTests workers=2 build=yes (LOCAL EVIDENCE; unprivileged one-shot harness, 127.0.0.1:5433 only)
-one-shot: checkout /home/salem/hasm-q/q-l2-recurring-requeue, slot 1/2, run dir /tmp/hasm-pg1-5MWWXS, results /tmp/hasm-localpg-O0lAu5/hasm-pg1-5MWWXS (shared mode: no private namespace; this is the only cluster on port 5433)
+one-shot: checkout <home>/hasm-q/q-l2-recurring-requeue, slot 1/2, run dir /tmp/hasm-pg1-5MWWXS, results /tmp/hasm-localpg-O0lAu5/hasm-pg1-5MWWXS (shared mode: no private namespace; this is the only cluster on port 5433)
 Test cluster started on 127.0.0.1:5433.
 Test cluster created and running on 127.0.0.1:5433. Secrets: /tmp/hasm-pg1-5MWWXS/cluster/secrets (owner-only). Fingerprint stored in the marker database.
 Test run for tests/integration/Hasm.Database.IntegrationTests/bin/Release/net10.0/Hasm.Database.IntegrationTests.dll (.NETCoreApp,Version=v10.0)

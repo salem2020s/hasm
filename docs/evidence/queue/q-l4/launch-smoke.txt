@@ -1,4 +1,4 @@
-# Isolated launch smoke of the debug build (C:\Users\Salem\hasm-q4-validate\src\desktop\src-tauri\target\debug\hasm-desktop.exe, head 3d65f6bfafc2)
+# Isolated launch smoke of the debug build (%USERPROFILE%\hasm-q4-validate\src\desktop\src-tauri\target\debug\hasm-desktop.exe, head 3d65f6bfafc2)
 Isolation: APPDATA and LOCALAPPDATA of the child process point to %TEMP%\hasm-q4-launch\{appdata,localappdata} (the owner's real profile and backend-origin file are never read or written). Script: launch-smoke.ps1.txt (PowerShell 5.1, DPI-aware PrintWindow of the app window only; the process is stopped by its own PID).
 Run 1 output: pid=28100 alive=True title='HASM - ???' window=1293x835 printwindow=True origin_file_created=False stopped=True  (console cannot encode Arabic; the captured title bar reads "HASM — حسم")
 Run 2 (DPI-aware) output: pid=31348 alive=True title='HASM - ???' window=3232x2088 printwindow=True origin_file_created=False stopped=True

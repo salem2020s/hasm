@@ -1,4 +1,4 @@
-# npx tauri build --debug --no-bundle (cwd C:\Users\Salem\hasm-q4-validate\src\desktop, CARGO_NET_OFFLINE=true, head 3d65f6bfafc2)
+# npx tauri build --debug --no-bundle (cwd %USERPROFILE%\hasm-q4-validate\src\desktop, CARGO_NET_OFFLINE=true, head 3d65f6bfafc2)
 computing gzip size...
 dist/index.html                            0.75 kB │ gzip:   0.40 kB
 dist/assets/hasm-mark-CkgH8Bir.png        21.28 kB
@@ -23,5 +23,5 @@ dist/assets/index-PFPIB9xF.js          1,820.47 kB │ gzip: 451.04 kB
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
 [32m✓ built in 2.24s[39m
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 51.52s
-       Built application at: C:\Users\Salem\hasm-q4-validate\src\desktop\src-tauri\target\debug\hasm-desktop.exe
+       Built application at: %USERPROFILE%\hasm-q4-validate\src\desktop\src-tauri\target\debug\hasm-desktop.exe
 exit 0 (76 s)

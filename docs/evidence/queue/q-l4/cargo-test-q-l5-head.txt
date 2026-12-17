@@ -1,4 +1,4 @@
-# EXTRA (read-only) crate test of the delivered Q-L5 head 6900fdb5d57c (integration head + draft_store.rs + one mod line): cargo test --locked --offline in C:\Users\Salem\hasm-q4-validate-q5\src\desktop\src-tauri
+# EXTRA (read-only) crate test of the delivered Q-L5 head 6900fdb5d57c (integration head + draft_store.rs + one mod line): cargo test --locked --offline in %USERPROFILE%\hasm-q4-validate-q5\src\desktop\src-tauri
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 13s
 running 17 tests
 test backend_origin::tests::accepts_normalised_origins ... ok

@@ -1,4 +1,4 @@
-# npm.cmd ci (Windows node 26.15.0, cwd C:\Users\Salem\hasm-q4-validate\src\desktop)
+# npm.cmd ci (Windows node 26.15.0, cwd %USERPROFILE%\hasm-q4-validate\src\desktop)
 
 added 2 packages in 2s
 exit 0

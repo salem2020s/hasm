@@ -1,4 +1,4 @@
-# cargo test --locked --offline (cwd C:\Users\Salem\hasm-q4-validate\src\desktop\src-tauri, head 3d65f6bfafc2)
+# cargo test --locked --offline (cwd %USERPROFILE%\hasm-q4-validate\src\desktop\src-tauri, head 3d65f6bfafc2)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 56s
      Running unittests src\lib.rs (target\debug\build\hasm-desktop/06f5732bd06d86ba\out\hasm_desktop_lib-06f5732bd06d86ba.exe)
 running 9 tests
