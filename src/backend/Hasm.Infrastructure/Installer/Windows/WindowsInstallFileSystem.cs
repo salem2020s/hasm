@@ -145,5 +145,11 @@ public sealed class WindowsInstallFileSystem(IWinFs fs) : IInstallFileSystem
         return true;
     }
 
-    private void TryRemove(string normalized) { try { WinDelete.Run(_fs, normalized, WinDelete.Kind.EmptyDirectory, missingIsSuccess: true); } catch (IOException) { } }
+    /// <summary>Removes a directory this call created a moment ago but that turned out to be of the wrong kind or at another location (so the location check of <see cref="WinDelete"/> cannot apply): an EMPTY object only (the OS refuses a non-empty one), best effort.</summary>
+    private void TryRemove(string normalized)
+    {
+        var (st, h) = _fs.Open(normalized, WinAccess.Delete, WinOpenMode.OpenExistingNoFollow);
+        if (h is null) return;
+        using (h) { if (h.Facts() is { IsDirectory: true }) h.MarkDelete(); }
+    }
 }

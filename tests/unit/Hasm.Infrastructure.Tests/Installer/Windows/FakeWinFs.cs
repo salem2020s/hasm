@@ -105,9 +105,7 @@ internal sealed class FakeWinFs : IWinFs
         public WinStatus WriteSecurity(byte[] ownerSid, byte[] dacl)
         {
             if (fs.FailWriteSecurity) return WinStatus.AccessDenied;
-            var sd = new System.Security.AccessControl.RawSecurityDescriptor(System.Security.AccessControl.ControlFlags.DiscretionaryAclPresent | System.Security.AccessControl.ControlFlags.DiscretionaryAclProtected | System.Security.AccessControl.ControlFlags.SelfRelative,
-                new System.Security.Principal.SecurityIdentifier(ownerSid, 0), null, null, new System.Security.AccessControl.RawAcl(dacl, 0));
-            var b = new byte[sd.BinaryLength]; sd.GetBinaryForm(b, 0); N.Sd = b; return WinStatus.Ok;
+            N.Sd = WinAclCodec.BuildDescriptor(ownerSid, dacl, daclProtected: true); return WinStatus.Ok;
         }
         public byte[]? ReadAll(int maxBytes) => N.Content.Length > maxBytes ? null : [.. N.Content];
         public WinStatus MarkDelete()

@@ -1,4 +1,3 @@
-using System.Security.Principal;
 using Hasm.Infrastructure.Installer.Transaction;
 
 namespace Hasm.Infrastructure.Installer.Windows;
@@ -13,9 +12,9 @@ namespace Hasm.Infrastructure.Installer.Windows;
 public sealed class WindowsAclApplier : IAclApplier
 {
     private readonly IWinFs _fs;
-    private readonly Func<string, SecurityIdentifier?> _resolve;
+    private readonly Func<string, string?> _resolve;
 
-    public WindowsAclApplier(IWinFs fs, Func<string, SecurityIdentifier?>? resolveSid = null)
+    public WindowsAclApplier(IWinFs fs, Func<string, string?>? resolveSid = null)
     {
         _fs = fs ?? throw new ArgumentNullException(nameof(fs));
         _resolve = resolveSid ?? DefaultResolve;
@@ -51,16 +50,18 @@ public sealed class WindowsAclApplier : IAclApplier
         }
     }
 
-    /// <summary>A SID string is used as is; any other principal is translated by the operating system (null when it cannot be resolved, which refuses the apply).</summary>
-    internal static SecurityIdentifier? DefaultResolve(string principal)
+    /// <summary>A SID string is used as is; any other principal is translated by the operating system (null when it cannot be resolved, which refuses the apply, and always null off Windows).</summary>
+    internal static string? DefaultResolve(string principal)
     {
         if (string.IsNullOrWhiteSpace(principal)) return null;
-        try
-        {
-            if (AclPrincipals.IsSid(principal)) return new SecurityIdentifier(principal.Trim());
-            if (!OperatingSystem.IsWindows()) return null;
-            return (SecurityIdentifier?)new NTAccount(principal.Trim()).Translate(typeof(SecurityIdentifier));
-        }
-        catch (Exception ex) when (ex is ArgumentException or IdentityNotMappedException or SystemException) { return null; }
+        if (AclPrincipals.IsSid(principal)) return principal.Trim();
+        return OperatingSystem.IsWindows() ? TranslateOnWindows(principal.Trim()) : null;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string? TranslateOnWindows(string account)
+    {
+        try { return ((System.Security.Principal.SecurityIdentifier)new System.Security.Principal.NTAccount(account).Translate(typeof(System.Security.Principal.SecurityIdentifier))).Value; }
+        catch (Exception ex) when (ex is ArgumentException or System.Security.Principal.IdentityNotMappedException or SystemException) { return null; }
     }
 }

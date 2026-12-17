@@ -1,0 +1,99 @@
+using System.Diagnostics;
+using Hasm.Infrastructure.Installer;
+using Hasm.Infrastructure.Installer.Transaction;
+using Hasm.Infrastructure.Installer.Windows;
+using Xunit;
+
+namespace Hasm.Infrastructure.Tests.Installer.Windows;
+
+/// <summary>
+/// Q-L22 evidence on a REAL Windows host (skipped elsewhere): a temporary directory the test creates itself and the unprivileged <c>mklink /J</c>. The ACL test applies a protected DACL for the CURRENT USER only to a directory it just created
+/// and reads it back (no system folder, no other principal, no elevation). No service is created or touched (real service creation needs administrator rights and is NOT RUN anywhere).
+/// </summary>
+public sealed class WindowsInstallOsPortsWindowsTests
+{
+    private static string NewTemp()
+    {
+        var d = Path.Combine(Path.GetTempPath(), "hasm-ql22-" + Guid.NewGuid().ToString("N")[..12]);
+        Directory.CreateDirectory(d);
+        return Path.GetFullPath(d);
+    }
+
+    private static void Junction(string link, string target)
+    {
+        var psi = new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        using var p = Process.Start(psi)!; p.WaitForExit(); Assert.Equal(0, p.ExitCode);
+    }
+
+    [WindowsOnlyFact]
+    public void File_system_port_on_real_ntfs_creates_new_overwrites_in_place_lists_and_removes_links_not_targets()
+    {
+        var root = NewTemp();
+        try
+        {
+            var sut = new WindowsInstallFileSystem(new Win32Fs());
+            var d = Path.Combine(root, "sub"); Assert.True(sut.CreateDirectoryExclusive(d)); Assert.False(sut.CreateDirectoryExclusive(d));
+            var f = Path.Combine(d, "a.bin");
+            Assert.True(sut.WriteFileExclusive(f, [1, 2, 3, 4, 5, 6])); Assert.False(sut.WriteFileExclusive(f, [9]));
+            Assert.True(sut.OverwriteFile(f, [7, 8])); Assert.Equal(new byte[] { 7, 8 }, File.ReadAllBytes(f));
+            Assert.Equal(new byte[] { 7, 8 }, sut.ReadAllBytes(f, 100)); Assert.Null(sut.ReadAllBytes(f, 1));
+            Assert.Equal(new FsFacts(true, true, false, false), sut.Probe(d)); Assert.Equal(new FsFacts(false, false, false, false), sut.Probe(Path.Combine(root, "none")));
+            Assert.Contains(new DirEntry("a.bin", false, false), sut.ListEntries(d)!);
+
+            var target = Path.Combine(root, "target"); Directory.CreateDirectory(target); File.WriteAllText(Path.Combine(target, "keep.txt"), "keep");
+            var link = Path.Combine(root, "link"); Junction(link, target);
+            Assert.True(sut.Probe(link)!.IsReparsePoint); Assert.True(sut.AncestorReparsePoint(Path.Combine(link, "x")));
+            Assert.False(sut.WriteFileExclusive(Path.Combine(link, "evil.bin"), [1])); Assert.False(File.Exists(Path.Combine(target, "evil.bin")));
+            Assert.Null(sut.DirectoryExists(link)); Assert.False(sut.RemoveFile(Path.Combine(link, "keep.txt")));
+            Assert.True(sut.RemoveEmptyDirectory(link)); Assert.False(Directory.Exists(link));
+            Assert.Equal("keep", File.ReadAllText(Path.Combine(target, "keep.txt")));
+            Assert.True(sut.RemoveFile(f)); Assert.True(sut.RemoveEmptyDirectory(d));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [WindowsOnlyFact]
+    public void Acl_port_on_real_ntfs_applies_a_protected_dacl_for_the_current_user_and_reads_it_back()
+    {
+        var root = NewTemp();
+        try
+        {
+            var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+            var d = Path.Combine(root, "acl"); Directory.CreateDirectory(d);
+            var sut = new WindowsAclApplier(new Win32Fs());
+            var plan = new DirectoryAcl(me, true, [new AclEntry(me, AceType.Allow, AclPlan.RightsFor(AclLevel.Full), AceInheritance.All)]);
+            Assert.True(sut.Apply(d, plan));
+            var read = sut.Read(d)!;
+            Assert.Equal(me, read.Owner); Assert.True(read.InheritanceProtected);
+            var e = Assert.Single(read.Entries); Assert.Equal(me, e.Principal); Assert.Equal(AceInheritance.All, e.Inheritance); Assert.False(e.Inherited); Assert.Equal(AclLevel.Full, e.Level);
+            Assert.False(sut.Apply(Path.Combine(root, "missing"), plan));
+            var f = Path.Combine(root, "file"); File.WriteAllText(f, "x"); Assert.False(sut.Apply(f, plan)); Assert.Null(sut.Read(f));
+            var t = Path.Combine(root, "t"); Directory.CreateDirectory(t); var lk = Path.Combine(root, "lk"); Junction(lk, t);
+            Assert.False(sut.Apply(lk, plan)); Assert.Null(sut.Read(lk));
+            Assert.False(sut.Apply(d, plan with { Entries = [new AclEntry(@"NoSuchDomainXyz\nobody", AceType.Allow, AceRights.Read, AceInheritance.All)] }));
+            Assert.Equal(me, sut.Read(d)!.Entries[0].Principal);                      // the failed apply changed nothing
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [WindowsOnlyFact]
+    public void Journal_on_real_ntfs_appends_a_chain_flushes_and_detects_tampering()
+    {
+        var root = NewTemp();
+        try
+        {
+            var layout = InstallLayout.Resolve(InstallerLayoutTests.Default()).Layout!;
+            var file = Path.Combine(root, "journal.log"); var sut = new WindowsInstallJournal(new Win32Fs(), layout, file);
+            Assert.Empty(sut.Entries()!);
+            var e0 = InstallJournalChain.Next(null, new string('a', 64)); var e1 = InstallJournalChain.Next(e0, new string('b', 64));
+            Assert.True(sut.Append(e0)); Assert.True(sut.Append(e1)); Assert.False(sut.Append(e0));
+            Assert.Equal([e0, e1], new WindowsInstallJournal(new Win32Fs(), layout, file).Entries());
+            File.AppendAllText(file, "1 torn"); Assert.Equal([e0, e1], sut.Entries());
+            File.WriteAllText(file, File.ReadAllText(file).Replace(new string('b', 64), new string('c', 64)));
+            Assert.Null(sut.Entries());
+            var t = Path.Combine(root, "t"); Directory.CreateDirectory(t); var lk = Path.Combine(root, "lk"); Junction(lk, t);
+            Assert.False(new WindowsInstallJournal(new Win32Fs(), layout, Path.Combine(lk, "j.log")).Append(e0)); Assert.False(File.Exists(Path.Combine(t, "j.log")));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+}
