@@ -7,6 +7,7 @@ using Hasm.Api.Inbox;
 using Hasm.Api.LocalWork;
 using Hasm.Api.Notes;
 using Hasm.Api.Preferences;
+using Hasm.Api.Licensing;
 using Hasm.Infrastructure.Attachments;
 
 // Windows Service mode is detected from the Service Control Manager only; in console mode and under tests nothing changes.
@@ -154,6 +155,7 @@ app.MapGet("/api/v1/health/ready", async (ReadinessService readiness, HttpContex
 });
 
 app.MapAuthEndpoints();
+app.MapCompanySelectionEndpoints();
 app.MapAccessEndpoints();
 app.MapCompanyConfigurationEndpoints();
 app.MapBranchEndpoints();

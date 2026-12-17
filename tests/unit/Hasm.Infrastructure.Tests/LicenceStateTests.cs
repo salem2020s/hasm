@@ -1062,9 +1062,9 @@ public class LicenceStateTests
         var inside = ProductionFiles().Where(InStateFolder).ToList();
         Assert.Equal(4, inside.Count);
         Assert.Empty(inside.Where(f => Registration.IsMatch(Regex.Replace(File.ReadAllText(f), @"//[^\n]*|///[^\n]*", ""))).Select(Path.GetFileName));
-        // L4b/L4c (D-595): the Gate folder may consume State types (the only widening), but is held to the same no-wiring/no-IO rule and the exact 4-file count
+        // L4b/L4c (D-595): the Gate folder may consume State types (the only widening), but is held to the same no-wiring/no-IO rule and the exact 5-file count
         var gate = ProductionFiles().Where(InGateFolder).ToList();
-        Assert.Equal(4, gate.Count);
+        Assert.Equal(5, gate.Count);   // Q-L42: + CompanySelectionGateSource
         Assert.Empty(gate.Where(f => Registration.IsMatch(Regex.Replace(File.ReadAllText(f), @"//[^\n]*|///[^\n]*", ""))).Select(Path.GetFileName));
     }
 

@@ -535,7 +535,7 @@ public class EntitlementVerifierTests
     // slice L4a (licence state, enforcement policy, Trial counter logic) lives in its own named subfolder; its own inert/wiring scan is LicenceStateTests
     private static readonly string[] AllowedStateFiles = ["LicenceEnforcement.cs", "LicenceStateModel.cs", "LicenceStateService.cs", "TrialCounter.cs"];
     // slice L4b/L4c (counted-action gate, option A selection, floor reconciliation, status projection; D-595) lives in its own named subfolder (exact file list, never "anything under Licensing"); its own inert/wiring scan is LicenceStateTests
-    private static readonly string[] AllowedGateFiles = ["CountedActionGate.cs", "LicenceStatusProjection.cs", "OverLimitSelection.cs", "TrialFloorReconciler.cs"];
+    private static readonly string[] AllowedGateFiles = ["CompanySelectionGateSource.cs", "CountedActionGate.cs", "LicenceStatusProjection.cs", "OverLimitSelection.cs", "TrialFloorReconciler.cs"];
 
     [Fact]
     public void Nothing_outside_the_licensing_folder_references_its_types_or_namespace_anywhere_in_src()
