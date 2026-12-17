@@ -14,3 +14,7 @@ Each question is recorded once. The affected item stays fail-closed or parked, a
 | OQ-L7 | WebView2 cache from native test runs in the real `%LOCALAPPDATA%\com.hasm.desktop\EBWebView` (finding on Q-L16) | Remove it? It is the app's own cache from the Q-L4/Q-L16 smoke runs; no server address or draft was written. | Remove it; future runs get real isolation (request Q-L16-5). | left in place |
 
 Items that need owner-side execution, already recorded by Cloud and not repeated here: the Q-C4 protected package, the vite lockfile PR to `main`, and the N-2/N-3 design decisions.
+
+## OQ-L8: installer upgrade/repair rollback (informational; no decision needed now)
+
+The approved design recovers an interrupted upgrade or repair by roll-forward (repeat the operation; Q-L30 `Recover` covers fresh installs only). A lead proposal for a rollback folder was WITHDRAWN because it would add a writable location to the E4 closed-list installer security policy (`PreservationRules`, default deny) and the approved rollback hook is the program-directory switch-back (E4 section 7, Phase 4.4) under D-231 Q3. If an automatic rollback of an interrupted upgrade is ever wanted, the options are (A) `<DataRoot>\.hasm-rollback\<set id>\` as a new closed-list entry (Upgrade/Repair/FailedInstallRollback only; SYSTEM+Administrators DACL) or (B) the design's kept `<ProgramRoot>.previous\<set id>` with a no-replace directory-rename port. Recommendation: keep roll-forward until Phase 4.4 implements the approved switch-back.
