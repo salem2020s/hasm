@@ -26,3 +26,6 @@
 
 ## NOT RUN
 Hosted CI; enabling the scheduler against a real company database (no factory, no actor approved); authenticated success path of the offline-draft routes through the HTTP host (service-level PG tests exist: `OfflineDraftDatabaseTests`, not re-run here); Rust/desktop/frontend.
+
+## Pre-existing failure confirmed (follow-up)
+Clean detached worktree of integration head `fc05fa42d13a` (origin/feature/batch-1-2-cloud, no Q-L17 change): `dotnet test tests/unit/Hasm.Infrastructure.Tests --filter FullyQualifiedName~PhysicalEventSchemaDerivationTests` (offline restore, flock -o, -nodeReuse:false): Failed 1, Passed 6, Total 7; the failing test is `No_application_code_writes_or_reads_the_physical_event_tables_production_is_inert_until_the_wiring_slices` (same as on the Q-L17 branch). It is therefore PRE-EXISTING on the integration head, not caused by Q-L17 (supersedes "not verified on a clean checkout").
