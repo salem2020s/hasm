@@ -67,6 +67,7 @@ public class PrintSourcesEndpointTests : StocktakeTestBase
         builder.Services.AddSingleton(new JournalManagementService(Rbac, new JournalService(Resolver, atx, Clock)));
         builder.Services.AddSingleton(new CashVoucherManagementService(Rbac, new CashVoucherService(Resolver, atx, Clock)));
         builder.Services.AddSingleton(new CashTransferManagementService(Rbac, new CashTransferService(Resolver, atx, Clock)));
+        builder.Services.AddSingleton(new Hasm.Infrastructure.Cheques.ChequeReadService(Rbac, Resolver, Clock));   // M3 cheque print source dependency
         builder.Services.AddSingleton(DocMgmt);
         builder.Services.AddSingleton(TakeMgmt);
         builder.Services.AddSingleton(new Hasm.Infrastructure.Reporting.ExportGate(new Hasm.Infrastructure.Reporting.ReportOptions(), Clock));
