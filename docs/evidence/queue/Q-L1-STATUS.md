@@ -5,7 +5,7 @@
 - Working branch: local/q-l1-acceptance-pg; starting commit 9251c12a212f1858dffc96963adb0c34e17c9a7a
 - Shared-file reservations: only NEW files under tests/integration/Hasm.Database.IntegrationTests/Acceptance/; no product, protected or shared file edited
 - Start time UTC: 2026-12-17 (claim pushed at 86ec195c)
-- Status: DELIVERED (first coherent increment: G-1 receivables, G-2/21.7/19.5 recurring, 21.6 retry matrix); remaining A1 items listed under NOT DONE
+- Status: ACTIVE (increment 2: 21.5 extension, D214 isolation unit test under tests/unit/Hasm.Infrastructure.Tests/Acceptance/, further mutation probes for 21.6 retry paths and the G-1 company scope check). Increment 1 delivered at 2a9b5597.
 
 ## Duplicate check (referenced, gap-only coverage)
 EndpointReadPermissionMatrixTests and CrossModuleIsolationScenarioTests already cover ledger, stock, journal, commercial, attachments cross-company reads; AggregationEndpointTests covers aggregation. New G-1 class covers only the receivables family (open items, ageing, ageing export, allocation routes, commercial list, flow). Master2RecurringLifecyclePgTests has no closed-period/approval fact. CashVoucherPostingTests covers parallel approvals; new classes add abandoned-request, create-key matrix, transfer, allocation concurrency.
