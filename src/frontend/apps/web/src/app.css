@@ -1216,6 +1216,10 @@ dialog.read-report-detail:not([open]) { display: none; }
 }
 .read-detail-body .workspace-table-scroll > .horizontal-scroll-rail { inset-block-end: 0; }
 
+/* DataTable row navigation (useRowFocus): kept above the slice 3 block, whose contract test requires everything after its marker to be inside a media query. */
+.dt tr[data-row-key]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.dt-wrap.sticky-head { scroll-padding-block-start: calc(var(--control-height) + var(--table-pad-y)); } /* focused rows are not hidden under the sticky header */
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -1251,5 +1255,3 @@ dialog.read-report-detail:not([open]) { display: none; }
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
-.dt tr[data-row-key]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-.dt-wrap.sticky-head { scroll-padding-block-start: calc(var(--control-height) + var(--table-pad-y)); } /* focused rows are not hidden under the sticky header */

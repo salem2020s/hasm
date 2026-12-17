@@ -1,5 +1,4 @@
-// Q-L11 production OpsTransport (Q-L14): the route guard over an injected source. The `createApiClient(...).ops` source (api-client index.ts) and its web/desktop
-// tests are HELD on branch local/q-l14-held-ui-mod until the UI-MOD-BATCH-1 reservation of index.ts is resolved.
+// Q-L11 production OpsTransport (Q-L14): the route guard over an injected source. The real `createApiClient(...).ops` source is tested in clientOps.test.ts (web and desktop).
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../index";
 import { createOpsTransport, createPrintTemplateAdapter, createRecurringAdapter, OPS_ROUTE_PREFIXES, type OpsRequest, type OpsSource } from "../index";
@@ -25,6 +24,17 @@ describe("Q-L11 production OpsTransport route guard", () => {
       expect(await code(t.request({ method: "GET", path })), path).toBe("400 path_not_allowed");
     expect(await code(t.request({ method: "DELETE" as "GET", path: OPS_ROUTE_PREFIXES[0] }))).toBe("400 path_not_allowed");
     expect(ops).not.toHaveBeenCalled();
+  });
+
+  it("refuses whitespace, a backslash or a hash anywhere in an otherwise allowed path (dedicated guard clause)", async () => {
+    const { ops, src } = source();
+    const t = createOpsTransport(src);
+    const base = `${OPS_ROUTE_PREFIXES[2]}/${G}`;
+    for (const path of [`${base} `, ` ${base}`, `${base}\t`, `${base}\n`, `${base}\u00a0`, `${base}\u2028`, `${OPS_ROUTE_PREFIXES[0]}/a b`, `${base}\\x`, `${base}\\..\\journal`, `${OPS_ROUTE_PREFIXES[1]}\\${G}`, `${base}#x`, `${base}/#/..`, `${base}?a=1#frag`, `${base}?a=b c`, `${base}?a=\\`]) {
+      expect(await code(t.request({ method: "GET", path })), JSON.stringify(path)).toBe("400 path_not_allowed");
+    }
+    await expect(t.request({ method: "GET", path: `${base}?a=1&b=2` })).resolves.toEqual({ ok: true });   // the same path without them still passes
+    expect(ops).toHaveBeenCalledTimes(1);
   });
 
   it("passes the source's refusal through unchanged and exposes no retry route", async () => {

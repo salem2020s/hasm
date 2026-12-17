@@ -57,7 +57,20 @@ export function parseConflictRef(status: number, body: unknown): ConflictRef | n
   return null;
 }
 
-/** Reads the conflict reference from a failed `Response` WITHOUT consuming it (works on a clone); null if it is not one of the two conflicts or the body is not JSON. */
+/** The body of the response was already consumed (for example by `errorFromResponse`), so the conflict reference can no longer be read. A programming-order error, never a silent null. */
+export class ConflictBodyConsumedError extends Error {
+  constructor() {
+    super("conflict_body_consumed");
+    this.name = "ConflictBodyConsumedError";
+  }
+}
+
+/**
+ * Reads the conflict reference from a failed `Response` WITHOUT consuming it (works on a clone); null if it is not one of the two conflicts or the body is not JSON.
+ * ORDER: call it BEFORE `errorFromResponse` (which consumes the body). When the body was already consumed it THROWS `ConflictBodyConsumedError` (it never returns a null
+ * that could be mistaken for "no reference"), so a caller in the wrong order is detected at once.
+ */
 export async function conflictRefFromResponse(response: Response): Promise<ConflictRef | null> {
+  if (response.bodyUsed) throw new ConflictBodyConsumedError();
   try { return parseConflictRef(response.status, await response.clone().json()); } catch { return null; }
 }

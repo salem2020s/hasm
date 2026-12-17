@@ -28,6 +28,9 @@ public class ReconciliationSessionManagerTests
 
     private sealed class Port : IReconciliationPort
     {
+        public Task<StatementImportRef?> FindImportByFileAsync(Guid c, Guid a, string h, CancellationToken ct) => Task.FromResult<StatementImportRef?>(null);
+        public Task<Guid?> FindOpenSessionIdAsync(Guid c, Guid a, CancellationToken ct) => Task.FromResult<Guid?>(null);
+        public Task<IReadOnlyList<MatchLineInfo>> ListMatchLinesAsync(Guid c, Guid a, Guid s, CancellationToken ct) => Task.FromResult<IReadOnlyList<MatchLineInfo>>([]);
         public List<string> Calls { get; } = [];
         public ReconciliationSessionView? Session;
         public BankMatchView? Match;

@@ -39,5 +39,8 @@ export const chequeReportSpec: ReportSpec<never, never> = {
   ...none,
 };
 
-export const StockValuationExportPage = ({ transport, can }: { transport: ReportTransport; can?: (p: string) => boolean }) => <ReportScreen spec={stockValuationSpec} transport={transport} can={can} />;
+/** The server answers 403 unless the caller holds BOTH the view and the export code (StockValuationEndpoints), so the display probe requires both before it enables Run/Export (CLEARANCE-C1 row 12). */
+export const stockValuationProbe = (can: ((p: string) => boolean) | undefined): ((p: string) => boolean) | undefined =>
+  can === undefined ? undefined : (p) => can(p) && (p !== "company.stockbalance.export" || can("company.stockbalance.view"));
+export const StockValuationExportPage = ({ transport, can }: { transport: ReportTransport; can?: (p: string) => boolean }) => <ReportScreen spec={stockValuationSpec} transport={transport} can={stockValuationProbe(can)} />;
 export const ChequeReportPage = ({ transport, can }: { transport: ReportTransport; can?: (p: string) => boolean }) => <ReportScreen spec={chequeReportSpec} transport={transport} can={can} />;

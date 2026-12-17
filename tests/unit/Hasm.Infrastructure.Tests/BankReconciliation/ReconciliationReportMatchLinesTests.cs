@@ -14,6 +14,8 @@ public class ReconciliationReportMatchLinesTests
     private sealed class Port : IReconciliationPort
     {
         public ReconciliationSessionView? Session; public List<BankMatchView> Matches = []; public List<MatchLineInfo> Lines = []; public List<(Guid Account, Guid Session)> LinesRead = [];
+        public Task<StatementImportRef?> FindImportByFileAsync(Guid c, Guid a, string h, CancellationToken ct) => Task.FromResult<StatementImportRef?>(null);
+        public Task<Guid?> FindOpenSessionIdAsync(Guid c, Guid a, CancellationToken ct) => Task.FromResult<Guid?>(null);
         public Task<ReconciliationSessionView?> GetSessionAsync(Guid c, Guid s, CancellationToken ct) => Task.FromResult(Session);
         public Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid c, Guid a, Guid s, CancellationToken ct) => Task.FromResult<IReadOnlyList<BankMatchView>>(Matches);
         public Task<IReadOnlyList<MatchLineInfo>> ListMatchLinesAsync(Guid c, Guid a, Guid s, CancellationToken ct) { LinesRead.Add((a, s)); return Task.FromResult<IReadOnlyList<MatchLineInfo>>(Lines); }
@@ -68,29 +70,9 @@ public class ReconciliationReportMatchLinesTests
     }
 
     [Fact]
-    public async Task The_new_port_reads_default_to_nothing_so_older_doubles_keep_working()
+    public void The_new_port_reads_are_abstract_so_no_implementation_silently_returns_nothing()
     {
-        IReconciliationPort port = new DefaultsOnly();
-        Assert.Null(await port.FindImportByFileAsync(Company, Account, new string('a', 64), default));
-        Assert.Null(await port.FindOpenSessionIdAsync(Company, Account, default));
-        Assert.Empty(await port.ListMatchLinesAsync(Company, Account, Sess, default));
-    }
-
-    private sealed class DefaultsOnly : IReconciliationPort
-    {
-        public Task<ReconciliationSessionView?> GetSessionAsync(Guid c, Guid s, CancellationToken ct) => throw new NotSupportedException();
-        public Task<BankMatchView?> GetMatchAsync(Guid c, Guid m, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<ReconciliationSessionView>> OpenSessionAsync(Guid a, Guid c, Guid b, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<StatementImportResult>> ImportAsync(Guid a, Guid c, Guid b, string h, IReadOnlyList<StatementLineInput> l, string? n, short f, string v, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<BankMatchView>> MatchAsync(Guid a, Guid c, Guid s, Guid l, Guid j, decimal m, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<BankMatchView>> VoidMatchAsync(Guid a, Guid c, Guid m, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<int>> RecordReversalFlagsAsync(Guid a, Guid c, Guid? b, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<BankMatchFlagView>> ListFlagsAsync(Guid c, Guid? a, bool o, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<BankMatchFlagView>> AcknowledgeReversalAsync(Guid a, Guid c, Guid f, string n, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<ReconciliationSessionView>> ReviewSessionAsync(Guid a, Guid c, Guid s, long r, CancellationToken ct) => throw new NotSupportedException();
-        public Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid a, Guid c, Guid s, long r, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<StatementLine>> UnmatchedStatementLinesAsync(Guid c, Guid a, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<LedgerCandidate>> UnmatchedLedgerLinesAsync(Guid c, Guid a, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid c, Guid a, Guid s, CancellationToken ct) => throw new NotSupportedException();
+        foreach (var name in new[] { nameof(IReconciliationPort.FindImportByFileAsync), nameof(IReconciliationPort.FindOpenSessionIdAsync), nameof(IReconciliationPort.ListMatchLinesAsync) })
+            Assert.True(typeof(IReconciliationPort).GetMethod(name)!.IsAbstract, name);
     }
 }
