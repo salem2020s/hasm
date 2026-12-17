@@ -20,6 +20,8 @@ internal sealed class FakeWinFs : IWinFs
     /// <summary>Final path a handle of that node reports instead of its own key: a location that differs WITHOUT a reparse flag (e.g. a mount point or a rename seen by the OS).</summary>
     public readonly Dictionary<string, string> FinalPathOverride = new(StringComparer.OrdinalIgnoreCase);
     public int OpenHandles, TotalOpens;
+    private readonly Dictionary<string, int> _opens = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _exclusive = new(StringComparer.OrdinalIgnoreCase);
     public readonly List<string> Deleted = [];
 
     public void Dir(string path) { Nodes[path] = new() { Kind = NodeKind.Dir }; }
@@ -59,8 +61,13 @@ internal sealed class FakeWinFs : IWinFs
             Nodes[key] = new() { Kind = NodeKind.File };
         }
         else if (!Nodes.ContainsKey(key)) return (WinStatus.NotFound, null);
+        if (_exclusive.Contains(key)) return (WinStatus.SharingViolation, null);
+        if (mode == WinOpenMode.OpenExistingExclusive && _opens.GetValueOrDefault(key) > 0) return (WinStatus.SharingViolation, null);
+        var excl = mode != WinOpenMode.OpenExistingNoFollow;                                   // create-new and the exclusive open share nothing (as on Windows)
+        if (excl) _exclusive.Add(key);
+        _opens[key] = _opens.GetValueOrDefault(key) + 1;
         OpenHandles++;
-        return (WinStatus.Ok, new H(this, key));
+        return (WinStatus.Ok, new H(this, key, excl));
     }
 
     public WinStatus CreateDirectory(string path)
@@ -82,7 +89,7 @@ internal sealed class FakeWinFs : IWinFs
             .Select(kv => new WinDirEntry(kv.Key[(key.Length + 1)..], kv.Value.Kind == NodeKind.Dir || (kv.Value.Kind == NodeKind.Link && kv.Value.IsDirLink), kv.Value.Kind == NodeKind.Link))];
     }
 
-    private sealed class H(FakeWinFs fs, string key) : IWinFileHandle
+    private sealed class H(FakeWinFs fs, string key, bool exclusive = false) : IWinFileHandle
     {
         private bool _disposed;
         private Node N => fs.Nodes[key];
@@ -133,7 +140,7 @@ internal sealed class FakeWinFs : IWinFs
             fs.Nodes.Remove(key); fs.Deleted.Add(key);       // a link node is removed alone: its target node is untouched
             return WinStatus.Ok;
         }
-        public void Dispose() { if (_disposed) return; _disposed = true; fs.OpenHandles--; }
+        public void Dispose() { if (_disposed) return; _disposed = true; fs.OpenHandles--; fs._opens[key] = fs._opens.GetValueOrDefault(key) - 1; if (exclusive) fs._exclusive.Remove(key); }
     }
 }
 

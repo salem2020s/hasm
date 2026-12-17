@@ -125,6 +125,35 @@ public sealed class WindowsInstallOsPortsWindowsTests
         finally { Cleanup(root); }
     }
 
+    private static int OtherProcessTouches(string file)
+    {
+        var psi = new ProcessStartInfo("cmd.exe", $"/c (echo x)>>\"{file}\"") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        using var p = Process.Start(psi)!; p.WaitForExit(); return p.ExitCode;
+    }
+
+    [WindowsOnlyFact]
+    public void Lock_on_real_ntfs_excludes_a_second_instance_and_a_second_process_until_released()
+    {
+        var root = NewTemp();
+        try
+        {
+            var layout = InstallLayout.Resolve(InstallerLayoutTests.Default()).Layout!;
+            var file = Path.Combine(root, "journal.log.lock");
+            var first = new WindowsInstallLock(new Win32Fs(), layout, file).TryAcquire();
+            Assert.NotNull(first.Held);
+            var second = new WindowsInstallLock(new Win32Fs(), layout, file).TryAcquire();
+            Assert.Null(second.Held); Assert.True(second.Busy);
+            Assert.NotEqual(0, OtherProcessTouches(file));                                           // another process cannot even open the file while the lock is held
+            first.Held!.Dispose();
+            Assert.Equal(0, OtherProcessTouches(file));                                              // released: the file is free again
+            var again = new WindowsInstallLock(new Win32Fs(), layout, file).TryAcquire(); Assert.NotNull(again.Held); again.Held!.Dispose();
+            var t = Path.Combine(root, "t"); Directory.CreateDirectory(t); var lk = Path.Combine(root, "lk"); Junction(lk, t);
+            var viaLink = new WindowsInstallLock(new Win32Fs(), layout, Path.Combine(lk, "x.lock")).TryAcquire();
+            Assert.Null(viaLink.Held); Assert.False(File.Exists(Path.Combine(t, "x.lock")));
+        }
+        finally { Cleanup(root); }
+    }
+
     [WindowsOnlyFact]
     public void Journal_on_real_ntfs_appends_a_chain_flushes_and_detects_tampering()
     {

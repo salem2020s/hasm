@@ -25,8 +25,9 @@ public sealed class Win32Fs : IWinFs
         if ((access & WinAccess.ReadSecurity) != 0) a |= ReadControl;
         if ((access & WinAccess.WriteSecurity) != 0) a |= WriteDac | WriteOwner;
         var create = mode == WinOpenMode.CreateNew;
+        var exclusive = mode == WinOpenMode.OpenExistingExclusive;
         // a new file is created without sharing (nobody reads half a file); BACKUP_SEMANTICS is not set for create-new so that a directory name can never be "opened" instead
-        var h = Native.CreateFileW(path, a, create ? 0u : ShareAll, IntPtr.Zero, create ? CreateNewDisposition : OpenExistingDisposition,
+        var h = Native.CreateFileW(path, a, create || exclusive ? 0u : ShareAll, IntPtr.Zero, create ? CreateNewDisposition : OpenExistingDisposition,
             FileFlagOpenReparsePoint | (create ? 0u : FileFlagBackupSemantics), IntPtr.Zero);
         if (h.IsInvalid) { var err = Marshal.GetLastWin32Error(); h.Dispose(); return (Map(err), null); }
         return (WinStatus.Ok, new Handle(h));

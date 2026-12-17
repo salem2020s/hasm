@@ -20,7 +20,7 @@ public sealed class InstallTransaction(InstallPorts ports)
     public InstallResult Apply(InstallRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return new Steps(ports, request).Go();
+        return Locked(request, "apply", () => new Steps(ports, request).Go());
     }
 
     internal static string Sha(byte[] b) => Convert.ToHexStringLower(SHA256.HashData(b));
@@ -44,7 +44,17 @@ public sealed class InstallTransaction(InstallPorts ports)
     public InstallResult Recover(InstallRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return new Steps(ports, request).Recover();
+        return Locked(request, "recover", () => new Steps(ports, request).Recover());
+    }
+
+    /// <summary>Runs the transaction under the cross-process lock (Q-L32): a second Apply or Recover while one runs is refused with <c>install_in_progress</c> before it reads or changes anything; a lock that cannot be established refuses with <c>install_lock_unavailable</c>.</summary>
+    private InstallResult Locked(InstallRequest request, string what, Func<InstallResult> run)
+    {
+        if (ports.Lock is null) return run();
+        InstallLockAttempt attempt;
+        try { attempt = ports.Lock.TryAcquire(); } catch (Exception) { attempt = new InstallLockAttempt(null, false); }
+        if (attempt.Held is null) return new InstallResult(false, attempt.Busy ? "install_in_progress" : "install_lock_unavailable", "lock", false, [], null);
+        using (attempt.Held) return run();
     }
 
     private sealed class StepFailure(string code) : Exception(code) { public string Code { get; } = code; }

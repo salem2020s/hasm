@@ -3,7 +3,7 @@ namespace Hasm.Infrastructure.Installer.Windows;
 /// <summary>Outcome class of one OS file call, mapped from the Win32 error by the production seam. Anything not positively recognised is <see cref="Other"/> (uncertain).</summary>
 public enum WinStatus { Ok = 0, AlreadyExists, NotFound, PathNotFound, AccessDenied, SharingViolation, DirectoryNotEmpty, Other }
 
-public enum WinOpenMode { CreateNew = 0, OpenExistingNoFollow }
+public enum WinOpenMode { CreateNew = 0, OpenExistingNoFollow, /* Q-L32: an existing file opened WITHOUT sharing (no other open of it succeeds while the handle lives; a second one fails with SharingViolation) */ OpenExistingExclusive }
 
 [Flags]
 public enum WinAccess { Query = 0, Read = 1, Write = 2, Delete = 4, ReadSecurity = 8, WriteSecurity = 16 }

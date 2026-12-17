@@ -56,7 +56,19 @@ public interface IInstallJournal
 }
 
 /// <summary>The ports as one bundle. <paramref name="Config"/> is the C22 settings-file port: the only writer of the settings file.</summary>
-public sealed record InstallPorts(IInstallFileSystem Files, IAclApplier Acls, IServiceController Services, IInstallJournal Journal, IInstallConfigFiles Config);
+public sealed record InstallPorts(IInstallFileSystem Files, IAclApplier Acls, IServiceController Services, IInstallJournal Journal, IInstallConfigFiles Config, IInstallLock? Lock = null);
+
+/// <summary>The outcome of trying to take the install lock: <see cref="Held"/> is the lock (dispose to release); null with <see cref="Busy"/> true means another install holds it, null with Busy false means the lock could not be established (fail closed).</summary>
+public sealed record InstallLockAttempt(IDisposable? Held, bool Busy);
+
+/// <summary>
+/// Q-L32: the cross-process lock of the install journal. <see cref="InstallTransaction.Apply"/> and <see cref="InstallTransaction.Recover"/> take it before the first read of the journal and hold it for the whole transaction,
+/// so two installers can never interleave appends or mutations. A crashed holder releases it (the OS closes its handle). When no lock port is supplied the transaction runs without one: production wiring must supply it.
+/// </summary>
+public interface IInstallLock
+{
+    InstallLockAttempt TryAcquire();
+}
 
 public sealed record ProgramFile(string RelativePath, byte[] Content);
 
