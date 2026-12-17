@@ -85,10 +85,19 @@ public static class OperationalAlertEvaluator
         foreach (var d in snapshot.Disks) Disk(d, thresholds, all);
 
         // one alert per (code, source, subject), the worst severity wins
-        var merged = all.GroupBy(a => (a.Code, a.Source, a.Subject)).Select(g => g.OrderByDescending(a => a.Severity).First());
+        // L-5 (delivery review): alerts of DIFFERENT hostile subjects all become the subject "redacted"; the merge keeps the worst alert and states how many were merged (numbers only), so the count is not lost
+        var merged = all.GroupBy(a => (a.Code, a.Source, a.Subject)).Select(g => Merge(g.OrderByDescending(a => a.Severity).First(), g.Count()));
         var ordered = merged.OrderByDescending(a => a.Severity).ThenBy(a => a.Source, StringComparer.Ordinal).ThenBy(a => a.Subject, StringComparer.Ordinal).ThenBy(a => a.Code, StringComparer.Ordinal).ToList();
         return new OperationalAlertResult(true, null, ordered);
     }
+
+    /// <summary>Name of the fact that states how many alerts collapsed into one alert of the redacted subject.</summary>
+    public const string CollapsedFact = "collapsed";
+
+    private static OperationalAlert Merge(OperationalAlert worst, int count) =>
+        count > 1 && worst.Subject == Redacted
+            ? worst with { Facts = new Dictionary<string, string>(worst.Facts, StringComparer.Ordinal) { [CollapsedFact] = N(count) } }
+            : worst;
 
     private static void Replica(ReplicaDestinationSnapshot r, DateTimeOffset now, AlertThresholds t, List<OperationalAlert> into)
     {

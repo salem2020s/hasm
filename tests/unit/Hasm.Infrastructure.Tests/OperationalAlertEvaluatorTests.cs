@@ -153,6 +153,18 @@ public sealed class OperationalAlertEvaluatorTests
     }
 
     [Fact]
+    public void Alerts_of_several_unsafe_subjects_merge_into_one_redacted_alert_that_states_how_many_were_merged()
+    {
+        var hostile = new[] { "C:/a", "C:/b", "x y" };
+        var merged = Run(Snap(hostile.Select(h => Replica(h, reachable: false)).ToList())).Single(a => a.Code == "replica_unreachable");
+        Assert.Equal(OperationalAlertEvaluator.Redacted, merged.Subject);
+        Assert.Equal("3", merged.Facts[OperationalAlertEvaluator.CollapsedFact]);
+        // a single unsafe subject and a safe subject carry no merge count
+        Assert.DoesNotContain(OperationalAlertEvaluator.CollapsedFact, Run(Snap([Replica("C:/a", reachable: false)])).Single().Facts.Keys);
+        Assert.DoesNotContain(OperationalAlertEvaluator.CollapsedFact, Run(Snap([Replica("nas1", reachable: false), Replica("nas1", reachable: false)])).Single().Facts.Keys);
+    }
+
+    [Fact]
     public void Output_is_ordered_critical_first_and_deterministic()
     {
         var snap = Snap([Replica("b", ageHours: 99), Replica("a", reachable: false)], Licence(notices: ["n1"]), [new DiskSnapshot("d", 1)]);

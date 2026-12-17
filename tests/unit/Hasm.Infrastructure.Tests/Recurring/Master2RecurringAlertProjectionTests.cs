@@ -58,6 +58,23 @@ public class Master2RecurringAlertProjectionTests
     }
 
     [Fact]
+    public async Task The_alerts_of_one_template_are_bounded_and_a_template_above_the_cap_is_refused_never_truncated()
+    {
+        var t = Guid.NewGuid(); var store = new ReadOnlyStore();
+        store.Rows[(CompanyA, t)] = [.. Enumerable.Range(0, Master2RecurringAlertProjection.MaxAlertsPerTemplate).Select(i => Row(t, i, RecurringRunStatus.Failed))];
+        var atCap = await Make(store).ProjectAsync(CompanyA, [t], 0, 50, default);
+        Assert.True(atCap.IsOk);
+        Assert.Equal(Master2RecurringAlertProjection.MaxAlertsPerTemplate, atCap.TotalDerived);
+        store.Rows[(CompanyA, t)].Add(Row(t, Master2RecurringAlertProjection.MaxAlertsPerTemplate, RecurringRunStatus.Failed));
+        var over = await Make(store).ProjectAsync(CompanyA, [t], 0, 50, default);
+        Assert.Equal(Master2RecurringAlertProjection.TooManyAlertsForTemplate, over.RefusalCode);
+        Assert.Empty(over.Alerts);
+        // produced rows are not alerts: any number of them stays within the cap
+        store.Rows[(CompanyA, t)] = [.. Enumerable.Range(0, Master2RecurringAlertProjection.MaxAlertsPerTemplate + 5).Select(i => Row(t, i, RecurringRunStatus.Produced))];
+        Assert.True((await Make(store).ProjectAsync(CompanyA, [t], 0, 50, default)).IsOk);
+    }
+
+    [Fact]
     public async Task Alerts_that_durable_facts_cannot_prove_are_listed_as_not_derivable_and_never_claimed()
     {
         var t = Guid.NewGuid(); var store = new ReadOnlyStore();
