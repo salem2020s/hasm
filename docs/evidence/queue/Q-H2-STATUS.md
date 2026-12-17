@@ -8,3 +8,8 @@
 - Start UTC: 2026-12-17T09:32Z
 - Status: ACTIVE
 - Never deletes anything; deletion is owner-side.
+
+## Log
+- 2026-12-17T09:32Z ACTIVE. Integration branch had moved to 2ada66c19 (base 8778874d3505 is its ancestor).
+- INTEGRATION WINDOW REQUESTED 2026-12-17 by Local agent D for local/q-h1-recover-rp11 and local/q-h1-recover-rp12 (CLOUD-REQUESTS row Q-H2-1). No Cloud review record and no window grant exist on the integration branch yet, so NOTHING is pushed to it. A merge (integration 2ada66c19, then rp11, then rp12; docs only, no protected path) is prepared on this branch for Cloud to fast-forward after its APPROVE.
+- Group A/B/C verification in progress (HYG9).
