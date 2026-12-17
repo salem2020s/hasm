@@ -19,13 +19,22 @@ export const OPS_ROUTE_PREFIXES = [
   "/api/v1/company/recurring",
 ] as const;
 
-const allowed = (path: string): boolean => {
-  if (/[\s\\#]/.test(path)) return false;
-  const bare = path.split("?")[0]!;
+/**
+ * The shape rules every guarded transport applies to the PATH part (no query): no whitespace, backslash or `#`; no encoded separator; no dot-segment in any case or mix of
+ * "." and "%2e". Shared (Q-L36) so the access transport reuses ONE implementation instead of a copy. A query string must be removed by the caller first.
+ */
+export const isSafePathShape = (bare: string): boolean => {
+  if (/[\s\\#]/.test(bare)) return false;
   // Encoded separators are never legitimate in these routes; a segment that DECODES to "." or ".." (any mix of "." and "%2e", e.g. ".%2e" or "%2e.")
   // is a dot-segment for the URL parser, so it is refused as well (Q-L14 review Medium).
   if (/%2f|%5c/i.test(bare)) return false;
-  if (bare.split("/").some((seg) => { const dec = seg.replace(/%2e/gi, "."); return dec === "." || dec === ".."; })) return false;
+  return !bare.split("/").some((seg) => { const dec = seg.replace(/%2e/gi, "."); return dec === "." || dec === ".."; });
+};
+
+const allowed = (path: string): boolean => {
+  if (/[\s\\#]/.test(path)) return false;
+  const bare = path.split("?")[0]!;
+  if (!isSafePathShape(bare)) return false;
   return OPS_ROUTE_PREFIXES.some((p) => bare === p || bare.startsWith(`${p}/`));
 };
 
