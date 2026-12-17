@@ -25,6 +25,18 @@ public sealed class WindowsInstallOsPortsWindowsTests
         using var p = Process.Start(psi)!; p.WaitForExit(); Assert.Equal(0, p.ExitCode);
     }
 
+    /// <summary>Removes the junction itself first (rmdir removes the link, never its target), then the temporary tree; cleanup problems never mask an assertion.</summary>
+    private static void Cleanup(string root)
+    {
+        try
+        {
+            var lk = Path.Combine(root, "lk");
+            if (Directory.Exists(lk)) { using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c rmdir \"{lk}\"") { UseShellExecute = false, CreateNoWindow = true })!; p.WaitForExit(); }
+            Directory.Delete(root, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     [WindowsOnlyFact]
     public void File_system_port_on_real_ntfs_creates_new_overwrites_in_place_lists_and_removes_links_not_targets()
     {
@@ -49,7 +61,7 @@ public sealed class WindowsInstallOsPortsWindowsTests
             Assert.Equal("keep", File.ReadAllText(Path.Combine(target, "keep.txt")));
             Assert.True(sut.RemoveFile(f)); Assert.True(sut.RemoveEmptyDirectory(d));
         }
-        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+        finally { Cleanup(root); }
     }
 
     [WindowsOnlyFact]
@@ -73,7 +85,7 @@ public sealed class WindowsInstallOsPortsWindowsTests
             Assert.False(sut.Apply(d, plan with { Entries = [new AclEntry(@"NoSuchDomainXyz\nobody", AceType.Allow, AceRights.Read, AceInheritance.All)] }));
             Assert.Equal(me, sut.Read(d)!.Entries[0].Principal);                      // the failed apply changed nothing
         }
-        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+        finally { Cleanup(root); }
     }
 
     [WindowsOnlyFact]
@@ -94,6 +106,6 @@ public sealed class WindowsInstallOsPortsWindowsTests
             var t = Path.Combine(root, "t"); Directory.CreateDirectory(t); var lk = Path.Combine(root, "lk"); Junction(lk, t);
             Assert.False(new WindowsInstallJournal(new Win32Fs(), layout, Path.Combine(lk, "j.log")).Append(e0)); Assert.False(File.Exists(Path.Combine(t, "j.log")));
         }
-        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+        finally { Cleanup(root); }
     }
 }
