@@ -92,7 +92,7 @@ public class SqlReservationResolutionStoreTests
             }
         }
         // the only UPDATE of the whole store is the reservation release
-        Assert.Equal(1, Regex.Matches(string.Join("\n", All().Select(a => a.Sql)), @"(?m)^UPDATE\b").Count);
+        Assert.Single(Regex.Matches(string.Join("\n", All().Select(a => a.Sql)), @"(?m)^UPDATE\b"));
         Assert.DoesNotContain("TRUNCATE", string.Join("\n", All().Select(a => a.Sql)), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -165,7 +165,7 @@ public class SqlReservationResolutionStoreTests
         var work = s.IndexOf("await work(unit)", StringComparison.Ordinal);
         var audit = s.IndexOf("w.AppendAuditAsync(ToEvent(a), ct)", StringComparison.Ordinal);
         Assert.True(exec > 0 && lockCall > exec && work > lockCall && audit > work);
-        Assert.Equal(1, Regex.Matches(s, @"\.AppendAuditAsync\(").Count);                        // the unit never appends: events are buffered and written LAST (audit stream lock last)
+        Assert.Single(Regex.Matches(s, @"\.AppendAuditAsync\("));                        // the unit never appends: events are buffered and written LAST (audit stream lock last)
         Assert.DoesNotMatch(@"\.(CommitAsync|RollbackAsync|Commit|Rollback)\(", s);
         Assert.DoesNotContain("IsolationLevel", s);                                             // READ COMMITTED of the audited transaction: documented, reads after the lock must see committed rows
         Assert.DoesNotContain("pg_advisory", s);                                                 // never an advisory lock: only the engine's position row lock

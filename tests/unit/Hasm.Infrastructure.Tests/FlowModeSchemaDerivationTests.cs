@@ -63,7 +63,7 @@ public class FlowModeSchemaDerivationTests
         Assert.Equal(4, Regex.Matches(sql, @"\bCREATE\s+TABLE\b").Count);
         // the ONLY row the migration writes is the closed list of flow anchors: no policy, no type flow, no default mode
         var inserts = Regex.Matches(sql, @"\bINSERT\s+INTO\s+(\w+)").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(CompanySchema.CompanyFlowAnchor.Table, Assert.Single(inserts.Where(t => t == CompanySchema.CompanyFlowAnchor.Table)));
+        Assert.Equal(CompanySchema.CompanyFlowAnchor.Table, Assert.Single(inserts, t => t == CompanySchema.CompanyFlowAnchor.Table));
         Assert.Contains("VALUES ('sales_outbound'), ('purchase_inbound');", sql);
         var outsideFunctions = Regex.Replace(sql, @"CREATE FUNCTION.*?\n\$\$;", "", RegexOptions.Singleline);
         Assert.DoesNotMatch(@"\b(DELETE\s+FROM|UPDATE\s+t_)", outsideFunctions);

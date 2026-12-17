@@ -50,12 +50,12 @@ public class AccountingEventRecordSchemaDerivationTests
     {
         var sql = Sql();
         Assert.Equal(2, Regex.Matches(sql, @"CREATE TABLE ").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE UNIQUE INDEX ").Count);
+        Assert.Single(Regex.Matches(sql, @"CREATE UNIQUE INDEX "));
         Assert.Equal(2, Regex.Matches(sql, @"CREATE INDEX ").Count);
         Assert.Equal(6, Regex.Matches(sql, @"CREATE FUNCTION ").Count);   // header guard, line guard, the check, two check-trigger functions, the late-link function
         Assert.Equal(5, Regex.Matches(sql, @"CREATE TRIGGER ").Count);   // row and statement guard of each new table, and the late-link trigger
         Assert.Equal(2, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);   // the deferred check on each new table
-        Assert.Equal(0, Regex.Matches(sql, @"ALTER TABLE ").Count);   // no existing table is altered
+        Assert.Empty(Regex.Matches(sql, @"ALTER TABLE "));   // no existing table is altered
         Assert.Equal(2, Regex.Matches(sql, @"REVOKE ALL ON TABLE ").Count);
         Assert.Contains($"REVOKE ALL ON TABLE {AER.Table} FROM PUBLIC;", sql);
         Assert.Contains($"REVOKE ALL ON TABLE {AERL.Table} FROM PUBLIC;", sql);
@@ -74,7 +74,7 @@ public class AccountingEventRecordSchemaDerivationTests
         var bare = Regex.Replace(sql, @"BEFORE INSERT OR UPDATE OR DELETE ON|BEFORE TRUNCATE ON", "");
         foreach (var forbidden in new[] { "DROP ", "DELETE ", "UPDATE ", "TRUNCATE", "GRANT ", "CREATE OR REPLACE", "SECURITY DEFINER", "EXECUTE format", "EXECUTE '", "set_config", "SEARCH_PATH", "DISABLE TRIGGER", "ENABLE TRIGGER", "ALTER ", "LOCK TABLE", "pg_advisory", "session_replication_role", "SET CONSTRAINTS" })
             Assert.DoesNotContain(forbidden, bare.Replace("FOR NO KEY UPDATE", "").Replace("FOR UPDATE", "FOR_X"), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, Regex.Matches(sql, @"INSERT INTO ").Count);   // nothing is seeded, no row is backfilled
+        Assert.Empty(Regex.Matches(sql, @"INSERT INTO "));   // nothing is seeded, no row is backfilled
         Assert.DoesNotMatch($@"ON {CompanySchema.JournalEntry.Table}\b", sql);          // and no trigger on any ledger table
         Assert.DoesNotMatch($@"ON {CompanySchema.StockPosting.Table}\b", sql);
         Assert.DoesNotMatch($@"ON {CompanySchema.DocumentPhysicalEventLine.Table}\b", sql);
@@ -86,7 +86,7 @@ public class AccountingEventRecordSchemaDerivationTests
     {
         var sql = Sql();
         // the only FOR UPDATE: the document row, inside the header guard, BEFORE the maximum attempt is read
-        Assert.Equal(1, Regex.Matches(sql, @"FOR UPDATE").Count);
+        Assert.Single(Regex.Matches(sql, @"FOR UPDATE"));
         var lockAt = sql.IndexOf("FOR UPDATE", StringComparison.Ordinal);
         var maxAt = sql.IndexOf("SELECT max(", StringComparison.Ordinal);
         Assert.InRange(lockAt, 0, maxAt - 1);
@@ -98,8 +98,8 @@ public class AccountingEventRecordSchemaDerivationTests
         Assert.True(fn.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal) < fn.IndexOf($"FROM {AER.Table} r", StringComparison.Ordinal));
         Assert.Contains($"ORDER BY d.{CompanySchema.CommercialDocument.Id} FOR SHARE", fn);
         Assert.Contains($"ORDER BY l.{CompanySchema.CommercialDocumentLine.Id} FOR NO KEY UPDATE", fn);
-        Assert.Equal(1, Regex.Matches(sql, @"FOR SHARE").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"FOR NO KEY UPDATE").Count);
+        Assert.Single(Regex.Matches(sql, @"FOR SHARE"));
+        Assert.Single(Regex.Matches(sql, @"FOR NO KEY UPDATE"));
         Assert.Equal(2, Regex.Matches(fn, @"RAISE EXCEPTION").Count);   // clause 1 and clause 2 only (the isolation rule is the 0039 trigger's)
     }
 

@@ -14,7 +14,7 @@ public class ReconciliationReopenWorkflowTests
 
     private sealed class Port : IReconciliationReopenPort, IReconciliationFiscalPeriodProbe
     {
-        public DateTimeOffset Now = T0; public ReconciliationEvidence? Ev = Evidence(); public string? Seal; public bool Final; public bool Live;
+        public DateTimeOffset Now = T0; public ReconciliationEvidence? Ev = Evidence(); public string? Seal; public bool Final;
         public Dictionary<Guid, ReopenRequest> Rs = new(); public List<ReconciliationAuditEntry> Log = new(); public int Successors;
         public Port() { Seal = ReconciliationEvidenceSeal.Compute(Ev!); }
         public ReconciliationEvidence? GetClosedEvidence(Guid id) => Ev;

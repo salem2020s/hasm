@@ -40,9 +40,9 @@ public class TaxSchemaDerivationTests
         var tax = TaxEntries().Select(e => e.Value).ToList();
         Assert.Equal(tax.Count, tax.Distinct().Count());
         var others = CompanySchema.Map.Where(kv => !Entities.Contains(kv.Key.Split('.')[0])).Select(kv => kv.Value).ToHashSet();
-        Assert.Empty(tax.Where(others.Contains));
+        Assert.DoesNotContain(tax, others.Contains);
         var system = Regex.Matches(string.Join("\n", MigrationScript.LoadEmbedded().Select(s => s.Sql)), @"\b[tcfkr]_[0-9a-f]{8}\b").Select(m => m.Value).ToHashSet();
-        Assert.Empty(tax.Where(system.Contains));
+        Assert.DoesNotContain(tax, system.Contains);
     }
 
     [Fact]

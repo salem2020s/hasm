@@ -10,6 +10,11 @@ using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostEntry;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
+using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostLayer;
+using NC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberCounter;
+using NI = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue;
+using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
+using SR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;
 using Rr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRun;
 
 namespace Hasm.Database.IntegrationTests;
@@ -75,7 +80,9 @@ public class Master2RecurringLifecyclePgTests : CommercialTestBase
     private async Task<RecurringTemplate> Make(DateOnly start) => Ok(await _svc.CreateAsync(Admin.Id, Req(start)));
     private Task<IReadOnlyList<RecurringRunView>> Runs(Guid template) => _ledger.ListAsync(Company.Id, template);
     private Task<long> RunRows() => Sql<long>($"SELECT count(*) FROM {Rr.Table}");
-    private Task<long> NonDraftEffects() => Sql<long>($"SELECT (SELECT count(*) FROM {JE.Table}) + (SELECT count(*) FROM {JL.Table}) + (SELECT count(*) FROM {CE.Table}) + (SELECT count(*) FROM {CD.Table} WHERE {CD.Status} <> 1)");
+    // L-08 (full review): the probe now also covers the stock and counter tables the REC-05 evidence names (stock postings, cost layers, reservations, number counters and number issues), not only ledger, cost entries and non-draft documents.
+    private Task<long> NonDraftEffects() => Sql<long>($"SELECT (SELECT count(*) FROM {JE.Table}) + (SELECT count(*) FROM {JL.Table}) + (SELECT count(*) FROM {CE.Table}) + (SELECT count(*) FROM {CD.Table} WHERE {CD.Status} <> 1)"
+        + $" + (SELECT count(*) FROM {SP.Table}) + (SELECT count(*) FROM {CL.Table}) + (SELECT count(*) FROM {SR.Table}) + (SELECT count(*) FROM {NC.Table}) + (SELECT count(*) FROM {NI.Table})");
 
     [PostgresFact]
     public async Task L01_a_tick_creates_one_real_draft_per_cycle_and_a_second_tick_adds_nothing_and_no_effect_rows()

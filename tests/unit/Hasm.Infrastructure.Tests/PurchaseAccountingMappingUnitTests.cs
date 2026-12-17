@@ -44,12 +44,12 @@ public class PurchaseAccountingMappingUnitTests
     {
         var sql = Sql();
         Assert.Equal(4, Regex.Matches(sql, @"CREATE TABLE ").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE FUNCTION " + CompanySchema.PurchaseAccountingRule.FnAccount).Count);
+        Assert.Single(Regex.Matches(sql, @"CREATE FUNCTION " + CompanySchema.PurchaseAccountingRule.FnAccount));
         foreach (var forbidden in new[] { "DROP ", "ALTER TABLE", "GRANT ", "CREATE OR REPLACE", "SECURITY DEFINER", "set_config", "numeric", "decimal", "money", "SEARCH_PATH" })
             Assert.DoesNotContain(forbidden, sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(CompanySchema.JournalEntry.Table, sql);
         Assert.DoesNotContain(CompanySchema.JournalLine.Table, sql);
-        Assert.Equal(0, Regex.Matches(sql, @"INSERT INTO ").Count);   // nothing is seeded
+        Assert.Empty(Regex.Matches(sql, @"INSERT INTO "));   // nothing is seeded
         foreach (var table in new[] { CompanySchema.PurchaseAccountingDraft.Table, CompanySchema.PurchaseAccountingDraftTax.Table, CompanySchema.PurchaseAccountingVersion.Table, CompanySchema.PurchaseAccountingVersionTax.Table })
             Assert.Contains($"REVOKE ALL ON TABLE {table} FROM PUBLIC", sql);
     }

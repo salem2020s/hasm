@@ -1,0 +1,33 @@
+{"evidence":"LOCAL EVIDENCE","expected":{"PgAdvisoryRecurringLeaseTests":4},"expected_from":{"PgAdvisoryRecurringLeaseTests":"explicit"}}
+local-pg-test: classes=PgAdvisoryRecurringLeaseTests workers=2 build=yes (LOCAL EVIDENCE; unprivileged one-shot harness, 127.0.0.1:5433 only)
+one-shot: checkout /home/salem/hasm-q/q-l2-recurring-requeue, slot 1/2, run dir /tmp/hasm-pg1-0wOCwe, results /tmp/hasm-localpg-zX6M3p/hasm-pg1-0wOCwe (shared mode: no private namespace; this is the only cluster on port 5433)
+Test cluster started on 127.0.0.1:5433.
+Test cluster created and running on 127.0.0.1:5433. Secrets: /tmp/hasm-pg1-0wOCwe/cluster/secrets (owner-only). Fingerprint stored in the marker database.
+Test run for tests/integration/Hasm.Database.IntegrationTests/bin/Release/net10.0/Hasm.Database.IntegrationTests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: /tmp/hasm-pg1-0wOCwe/cluster/trx/pg-integration.trx
+
+Passed!  - Failed:     0, Passed:     4, Skipped:     0, Total:     4, Duration: 12 s - Hasm.Database.IntegrationTests.dll (net10.0)
+Post-run cluster activity check: 0 test session(s) still connected (expected 0; a non-zero value means another process used the cluster).
+PostgreSQL integration tests: total=4 executed=4 passed=4 failed=0 duration=16s (dotnet test exit code 0)
+SUBSET PASSED: 4/4 passed, 0 failed, 0 skipped - extra dotnet test arguments or an alternative project (tests/integration/Hasm.Database.IntegrationTests) were used, so this is NOT a verification of the HASM suite (no per-class registry check).
+Test cluster destroyed: data, logs and secrets under /tmp/hasm-pg1-0wOCwe/cluster removed.
+one-shot: cleaned up (run processes gone; cluster data, secrets, lock and temp files removed with /tmp/hasm-pg1-0wOCwe). Results: /tmp/hasm-localpg-zX6M3p/hasm-pg1-0wOCwe
+one-shot: SUBSET PASSED (exit 4) - extra dotnet test arguments were given; this is NOT a verification of the full suite and no registry check was run.
+{
+ "verdict": "PASS",
+ "evidence": "LOCAL EVIDENCE (not a Cloud validation; Cloud keeps registry and final validation)",
+ "classes": {
+  "PgAdvisoryRecurringLeaseTests": {
+   "expected": 4,
+   "expected_from": "explicit",
+   "executed": 4
+  }
+ },
+ "outcomes": {
+  "Passed": 4
+ },
+ "problems": [],
+ "failures": []
+}
+LOCAL PG GATE: PASS (strict TRX gate: executed == expected, 0 skipped, 0 failed) - LOCAL EVIDENCE, not a Cloud validation.

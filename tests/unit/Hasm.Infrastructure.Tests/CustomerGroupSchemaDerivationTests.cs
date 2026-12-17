@@ -40,9 +40,9 @@ public class CustomerGroupSchemaDerivationTests
         var names = OwnEntries().Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
         var others = CompanySchema.Map.Where(kv => !Entities.Contains(kv.Key.Split('.')[0])).Select(kv => kv.Value).ToHashSet();
-        Assert.Empty(names.Where(others.Contains));
+        Assert.DoesNotContain(names, others.Contains);
         var system = Regex.Matches(string.Join("\n", MigrationScript.LoadEmbedded().Select(s => s.Sql)), @"\b[tcfkr]_[0-9a-f]{8}\b").Select(m => m.Value).ToHashSet();
-        Assert.Empty(names.Where(system.Contains));
+        Assert.DoesNotContain(names, system.Contains);
     }
 
     [Fact]

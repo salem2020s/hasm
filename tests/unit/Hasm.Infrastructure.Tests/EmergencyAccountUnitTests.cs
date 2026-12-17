@@ -24,7 +24,7 @@ public class EmergencyAccountUnitTests
     {
         Assert.Throws<NotSupportedException>(() => ((ISet<string>)EmergencyAccessPolicy.AllowedPermissions).Add("approval.approve"));
         Assert.False(EmergencyAccessPolicy.IsAllowed("approval.approve"));
-        Assert.False(EmergencyAccessPolicy.AllowedPermissions.Any(p => p.StartsWith("approval", StringComparison.Ordinal) || p.StartsWith("role", StringComparison.Ordinal)));
+        Assert.DoesNotContain(EmergencyAccessPolicy.AllowedPermissions, p => p.StartsWith("approval", StringComparison.Ordinal) || p.StartsWith("role", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class EmergencyAccountUnitTests
         Assert.True(ApprovalOperationPolicy.For(ApprovalOperation.EmergencyCreate).Wired);
         Assert.True(ApprovalOperationPolicy.For(ApprovalOperation.EmergencyRotate).Wired);
         Assert.False(ApprovalOperationPolicy.For(ApprovalOperation.DrKeysChange).Wired);
-        Assert.False(Enum.GetNames<ApprovalOperation>().Any(n => n.Contains("Activate", StringComparison.Ordinal)));   // activation is Q only (section 5)
+        Assert.DoesNotContain(Enum.GetNames<ApprovalOperation>(), n => n.Contains("Activate", StringComparison.Ordinal));   // activation is Q only (section 5)
     }
 
     [Fact]

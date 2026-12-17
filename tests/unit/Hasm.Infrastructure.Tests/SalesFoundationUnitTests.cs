@@ -57,7 +57,7 @@ public class SalesFoundationUnitTests
         Assert.DoesNotMatch(@"\bSECURITY\s+DEFINER\b", sql);
         Assert.DoesNotMatch(@"\bALTER\s+TABLE\b", sql);
         Assert.DoesNotMatch(@"\b(numeric|decimal|money|double|real)\b", sql);   // no price, total or cost column: the client sends none (docs/PHASE-3.16.md section 3 principle 5)
-        Assert.Equal(1, Regex.Matches(sql, @"\bCREATE\s+TABLE\b").Count);
+        Assert.Single(Regex.Matches(sql, @"\bCREATE\s+TABLE\b"));
         Assert.DoesNotMatch(@"\b(INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+t_", Regex.Replace(sql, @"CREATE FUNCTION.*?\$\$;", "", RegexOptions.Singleline));
         var table = CompanySchema.Map["SalesDocumentHeader"];
         Assert.Contains($"BEFORE INSERT OR UPDATE OR DELETE ON {table}", sql);

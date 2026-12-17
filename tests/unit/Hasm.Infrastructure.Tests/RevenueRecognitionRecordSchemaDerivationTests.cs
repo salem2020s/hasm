@@ -53,12 +53,12 @@ public class RevenueRecognitionRecordSchemaDerivationTests
     {
         var sql = Sql();
         Assert.Equal(2, Regex.Matches(sql, @"CREATE TABLE ").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE UNIQUE INDEX ").Count);
+        Assert.Single(Regex.Matches(sql, @"CREATE UNIQUE INDEX "));
         Assert.Equal(4, Regex.Matches(sql, @"CREATE INDEX ").Count);
         Assert.Equal(7, Regex.Matches(sql, @"CREATE FUNCTION ").Count);   // header guard, line guard, the check, two check-trigger functions, the late-link function, the cancellation function
         Assert.Equal(6, Regex.Matches(sql, @"CREATE TRIGGER ").Count);   // row and statement guard of each new table, the late-link trigger, the cancellation trigger
         Assert.Equal(2, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);   // the deferred check on each new table
-        Assert.Equal(0, Regex.Matches(sql, @"ALTER TABLE ").Count);   // no existing table is altered
+        Assert.Empty(Regex.Matches(sql, @"ALTER TABLE "));   // no existing table is altered
         Assert.Equal(2, Regex.Matches(sql, @"REVOKE ALL ON TABLE ").Count);
         Assert.Contains($"REVOKE ALL ON TABLE {RR.Table} FROM PUBLIC;", sql);
         Assert.Contains($"REVOKE ALL ON TABLE {RRL.Table} FROM PUBLIC;", sql);
@@ -78,7 +78,7 @@ public class RevenueRecognitionRecordSchemaDerivationTests
         var bare = Regex.Replace(sql, @"BEFORE INSERT OR UPDATE OR DELETE ON|BEFORE TRUNCATE ON|BEFORE UPDATE ON", "");
         foreach (var forbidden in new[] { "DROP ", "DELETE ", "UPDATE ", "TRUNCATE", "GRANT ", "CREATE OR REPLACE", "SECURITY DEFINER", "EXECUTE format", "EXECUTE '", "set_config", "SEARCH_PATH", "DISABLE TRIGGER", "ENABLE TRIGGER", "ALTER ", "LOCK TABLE", "pg_advisory", "session_replication_role", "SET CONSTRAINTS", "LIKE ", "SERIALIZABLE", "REPEATABLE" })
             Assert.DoesNotContain(forbidden, bare.Replace("FOR NO KEY UPDATE", "").Replace("FOR UPDATE", "FOR_X"), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, Regex.Matches(sql, @"INSERT INTO ").Count);   // nothing is seeded, no row is backfilled
+        Assert.Empty(Regex.Matches(sql, @"INSERT INTO "));   // nothing is seeded, no row is backfilled
         Assert.DoesNotMatch($@"ON {CompanySchema.JournalEntry.Table}\b", sql);          // and no trigger on any ledger or stock table
         Assert.DoesNotMatch($@"ON {CompanySchema.StockPosting.Table}\b", sql);
         Assert.DoesNotMatch($@"ON {CompanySchema.DocumentPhysicalEventLine.Table}\b", sql);
@@ -92,7 +92,7 @@ public class RevenueRecognitionRecordSchemaDerivationTests
     {
         var sql = Sql();
         // the only FOR UPDATE: the document row, inside the header guard, BEFORE the maximum attempt is read
-        Assert.Equal(1, Regex.Matches(sql, @"FOR UPDATE").Count);
+        Assert.Single(Regex.Matches(sql, @"FOR UPDATE"));
         var lockAt = sql.IndexOf("FOR UPDATE", StringComparison.Ordinal);
         Assert.InRange(lockAt, 0, sql.IndexOf("SELECT max(", StringComparison.Ordinal) - 1);
         Assert.Contains($"FROM {CompanySchema.CommercialDocument.Table} d WHERE d.{CompanySchema.CommercialDocument.Id} = NEW.{RR.DocumentId} FOR UPDATE", sql);
@@ -103,7 +103,7 @@ public class RevenueRecognitionRecordSchemaDerivationTests
         Assert.True(noKey < line.IndexOf("rout = 1", StringComparison.Ordinal));
         Assert.True(noKey < line.IndexOf("k3.", StringComparison.Ordinal));
         Assert.True(noKey < line.IndexOf("sum(l2.", StringComparison.Ordinal));
-        Assert.Equal(1, Regex.Matches(line, @"FOR NO KEY UPDATE").Count);
+        Assert.Single(Regex.Matches(line, @"FOR NO KEY UPDATE"));
         // the reconciliation late-link function: documents FOR SHARE in id order, THEN lines FOR NO KEY UPDATE in id order, before anything is read; other kinds return before any lock
         var fn = sql[sql.IndexOf($"CREATE FUNCTION {RLL.FnGuard}", StringComparison.Ordinal)..sql.IndexOf($"CREATE TRIGGER {RLL.TrGuard}", StringComparison.Ordinal)];
         Assert.True(fn.IndexOf($"IF NEW.{CompanySchema.DocumentLink.Kind} <> 2 THEN RETURN NEW; END IF;", StringComparison.Ordinal) < fn.IndexOf("FOR SHARE", StringComparison.Ordinal));

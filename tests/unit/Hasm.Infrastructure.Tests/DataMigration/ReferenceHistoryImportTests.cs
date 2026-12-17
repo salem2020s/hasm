@@ -55,7 +55,7 @@ public sealed class ReferenceHistoryImportTests
         var r = await imp.ImportAsync(CompanyA, Stage, Ctx(), [E("R9"), E("R1", amount: 11m)]);
         Assert.False(r.IsOk);
         Assert.Equal("source_identity_conflict", r.Issues.Single().Code);
-        Assert.Equal(1, store.Rows.Count);                    // R9 was not written either
+        Assert.Single(store.Rows);                    // R9 was not written either
         Assert.Equal(10m, store.Rows.Values.Single().Entry.Amount);
     }
 
