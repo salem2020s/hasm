@@ -6,10 +6,10 @@
 - Scope: HYG9-* files (verification of HYG6 groups A/B/C, revised deletion register, approval groups); historical merges of Cloud-APPROVED recovery branches via the integration-window procedure.
 - Reservations: docs/evidence/repo-hygiene/HYG9-*, docs/evidence/queue/Q-H2-STATUS.md. No protected, wiring, tauri or frontend files.
 - Start UTC: 2026-12-17T09:32Z
-- Status: ACTIVE
+- Status: DELIVERED (checkpoint 1; ACTIVE for further windows)
 - Never deletes anything; deletion is owner-side.
 
 ## Log
 - 2026-12-17T09:32Z ACTIVE. Integration branch had moved to 2ada66c19 (base 8778874d3505 is its ancestor).
 - INTEGRATION WINDOW REQUESTED 2026-12-17 by Local agent D for local/q-h1-recover-rp11 and local/q-h1-recover-rp12 (CLOUD-REQUESTS row Q-H2-1). No Cloud review record and no window grant exist on the integration branch yet, so NOTHING is pushed to it. A merge (integration 2ada66c19, then rp11, then rp12; docs only, no protected path) is prepared on this branch for Cloud to fast-forward after its APPROVE.
-- Group A/B/C verification in progress (HYG9).
+- HYG9 delivered (register, per-row verification, approval groups B1 B2 B3-HOLD A1-A7 C1 D1 D2). Integration head now fc05fa42d (descends from 2ada66c19; docs only); merged into this branch again so rp11 + rp12 stay fast-forwardable. Still no Cloud APPROVE record for rp11/rp12 and no window grant: nothing pushed to the integration branch.
