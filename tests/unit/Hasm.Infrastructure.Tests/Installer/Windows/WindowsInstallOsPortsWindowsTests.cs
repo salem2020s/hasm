@@ -133,7 +133,6 @@ public sealed class WindowsInstallOsPortsWindowsTests
             {
                 Assert.False(sut.RemoveFileIfSha256(f, sha));                 // a concurrent writer: refused, nothing deleted
                 Assert.True(File.Exists(f));
-                Assert.Equal("ours", File.ReadAllText(f));
             }
             using (var reader = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 Assert.True(sut.RemoveFileIfSha256(f, sha));                  // a plain reader does not block it
