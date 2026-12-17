@@ -23,3 +23,9 @@
 ## NOT RUN
 - `tauri build` / running window / real IPC round trip (needs `npm ci`, not authorized here); DPAPI under another user or machine; non-Windows compile of `draft_commands.rs` (no Rust toolchain on Linux; the non-Windows `ProdSealer` branch is source-only, its test `no_production_store_off_windows` not executed); mutation checks for dpapi.rs and draft_commands.rs (only draft_store.rs mutants were run).
 - Cloud requests: see `CLOUD-REQUESTS.md` section Q-L16 (Opus security review, shell wiring, tauri build, TS engine code mapping).
+
+## Lead validation (2026-12-17T09:54:33Z; native Windows, exact head ae8cda1820a3)
+- `cargo test --locked --offline`: 32 passed, 0 failed (`q-l16/lead-windows-cargo-test.txt`).
+- `npx tauri build --debug --no-bundle`: exit 0 (`q-l16/lead-tauri-build-debug.txt`).
+- Launch smoke: PASS (app starts, commands registered, state created in setup); real IPC round trip NOT RUN (shell wiring is Codex-owned) (`q-l16/lead-launch-smoke.txt`).
+- Isolation finding: the earlier APPDATA/LOCALAPPDATA redirection does not isolate Tauri or WebView2 (see the smoke file); request Q-L16-5.
