@@ -5,7 +5,7 @@
 | Work item | Q-L39: C1 design-fidelity corrections of the Cloud audit `docs/review-records/design-fidelity-audit-q-l34-2026-12-17.md` (QL34-M1, M2, M3, M4, L1, L2; L4 not done, see below) and the C2/C3 addenda texts (`docs/review-records/c2-c3-addenda-local-review-2026-12-17.md`). M5 (entity pickers) is a separate item; L3 belongs to the CollapsibleFilters/A4 work. |
 | Implementation owner | Claude Local (CLI) |
 | Branch | `local/q-l39-c1-fidelity` from the integration head 0b5307b37 |
-| Status | DELIVERED (head: see the report; independent review pending). G1 stays OPEN for Cloud; nothing here is a fidelity acceptance. |
+| Status | DELIVERED (head: the pushed head of the branch, see the report; independent review pending). G1 stays OPEN for Cloud; nothing here is a fidelity acceptance. |
 | Environment | own `npm ci --offline` in the worktree; `node_modules/@hasm/api-client` and `@hasm/ui` resolve inside this worktree (checked). |
 
 Incident note: the first command of this item ran in the main checkout because my previous worktree had been removed. It created a local branch there and re-ran `npm ci --offline` (same lock file). The checkout was switched back to `local/cli-master-04` (clean) and the accidental local branch deleted (never pushed). No file of that checkout was changed.
