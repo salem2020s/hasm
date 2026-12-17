@@ -45,7 +45,7 @@ public sealed class InstallTransactionRecoveryTests
     public void A_clean_failure_after_the_intent_closes_the_intent_with_a_rollback_entry_so_no_intent_stays_pending()
     {
         var w = new InstallWorld(); var req = w.Request();
-        w.Fault.FailAt = 3;                                                                                             // the first mutation after the intent fails
+        w.Fault.FailAt = 2;                                                                                             // the very first mutation after the intent fails, nothing else was created
         var res = Run(w, req);
         Assert.False(res.Success);
         Assert.Equal(2, w.Journal.List.Count); Assert.NotEqual(InstallTransaction.IntentPayloadSha(req), w.Journal.List[^1].PayloadSha256);

@@ -227,6 +227,7 @@ public sealed class WindowsInstallFileSystemTests
         fs.FinalPathOverride[Root + @"\t\x"] = Root + @"\lk\x";                                    // every per-handle location check would pass: only the top-down ancestor check can refuse
         Assert.False(sut.OverwriteFile(Root + @"\lk\x", [1]));
         Assert.Equal("keep", fs.Text(Root + @"\t\x")); Assert.Empty(fs.Renames);
+        Assert.Empty(fs.Deleted);                                                                  // nothing was even created and removed again: the refusal came before any temporary file
     }
 
     // ---- Remove ----
