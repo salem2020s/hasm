@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimal permissions for the main window (destroy: finish a close the user confirmed after the unsaved-changes dialog; the two backend-origin commands of the first-run dialog)",
+  "description": "Minimal permissions for the main window (destroy: finish a close the user confirmed after the unsaved-changes dialog; the two backend-origin commands of the first-run dialog; the six draft_store_* commands of the offline draft store)",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-destroy", "allow-get-backend-origin", "allow-set-backend-origin"]
+  "permissions": ["core:default", "core:window:allow-destroy", "allow-get-backend-origin", "allow-set-backend-origin", "allow-draft-store-put", "allow-draft-store-get", "allow-draft-store-list", "allow-draft-store-delete", "allow-draft-store-wipe", "allow-draft-store-wipe-others"]
 }
