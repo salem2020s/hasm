@@ -29,3 +29,6 @@
 | `npx tauri build --debug --no-bundle` | n/a | NOT RUN: Tauri CLI not installed, crates not fetched (Q-L4-2) |
 | launch smoke of built exe | n/a | NOT RUN: no build |
 | pwsh 7 variant | n/a | NOT RUN: only Windows PowerShell 5.1 present |
+
+## Q-L4 follow-up claim (2026-12-17T00:54:24Z, Local lead)
+Status: ACTIVE. Trigger: Q-C9 INTEGRATED @ a20b32979, src-tauri reservation released (queue 7c2809b3e). Scope: validate the integrated WIN-007 F2/F3 code (evidence only, no Rust edits). Start: merge of origin/feature/batch-1-2-cloud @ a1776a3f4567.
