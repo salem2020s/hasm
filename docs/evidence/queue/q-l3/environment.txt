@@ -1,5 +1,5 @@
 date: 2026-12-16T23:57:45Z
-user: salem uid=1000
+user: <user> uid=1000
 PRETTY_NAME="Ubuntu 24.04.5 LTS"
 kernel: 6.18.58.1-microsoft-standard-WSL2
 systemd PID1: systemd

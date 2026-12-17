@@ -1,0 +1,25 @@
+# Q-L4 readiness probe (2026-12-17T00:10:57Z), WSL user <user>, head 9251c12a212f1858dffc96963adb0c34e17c9a7a
+linux node: v24.24.0 npm: 11.6.2
+linux playwright browsers: chromium-1194 chromium_headless_shell-1194 ffmpeg-1011 
+linux cargo: absent
+systemd PID1: systemd
+windows powershell: 5.1.26100.9818
+windows node: v26.15.0
+windows npm: 11.21.3
+windows rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+windows cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+windows rustup toolchains: stable-x86_64-pc-windows-msvc (active, default) 
+windows cargo registry: ABSENT
+tauri CLI in src/frontend node_modules: absent
+src/desktop package.json: src/desktop/package.json
+MSVC link.exe: 
+WebView2: /mnt/c/Program Files (x86)/Microsoft/EdgeWebView/Application
+MSVC Build Tools: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207 (present; earlier glob missed it)
+standalone rustc.exe --test (std-only probe file, Windows temp dir): links and runs, "test result: ok. 1 passed"
+src/desktop/node_modules: absent (Tauri CLI not installed; `npm ci` there needs the npm registry or a warm cache)
+
+Conclusions:
+- cargo test / tauri build of src-tauri: NOT POSSIBLE offline (no cargo registry: the tauri crates were never fetched). Needs an owner act: `cargo fetch` in src/desktop/src-tauri on Windows (network), or a CI run (hosted desktop-build).
+- Pure std-only Rust modules: testable with standalone rustc.exe --test (used for WIN-007 F3 below); label "standalone rustc test, not a crate build".
+- Tauri CLI: absent; `npx tauri build --debug --no-bundle` NOT RUN until src/desktop dependencies are installed (owner act or cache).
+- PowerShell 5.1 present: the existing scripts/windows-preview/*.ps1 tests can run through interop (validation run step).

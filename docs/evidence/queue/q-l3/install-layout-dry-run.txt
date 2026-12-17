@@ -1,4 +1,4 @@
-# install-layout.sh --dry-run as non-root user salem (uid 1000); head 72cb3e38c8c5d6bdfa2534b384656c35d3bb0353
+# install-layout.sh --dry-run as non-root user <user> (uid 1000); head 72cb3e38c8c5d6bdfa2534b384656c35d3bb0353
 ### real package (expect 0)
   DRY-RUN: useradd --system --home-dir /var/lib/hasm --shell /usr/sbin/nologin --user-group hasm
   DRY-RUN: install -d -m 0755 /opt/hasm

@@ -1,0 +1,7 @@
+# cargo fetch --locked (Windows cargo 1.100.1, cwd %USERPROFILE%\hasm-q4-validate\src\desktop\src-tauri)
+  Downloaded tokio v1.54.1
+  Downloaded libdbus-sys v0.2.7
+  Downloaded webview2-com-sys v0.39.1
+  Downloaded windows-sys v0.61.2
+  Downloaded windows v0.62.2
+exit 0
