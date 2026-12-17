@@ -36,11 +36,11 @@ public sealed class NpgsqlUpdateWindowLocksTests
     }
 
     [Fact]
-    public void The_keys_are_the_ones_of_the_existing_owners_and_two_kinds_are_not_supported()
+    public void The_keys_are_the_ones_of_the_existing_owners__and_only_provisioning_is_not_supported()
     {
         Assert.Equal((0x48425255, 0), NpgsqlUpdateWindowLocks.KeyOf(UpdateWindowLockKind.BackupRun));                 // BackupRunService run lock
         Assert.Equal((0x48425255, 1), NpgsqlUpdateWindowLocks.KeyOf(UpdateWindowLockKind.Retention));                 // RetentionService restore/retention object
-        Assert.Null(NpgsqlUpdateWindowLocks.KeyOf(UpdateWindowLockKind.Restore));
+        Assert.Equal((0x48425255, 1), NpgsqlUpdateWindowLocks.KeyOf(UpdateWindowLockKind.Restore));                   // the SAME object: there is no second key for restore
         Assert.Null(NpgsqlUpdateWindowLocks.KeyOf(UpdateWindowLockKind.Provisioning));
     }
 
@@ -70,24 +70,46 @@ public sealed class NpgsqlUpdateWindowLocksTests
         Assert.Equal(1, s.Disposed);
     }
 
-    [Theory]
-    [InlineData(UpdateWindowLockKind.Restore)]
-    [InlineData(UpdateWindowLockKind.Provisioning)]
-    public async Task The_unsupported_kinds_fail_closed_before_any_session_is_opened(UpdateWindowLockKind kind)
+    [Fact]
+    public async Task Provisioning_fails_closed_before_any_session_is_opened()
     {
         var s = new Server();
-        var ex = await Assert.ThrowsAsync<UpdateApplyException>(() => new NpgsqlUpdateWindowLocks(new Factory(s)).TryAcquireAsync(kind, default));
+        var ex = await Assert.ThrowsAsync<UpdateApplyException>(() => new NpgsqlUpdateWindowLocks(new Factory(s)).TryAcquireAsync(UpdateWindowLockKind.Provisioning, default));
         Assert.Equal("window_lock_kind_unsupported", ex.Code); Assert.Equal(0, s.Opened);
     }
 
     [Fact]
-    public async Task The_holder_over_the_adapter_never_opens_the_window_while_an_unsupported_kind_is_required_and_releases_what_it_took()
+    public async Task Retention_and_Restore_share_one_session_of_the_same_key_released_when_the_last_is_disposed()
+    {
+        var s = new Server(); var locks = new NpgsqlUpdateWindowLocks(new Factory(s));
+        var ret = await locks.TryAcquireAsync(UpdateWindowLockKind.Retention, default);
+        var res = await locks.TryAcquireAsync(UpdateWindowLockKind.Restore, default);
+        Assert.NotNull(ret); Assert.NotNull(res); Assert.Equal(UpdateWindowLockKind.Restore, res!.Kind);
+        Assert.Equal(1, s.Opened);                                                                                     // one session, not two (a second session would be refused by the first)
+        await res.DisposeAsync(); await res.DisposeAsync();                                                            // twice is harmless
+        Assert.Contains((0x48425255, 1), s.HeldByOthers); Assert.Equal(0, s.Disposed);                                 // still held for Retention
+        await ret!.DisposeAsync();
+        Assert.Empty(s.HeldByOthers); Assert.Equal(1, s.Disposed);
+        // after full release the key can be taken again on a fresh session
+        Assert.NotNull(await locks.TryAcquireAsync(UpdateWindowLockKind.Restore, default)); Assert.Equal(2, s.Opened);
+    }
+
+    [Fact]
+    public async Task Restore_is_refused_busy_when_another_session_holds_the_restore_object()
+    {
+        var s = new Server(); s.HeldByOthers.Add((0x48425255, 1));
+        Assert.Null(await new NpgsqlUpdateWindowLocks(new Factory(s)).TryAcquireAsync(UpdateWindowLockKind.Restore, default));
+        Assert.Equal(1, s.Disposed);
+    }
+
+    [Fact]
+    public async Task The_holder_over_the_adapter_never_opens_the_window_while_provisioning_is_unsupported_and_releases_what_it_took()
     {
         var s = new Server(); var holder = new UpdateWindowLockHolder(new NpgsqlUpdateWindowLocks(new Factory(s)));
         var ex = await Assert.ThrowsAsync<UpdateApplyException>(() => holder.AcquireAllAsync(default));
         Assert.Equal("window_lock_kind_unsupported", ex.Code);
-        Assert.Empty(s.HeldByOthers); Assert.Equal(0, holder.HeldCount);                                              // BackupRun and Retention were taken, then released all-or-nothing
-        Assert.Equal(2, s.Disposed);
+        Assert.Empty(s.HeldByOthers); Assert.Equal(0, holder.HeldCount);                                              // BackupRun, Retention and Restore were taken, then released all-or-nothing
+        Assert.Equal(2, s.Disposed);                                                                                   // two sessions (run lock + the shared restore object)
     }
 
     [Fact]

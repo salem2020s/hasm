@@ -1061,12 +1061,13 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
   const inboxListeners = new Set<() => void>();
   const inboxDecision = /^\/api\/v1\/company\/(?:journal\/[^/]+\/decision|(?:commercial-documents|stock-documents|stocktakes|cash-vouchers|cash-transfers|imports|flow-mode\/drafts|commercial-accounting\/drafts|attachment-retention\/policies)\/[^/]+\/(?:approve|reject)|fiscal-reopen-requests\/[^/]+\/(?:approve|deny))$/;
 
-  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean; signal?: AbortSignal; etag?: string; conditional?: (response: Response) => T | Promise<T> } = {}): Promise<T> {
+  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean; signal?: AbortSignal; etag?: string; rawCsv?: Blob; conditional?: (response: Response) => T | Promise<T> } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
     const scope = options.requestScope?.();                 // read BEFORE the call is sent: the selection may change while it is in flight
     if (opts.etag) headers["If-None-Match"] = opts.etag;
     if (method !== "GET") headers["X-Hasm-Request"] = "1"; // anti-CSRF header required by the API on every state-changing call
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    if (opts.rawCsv !== undefined) headers["Content-Type"] = "text/csv"; // statement import: the raw canonical CSV bytes, never JSON or multipart
     if (opts.ifMatch !== undefined) headers["If-Match"] = `"${opts.ifMatch}"`;
     if (kind === "desktop" && bearer) headers["Authorization"] = `Bearer ${bearer}`;
     const response = await fetchImpl(`${root}${path}`, {
@@ -1074,7 +1075,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       headers,
       credentials: kind === "web" ? "include" : "omit",
       cache: "no-store",
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.rawCsv !== undefined ? opts.rawCsv : opts.body === undefined ? undefined : JSON.stringify(opts.body),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
     if (opts.conditional && (response.ok || response.status === 304)) return opts.conditional(response);
@@ -1141,7 +1142,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
   ].filter(Boolean).join("&");
 
   /** Generic read transport for report screens (SP-3 transport). Only company and own-profile routes; no scheme/host, no dot segments, no backslash. Same cookie/bearer, 401 and ApiError rules as every call. */
-  const allowedGenericPath = (path: string) => /^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) && !path.split("?")[0].split("/").some((seg) => seg === "." || seg === ".." || /^%2e(%2e)?$/i.test(seg));
+  const allowedGenericPath = (path: string) => (/^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) || /^\/api\/v1\/aggregation\/trial-balance(\?[^\s\\#]*)?$/.test(path)) && !path.split("?")[0].split("/").some((seg) => seg === "." || seg === ".." || /^%2e(%2e)?$/i.test(seg));
   const guardPath = (path: string) => { if (!allowedGenericPath(path)) throw new ApiError(400, "path_not_allowed"); return path; };
 
   return {
@@ -1150,6 +1151,18 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     getJson: async <T>(path: string): Promise<T> => get<T>(guardPath(path)),
     /** Authenticated file download for an injected report transport (same path restriction as getJson). */
     download: async (path: string, accept?: string): Promise<Blob> => download(guardPath(path), accept),
+    /**
+     * Statement import upload (docs/api-contracts/bank-reconciliation.md): POSTs the RAW canonical CSV (`Content-Type: text/csv`, never multipart) to the bank account's `statements` route through the shared request path
+     * (cookie on web, in-memory bearer on desktop, `X-Hasm-Request`, 401/403 hooks and ApiError mapping identical to every other call). The 10 MiB limit is checked before anything is sent. Keeps the HTTP status: 201 (lines created) and 200 (all duplicates) differ.
+     */
+    async postStatementCsv<T>(bankAccountId: string, file: Blob): Promise<{ status: number; body: T }> {
+      if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(bankAccountId)) throw new ApiError(400, "path_not_allowed");
+      if (file.size > 10 * 1024 * 1024) throw new ApiError(413, "payload_too_large");
+      return request<{ status: number; body: T }>("POST", `/api/v1/company/bank-reconciliation/accounts/${bankAccountId}/statements`, {
+        rawCsv: file,
+        conditional: async (response) => ({ status: response.status, body: (await response.json()) as T }),
+      });
+    },
     /**
      * Readiness probe (anonymous, coarse; the server caches it for 3 s): "ready", "database_unavailable" (503), "answered" (any other HTTP answer: the server is reachable but not "ready") or "unreachable" (no answer at all).
      * Never throws and never ends the session (the call is anonymous).
@@ -1863,3 +1876,4 @@ export function gateClient(client: ApiClient, gate: SessionGate): ApiClient {
 }
 
 export type * from "./chequesReceivables";
+export * from "./lw";

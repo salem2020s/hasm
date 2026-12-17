@@ -88,6 +88,37 @@ public sealed class LinuxDeploymentFilesTests
     }
 
     [Fact]
+    public void Backup_unit_wants_the_network_it_is_ordered_after()
+    {
+        var lines = Read("deploy", "linux", "hasm-backup.service").Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        Assert.Contains("After=network-online.target", lines);
+        Assert.Contains("Wants=network-online.target", lines);
+    }
+
+    [Fact]
+    public void Package_builder_writes_a_nul_safe_sorted_manifest_and_refuses_unrepresentable_files()
+    {
+        var text = Read("scripts", "linux", "build-package.sh");
+        Assert.Contains("-print0 | LC_ALL=C sort -z | xargs -0", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("xargs sha256sum", text, StringComparison.Ordinal);
+        Assert.Contains("a file name contains a newline", text, StringComparison.Ordinal);
+        Assert.Contains("symlink or special file", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Install_script_verifies_the_manifest_before_the_first_action_and_is_not_authenticity()
+    {
+        var text = Read("scripts", "linux", "install-layout.sh");
+        var verifyCall = text.IndexOf("\nverify_package\n", StringComparison.Ordinal);
+        Assert.True(verifyCall > 0, "verify_package must be called");
+        foreach (var action in new[] { "\nrun() {", "id -u", "useradd", "run install", "run rm", "run cp" })
+            Assert.True(text.IndexOf(action, StringComparison.Ordinal) > verifyCall, $"'{action}' must come after verification");
+        Assert.Contains("sha256sum --check --strict", text, StringComparison.Ordinal);
+        Assert.Contains("NOT authenticity", text, StringComparison.Ordinal);
+        Assert.Contains("exit 4", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Tmpfiles_keeps_every_secret_directory_private_to_the_service_account()
     {
         var rows = Read("deploy", "linux", "hasm-tmpfiles.conf").Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("d ", StringComparison.Ordinal)).ToList();
