@@ -175,6 +175,25 @@ public sealed class RecurringRunEngine(IRecurringRunStore store, IRecurringDocum
         return new RecurringPassResult(RecurringPassStatus.Completed, today, outcomes);
     }
 
+    /// <summary>
+    /// Manual requeue of ONE Failed run (T-PRT-002 remainder, D-663). Refuses (nothing written) for invalid input, an unregistered factory, a paused template, an unknown run, a stale revision, a run that is not Failed, or a run at
+    /// <see cref="RecurringRunPolicy.MaxAttempts"/>. Otherwise it moves the run back through the store's <c>RetryAsync</c> (one attempt consumed, revision-checked, so of two parallel requeues exactly one wins and the loser gets the store's
+    /// refusal code) and runs the same <c>ProduceAsync</c> path as a pass: the factory is asked once with the stable (template, cycle) idempotency key; no second document per cycle can arise.
+    /// </summary>
+    public async Task<RecurringRequeueResult> RequeueAsync(Guid actor, Guid companyId, RecurringTemplateState template, Guid runId, long expectedRevision, CancellationToken ct = default)
+    {
+        if (actor == Guid.Empty || companyId == Guid.Empty || runId == Guid.Empty || template is null || template.TemplateId == Guid.Empty || !_policy.IsValid)
+            return RecurringRequeueResult.Refused(ConfigStatus.Invalid, "recurring_run_invalid");
+        if (!factory.IsRegistered) return RecurringRequeueResult.Refused(ConfigStatus.Conflict, "recurring_factory_not_registered");
+        if (template.Paused) return RecurringRequeueResult.Refused(ConfigStatus.Conflict, "recurring_template_paused");
+        var run = (await store.ListAsync(companyId, template.TemplateId, ct)).FirstOrDefault(r => r.Id == runId);
+        if (RecurringRunRequeue.Refusal(run, expectedRevision, _policy) is { } refusal) return refusal;
+        var retried = await store.RetryAsync(actor, companyId, runId, expectedRevision, ct);
+        if (!retried.IsOk || retried.Value is null) return RecurringRequeueResult.Refused(retried.Status, retried.Code ?? "recurring_run_state_conflict");
+        Notify(RecurringCycleEvent.Retried, companyId, template.TemplateId, retried.Value.CycleIndex, $"attempt={retried.Value.Attempt}");
+        return new RecurringRequeueResult(true, ConfigStatus.Ok, null, await ProduceAsync(actor, companyId, template, retried.Value, ct));
+    }
+
     private async Task<RecurringCycleOutcome> ProduceAsync(Guid actor, Guid companyId, RecurringTemplateState template, RecurringRunView run, CancellationToken ct)
     {
         RecurringDocumentOutcome outcome;
