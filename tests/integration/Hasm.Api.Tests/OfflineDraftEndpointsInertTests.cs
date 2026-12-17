@@ -7,16 +7,17 @@ using Xunit;
 
 namespace Hasm.Api.Tests;
 
-/// <summary>LB-3 S0: the offline-draft endpoints exist as an inert class (unmapped, no DI registration), carry exactly the two documented routes, are authorized and bounded. Cloud wires them (REQUEST-001).</summary>
+/// <summary>LB-3 S0 pin, kept (no test is removed) and INVERTED deliberately by Q-L17, which wires the two dry-run routes (REQUEST-001): the routes and the service now exist on the real host, only through the setup wrapper; the shape and permission pins are unchanged. See also OfflineDraftEndpointsWiringTests.</summary>
 public sealed class OfflineDraftEndpointsInertTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    /// <summary>L-1 (LB-3 review): the routing table of the real host, so mapping from any file (not only Program.cs) is caught. Changes deliberately when Cloud wires the endpoints.</summary>
+    /// <summary>L-1 (LB-3 review), inverted by Q-L17: the routing table of the real host has EXACTLY the two documented draft routes (nothing else under /drafts) and the service resolves.</summary>
     [Fact]
-    public void The_real_host_routing_table_has_no_offline_draft_route_and_no_service()
+    public void The_real_host_routing_table_has_exactly_the_two_offline_draft_routes_and_the_service()
     {
         var paths = factory.Services.GetServices<EndpointDataSource>().SelectMany(s => s.Endpoints).OfType<RouteEndpoint>().Select(e => "/" + (e.RoutePattern.RawText ?? "").Trim('/')).ToList();
-        Assert.DoesNotContain(paths, p => p.StartsWith("/api/v1/company/drafts", StringComparison.OrdinalIgnoreCase));
-        Assert.Null(factory.Services.GetService<OfflineDraftService>());
+        var drafts = paths.Where(p => p.StartsWith("/api/v1/company/drafts", StringComparison.OrdinalIgnoreCase)).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { OfflineDraftsEndpoints.EligibleTypesRoute, OfflineDraftsEndpoints.ValidateRoute }.OrderBy(p => p, StringComparer.Ordinal), drafts);
+        Assert.True(factory.Services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(OfflineDraftService)));   // registered (resolving it needs a configured database)
     }
 
     private static string Repo()
@@ -30,13 +31,15 @@ public sealed class OfflineDraftEndpointsInertTests(WebApplicationFactory<Progra
     private static string Endpoints() => File.ReadAllText(Path.Combine(Repo(), "src", "backend", "Hasm.Api", "LocalWork", "OfflineDraftsEndpoints.cs"));
 
     [Fact]
-    public void Program_neither_maps_nor_registers_the_offline_draft_endpoints_or_service()
+    public void Program_maps_and_registers_the_offline_drafts_only_through_the_one_setup_wrapper()
     {
         var program = File.ReadAllText(Path.Combine(Repo(), "src", "backend", "Hasm.Api", "Program.cs"));
-        Assert.DoesNotContain("MapOfflineDraftsEndpoints", program);
+        Assert.DoesNotContain("MapOfflineDraftsEndpoints", program);   // never the endpoint extension directly
         Assert.DoesNotContain("OfflineDraftService", program);
-        foreach (var f in Directory.EnumerateFiles(Path.Combine(Repo(), "src", "backend", "Hasm.Api"), "*Setup.cs", SearchOption.AllDirectories))
-            Assert.DoesNotContain("OfflineDraft", File.ReadAllText(f));
+        Assert.Equal(1, program.Split("builder.Services.AddHasmOfflineDrafts()").Length - 1);
+        Assert.Equal(1, program.Split("app.MapHasmOfflineDrafts()").Length - 1);
+        var setups = Directory.EnumerateFiles(Path.Combine(Repo(), "src", "backend", "Hasm.Api"), "*Setup.cs", SearchOption.AllDirectories).Where(f => File.ReadAllText(f).Contains("OfflineDraft")).ToList();
+        Assert.Single(setups);
     }
 
     [Fact]
