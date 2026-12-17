@@ -58,6 +58,8 @@ export class MockApi {
    */
   extraPermissions: string[] = [];
   trialBalanceRows: Record<string, unknown>[] | null = null;
+  /** Optional GET fixtures by exact path (synthetic, valid but empty bodies for report screens that load on open); empty by default, so no existing test changes. */
+  fixtures: Record<string, unknown> = {};
   replaceAccounts(list: Record<string, unknown>[]): void { this.accounts = list; }
   /** Synthetic accounts "7000".."7000+n-1" with long bilingual names on every 5th row. */
   seedManyAccounts(n: number): void {
@@ -298,6 +300,7 @@ export class MockApi {
     const company = COMPANIES.find((c) => c.id === this.companyId);
     if (path === "/api/v1/access/me") return company ? this.json(route, 200, { companyId: company.id, grants: [{ roleId: "r", scope: "company", scopeId: null, permissions: [...company.permissions, ...this.extraPermissions] }] }) : this.json(route, 409, { error: "company_not_selected" });
     if (!company) return this.json(route, 409, { error: "company_not_selected" });
+    if (method === "GET" && Object.hasOwn(this.fixtures, path)) return this.json(route, 200, this.fixtures[path]);
 
     if (path === "/api/v1/company/inbox/summary" && method === "GET") {
       const empty = { total: 0, unread: 0 };

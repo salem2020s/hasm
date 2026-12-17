@@ -1,5 +1,4 @@
-// Q-L11 production OpsTransport (Q-L14): the route guard over an injected source. The `createApiClient(...).ops` source (api-client index.ts) and its web/desktop
-// tests are HELD on branch local/q-l14-held-ui-mod until the UI-MOD-BATCH-1 reservation of index.ts is resolved.
+// Q-L11 production OpsTransport (Q-L14): the route guard over an injected source. The real `createApiClient(...).ops` source is tested in clientOps.test.ts (web and desktop).
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../index";
 import { createOpsTransport, createPrintTemplateAdapter, createRecurringAdapter, OPS_ROUTE_PREFIXES, type OpsRequest, type OpsSource } from "../index";

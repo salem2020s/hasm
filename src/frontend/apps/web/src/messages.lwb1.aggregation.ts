@@ -2,6 +2,7 @@
 // No human Arabic sign-off is claimed (Q-UI-001/Q-UI-002 stay OPEN).
 export const aggAr: Record<string, string> = {
   "lwb1.agg.title": "ميزان المراجعة المجمّع للشركات",
+  "lwb1.nav.agg": "ميزان المراجعة المجمّع",
   "lwb1.agg.description": "قراءة فقط: مجموع ميزان المراجعة لكل شركة يحق لك عرض تقاريرها. تجميع وليس توحيداً: لا استبعاد ولا تحويل عملات ولا ربط حسابات بين الشركات.",
   "lwb1.agg.prelude": "قائمة الشركات يحددها الخادم من عضوياتك وصلاحياتك؛ الشركة التي لا يحق لك عرضها لا تظهر.",
   "lwb1.export.error.aggregation_export_not_enabled": "تصدير هذا التقرير غير مفعّل بعد.",
@@ -32,6 +33,7 @@ export const aggAr: Record<string, string> = {
 
 export const aggEn: Record<string, string> = {
   "lwb1.agg.title": "Multi-company trial balance (aggregation)",
+  "lwb1.nav.agg": "Multi-company trial balance",
   "lwb1.agg.description": "Read only: the trial balance totals of every company you may report on. Aggregation, not consolidation: no elimination, no currency translation, no cross-company account mapping.",
   "lwb1.agg.prelude": "The server decides the company list from your memberships and permissions; a company you may not report on does not appear.",
   "lwb1.export.error.aggregation_export_not_enabled": "Export of this report is not enabled yet.",

@@ -1061,12 +1061,13 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
   const inboxListeners = new Set<() => void>();
   const inboxDecision = /^\/api\/v1\/company\/(?:journal\/[^/]+\/decision|(?:commercial-documents|stock-documents|stocktakes|cash-vouchers|cash-transfers|imports|flow-mode\/drafts|commercial-accounting\/drafts|attachment-retention\/policies)\/[^/]+\/(?:approve|reject)|fiscal-reopen-requests\/[^/]+\/(?:approve|deny))$/;
 
-  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean; signal?: AbortSignal; etag?: string; rawCsv?: Blob; conditional?: (response: Response) => T | Promise<T> } = {}): Promise<T> {
+  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean; signal?: AbortSignal; etag?: string; rawCsv?: Blob; rawJson?: string; conditional?: (response: Response) => T | Promise<T> } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
     const scope = options.requestScope?.();                 // read BEFORE the call is sent: the selection may change while it is in flight
     if (opts.etag) headers["If-None-Match"] = opts.etag;
     if (method !== "GET") headers["X-Hasm-Request"] = "1"; // anti-CSRF header required by the API on every state-changing call
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    if (opts.rawJson !== undefined) headers["Content-Type"] = "application/json"; // a body the caller already serialised (exact decimal text stays an unquoted JSON number, never a float)
     if (opts.rawCsv !== undefined) headers["Content-Type"] = "text/csv"; // statement import: the raw canonical CSV bytes, never JSON or multipart
     if (opts.ifMatch !== undefined) headers["If-Match"] = `"${opts.ifMatch}"`;
     if (kind === "desktop" && bearer) headers["Authorization"] = `Bearer ${bearer}`;
@@ -1075,7 +1076,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       headers,
       credentials: kind === "web" ? "include" : "omit",
       cache: "no-store",
-      body: opts.rawCsv !== undefined ? opts.rawCsv : opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.rawCsv !== undefined ? opts.rawCsv : opts.rawJson !== undefined ? opts.rawJson : opts.body === undefined ? undefined : JSON.stringify(opts.body),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
     if (opts.conditional && (response.ok || response.status === 304)) return opts.conditional(response);
@@ -1142,7 +1143,13 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
   ].filter(Boolean).join("&");
 
   /** Generic read transport for report screens (SP-3 transport). Only company and own-profile routes; no scheme/host, no dot segments, no backslash. Same cookie/bearer, 401 and ApiError rules as every call. */
-  const allowedGenericPath = (path: string) => (/^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) || /^\/api\/v1\/aggregation\/trial-balance(\?[^\s\\#]*)?$/.test(path)) && !path.split("?")[0].split("/").some((seg) => seg === "." || seg === ".." || /^%2e(%2e)?$/i.test(seg));
+  const allowedGenericPath = (path: string) => (/^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) || /^\/api\/v1\/aggregation\/trial-balance(\?[^\s\\#]*)?$/.test(path)) && safePathShape(path);
+  /** No dot-segment in ANY encoding mix (a segment that DECODES to "." or "..", e.g. ".%2e", "%2e.", "%2E%2e", is a dot-segment for the URL parser) and no encoded separator (%2f, %5c) in the path part (Q-L34 review M1; same rule as lw/ops/clientTransport.ts). */
+  function safePathShape(path: string): boolean {
+    const bare = path.split("?")[0]!;
+    if (/%2f|%5c/i.test(bare)) return false;
+    return !bare.split("/").some((seg) => { const dec = seg.replace(/%2e/gi, "."); return dec === "." || dec === ".."; });
+  }
   const guardPath = (path: string) => { if (!allowedGenericPath(path)) throw new ApiError(400, "path_not_allowed"); return path; };
 
   return {
@@ -1151,6 +1158,18 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     getJson: async <T>(path: string): Promise<T> => get<T>(guardPath(path)),
     /** Authenticated file download for an injected report transport (same path restriction as getJson). */
     download: async (path: string, accept?: string): Promise<Blob> => download(guardPath(path), accept),
+    /** Authenticated operate request for the injected Q-L11 `OpsTransport` (lw/ops): company and /me routes only (same guard as getJson), GET/POST/PUT only, If-Match from `ifMatch`. */
+    ops: async <T>(req: { method: "GET" | "POST" | "PUT"; path: string; body?: unknown; ifMatch?: number; signal?: AbortSignal }): Promise<T> => {
+      if (!["GET", "POST", "PUT"].includes(req.method)) throw new ApiError(400, "path_not_allowed");
+      return request<T>(req.method, guardPath(req.path), { body: req.body, ifMatch: req.ifMatch, signal: req.signal });
+    },
+    /**
+     * POST of a JSON body the caller has ALREADY serialised (CLEARANCE-C2 R-8, bank reconciliation Match): the string is sent as is with `Content-Type: application/json`, so an exact decimal
+     * written by `buildMatchBody` stays the unquoted JSON number it was built as and never passes through a float. Same path guard, credential, anti-CSRF header, If-Match and error mapping
+     * as every other call; company and /me routes only. The body is NOT validated here (the server and the builder's grammar guard decide).
+     */
+    postRawJson: async <T>(path: string, rawBody: string, opts: { ifMatch?: number; signal?: AbortSignal } = {}): Promise<T> =>
+      request<T>("POST", guardPath(path), { rawJson: rawBody, ifMatch: opts.ifMatch, signal: opts.signal }),
     /**
      * Statement import upload (docs/api-contracts/bank-reconciliation.md): POSTs the RAW canonical CSV (`Content-Type: text/csv`, never multipart) to the bank account's `statements` route through the shared request path
      * (cookie on web, in-memory bearer on desktop, `X-Hasm-Request`, 401/403 hooks and ApiError mapping identical to every other call). The 10 MiB limit is checked before anything is sent. Keeps the HTTP status: 201 (lines created) and 200 (all duplicates) differ.

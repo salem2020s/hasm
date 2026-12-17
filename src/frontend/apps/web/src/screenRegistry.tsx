@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import type { MenuItem, WidthPolicy } from "@hasm/ui";
 import type { CommandAccess, CommandDefinition } from "./commands/types";
+import {
+  AgeingExportRoute, AggregationRoute, BankReconciliationReportRoute, ChequeDueAlertsRoute, ChequeReportRoute, CommercialReconciliationRoute, DailyTransactionsRoute, DocumentFlowRoute, DocumentMovementRoute,
+  NumberingRegisterRoute, OperationalReportsRoute, PrintLibraryRoute, ReceivablesStatementRoute, RecurringRunsRoute, StandardTemplatesRoute, StatementImportRoute, StockValuationRoute, TrackingReportsRoute,
+} from "./pages/LwRouteHosts";
 
 /**
  * Shared screen registration (SP-3). ONE Cloud-owned place where a new screen is wired into the shell: the route table (path, access rule, width policy), the sidebar group, the Go
@@ -29,8 +33,30 @@ export interface RegisteredScreen {
 export interface RegisteredRoute { path: string; centralAdmin?: boolean; permission?: string; anyOf?: string[]; anyScope?: string; width?: WidthPolicy; element: ReactNode }
 export interface AccessProbe { can: (permission: string) => boolean; canAny: (permission: string) => boolean; user?: { isIdentityAdministrator?: boolean } | null }
 
-/** The screens registered so far (none yet: entries arrive with the T-UI slices). */
-export const REGISTERED_SCREENS: readonly RegisteredScreen[] = [];
+/**
+ * The screens registered so far: the 18 delivered Lw16/Lw26/Lw27 report routes in the exact order of docs/evidence/design/CLEARANCE-C1 section 3 (Q-L34). The access rule of a
+ * route is only its display and route gate; the server enforces every rule again. A route whose permission is held by no preset role stays invisible to a default user.
+ */
+export const REGISTERED_SCREENS: readonly RegisteredScreen[] = [
+  { path: "/accounting/operational-reports", access: { anyScope: "company.ledgerreports.view" }, width: "operational", element: <OperationalReportsRoute />, labelKey: "lwb1.op.title", menu: "accounting", commandOrder: 1001 },
+  { path: "/accounting/receivables-statement", access: { anyScope: "company.receivables.view" }, width: "operational", element: <ReceivablesStatementRoute />, labelKey: "lwb1.stmt.title", menu: "accounting", commandOrder: 1002, launcher: { reportId: "receivables-statement" } },
+  { path: "/accounting/receivables-ageing", access: { anyScope: "company.receivables.view" }, width: "operational", element: <AgeingExportRoute />, labelKey: "lwb1.ageing.title", menu: "accounting", commandOrder: 1003, launcher: { reportId: "receivables-ageing" } },
+  { path: "/accounting/cheque-report", access: { anyScope: "company.cheques.view" }, width: "operational", element: <ChequeReportRoute />, labelKey: "lwb1.chq.title", menu: "accounting", commandOrder: 1004, launcher: { reportId: "cheque-register" } },
+  { path: "/accounting/cheque-due-alerts", access: { anyScope: "company.cheques.view" }, width: "operational", element: <ChequeDueAlertsRoute />, labelKey: "lwb1.alert.title", menu: "accounting", commandOrder: 1005 },
+  { path: "/accounting/aggregation", access: { anyScope: "company.ledgerreports.view" }, width: "operational", element: <AggregationRoute />, labelKey: "lwb1.nav.agg", menu: "accounting", commandOrder: 1006, launcher: { reportId: "aggregation-trial-balance" } },
+  { path: "/accounting/bank-reconciliation-report", access: { permission: "company.reconciliation.view" }, width: "operational", element: <BankReconciliationReportRoute />, labelKey: "lwb1.bank.title", menu: "accounting", commandOrder: 1007 },
+  { path: "/commercial/reconciliation", access: { permission: "company.reconciliation.view" }, width: "operational", element: <CommercialReconciliationRoute />, labelKey: "lwb1.crec.title", menu: "commercial", commandOrder: 1008 },
+  { path: "/commercial/daily-transactions", access: { anyScope: "company.commercialdocs.view" }, width: "operational", element: <DailyTransactionsRoute />, labelKey: "lwb1.daily.title", menu: "commercial", commandOrder: 1009 },
+  { path: "/commercial/document-movement", access: { anyScope: "company.commercialdocs.view" }, width: "operational", element: <DocumentMovementRoute />, labelKey: "lwb1.mov.title", menu: "commercial", commandOrder: 1010 },
+  { path: "/commercial/document-flow", access: { anyScope: "company.commercialdocs.view" }, width: "operational", element: <DocumentFlowRoute />, labelKey: "lwb1.flow.title", menu: "commercial", commandOrder: 1011 },
+  { path: "/inventory/stock-valuation", access: { anyScope: "company.stockbalance.export" }, width: "operational", element: <StockValuationRoute />, labelKey: "lwb1.sv.title", menu: "inventory", commandOrder: 1012, launcher: { reportId: "stock-valuation" } },
+  { path: "/inventory/tracking-reports", access: { anyScope: "company.stocktracking.view" }, width: "operational", element: <TrackingReportsRoute />, labelKey: "lwb1.trk.title", menu: "inventory", commandOrder: 1013 },
+  { path: "/company/numbering-register", access: { permission: "company.numbering.view" }, width: "operational", element: <NumberingRegisterRoute />, labelKey: "lwb1.numreg.title", menu: "company", commandOrder: 1014 },
+  { path: "/accounting/bank-statement-import", access: { permission: "company.reconciliation.import" }, element: <StatementImportRoute />, labelKey: "lwb1.bankimport.title", menu: "accounting", commandOrder: 1015 },
+  { path: "/commercial/recurring-runs", access: { permission: "company.recurring.view" }, width: "operational", element: <RecurringRunsRoute />, labelKey: "lwb1.nav.rec", menu: "commercial", commandOrder: 1016 },
+  { path: "/company/print-templates", access: { anyOf: ["company.printtemplates.design", "company.printtemplates.publish", "company.printtemplates.retire", "company.printtemplates.print"] }, width: "operational", element: <PrintLibraryRoute />, labelKey: "lwb1.plib.title", menu: "company", commandOrder: 1017 },
+  { path: "/company/print-standard-templates", access: { permission: "company.printtemplates.design" }, width: "operational", element: <StandardTemplatesRoute />, labelKey: "lwb1.plib.std.title", menu: "company", commandOrder: 1018 },
+];
 
 export const SECTION_PREFIXES = ["/company/", "/accounting/", "/inventory/", "/commercial/", "/reports/"] as const;
 const COMMAND_ORDER_MIN = 1000;
