@@ -40,7 +40,10 @@ public sealed class OfflineDraftEndpointsWiringTests(WebApplicationFactory<Progr
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(OfflineDraftsEndpoints.EligibleTypesRoute)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(OfflineDraftsEndpoints.ValidateRoute, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);
+        // the CSRF guard needs the custom header on a mutating verb; with it the authentication check is what refuses
+        using var post = new HttpRequestMessage(HttpMethod.Post, OfflineDraftsEndpoints.ValidateRoute) { Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json") };
+        post.Headers.Add("X-Hasm-Request", "1");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(post)).StatusCode);
     }
 
     [Fact]
