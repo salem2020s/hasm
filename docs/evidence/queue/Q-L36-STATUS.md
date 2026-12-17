@@ -18,7 +18,7 @@
 | C6 WP-C6-3 | DONE (no JSX) | `lw/ops/printTemplateOutline.ts` + test (16) |
 | C5 WP-C5-2 | DONE (no JSX) | `apps/web/src/pages/Lw27/cheque-write/{chequeInput,refusal,targets,idempotency,visibility}.ts` + `chequeWrite.test.ts` |
 | C5 WP-C5-4 | file created, merge HELD | `apps/web/src/messages.lwb1.chequewrite.ts` (36 keys AR/EN) + test |
-| C5 WP-C5-1 | NOT DONE: C5-W1 not registered in COORDINATION | would be `packages/api-client/src/lw/ops/chequeWrite.ts` and `chequeWrite.test.ts` |
+| C5 WP-C5-1 | DONE (unwired; separate delta commit after C5-W1 registration) | `lw/ops/chequeWrite.ts` and `chequeWrite.test.ts` (10 tests; L-11 `endorsed` fixtures, C5-G6 line-break refusal, money as strings) |
 | C4 WP-C4-1 | DONE (unwired, export line held) | `lw/allocationRead.ts` + test (12) |
 | C4 WP-C4-2 | DONE (no JSX) | `pages/Lw26/allocation-panel/allocationPanelLogic.ts` + test |
 
@@ -36,3 +36,6 @@ One edit of an existing file: `packages/api-client/src/lw/ops/clientTransport.ts
 - Full web vitest suite (7 pre-existing failures on the integration head are not touched), production build, Tauri build, Playwright, hosted CI, real backend: NOT RUN.
 - C5 WP-C5-1: waits for the lead to register C5-W1 (paths in request Q-L36-5).
 - Nothing is wired: no registry, menu, catalogue index, export line or transport source exists for any new file (requests Q-L36-1..8).
+
+## WP-C5-1 delta
+Integration head merged in first (no rebase). api-client full vitest 21 files, 341 tests passed; tsc exit 0; check-qa OK. Mutation probes killed: toState guard, note control-character check, non-zero amount, If-Match, due-before-issue, calendar-date check, empty-text check. One survivor (`length > 40`) was redundant (the shape regex already caps at 25 characters) and the dead check was removed.
