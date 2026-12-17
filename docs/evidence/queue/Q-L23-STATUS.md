@@ -7,3 +7,8 @@
 - Start commit: see `git log` first commit of the branch (integration head at claim time)
 - Status: ACTIVE
 - Rules: no migration, no schema change, no new permission code; amounts exact decimals from persisted data only
+
+## Expected PG counts (written BEFORE the runs)
+- New class `ReconciliationC2ContractTests` (tests/integration/Hasm.Database.IntegrationTests/Lw14/): 6 PostgresFact (R4 x2, R1 x2, R9 x1, R2 x1) via `--expect ReconciliationC2ContractTests=6`.
+- Existing classes re-run to prove no regression: counts from `local-pg-test.sh --list` (registry): ReconciliationReportEndpointTests, BankReconciliationEndpointTests, ReconciliationSessionManagerIntegrationTests, Lw14RouteHardeningTests, B6DraftMigrationTests (expected = the listed counts, skipped 0).
+- Unit (no PG): new `ReconciliationReportMatchLinesTests` 4 facts in Hasm.Infrastructure.Tests.
