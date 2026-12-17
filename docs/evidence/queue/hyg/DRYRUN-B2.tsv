@@ -1,0 +1,7 @@
+branch	listed_head	live_head	coverage	open_pr	worktree	reservation	verdict
+docs/lw-batch1-master	c0f0b6facb042c3aa3a07bd2d130217794754334	c0f0b6facb042c3aa3a07bd2d130217794754334	ancestor-of-integration(bundled hasm-integration)	-	detached-at-head:<home>/hasm	-	SKIP: WORKTREE
+feature/lw-batch1-refresh-base-v2	a7bcfa4ec3ca28f7569642cd5630ee0af75661b5	a7bcfa4ec3ca28f7569642cd5630ee0af75661b5	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+validation/r7-run-b	bbbd8be684cca4ce68b9d96ccd41d94e882aa0eb	bbbd8be684cca4ce68b9d96ccd41d94e882aa0eb	ancestor-of-integration(bundled hasm-integration)	-	detached-at-head:<home>/hasm-r7-validation/run-d9w9Vx8r/b|<home>/hasm-r7-validation/run-pJuBKaLY/b	-	SKIP: WORKTREE
+validation/r8-run-b	ad1ea8f198dc00171863f346588b929d473dbb7a	ad1ea8f198dc00171863f346588b929d473dbb7a	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+validation/s6d8-unreg7	bbe2d590ae3506b0b4bc468bb5a106325bddf784	bbe2d590ae3506b0b4bc468bb5a106325bddf784	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+validation/s6d8-unreg7-fix	6e3f3e34becef91d5515913e882af706fea86771	6e3f3e34becef91d5515913e882af706fea86771	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS

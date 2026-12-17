@@ -1,0 +1,20 @@
+branch	listed_head	live_head	coverage	open_pr	worktree	reservation	verdict
+docs/review-cu10	aed90c680e280bda5521e021762c49eb161c54f0	aed90c680e280bda5521e021762c49eb161c54f0	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-cu1b	f8efcdfc0902b49814f2e95762dd010b2145b617	f8efcdfc0902b49814f2e95762dd010b2145b617	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-cu6	2b8aa547ebf21b948f9acf1dfc58456deb05393a	2b8aa547ebf21b948f9acf1dfc58456deb05393a	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-cu6b	154dfc4fa3697af2be7ac744892be20e4b1f9427	154dfc4fa3697af2be7ac744892be20e4b1f9427	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-cx6	3f760787bf8c0a21e6dcb7b8e4d992681f54340b	3f760787bf8c0a21e6dcb7b8e4d992681f54340b	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-idn002	3134d3aab8f073d175698b1412ce6dbe58067587	3134d3aab8f073d175698b1412ce6dbe58067587	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-idn003	362afc171308abf3041ec5784e52745699d4a5bf	362afc171308abf3041ec5784e52745699d4a5bf	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-idn004	6bf8657c4d1ff34ccecd76442f5778896ec58997	6bf8657c4d1ff34ccecd76442f5778896ec58997	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-lic001	e8557da2d8a818c7c395b6990ed270b2bcf5ca47	e8557da2d8a818c7c395b6990ed270b2bcf5ca47	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-lw-batch1-intake	3daffa0fb8f08aebbea4e021e1f4c2428ec52f55	3daffa0fb8f08aebbea4e021e1f4c2428ec52f55	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-perm-prereqs	35956aa4bb54d45379399051ed3fbbda310333d1	35956aa4bb54d45379399051ed3fbbda310333d1	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-recon	b8de706b8b36379d996869ff160d98c371336800	b8de706b8b36379d996869ff160d98c371336800	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-recon2	114292a1ad3525616bb4d5b29e421e16502402fc	114292a1ad3525616bb4d5b29e421e16502402fc	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-resv	1d04038ad513354c6dc47b6e90f2438302c3d189	1d04038ad513354c6dc47b6e90f2438302c3d189	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-resv2	611c253732374d5773d1d6f3cee1056ac231b9de	611c253732374d5773d1d6f3cee1056ac231b9de	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-route-slash	017edd55ee2e36f5d3f563bf095c4465caa0d3b6	017edd55ee2e36f5d3f563bf095c4465caa0d3b6	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-sql-drafts	03443211ca786472e476f11a5bc752669cc47581	03443211ca786472e476f11a5bc752669cc47581	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-sql-drafts2	e0784e027e098d1df6e7c23e4382ae27187d44e5	e0784e027e098d1df6e7c23e4382ae27187d44e5	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+docs/review-sql-drafts3	a4cc7b7b92e319457ad0b4cbe3cc4b3636911a15	a4cc7b7b92e319457ad0b4cbe3cc4b3636911a15	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
