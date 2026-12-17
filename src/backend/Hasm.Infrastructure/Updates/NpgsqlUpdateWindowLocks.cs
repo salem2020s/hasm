@@ -79,14 +79,38 @@ public sealed class UpdateWindowSessionLock : IUpdateWindowLock
     public async ValueTask DisposeAsync() { if (Interlocked.Exchange(ref disposed, 1) == 0) await session.DisposeAsync(); }
 }
 
+/// <summary>A lock handle that shares one session with the other kinds of the SAME advisory key (reference counted): the last handle disposed releases and closes the session.</summary>
+public sealed class UpdateWindowSharedLock : IUpdateWindowLock
+{
+    private readonly SharedKeyHold hold;
+    private int disposed;
+    internal UpdateWindowSharedLock(UpdateWindowLockKind kind, SharedKeyHold hold) { Kind = kind; this.hold = hold; }
+    public UpdateWindowLockKind Kind { get; }
+    public async ValueTask DisposeAsync() { if (Interlocked.Exchange(ref disposed, 1) == 0) await hold.ReleaseAsync(); }
+}
+
+internal sealed class SharedKeyHold(IWindowLockSession session, SemaphoreSlim adapterGate, Action onEmpty)
+{
+    private int refs;
+    /// <summary>Caller holds the adapter gate.</summary>
+    public void AddRef() => refs++;
+    public async Task ReleaseAsync()
+    {
+        bool last;
+        await adapterGate.WaitAsync();                      // decrement and removal are atomic against a concurrent acquire of the same key
+        try { last = --refs == 0; if (last) onEmpty(); } finally { adapterGate.Release(); }
+        if (last) await session.DisposeAsync();
+    }
+}
+
 /// <summary>
 /// CLOUD-OPS-1 C03 (REQUEST-002): the real, NON-BLOCKING lock adapters of the update window over the existing lock owners, one session per lock, same keys as the owners so a competing run is genuinely refused:
 /// <list type="bullet">
-/// <item><see cref="UpdateWindowLockKind.BackupRun"/>: (<c>RunLockNamespace</c>, 0), the backup run lock (<c>BackupRunService</c>; also the first lock of <c>RetentionService.ApplyAsync</c>).</item>
-/// <item><see cref="UpdateWindowLockKind.Retention"/>: (<c>RunLockNamespace</c>, <c>RestoreLockObject</c> = 1), the second lock of the retention apply, which the shared trial-restore and recovery-test holders (D-135) also take; held exclusively it keeps both out.</item>
-/// <item><see cref="UpdateWindowLockKind.Restore"/> and <see cref="UpdateWindowLockKind.Provisioning"/>: REFUSED fail-closed (<c>window_lock_kind_unsupported</c>). Their owners are the per-company provisioning locks (<c>CompanyProvisioner</c>), which the update's OWN migration
-/// subprocess (<c>migrate-companies</c>) and the per-company backup take on their own sessions: a window that held them would make the update refuse itself (<c>Busy</c>). They need a lock hand-over decision (release around the migrate step, or a session-reuse seam in the migrator),
-/// recorded in docs/evidence/cloud-ops-1/PROGRESS.md; until then the readiness item stays and the window cannot be opened.</item>
+/// <item><see cref="UpdateWindowLockKind.BackupRun"/>: (<c>RunLockNamespace</c>, 0), the backup run lock (<c>BackupRunService</c>; also the first lock of <c>RetentionService.ApplyAsync</c>, so holding it keeps a retention deletion out).</item>
+/// <item><see cref="UpdateWindowLockKind.Retention"/> and <see cref="UpdateWindowLockKind.Restore"/>: both are the ONE advisory object (<c>RunLockNamespace</c>, <c>RestoreLockObject</c> = 1): the retention apply takes it exclusively as its second lock and every restore,
+/// trial restore and recovery test (D-135) takes it shared, so held exclusively it keeps all of them out. The code has no second key for "restore"; the two kinds therefore share ONE session of this adapter (reference counted: the session is released when the last of them is disposed).</item>
+/// <item><see cref="UpdateWindowLockKind.Provisioning"/>: REFUSED fail-closed (<c>window_lock_kind_unsupported</c>). Its owners are the PER-COMPANY provisioning locks (<c>CompanyProvisioner.AcquireLockAsync</c>, also taken by <c>CompanyAdministration</c> and <c>CompanyBackupService</c>) which the update's OWN migration
+/// subprocess (<c>migrate-companies</c>) and per-company backup take on their own sessions: a window that held them would make the update refuse itself (<c>company_busy</c>). Exact dependency: a lock hand-over in those owners (a session-reuse seam, or a parent-held-lock proof for the child), recorded once in docs/evidence/cloud-ops-1/PROGRESS.md; until then the readiness item stays and the window cannot be opened.</item>
 /// </list>
 /// A lock held by another session returns null (never waits, never steals); a connection error throws and the step fails closed.
 /// </summary>
@@ -94,28 +118,38 @@ public sealed class NpgsqlUpdateWindowLocks : IUpdateWindowLocks
 {
     public const string UnsupportedCode = "window_lock_kind_unsupported";
     private readonly IWindowLockSessionFactory factory;
+    private readonly Dictionary<(int, int), SharedKeyHold> holds = [];
+    private readonly SemaphoreSlim gate = new(1, 1);
 
     public NpgsqlUpdateWindowLocks(HasmDatabaseOptions options) : this(new NpgsqlWindowLockSessionFactory(options)) { }
     internal NpgsqlUpdateWindowLocks(IWindowLockSessionFactory factory) => this.factory = factory;
 
-    /// <summary>The (namespace, key) of a supported kind; null for the kinds that are refused.</summary>
+    /// <summary>The (namespace, key) of a supported kind; null for the kind that is refused.</summary>
     internal static (int Ns, int Key)? KeyOf(UpdateWindowLockKind kind) => kind switch
     {
         UpdateWindowLockKind.BackupRun => (BackupRunService.RunLockNamespace, 0),
-        UpdateWindowLockKind.Retention => (BackupRunService.RunLockNamespace, RetentionService.RestoreLockObject),
+        UpdateWindowLockKind.Retention or UpdateWindowLockKind.Restore => (BackupRunService.RunLockNamespace, RetentionService.RestoreLockObject),
         _ => null,
     };
 
     public async Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct)
     {
         if (KeyOf(kind) is not { } k) throw new UpdateApplyException(UnsupportedCode);
-        var session = await factory.OpenAsync(ct);
+        await gate.WaitAsync(ct);
         try
         {
-            if (await session.TryLockAsync(k.Ns, k.Key, ct)) return new UpdateWindowSessionLock(kind, session);
-            await session.DisposeAsync();
-            return null;
+            if (holds.TryGetValue(k, out var existing)) { existing.AddRef(); return new UpdateWindowSharedLock(kind, existing); }   // the same advisory object is already held by this window
+            var session = await factory.OpenAsync(ct);
+            try
+            {
+                if (!await session.TryLockAsync(k.Ns, k.Key, ct)) { await session.DisposeAsync(); return null; }
+            }
+            catch { await session.DisposeAsync(); throw; }
+            if (k.Key == 0) return new UpdateWindowSessionLock(kind, session);       // the run lock keeps its session handle: the pre-update backup runs on it (C04)
+            var hold = new SharedKeyHold(session, gate, () => holds.Remove(k));
+            hold.AddRef(); holds[k] = hold;
+            return new UpdateWindowSharedLock(kind, hold);
         }
-        catch { await session.DisposeAsync(); throw; }
+        finally { gate.Release(); }
     }
 }

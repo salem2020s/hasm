@@ -158,6 +158,7 @@ function otherText(t: (k: string) => string, error: unknown): string {
   if (error instanceof ApiError) {
     const own = `lwb1.error.${error.code}`;
     if (t(own) !== own) return t(own);
+    if (error.code === "mfa_enrolment_required") return t("error.mfa_enrolment_required");
     if (error.status === 401) return t("error.session_expired");
     return t("error.generic");
   }

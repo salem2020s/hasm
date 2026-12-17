@@ -74,7 +74,7 @@ public class PrintSourcesEndpointTests : StocktakeTestBase
         builder.Services.AddHasmPrintSources();
         builder.Services.AddHasmPrintSources();                                   // idempotent
         builder.Services.AddSingleton<IPrintAccess>(Access_);
-        Assert.Equal(3, builder.Services.Count(d => d.ServiceType == typeof(IExtendedPrintSource)));
+        Assert.Equal(4, builder.Services.Count(d => d.ServiceType == typeof(IExtendedPrintSource)));   // stock document, stocktake, cash transfer + M3 cheque (read-only)
         App = builder.Build();
         App.UseAuthentication(); App.UseAuthorization();
         App.MapHasmPrintApi();
