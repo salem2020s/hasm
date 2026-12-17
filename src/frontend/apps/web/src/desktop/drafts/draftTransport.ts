@@ -116,7 +116,9 @@ export function mapValidateResponse(status: number, json: unknown): ValidateResu
   const code = errorCode(json);
   switch (status) {
     case 400: return { kind: "stop", outcome: review(code ?? "invalid_request") }; // invalid_request, draft_type_not_eligible, draft_sources_unsupported
-    case 404: return { kind: "stop", outcome: review(code ?? "draft_not_found") };
+    case 404:
+      // only the coded answer is the contract's draft_not_found; a bare 404 means the (still unmapped) dry-run route does not exist: advisory step skipped, the real put decides
+      return code === "draft_not_found" ? { kind: "stop", outcome: review(code) } : { kind: "proceed", keyExists: false, replayOfDocumentId: null };
     case 409:
       if (code === "draft_conflict") return { kind: "stop", outcome: { kind: "conflict", currentRevision: currentRevisionOf(json) } };
       if (code === "draft_license_read_only") return { kind: "stop", outcome: { kind: "license_read_only" } };
@@ -167,6 +169,7 @@ export const CONTRACT_MAPPING: ReadonlyArray<{ route: "put" | "validate" | "elig
   { route: "validate", status: 401, code: null, outcome: "auth_required(unauthorized)" },
   { route: "validate", status: 403, code: "forbidden", outcome: "failed(forbidden)" },
   { route: "validate", status: 404, code: "draft_not_found", outcome: "needs_review(code)" },
+  { route: "validate", status: 404, code: null, outcome: "proceed (route not mapped: dry run skipped, the put decides)" },
   { route: "validate", status: 409, code: "company_not_selected", outcome: "auth_required(company_not_selected)" },
   { route: "validate", status: 409, code: "draft_conflict", outcome: "conflict(currentRevision)" },
   { route: "validate", status: 409, code: "draft_needs_review", outcome: "needs_review(code)" },

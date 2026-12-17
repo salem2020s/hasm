@@ -59,6 +59,9 @@ describe("mapValidateResponse (dry run) covers the whole server vocabulary", () 
   it.each(stops)("status %i %j -> stop %j", (status, json, outcome) => {
     expect(mapValidateResponse(status, json)).toEqual({ kind: "stop", outcome });
   });
+  it("a bare 404 (route not mapped) skips the dry run instead of parking the draft", () => {
+    expect(mapValidateResponse(404, null)).toEqual({ kind: "proceed", keyExists: false, replayOfDocumentId: null });
+  });
   it("session problems", () => {
     expect(mapValidateResponse(401, null)).toEqual({ kind: "auth_required", code: "unauthorized" });
     expect(mapValidateResponse(409, { error: "company_not_selected" })).toEqual({ kind: "auth_required", code: "company_not_selected" });
