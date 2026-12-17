@@ -51,6 +51,8 @@ async function resetAll() {
       if (await sw.isChecked()) await sw.uncheck();
     }
     await page.getByTestId("user-preferences-close").click();
+    // the page saves in the background: wait until no key is stored as true, so a late write of "false" cannot land AFTER the rows are deleted below and leave an explicit row behind
+    for (const key of KEYS) await expect.poll(() => serverValue(key), { message: `${key} flushed off before the rows are deleted` }).not.toBe(true);
   } catch { /* best effort: the reload below still starts from the server state */ }
   await clearPrefs(ctx);
   await page.reload();

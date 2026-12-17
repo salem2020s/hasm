@@ -60,9 +60,10 @@ test.describe.serial("E2E-LWV3-DOC document reports R3-R5", () => {
     const list = (await branches.json()).branches as { id: string; isMain: boolean }[];
     const branchId = (list.find((b) => b.isMain) ?? list[0])?.id ?? "";
     expect(branchId, "fixture branch").toBeTruthy();
-    // the export holder: the three view codes the administrator holds (so the real API can create the role) at BRANCH scope + the seeded export code (branch scope too)
+    // the export holder: a base code the administrator holds (the real API refuses a role with company.sales.view / company.purchasing.view: no preset holds them and a creator cannot grant what it does not hold; the
+    // harness allowlist has no view code for these reports) at BRANCH scope + the seeded export code (branch scope too). It therefore holds the export code but NOT the family views the reports also require.
     const reader = await createReader(admin, "docexport");
-    await assignRole(admin, reader.userId, "Document export reader", ["company.commercialdocs.view", "company.sales.view", "company.purchasing.view"], ["company.documentreports.export"], "branch", branchId);
+    await assignRole(admin, reader.userId, "Document export reader", ["company.branches.view"], ["company.documentreports.export"], "branch", branchId);
     exporter = await signInReader(reader, true);
     noCompany = await signInReader(reader, false);
   });
@@ -71,24 +72,17 @@ test.describe.serial("E2E-LWV3-DOC document reports R3-R5", () => {
   const movement = (q: string) => apiUrl(`/api/v1/company/document-reports/movement?${q}`);
   const daily = (q: string) => apiUrl(`/api/v1/company/document-reports/daily-transactions?${q}`);
 
-  test("E2E-LWV3-DOC-01 R3 document movement: 401 without a session, authorized JSON shape, strict validation, export 403 for the default administrator", async () => {
+  test("E2E-LWV3-DOC-01 R3 document movement: 401 without a session, 403 for the default administrator (no sales/purchasing view), strict validation, export 403", async () => {
     const anon = await apiContext();
     try { expect((await anon.get(movement(`family=sales&from=${FROM}&to=${TO}`))).status()).toBe(401); } finally { await anon.dispose(); }
 
-    const detail = await admin.get(movement(`family=sales&from=${FROM}&to=${TO}`));
-    expect(detail.status()).toBe(200);
-    noStore(detail);
-    const body = await detail.json() as { rows: unknown[] | null; groups: unknown[] | null; totals: unknown[]; total: number; complete: boolean };
-    expect(body).toMatchObject({ family: "sales", from: FROM, to: TO, periodBasis: "document_date", groupBy: "none", view: "detail", offset: 0, limit: 200 });
-    expect(typeof body.total).toBe("number");
-    expect(typeof body.complete).toBe("boolean");
-    expect(Array.isArray(body.rows) && body.groups === null && Array.isArray(body.totals)).toBe(true);
-
-    const summary = await admin.get(movement(`family=purchase&from=${FROM}&to=${TO}&view=summary&groupBy=party`));
-    expect(summary.status()).toBe(200);
-    const summaryBody = await summary.json() as { rows: unknown; groups: unknown };
-    expect(summaryBody).toMatchObject({ family: "purchase", view: "summary", groupBy: "party", rows: null });
-    expect(Array.isArray(summaryBody.groups)).toBe(true);
+    // the default Company Administrator holds company.commercialdocs.view but NOT company.sales.view / company.purchasing.view (no preset holds them): a well-formed request for either family is the documented 403 (fail closed, not a defect)
+    for (const q of [`family=sales&from=${FROM}&to=${TO}`, `family=purchase&from=${FROM}&to=${TO}&view=summary&groupBy=party`]) {
+      const r = await admin.get(movement(q));
+      expect(r.status(), q).toBe(403);
+      expect(await r.json(), q).toMatchObject({ error: "forbidden" });
+      noStore(r);
+    }
 
     const cases: [string, string, string][] = [
       [`from=${FROM}&to=${TO}`, "family", "required"],
@@ -123,21 +117,17 @@ test.describe.serial("E2E-LWV3-DOC document reports R3-R5", () => {
     }
   });
 
-  test("E2E-LWV3-DOC-02 R4 daily transactions: 401 without a session, authorized JSON shape, strict validation, export 403 for the default administrator", async () => {
+  test("E2E-LWV3-DOC-02 R4 daily transactions: 401 without a session, 403 for the default administrator (no sales/purchasing view), strict validation, export 403", async () => {
     const anon = await apiContext();
     try { expect((await anon.get(daily(`from=${FROM}&to=${TO}`))).status()).toBe(401); } finally { await anon.dispose(); }
 
-    const ok = await admin.get(daily(`from=${FROM}&to=${TO}`));
-    expect(ok.status()).toBe(200);
-    noStore(ok);
-    const body = await ok.json() as { total: number; complete: boolean; documents: unknown[]; summary: unknown[]; unverifiedDocumentIds: unknown[] };
-    expect(body).toMatchObject({ from: FROM, to: TO, periodBasis: "document_date", status: "approved", offset: 0, limit: 200 });
-    expect(typeof body.total).toBe("number");
-    expect(typeof body.complete).toBe("boolean");
-    expect(Array.isArray(body.documents) && Array.isArray(body.summary) && Array.isArray(body.unverifiedDocumentIds)).toBe(true);
-    const all = await admin.get(daily(`from=${FROM}&to=${TO}&status=all&limit=1000`));
-    expect(all.status()).toBe(200);
-    expect(await all.json()).toMatchObject({ status: "all", limit: 1000 });
+    // same boundary as R3: no sales/purchasing view anywhere = 403 forbidden for the default administrator
+    for (const q of [`from=${FROM}&to=${TO}`, `from=${FROM}&to=${TO}&status=all&limit=1000`]) {
+      const r = await admin.get(daily(q));
+      expect(r.status(), q).toBe(403);
+      expect(await r.json(), q).toMatchObject({ error: "forbidden" });
+      noStore(r);
+    }
 
     const cases: [string, string, string][] = [
       [`to=${TO}`, "from", "required"],
@@ -178,33 +168,20 @@ test.describe.serial("E2E-LWV3-DOC document reports R3-R5", () => {
     expect(unknownParam.status()).toBe(400);
   });
 
-  test("E2E-LWV3-DOC-04 a role seeded with company.documentreports.export (branch scope) receives the R3 and R4 files with the documented content type and no-store", async () => {
-    // the reader reads JSON as before (its view codes are branch scoped) and now also holds the export code
-    const json = await exporter.get(movement(`family=sales&from=${FROM}&to=${TO}`));
-    expect(json.status(), "branch-scoped reader, JSON").toBe(200);
-    const jsonBody = await json.json() as { rows: unknown };
-    expect(jsonBody).toMatchObject({ family: "sales" });
-    expect(Array.isArray(jsonBody.rows)).toBe(true);
-
-    const csv = await exporter.get(movement(`family=sales&from=${FROM}&to=${TO}&format=csv`));
-    expect(csv.status(), "movement csv for the export holder").toBe(200);
-    expect(csv.headers()["content-type"] ?? "").toContain("text/csv");
-    noStore(csv);
-    expect(csv.headers()["content-disposition"] ?? "").toContain("document-movement-sales-");
-    expect((await csv.body()).length, "a csv file always carries at least its header").toBeGreaterThan(0);
-
-    const xlsx = await exporter.get(movement(`family=purchase&from=${FROM}&to=${TO}&format=xlsx`));
-    expect(xlsx.status(), "movement xlsx").toBe(200);
-    expect(xlsx.headers()["content-type"] ?? "").toContain("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    noStore(xlsx);
-
-    const dailyCsv = await exporter.get(daily(`from=${FROM}&to=${TO}&format=csv`));
-    expect(dailyCsv.status(), "daily transactions csv for the export holder").toBe(200);
-    expect(dailyCsv.headers()["content-type"] ?? "").toContain("text/csv");
-    noStore(dailyCsv);
-    expect(dailyCsv.headers()["content-disposition"] ?? "").toContain("daily-transactions-");
-
-    // the options of an export stay strict for the holder too
+  test("E2E-LWV3-DOC-04 company.documentreports.export alone (branch scope) is NOT enough: R3 and R4 JSON and files stay 403 without the family views, and the export options stay strictly validated", async () => {
+    // the files need the export code IN ADDITION to the commercial and family views (contract); the harness can seed the export code but no view code, so a complete holder cannot be built here: NOT VERIFIED (success path with a file)
+    for (const format of ["json", "csv", "xlsx", "pdf"]) {
+      const m = await exporter.get(movement(`family=sales&from=${FROM}&to=${TO}&format=${format}`));
+      expect(m.status(), `movement ${format}: export code without the views`).toBe(403);
+      expect(await m.json()).toMatchObject({ error: "forbidden" });
+      noStore(m);
+    }
+    for (const format of ["csv", "xlsx", "pdf"]) {
+      const d = await exporter.get(daily(`from=${FROM}&to=${TO}&format=${format}`));
+      expect(d.status(), `daily ${format}: export code without the views`).toBe(403);
+      expect(await d.json()).toMatchObject({ error: "forbidden" });
+    }
+    // the options of an export stay strict for the holder (validation precedes the read)
     expect((await exporter.get(movement(`family=sales&from=${FROM}&to=${TO}&format=csv&lang=fr`))).status()).toBe(400);
     expect((await exporter.get(daily(`from=${FROM}&to=${TO}&format=zip`))).status()).toBe(400);
   });
