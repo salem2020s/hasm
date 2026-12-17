@@ -70,20 +70,56 @@ public sealed class WindowsInstallFileSystem(IWinFs fs) : IInstallFileSystem
         }
     }
 
+    /// <summary>
+    /// Q-L30: ATOMIC replacement of a plain file. The target is checked first (an existing plain file at its own location, closed again); the new content is written to a NEW temporary file in the SAME directory
+    /// (create-new by handle, written, flushed), and the temporary file is then renamed onto the target in one operation by its own handle (the name is replaced, a link at the target name is never followed and its target never touched; a
+    /// directory is refused by the OS). Readers see the old or the new content, never a mixture, and a failure at any step leaves the target exactly as it was and removes the temporary file. The replaced file takes the ACL the new file
+    /// inherits from its folder (the installer's folders are protected and inherit the plan), not the old file's ACL. A leftover temporary file after a crash is a harmless <c>.hasm-new-*</c> file next to the target.
+    /// </summary>
     public bool OverwriteFile(string path, byte[] content)
     {
         ArgumentNullException.ThrowIfNull(content);
         var n = WinPaths.Normalize(path);
-        if (n is null) return false;
-        var (st, h) = _fs.Open(n, WinAccess.Write, WinOpenMode.OpenExistingNoFollow);
+        if (n is null || !AncestorsPlain(n)) return false;
+        var slash = n.LastIndexOf('\\');
+        if (slash < 3) return false;
+        var (st, probe) = _fs.Open(n, WinAccess.Read, WinOpenMode.OpenExistingNoFollow);
+        if (probe is null) return false;
+        using (probe)
+        {
+            if (probe.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return false;       // a link or a directory is never overwritten
+            if (probe.FinalPath() is not { } pfp || !WinPaths.SameLocation(pfp, n)) return false;
+        }
+        var temp = n[..(slash + 1)] + ".hasm-new-" + Guid.NewGuid().ToString("N");
+        var (ts, h) = _fs.Open(temp, WinAccess.Write | WinAccess.Delete, WinOpenMode.CreateNew);
         if (h is null) return false;
         using (h)
         {
-            if (h.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return false;          // a link or a directory is never overwritten
-            if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, n)) return false;
-            return h.WriteAt(0, content) == WinStatus.Ok && h.SetLength(content.Length) == WinStatus.Ok && h.Flush() == WinStatus.Ok;
+            if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, temp)) { h.MarkDelete(); return false; }
+            if (h.Write(content) == WinStatus.Ok && h.Flush() == WinStatus.Ok && h.RenameReplace(n) == WinStatus.Ok) return true;
+            h.MarkDelete();                                                                              // not replaced: the temporary file goes, the target is untouched
+            return false;
         }
     }
+
+    /// <summary>Q-L30 review L2: hash and delete through ONE handle (open no-follow, plain file at its own location, read within the cap, compare, mark delete on the same handle).</summary>
+    public bool RemoveFileIfSha256(string path, string sha256Hex)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null || sha256Hex is null || sha256Hex.Length != 64 || !AncestorsPlain(n)) return false;
+        var (st, h) = _fs.Open(n, WinAccess.Read | WinAccess.Delete, WinOpenMode.OpenExistingNoFollow);
+        if (h is null) return false;
+        using (h)
+        {
+            if (h.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return false;
+            if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, n)) return false;
+            var bytes = h.ReadAll(MaxReadBytes);
+            if (bytes is null || !string.Equals(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), sha256Hex, StringComparison.Ordinal)) return false;
+            return h.MarkDelete() == WinStatus.Ok;
+        }
+    }
+
+    private const int MaxReadBytes = 64 * 1024 * 1024;
 
     public bool RemoveFile(string path) => Remove(path, WinDelete.Kind.File);
 

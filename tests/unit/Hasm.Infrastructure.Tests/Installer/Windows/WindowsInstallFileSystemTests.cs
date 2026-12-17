@@ -157,13 +157,110 @@ public sealed class WindowsInstallFileSystemTests
     }
 
     [Fact]
-    public void Overwrite_reports_false_when_the_write_the_truncate_or_the_flush_fails()
+    public void Overwrite_is_one_atomic_rename_of_a_flushed_temporary_file_from_the_same_directory()
     {
         var (sut, fs) = Make();
-        fs.File(Root + @"\p", "x");
-        fs.FailWriteAt = true; Assert.False(sut.OverwriteFile(Root + @"\p", [1])); fs.FailWriteAt = false;
-        fs.FailSetLength = true; Assert.False(sut.OverwriteFile(Root + @"\p", [1])); fs.FailSetLength = false;
-        fs.FailFlush = true; Assert.False(sut.OverwriteFile(Root + @"\p", [1]));
+        fs.File(Root + @"\p.dll", "old");
+        var flushesBefore = fs.Flushes;
+        Assert.True(sut.OverwriteFile(Root + @"\p.dll", System.Text.Encoding.UTF8.GetBytes("new")));
+        var (from, to) = Assert.Single(fs.Renames);
+        Assert.Equal(Root + @"\p.dll", to); Assert.StartsWith(Root + @"\.hasm-new-", from); Assert.False(fs.Has(from));
+        Assert.True(fs.Flushes > flushesBefore);
+        Assert.Equal("new", fs.Text(Root + @"\p.dll")); Assert.Empty(fs.Nodes.Keys.Where(k => k.Contains(".hasm-new-")));
+        Assert.Equal(0, fs.OpenHandles);
+    }
+
+    [Fact]
+    public void A_content_is_flushed_before_it_becomes_visible_under_the_target_name()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\p", "old");
+        var flushedAtRename = -1; var before = 0;
+        fs.BeforeRename = _ => { flushedAtRename = fs.Flushes - before; Assert.Equal("old", fs.Text(Root + @"\p")); };      // at the moment of the rename the target still holds the old content
+        before = fs.Flushes;
+        Assert.True(sut.OverwriteFile(Root + @"\p", [1]));
+        Assert.True(flushedAtRename >= 1);
+    }
+
+    [Fact]
+    public void A_failure_at_any_step_leaves_the_target_untouched_and_no_temporary_file_behind()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\p", "old");
+        fs.FailWrite = true; Assert.False(sut.OverwriteFile(Root + @"\p", [1])); fs.FailWrite = false;
+        fs.FailFlush = true; Assert.False(sut.OverwriteFile(Root + @"\p", [1])); fs.FailFlush = false;
+        fs.FailRename = true; Assert.False(sut.OverwriteFile(Root + @"\p", [1])); fs.FailRename = false;
+        fs.NullFinalPath = true; Assert.False(sut.OverwriteFile(Root + @"\p", [1])); fs.NullFinalPath = false;
+        Assert.Equal("old", fs.Text(Root + @"\p")); Assert.Empty(fs.Nodes.Keys.Where(k => k.Contains(".hasm-new-"))); Assert.Equal(0, fs.OpenHandles);
+    }
+
+    [Fact]
+    public void A_target_that_becomes_a_directory_or_link_before_the_rename_is_never_written_through()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\p", "old"); fs.Dir(Root + @"ictimdir"); fs.File(Root + @"ictim", "keep");
+        fs.BeforeRename = _ => { fs.Nodes.Remove(Root + @"\p"); fs.Dir(Root + @"\p"); };                      // swapped for a directory after the check
+        Assert.False(sut.OverwriteFile(Root + @"\p", [1]));
+        Assert.Equal(FakeWinFs.NodeKind.Dir, fs.Nodes[Root + @"\p"].Kind); Assert.Empty(fs.Nodes.Keys.Where(k => k.Contains(".hasm-new-")));
+        fs.Nodes.Remove(Root + @"\p"); fs.File(Root + @"\p", "old");
+        fs.BeforeRename = _ => { fs.Nodes.Remove(Root + @"\p"); fs.Link(Root + @"\p", Root + @"ictim", dirLink: false); };   // swapped for a link after the check
+        Assert.True(sut.OverwriteFile(Root + @"\p", [9]));                                                    // the link NAME is replaced by the new file ...
+        Assert.Equal(FakeWinFs.NodeKind.File, fs.Nodes[Root + @"\p"].Kind); Assert.Equal("keep", fs.Text(Root + @"ictim"));   // ... and the link target is untouched
+    }
+
+    [Fact]
+    public void Overwrite_does_not_replace_an_existing_temporary_name_and_a_missing_target_is_not_created()
+    {
+        var (sut, fs) = Make();
+        Assert.False(sut.OverwriteFile(Root + @"bsent", [1])); Assert.False(fs.Has(Root + @"bsent")); Assert.Empty(fs.Renames);
+        fs.File(Root + @"\p", "old");
+        fs.BeforeOpen = (path, mode) => { if (mode == WinOpenMode.CreateNew && path.Contains(".hasm-new-")) fs.File(path, "squatter"); };
+        Assert.False(sut.OverwriteFile(Root + @"\p", [1]));
+        Assert.Equal("old", fs.Text(Root + @"\p")); Assert.Equal("squatter", fs.Text(fs.Nodes.Keys.Single(k => k.Contains(".hasm-new-"))));    // someone else's file is neither used nor deleted
+    }
+
+    [Fact]
+    public void The_ancestor_check_alone_refuses_an_overwrite_below_a_link_even_when_the_leaf_reports_the_requested_location()
+    {
+        var (sut, fs) = Make();
+        fs.Dir(Root + @"\t"); fs.File(Root + @"\t\x", "keep"); fs.Link(Root + @"\lk", Root + @"\t");
+        fs.FinalPathOverride[Root + @"\t\x"] = Root + @"\lk\x";                                    // every per-handle location check would pass: only the top-down ancestor check can refuse
+        Assert.False(sut.OverwriteFile(Root + @"\lk\x", [1]));
+        Assert.Equal("keep", fs.Text(Root + @"\t\x")); Assert.Empty(fs.Renames);
+        Assert.Empty(fs.Deleted);                                                                  // nothing was even created and removed again: the refusal came before any temporary file
+    }
+
+    private static string Sha(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+
+    [Fact]
+    public void Hash_checked_removal_deletes_only_a_plain_file_with_exactly_that_content_through_one_handle()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\f", "ours"); fs.File(Root + @"\g", "theirs");
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\g", Sha("ours"))); Assert.True(fs.Has(Root + @"\g"));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\f", Sha("ours").ToUpperInvariant())); Assert.True(fs.Has(Root + @"\f"));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\f", "short"));
+        var opensBefore = fs.TotalOpens;
+        Assert.True(sut.RemoveFileIfSha256(Root + @"\f", Sha("ours"))); Assert.False(fs.Has(Root + @"\f"));
+        Assert.Equal(1, fs.TotalOpens - opensBefore - AncestorOpens(Root + @"\f"));                // hash and delete on ONE open of the file itself
+        Assert.Equal(0, fs.OpenHandles);
+    }
+
+    private static int AncestorOpens(string path) => path.Count(c => c == '\\') - 1;              // one probe open per ancestor below the drive root
+
+    [Fact]
+    public void Hash_checked_removal_refuses_a_link_a_folder_a_missing_file_a_path_below_a_link_and_a_failing_delete()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\t", "same"); fs.Link(Root + @"\fl", Root + @"\t", dirLink: false); fs.Dir(Root + @"\d");
+        fs.Dir(Root + @"\td"); fs.File(Root + @"\td\x", "same"); fs.Link(Root + @"\lk", Root + @"\td");
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\fl", Sha("same")));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\d", Sha("same")));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\none", Sha("same")));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\lk\x", Sha("same")));
+        fs.FailMarkDelete = true; Assert.False(sut.RemoveFileIfSha256(Root + @"\t", Sha("same"))); fs.FailMarkDelete = false;
+        Assert.True(fs.Has(Root + @"\t")); Assert.True(fs.Has(Root + @"\td\x"));
+        fs.NullFinalPath = true; Assert.False(sut.RemoveFileIfSha256(Root + @"\t", Sha("same")));
     }
 
     // ---- Remove ----

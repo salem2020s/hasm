@@ -3,7 +3,7 @@ namespace Hasm.Infrastructure.Installer.Windows;
 /// <summary>Outcome class of one OS file call, mapped from the Win32 error by the production seam. Anything not positively recognised is <see cref="Other"/> (uncertain).</summary>
 public enum WinStatus { Ok = 0, AlreadyExists, NotFound, PathNotFound, AccessDenied, SharingViolation, DirectoryNotEmpty, Other }
 
-public enum WinOpenMode { CreateNew = 0, OpenExistingNoFollow }
+public enum WinOpenMode { CreateNew = 0, OpenExistingNoFollow, /* Q-L32: an existing file opened WITHOUT sharing (no other open of it succeeds while the handle lives; a second one fails with SharingViolation) */ OpenExistingExclusive }
 
 [Flags]
 public enum WinAccess { Query = 0, Read = 1, Write = 2, Delete = 4, ReadSecurity = 8, WriteSecurity = 16 }
@@ -33,6 +33,8 @@ public interface IWinFileHandle : IDisposable
     byte[]? ReadAll(int maxBytes);
     /// <summary>Marks the OBJECT BEHIND THIS HANDLE for deletion (a link opened with reparse semantics: the link itself, never its target). A directory that is not empty yields <see cref="WinStatus.DirectoryNotEmpty"/>.</summary>
     WinStatus MarkDelete();
+    /// <summary>Atomically renames the object of this handle onto <paramref name="normalizedTarget"/> (same volume), replacing an existing FILE or link at that name (the name is replaced, a link is never followed) and failing for a directory. The handle needs <see cref="WinAccess.Delete"/>. Q-L30.</summary>
+    WinStatus RenameReplace(string normalizedTarget);
 }
 
 /// <summary>The file system as the adapters see it: opens by handle with NO reparse traversal on the leaf. Faked in unit tests; <see cref="Win32Fs"/> is the production implementation (NOT VERIFIED beyond the guarded Windows test run).</summary>
