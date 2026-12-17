@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listboxOptions, offeredOptions, pickOption } from "./comboTestKit";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
+import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
 
 /**
  * The cash voucher screen (Phase 3.14 slice S4a, shared by Web and Desktop) over the merged S2a backend: list, create and edit a draft, detail with history, submit, cancel with a reason. Only draft, submitted and cancelled
@@ -608,5 +609,16 @@ describe("QA-08: the account pickers are the shared searchable Combobox", () => 
     expect((filter as HTMLInputElement).value).toBe(A("cashd.filter_account_all"));
     await pickOption(filter, /NBOX/);
     await waitFor(() => expect(client.listCashVouchers).toHaveBeenLastCalledWith(expect.objectContaining({ cashAccountId: "ca2" })));
+  });
+});
+
+describe("Q-L41 (A7-M1, D-278): the new voucher date is the company business date", () => {
+  const read = () => document.querySelector('input[name="voucherDate"]') as HTMLInputElement;
+  const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
+  it("follows the company zone while untouched (UTC date first, company date when the zone arrives late)", async () => {
+    await withLateClock(async () => { const s = slowSettings(); setup([voucher()], { getSettings: s.fn }); await go(); await newVoucher(); await expectFollowsZone(read, s); });
+  });
+  it("never overwrites a date the user typed", async () => {
+    await withLateClock(async () => { const s = slowSettings(); setup([voucher()], { getSettings: s.fn }); await go(); await newVoucher(); await expectKeepsTyped(read, type, s); });
   });
 });

@@ -5,9 +5,10 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput } from "../numberInput";
-import { formatCountText, formatPercentText, type DisplayFormat } from "../format";
+import { companyToday, formatCountText, formatPercentText, type DisplayFormat } from "../format";
 import { useReportUnsaved } from "../unsaved";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { useDateDefault } from "../useCompanyToday";
 
 /**
  * Tax configuration (Phase 3.10 slice 3): ONE shared screen for Web and Desktop. Tabs by business meaning: the TAXES with their dated rate versions, the item and party CLASSES, the
@@ -16,8 +17,7 @@ import { useDisplayFormat } from "../useDisplayFormat";
  */
 interface Data { taxes: TaxesResponse; classes: TaxClassesResponse; rules: TaxRulesResponse; policy: TaxPolicyResponse }
 const TREATMENTS = [1, 2, 3, 4];
-const pad = (n: number) => String(n).padStart(2, "0");
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };   // the local calendar day, not UTC
+// A7-M1 (D-278): date defaults are the company business date (useCompanyToday / useDateDefault), never the browser's or UTC's day.
 const num = parseDecimalInput;
 const bad = (s: string) => s.trim() !== "" && Number.isNaN(num(s));
 const blank = (v: string) => (v.trim() === "" ? null : v.trim());
@@ -84,7 +84,9 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
   const auth = useAuth();
   const runner = useRunner("tax.error.", reload);
   const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "" });
-  const [rate, setRate] = useState({ effectiveFrom: today(), treatment: "1", ratePercent: "" });
+  const [rate, setRate] = useState({ effectiveFrom: companyToday(format.timeZone), treatment: "1", ratePercent: "" });
+  const rateDate = useDateDefault((d) => setRate((r) => (r.effectiveFrom === d ? r : { ...r, effectiveFrom: d })));
+  const today = rateDate.today;
   const [selected, setSelected] = useState("");
   const tax = data.taxes.taxes.find((x) => x.id === selected) ?? null;
   const isDirty = form.code !== "" || form.nameAr !== "" || form.nameEn !== "" || rate.ratePercent !== "";
@@ -98,7 +100,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
   async function addRate() {
     if (!tax) return;
     const done = await runner.run(() => auth.api.addTaxRate(tax.id, { effectiveFrom: rate.effectiveFrom, treatment: Number(rate.treatment), ratePercent: rate.treatment === "1" ? num(rate.ratePercent) : 0 }), t("tax.saved"));
-    if (done) setRate({ effectiveFrom: today(), treatment: "1", ratePercent: "" });
+    if (done) { setRate({ effectiveFrom: today, treatment: "1", ratePercent: "" }); rateDate.reset(); }
   }
   const toggle = (x: Tax) => void runner.run(() => auth.api.updateTax(x.id, { nameAr: x.nameAr, nameEn: x.nameEn, isActive: !x.isActive }, x.revision), t("tax.saved"));
 
@@ -113,10 +115,10 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
               <tr key={x.id} data-testid={`tax-row-${x.code}`}>
                 <td className="nowrap"><bdi dir="ltr">{x.code}</bdi></td>
                 <td>{localName(x, locale)}</td>
-                <td className="nowrap"><bdi dir="ltr">{rateText(t, x, today(), format)}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{rateText(t, x, today, format)}</bdi></td>
                 <td>{x.isActive ? t("tax.active") : t("tax.inactive")}</td>
                 <td>
-                  <button type="button" className="ghost" onClick={() => { setSelected(x.id); setRate({ effectiveFrom: today(), treatment: "1", ratePercent: "" }); }}>{t("tax.rates")}</button>
+                  <button type="button" className="ghost" onClick={() => { setSelected(x.id); setRate({ effectiveFrom: today, treatment: "1", ratePercent: "" }); rateDate.reset(); }}>{t("tax.rates")}</button>
                   {configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(x)}>{x.isActive ? t("tax.deactivate") : t("tax.activate")}</button>}
                 </td>
               </tr>
@@ -149,7 +151,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
             <fieldset disabled={runner.busy} data-testid="tax-add-rate">
               <legend>{t("tax.add_rate")}</legend>
               <div className="field-row">
-              <Field id="tax-rate-from" size="S" label={t("tax.effective_from")} required error={runner.fields.effectiveFrom}>{(a) => <input {...a} type="date" value={rate.effectiveFrom} onChange={(e) => setRate({ ...rate, effectiveFrom: e.target.value })} />}</Field>
+              <Field id="tax-rate-from" size="S" label={t("tax.effective_from")} required error={runner.fields.effectiveFrom}>{(a) => <input {...a} type="date" value={rate.effectiveFrom} onChange={(e) => { rateDate.touch(); setRate({ ...rate, effectiveFrom: e.target.value }); }} />}</Field>
               <Field id="tax-rate-treatment" size="M" label={t("tax.treatment")} error={runner.fields.treatment}>
                 {(a) => <select {...a} value={rate.treatment} onChange={(e) => setRate({ ...rate, treatment: e.target.value })}>{TREATMENTS.map((n) => <option key={n} value={n}>{t(`tax.treatment.${n}`)}</option>)}</select>}
               </Field>
@@ -224,7 +226,8 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
   const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("tax.error.", reload);
-  const blankForm = { documentType: "", operation: "", taxId: "", itemClassId: "", partyClassId: "", priority: "10", validFrom: today(), validTo: "", override: "", includes: [] as string[] };
+  const ruleDate = useDateDefault((d) => setForm((f) => (f.validFrom === d ? f : { ...f, validFrom: d })));
+  const blankForm = { documentType: "", operation: "", taxId: "", itemClassId: "", partyClassId: "", priority: "10", validFrom: ruleDate.today, validTo: "", override: "", includes: [] as string[] };
   const [form, setForm] = useState(blankForm);
   const taxes = data.taxes.taxes, classes = data.classes.classes;
   const itemClasses = classes.filter((c) => c.kind === 1 && c.isActive), partyClasses = classes.filter((c) => c.kind === 2 && c.isActive);
@@ -239,7 +242,7 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
       documentType: form.documentType.trim(), operation: form.operation.trim(), taxId: form.taxId, itemClassId: blank(form.itemClassId), partyClassId: blank(form.partyClassId),
       priority: num(form.priority), includesTaxIds: form.includes, validFrom: form.validFrom, validTo: blank(form.validTo), isActive: true, treatmentOverride: form.override ? Number(form.override) : null,
     }), t("tax.saved"));
-    if (done) setForm(blankForm);
+    if (done) { setForm(blankForm); ruleDate.reset(); }
   }
   const toggle = (r: TaxRule) => void runner.run(() => auth.api.updateTaxRule(r.id, ruleInput(r, { isActive: !r.isActive }), r.revision), t("tax.saved"));
 
@@ -277,7 +280,7 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
             {(a) => <select {...a} value={form.partyClassId} onChange={(e) => setForm({ ...form, partyClassId: e.target.value })}><option value="">{t("tax.any")}</option>{partyClasses.map((c) => <option key={c.id} value={c.id}>{localName(c, locale)}</option>)}</select>}
           </Field>
           <Field id="tax-rule-priority" size="S" label={t("tax.rule.priority")} required error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="tax-rule-from" size="S" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
+          <Field id="tax-rule-from" size="S" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => { ruleDate.touch(); setForm({ ...form, validFrom: e.target.value }); }} />}</Field>
           <Field id="tax-rule-to" size="S" label={t("tax.rule.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
           <Field id="tax-rule-override" size="M" label={t("tax.rule.override")} error={runner.fields.treatmentOverride}>
             {(a) => <select {...a} value={form.override} onChange={(e) => setForm({ ...form, override: e.target.value })}><option value="">{t("tax.none")}</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{t(`tax.treatment.${n}`)}</option>)}</select>}

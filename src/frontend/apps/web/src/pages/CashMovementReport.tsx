@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { formatDateOnly, isoMinorUnits } from "../format";
+import { useDateDefault } from "../useCompanyToday";
 import { localName, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, isolatedRange, ReportFormatProvider, ReportRow, ReportShell, ReportTable, useReportFormat } from "../reportComponents";
 
@@ -14,7 +15,7 @@ import { Amount, AmountCell, CollapsibleFilters, isolatedRange, ReportFormatProv
  * from the picker and answers like an unknown id. The bank number is shown ONLY as the masked form the server returns, in the screen and in every export. Every line is labelled a non-voucher entry until voucher
  * posting exists (plan I2). Exports (CSV, XLSX, PDF) are the server's complete result and need the separate ledger-report export permission. Nothing here filters or computes data.
  */
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+// A7-M1 (D-278): the default range is the company business year to date (useDateDefault), never the browser's or UTC's day.
 /** Amounts come right after the identifying columns (RM-7c-8): at 960x600 the table scrolls inside its wrapper, and the debit, credit and running balance must be visible before any scrolling; source and description (min 12rem, PR 495 M2) follow and scroll. */
 const COLUMNS = ["date", "number", "debit", "credit", "running", "source", "description"] as const;
 const NUM = new Set<string>(["debit", "credit", "running"]);
@@ -37,8 +38,10 @@ function CashMovementScreen() {
   const auth = useAuth();
   const tRef = useRef(t);
   tRef.current = t;
-  const year = new Date().getFullYear();
-  const [f, setF] = useState({ cashAccountId: "", from: `${year}-01-01`, to: iso(new Date()), excludeClosing: false });
+  const toDef = useDateDefault((d) => setF((f) => (f.to === d || false ? f : { ...f, to: d })));
+  const fromDef = useDateDefault((d) => setF((f) => (f.from === `${d.slice(0, 4)}-01-01` || false ? f : { ...f, from: `${d.slice(0, 4)}-01-01` })));
+  const year = toDef.today.slice(0, 4);
+  const [f, setF] = useState({ cashAccountId: "", from: `${year}-01-01`, to: toDef.today, excludeClosing: false });
   const [accounts, setAccounts] = useState<CashAccount[] | null>(null);
   const [data, setData] = useState<CashMovementResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,8 +106,8 @@ function CashMovementScreen() {
                 <Field id="cashmov-account" size="L" label={t("cashmov.account")} required>
                   {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.cashAccountId} options={options} placeholder={t("cashmov.choose")} onChange={(v) => { setF({ ...f, cashAccountId: v }); setData(null); }} />}
                 </Field>
-                <Field id="cashmov-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
-                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
+                <Field id="cashmov-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => { fromDef.touch(); setF({ ...f, from: x.target.value }); }} />}</Field>
+                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => { toDef.touch(); setF({ ...f, to: x.target.value }); }} />}</Field>
                 <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
               </CollapsibleFilters>
             </fieldset>

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
 import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import { aligned, hideOptional, storedHidden } from "./viewTestKit";
 import { catalog } from "./messages";
@@ -729,4 +730,13 @@ describe("stock document narrow-field and selected-item presentation (D3/D9)", (
     expect(search).toHaveValue("");
     expect(search).toHaveAttribute("placeholder", "APPLE — تفاح");
   });
+});
+
+
+describe("Q-L41 (A7-M1, D-278): the new stock document date is the company business date", () => {
+  const read = () => document.getElementById("sd-date") as HTMLInputElement;
+  const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
+  const openNew = async (s: ReturnType<typeof slowSettings>) => { setup({ getSettings: s.fn }); await go("#/inventory/stock-documents"); await userEvent.click(await screen.findByRole("button", { name: "سند استلام جديد" })); await screen.findByTestId("stock-editor"); };
+  it("follows the company zone while untouched", async () => { await withLateClock(async () => { const s = slowSettings(); await openNew(s); await expectFollowsZone(read, s); }); });
+  it("never overwrites a date the user typed", async () => { await withLateClock(async () => { const s = slowSettings(); await openNew(s); await expectKeepsTyped(read, type, s); }); });
 });
