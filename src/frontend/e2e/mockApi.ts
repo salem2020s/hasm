@@ -137,7 +137,9 @@ export class MockApi {
   }
 
   async install(page: Page): Promise<void> {
-    if (this.mode === "desktop") await page.addInitScript(() => { (window as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } }, invoke: async () => undefined, transformCallback: () => 0 }; });
+    // The desktop client asks the native layer for its stored backend origin (`get_backend_origin`, BackendAddressGate). The fake native layer answers with the mock API's origin, exactly as a configured desktop installation
+    // does; every other command stays unanswered. Without this answer the gate (correctly) shows the first-run address dialog and every desktop-transport flow stops there. The gate itself is untouched.
+    if (this.mode === "desktop") await page.addInitScript((origin) => { (window as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } }, invoke: async (cmd: string) => (cmd === "get_backend_origin" ? origin : undefined), transformCallback: () => 0 }; }, API);
     await page.route(`${API}/**`, async (route) => { this.pending++; try { await this.handle(route); } finally { this.pending--; } });
   }
 
