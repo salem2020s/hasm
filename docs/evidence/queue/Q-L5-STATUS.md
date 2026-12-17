@@ -26,3 +26,6 @@
 
 ## Sequencing correction (lead, after reading integration 60da3d3f2 overlap register)
 * Q-C9 (Cloud) is the sole writer of `src-tauri/src/lib.rs` until it is merged. The one `mod draft_store;` line is therefore REMOVED from this branch again (follow-up commit, no history rewrite). Once Q-C9 is on the integration branch, the integration branch is merged into this branch and that single line is re-applied (or Cloud adds it while wiring). Until then `draft_store.rs` is not part of the crate build (it was never compiled in the crate: NOT VERIFIED either way).
+
+## Q-L5 follow-up claim (2026-12-17T00:54:24Z, Local lead)
+Status: ACTIVE. Trigger: Q-C9 INTEGRATED @ a20b32979, src-tauri reservation released (queue 7c2809b3e). Scope: re-apply the single `mod draft_store;` line in lib.rs; nothing else. Start: merge of origin/feature/batch-1-2-cloud @ a1776a3f4567.
