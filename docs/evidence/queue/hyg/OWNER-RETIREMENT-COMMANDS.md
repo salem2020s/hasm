@@ -11,23 +11,46 @@ Scope: exactly the owner-authorized groups A1-A4, C1, E08, B1, B2, E03, A5-A7 (d
 | `<backups>/hasm-integration-20261217T1327Z.bundle` | `feature/batch-1-2-cloud` (ad5feaf051d0b437abc05bcc60139da1170c38da) and `main` (e1da178973991a8bea7467e3de24829a9cf6ba94), self-contained; recovery clone fsck clean; all 57 B1/B2/E03 heads are ancestors of the bundled integration head (checked in the recovered repository) | fc92eef35b04c16e351c50f9d6b9fe64cd5f5a71f323b28152f137de06df951b |
 | `<downloads>/hyg5-unreachable-heads.bundle` | 183 heads under `refs/remotes/origin/<branch>`, verified | 281bb55475a3ef137d01f709eac7f596f5f5dc795afa2edf091d1d6d6057b40f |
 
-## 2. Preflight in the owner's shell (stop on any failure)
+## 2. How to run (read this first)
+Save the preflight block below and the group block(s) you want into ONE file, for example `retire.sh`, and run it with `bash retire.sh` (do not paste into an interactive shell and do not `source` it: the preflight uses `exit`, which would close your shell). Run it first with `DRY=1` (default: every `git push` gets `--dry-run`), then with `DRY=0`.
+Limits stated plainly: the worktree check sees ONLY the worktrees of the clone in which the script runs (other clones and other worktrees on the machine are NOT detected; the three known detached-worktree rows were removed from the lists after the dry run, and the owner should not run this in a clone that has any listed branch checked out); the open-PR check covers the repository `salem2020s/hasm` through the public API (unauthenticated limit 60 requests per hour; a rate-limit or any non-200 answer STOPS the script).
+
+## 3. Preflight (stops on any failure)
 ```bash
 set -u
-BK="<backups>"; DL="<downloads>"                                   # placeholders: the owner's folders
+BK="<backups>"; DL="<downloads>"                                # placeholders: the owner's folders
 FULL=$BK/hasm-full-20261217T1327Z.bundle; INTB=$BK/hasm-integration-20261217T1327Z.bundle; HYG5=$DL/hyg5-unreachable-heads.bundle
 chk() { [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ] && git bundle verify "$1" >/dev/null 2>&1 && echo "OK $1" || { echo "BUNDLE NOT VERIFIED: $1"; exit 1; }; }
 chk "$FULL" acc09fd41e15cd006561c94209dea7e5ded50f70828fe2b8be6b737f6e974c42
 chk "$INTB" fc92eef35b04c16e351c50f9d6b9fe64cd5f5a71f323b28152f137de06df951b
 chk "$HYG5" 281bb55475a3ef137d01f709eac7f596f5f5dc795afa2edf091d1d6d6057b40f
-git fetch origin '+refs/heads/*:refs/remotes/origin/*'          # needed for the ancestry checks below
-OPENREFS=$(curl -fsS 'https://api.github.com/repos/salem2020s/hasm/pulls?state=open&per_page=100' | grep -oE '"ref": *"[^"]+"' | sed -E 's/.*: *"(.*)"//' | sort -u)   # head and base refs of open PRs (page 1; repeat with page=2.. if 100 are returned)
-DRY=1                                                           # 1 = git push --dry-run only; set DRY=0 for the real run
+git fetch origin '+refs/heads/*:refs/remotes/origin/*' || { echo "git fetch FAILED"; exit 1; }   # needed for the ancestry checks
+# --- open pull requests: head AND base refs of ALL open PRs; any API or parsing problem stops the script
+API="${API:-https://api.github.com}"
+TMP=$(mktemp -d)
+refs_of() { grep -oE '"ref": *"[^"]+"' | sed -E 's/^"ref": *"(.*)"$/\1/'; }
+FIXTURE='[{"number": 1, "head": {"label": "x:fixture/head", "ref": "fixture/head"}, "base": {"label": "x:main", "ref": "fixture/base"}, "merge_commit_sha": null}]'
+[ "$(printf '%s' "$FIXTURE" | refs_of | sort | tr '\n' ' ')" = "fixture/base fixture/head " ] || { echo "SELF-TEST of the PR parser FAILED"; exit 1; }
+OPENREFS=""; page=1; total=0
+while :; do
+  code=$(curl -sS -o "$TMP/p.json" -w '%{http_code}' -H 'Accept: application/vnd.github+json' "$API/repos/salem2020s/hasm/pulls?state=open&per_page=100&page=$page") || { echo "curl FAILED"; exit 1; }
+  [ "$code" = 200 ] || { echo "GitHub API answered HTTP $code: STOP"; exit 1; }
+  body=$(tr -d ' \t\r\n' < "$TMP/p.json")
+  case "$body" in '[]') break ;; '['*']') ;; *) echo "response is not a JSON array: STOP"; exit 1 ;; esac
+  n_refs=$(refs_of < "$TMP/p.json" | wc -l); n_pr=$(grep -o '"merge_commit_sha"' "$TMP/p.json" | wc -l)
+  [ "$n_pr" -gt 0 ] && [ "$n_refs" -eq $((2 * n_pr)) ] || { echo "PR parse mismatch (refs=$n_refs prs=$n_pr): STOP"; exit 1; }
+  OPENREFS="$OPENREFS
+$(refs_of < "$TMP/p.json")"; total=$((total + n_pr)); page=$((page + 1))
+  [ "$page" -le 50 ] || { echo "more than 50 pages: STOP"; exit 1; }
+done
+OPENREFS=$(printf '%s\n' "$OPENREFS" | sed '/^$/d' | sort -u)
+echo "open PRs: $total (head and base refs: $(printf '%s\n' "$OPENREFS" | sed '/^$/d' | wc -l))"
+DRY="${DRY:-1}"                                                  # 1 = git push --dry-run only; DRY=0 for the real run
 retire() {   # retire <branch> <expected-head> <main|int|hyg5>
   b=$1; sha=$2; mode=$3
   [ "$(git ls-remote origin refs/heads/$b | cut -f1)" = "$sha" ] || { echo "SKIP $b (head moved or gone)"; return; }
   printf '%s\n' "$OPENREFS" | grep -qxF "$b" && { echo "SKIP $b (open PR uses it)"; return; }
-  git worktree list --porcelain | grep -qxF "branch refs/heads/$b" && { echo "SKIP $b (worktree)"; return; }
+  git worktree list --porcelain | grep -qE "^(branch refs/heads/$b|HEAD $sha)\$" && { echo "SKIP $b (checked out or detached at this head in THIS clone)"; return; }
   case $mode in
     main) git merge-base --is-ancestor "$sha" origin/main || { echo "SKIP $b (not in main)"; return; } ;;
     int)  git merge-base --is-ancestor "$sha" origin/feature/batch-1-2-cloud || { echo "SKIP $b (not in integration)"; return; } ;;
@@ -36,7 +59,7 @@ retire() {   # retire <branch> <expected-head> <main|int|hyg5>
   if [ "$DRY" = 1 ]; then git push --dry-run --force-with-lease=refs/heads/$b:$sha origin :refs/heads/$b; else git push --force-with-lease=refs/heads/$b:$sha origin :refs/heads/$b; fi
 }
 ```
-Save the preflight block and each group block into one script file and run it with `bash` (the preflight uses `exit`). Run the preflight block once per shell, then one group block at a time (at most 50 rows). First with `DRY=1` (dry run), then `DRY=0`. If a hosted check or your own inspection finds anything unexpected, stop; every branch stays recoverable from the full bundle (`git fetch <bundle> 'refs/heads/B:refs/heads/B'` then push it back).
+Every branch stays recoverable from the full bundle if anything unexpected happens (`git fetch <bundle> 'refs/heads/B:refs/heads/B'`, then push it back).
 
 Modes: `main` = ancestor of `origin/main` (permanent); `int` = ancestor of the integration branch, also preserved by the integration bundle independently of the remote branch; `hyg5` = exact head listed by the verified HYG5 bundle (REFPFX `refs/remotes/origin/`).
 
