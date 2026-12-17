@@ -36,3 +36,6 @@
 - Delete: kind, location and delete all on one handle; no path re-resolution between them.
 - Handle leaks: every open is in using; every test asserts zero open handles.
 - Recorded limits (not defects): a subst or mapped drive or 8.3 alias makes the resolved path differ and is refused (fail closed); a read-only attribute makes the delete fail (reported as IOException); StopService does not re-query after its very last stop request (times out one poll early).
+
+## Review Lows follow-up (review q-l8-installer-os-slice-review-2026-12-17)
+Status: ACTIVE (2026-12-17T09:18:01Z, Local lead; integration merged in at 8778874d3505). Scope: L1 (fake-seam tests for the redundant ancestor/link checks), L2 (Exists PathNotFound test), L3 (StopService: wait while StartPending, send the stop control once), L6 (file-count correction). L4 (POSIX delete disposition) and L5 (explicit DACL, partial-file recovery) are design changes recorded for Windows validation, not changed here. Files: `src/backend/Hasm.Infrastructure/Installer/Windows/**`, its tests, this STATUS.
