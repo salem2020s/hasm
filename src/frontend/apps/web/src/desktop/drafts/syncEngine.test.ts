@@ -359,7 +359,7 @@ describe("races", () => {
 });
 
 describe("user switch, logout, dispose", () => {
-  it("switchScope aborts the in-flight request, settles it as pending and wipes every other scope", async () => {
+  it("switchScope aborts the in-flight request, settles it as pending and (on explicit request) wipes every other scope", async () => {
     const never = deferred<PutResult>();
     ft.script("a", () => never.promise);
     await store.put(A, draftIn("a"));
@@ -368,8 +368,8 @@ describe("user switch, logout, dispose", () => {
     void e.drain();
     await flush();
     expect((await state("a")).state).toBe("syncing");
-    await e.switchScope(B);
-    expect(await store.list(A)).toEqual([]); // wiped
+    await e.switchScope(B, { wipeOthers: true });
+    expect(await store.list(A)).toEqual([]); // wiped on request
     expect((await store.list(B)).map((d) => d.id)).toEqual(["b-old"]);
     expect(ft.maxActive()).toBeLessThanOrEqual(1);
     await e.drain(); // now operates on B
@@ -383,7 +383,7 @@ describe("user switch, logout, dispose", () => {
     const e = make();
     void e.drain();
     await flush();
-    const sw = e.switchScope(B);
+    const sw = e.switchScope(B, { wipeOthers: true });
     gate.resolve({ kind: "accepted" }); // the transport ignores abort here: still must not leak
     await sw;
     expect(await store.list(B)).toEqual([]);
@@ -392,14 +392,102 @@ describe("user switch, logout, dispose", () => {
   it("switchScope rejects an invalid scope", async () => {
     await expect(make().switchScope({ ...B, userId: "" })).rejects.toThrow("draft_scope_invalid");
   });
-  it("logout wipes the scope and the engine then has none", async () => {
+  it("logout with an explicit wipe request removes the scope and the engine then has none", async () => {
     await store.put(A, draftIn("a"));
     const e = make();
-    await e.logout();
+    await e.logout({ wipe: true });
     expect(await store.list(A)).toEqual([]);
     await expect(e.enqueue({ id: "x", docType: "purchase_order", input: {} })).rejects.toThrow("draft_engine_no_scope");
     await e.drain();
     expect(ft.puts()).toBe(0);
+  });
+  describe("BR-27-2: unsent drafts are kept by default (decided Q2, SRS 19 rule 6)", () => {
+    it("logout keeps the active scope's drafts and the engine has no scope afterwards", async () => {
+      await store.put(A, draftIn("a"));
+      const e = make();
+      await e.logout();
+      expect((await store.list(A)).map((d) => d.id)).toEqual(["a"]);
+      await expect(e.enqueue({ id: "x", docType: "purchase_order", input: {} })).rejects.toThrow("draft_engine_no_scope");
+      await e.drain();
+      expect(ft.puts()).toBe(0);
+    });
+    it("an explicit false is also a keep", async () => {
+      await store.put(A, draftIn("a"));
+      await store.put(B, draftIn("b"));
+      const e = make();
+      await e.switchScope(B, { wipeOthers: false });
+      await e.logout({ wipe: false });
+      expect((await store.list(A)).map((d) => d.id)).toEqual(["a"]);
+      expect((await store.list(B)).map((d) => d.id)).toEqual(["b"]);
+    });
+    it("a different user after logout sees none of them and cannot reach them through the engine", async () => {
+      await store.put(A, draftIn("a"));
+      const e = make();
+      await e.logout();
+      await e.switchScope(B);
+      expect(await store.list(B)).toEqual([]);
+      await e.drain();
+      expect(ft.puts()).toBe(0);                       // user B's pass never sends user A's draft
+      await expect(e.discard("a")).resolves.toBeUndefined();
+      expect((await store.list(A)).map((d) => d.id)).toEqual(["a"]);   // B could not delete it either
+    });
+    it("a different company of the same user is a different scope", async () => {
+      const A2: DraftScope = { ...A, companyId: "c2" };
+      await store.put(A, draftIn("a"));
+      const e = make();
+      await e.switchScope(A2);
+      expect(await store.list(A2)).toEqual([]);
+      await e.drain();
+      expect(ft.puts()).toBe(0);
+      expect((await store.list(A)).map((d) => d.id)).toEqual(["a"]);
+    });
+    it("switchScope keeps every other scope by default", async () => {
+      await store.put(A, draftIn("a"));
+      await store.put(B, draftIn("b"));
+      const e = make();
+      await e.switchScope(B);
+      expect((await store.list(A)).map((d) => d.id)).toEqual(["a"]);
+      expect((await store.list(B)).map((d) => d.id)).toEqual(["b"]);
+    });
+    it("the same user returning gets the same drafts back and they are sent in that scope", async () => {
+      await store.put(A, draftIn("a"));
+      const e = make();
+      await e.logout();
+      await e.switchScope(A);
+      expect((await store.list(A)).map((d) => d.id)).toEqual(["a"]);
+      await e.drain();
+      expect((await store.get(A, "a"))!.state).toBe("done");
+      expect(ft.puts("a")).toBe(1);
+    });
+    it("wipe and wipeOthers are only ever reached through an explicit request (store spy)", async () => {
+      const calls: string[] = [];
+      const spy: DraftStore = { put: (s, d) => store.put(s, d), get: (s, i) => store.get(s, i), list: (s) => store.list(s), delete: (s, i) => store.delete(s, i),
+        wipe: async (s) => { calls.push("wipe"); return store.wipe(s); }, wipeOthers: async (s) => { calls.push("wipeOthers"); return store.wipeOthers(s); } };
+      await store.put(A, draftIn("a"));
+      const e = createSyncEngine({ store: spy, transport: ft.transport, scope: A });
+      await e.switchScope(B);
+      await e.logout();
+      expect(calls).toEqual([]);
+      await e.switchScope(A);
+      await e.logout({ wipe: true });
+      expect(calls).toEqual(["wipe"]);
+      await e.switchScope(B, { wipeOthers: true });
+      expect(calls).toEqual(["wipe", "wipeOthers"]);
+    });
+    it("a corrupted store never makes logout or switchScope destroy anything, and the failure is reported, not hidden", async () => {
+      const boom = async () => { throw new Error("draft_store_corrupt"); };
+      const corrupt: DraftStore = { put: boom, get: boom, list: boom, delete: boom, wipe: vi.fn(boom), wipeOthers: vi.fn(boom) };
+      const errors: unknown[] = [];
+      const e = createSyncEngine({ store: corrupt, transport: ft.transport, scope: A, onError: (x) => errors.push(x) });
+      await expect(e.logout()).resolves.toBeUndefined();
+      await expect(e.switchScope(A)).resolves.toBeUndefined();
+      expect(corrupt.wipe).not.toHaveBeenCalled();
+      expect(corrupt.wipeOthers).not.toHaveBeenCalled();
+      await e.drain();                                  // the returning user's pass hits the corrupt store
+      expect(errors.length).toBeGreaterThan(0);
+      expect(corrupt.wipe).not.toHaveBeenCalled();      // a read failure is never answered by deleting
+      expect(ft.puts()).toBe(0);
+    });
   });
   it("dispose cancels timers and the in-flight request and leaves nothing armed", async () => {
     ft.script("a", fail500);
