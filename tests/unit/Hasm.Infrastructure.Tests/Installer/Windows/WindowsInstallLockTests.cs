@@ -33,6 +33,17 @@ public sealed class WindowsInstallLockTests
     }
 
     [Fact]
+    public void An_existing_lock_file_is_opened_exclusively_too_so_the_second_attempt_is_busy()
+    {
+        var (sut, fs) = Make();
+        fs.File(File);                                                                             // left over from an earlier run
+        using var held = sut.TryAcquire().Held;
+        Assert.NotNull(held);
+        var second = sut.TryAcquire();
+        Assert.Null(second.Held); Assert.True(second.Busy);
+    }
+
+    [Fact]
     public void A_second_instance_over_the_same_file_is_busy_as_a_second_process_would_be()
     {
         var (sut, fs) = Make();
