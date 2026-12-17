@@ -1,7 +1,10 @@
 // The desktop shell only hosts the shared React UI. All data access goes through the Backend API over HTTPS.
 mod backend_origin;
 mod origin_store;
+mod draft_commands;
 mod draft_store;
+#[cfg(windows)]
+mod dpapi;
 
 use std::path::PathBuf;
 
@@ -50,7 +53,23 @@ pub fn run() {
         }
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_backend_origin, set_backend_origin])
+        .setup(|app| {
+            use tauri::Manager;
+            // sealed offline drafts under the app data dir; without the Windows DPAPI sealer the store is unavailable and every draft command fails closed
+            let store = app.path().app_data_dir().map_err(|_| "draft store: no app data directory").and_then(|dir| draft_commands::production_store(dir.join("drafts")));
+            app.manage(draft_commands::DraftState::new(store));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_backend_origin,
+            set_backend_origin,
+            draft_commands::draft_store_put,
+            draft_commands::draft_store_get,
+            draft_commands::draft_store_list,
+            draft_commands::draft_store_delete,
+            draft_commands::draft_store_wipe,
+            draft_commands::draft_store_wipe_others
+        ])
         .run(context)
         .expect("error while running HASM desktop application");
 }

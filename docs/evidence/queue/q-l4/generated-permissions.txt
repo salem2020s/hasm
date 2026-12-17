@@ -1,0 +1,26 @@
+# untracked build output after cargo test / tauri build (git status --porcelain in the Windows checkout)
+?? src/desktop/src-tauri/permissions/
+## get_backend_origin.toml
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-backend-origin"
+description = "Enables the get_backend_origin command without any pre-configured scope."
+commands.allow = ["get_backend_origin"]
+
+[[permission]]
+identifier = "deny-get-backend-origin"
+description = "Denies the get_backend_origin command without any pre-configured scope."
+commands.deny = ["get_backend_origin"]
+## set_backend_origin.toml
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-backend-origin"
+description = "Enables the set_backend_origin command without any pre-configured scope."
+commands.allow = ["set_backend_origin"]
+
+[[permission]]
+identifier = "deny-set-backend-origin"
+description = "Denies the set_backend_origin command without any pre-configured scope."
+commands.deny = ["set_backend_origin"]

@@ -52,7 +52,7 @@ Exit codes in the tables: a code that the usage comment names for the command is
 | `approval-approve` | `approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>]` | 0, 1, 2 | shows the request first and requires the approver to re-type its payload hash (or give a prefix of at least 16 hex characters); approves as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person (`:30`) |
 | `grant-first-approver` | `grant-first-approver <login> <company-id> --token <file>` | 1 | the custodian-quorum first grant; REFUSES in every case until its verifier exists; audited (`:31`) |
 | `identity-audit-report` | `identity-audit-report [--out <file> [--overwrite]]` | 0, 1 | identity audit report; no further description in the usage text (`:142`, `:208`) |
-| `identity-tag` | `identity-tag --report-hash <64-hex> --dispositions <file> ...` | 1, 2 | tags only the users of a reviewed reconciliation report; refused without a reviewed report (`:539`) |
+| `identity-tag` | `identity-tag --report-hash <64-hex> --dispositions <absolute file> --operator <login>` | 0, 1, 2 | tags only the users of a reviewed reconciliation report (exit 0 when tagged; 1 on a refusal or an unavailable identity key); without `--report-hash` it is refused with exit 1 and nothing is read (`:150` parser, `:541-548`, `:1060-1095`) |
 | `identity-verify` | `identity-verify` | 0, 1 | READ-ONLY identity integrity verification; prints no key material (`:1059`) |
 | `identity-retag` | `identity-retag --operator <administrator-login>` | 0, 1, 2 | re-signs user rows from a previously accepted key to the active key; audited (`:1067`) |
 
@@ -107,7 +107,7 @@ Exit codes in the tables: a code that the usage comment names for the command is
 | `backup-signing-keygen` | `backup-signing-keygen` | 0, 1 | a new ECDSA P-256 backup signing key in `Hasm__Backup__SigningKeyDirectory`, owner-only, never overwrites; audited (`:62`) |
 | `backup-keys` | `backup-keys <absolute destination-dir>` | 0, 1 | every key directory as ONE encrypted, signed export; signing PUBLIC keys only; audited (`:63`) |
 | `backup-retention-plan` | `backup-retention-plan <absolute root> [--destination <id>] [--json <file>]` | 0, 1 | the retention preview with every run's keep reasons; reads the databases; deletes nothing; audited (`:64`) |
-| `backup-retention-apply` | `backup-retention-apply <absolute root> [--destination <id>]` | 1 | automatic deletion is INACTIVE: refuses with `retention_deletion_inactive`, audited (`:65`) |
+| `backup-retention-apply` | `backup-retention-apply <absolute root> [--destination <id>]` | 3 | automatic deletion is INACTIVE: refuses with `retention_deletion_inactive` (exit 3, BadConfig, like `destination_unknown` and `destination_root_mismatch`), audited (`:65`, `:2161-2163`, `:2177`) |
 | `backup-hold-place` | `backup-hold-place (--run <run-id> or --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text>` | 0, 1 | a backup legal hold; never released by this tool; audited (`:66`) |
 | `backup-hold-list` | `backup-hold-list` | 0, 1 | lists the backup legal holds (`:67`) |
 | `encryption-key-retirement-report` | `encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>]` | 0, 3, 8 | READ-ONLY: which encryption master keys may be retired; retires nothing; without `--all-backup-copies-listed` (the operator's attestation that the given roots are every place a backup is kept) the report is incomplete and no key is retirable (`:68-73`) |
@@ -117,18 +117,18 @@ Exit codes in the tables: a code that the usage comment names for the command is
 | `backup-retention-preview` | `backup-retention-preview <absolute root> --keep-last N [--keep-days D]` | 0, 1 | READ-ONLY, no database: lists the runs a policy WOULD remove; deletes nothing (`:83`) |
 
 ## Closed workflows (refuse and audit)
-These are strictly parsed, then ALWAYS refused and audited; nothing is read, filed or changed (`Program.cs:193-195`). They are reserved for the owner's later decision.
+These are strictly parsed, then ALWAYS refused and audited with exit 3 like every closed gate; nothing is read, filed or changed (`Program.cs:193-195`, `:1145-1150`). They are reserved for the owner's later decision.
 
 | Command | Synopsis | Exit codes | Notes |
 |---|---|---|---|
-| `restore-cutover-request` | `restore-cutover-request` | 1 | closed |
-| `restore-cutover-execute` | `restore-cutover-execute` | 1 | closed |
-| `restore-cutover-resume` | `restore-cutover-resume` | 1 | closed |
-| `backup-destination-retire-request` | `backup-destination-retire-request` | 1 | closed |
-| `backup-destination-retire-approve` | `backup-destination-retire-approve` | 1 | closed |
-| `backup-destination-attest` | `backup-destination-attest` | 1 | closed |
-| `backup-destination-attest-revoke` | `backup-destination-attest-revoke` | 1 | closed |
-| `backup-destination-confirm-independence` | `backup-destination-confirm-independence` | 1 | closed |
+| `restore-cutover-request` | `restore-cutover-request` | 3 | closed |
+| `restore-cutover-execute` | `restore-cutover-execute` | 3 | closed |
+| `restore-cutover-resume` | `restore-cutover-resume` | 3 | closed |
+| `backup-destination-retire-request` | `backup-destination-retire-request` | 3 | closed |
+| `backup-destination-retire-approve` | `backup-destination-retire-approve` | 3 | closed |
+| `backup-destination-attest` | `backup-destination-attest` | 3 | closed |
+| `backup-destination-attest-revoke` | `backup-destination-attest-revoke` | 3 | closed |
+| `backup-destination-confirm-independence` | `backup-destination-confirm-independence` | 3 | closed |
 
 The arguments of the closed commands are validated by `ClosedBackupCommands.Parse` and are NOT DOCUMENTED here.
 

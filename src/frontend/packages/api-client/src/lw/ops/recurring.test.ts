@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRecurringAdapter } from "./recurring";
 import { fakeTransport, ID, refusal } from "./fakeTransport.testutil";
-import { isAbort, opsGate } from "./transport";
+import { isAbort } from "./transport";
 
 const R = "/api/v1/company/recurring";
 const rule = { unit: "month" as const, every: 1, start: "2026-01-31" };

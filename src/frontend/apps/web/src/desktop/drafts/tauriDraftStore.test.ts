@@ -13,14 +13,14 @@ function fakeNative() {
   const key = (s: { server: string; company: string; user: string }) => `${s.server}|${s.company}|${s.user}`;
   const invoke: TauriInvoke = async (command, args) => {
     calls.push({ command, args });
-    const sc = args.scope as { server: string; company: string; user: string };
+    const sc = args as unknown as { server: string; company: string; user: string };
     switch (command) {
       case DRAFT_STORE_COMMANDS.put: { const m = data.get(key(sc)) ?? new Map(); m.set(args.id as string, args.data as number[]); data.set(key(sc), m); return; }
       case DRAFT_STORE_COMMANDS.get: { const v = data.get(key(sc))?.get(args.id as string); if (!v) throw "NotFound"; return v; }
       case DRAFT_STORE_COMMANDS.list: return [...(data.get(key(sc))?.keys() ?? [])].sort();
       case DRAFT_STORE_COMMANDS.delete: data.get(key(sc))?.delete(args.id as string); return;
       case DRAFT_STORE_COMMANDS.wipe: data.delete(key(sc)); return;
-      case DRAFT_STORE_COMMANDS.wipeOthers: { const keep = key(args.active as { server: string; company: string; user: string }); for (const k of [...data.keys()]) if (k !== keep) data.delete(k); return; }
+      case DRAFT_STORE_COMMANDS.wipeOthers: { const keep = key(sc); for (const k of [...data.keys()]) if (k !== keep) data.delete(k); return; }
       default: throw new Error("unknown command");
     }
   };
@@ -33,9 +33,16 @@ describe("createTauriDraftStore", () => {
     const s = createTauriDraftStore({ invoke: n.invoke });
     const d = newDraft({ id: "d1", docType: "purchase_order", input: { note: "مرحبا" }, now: 5 });
     await s.put(A, d);
-    expect(n.calls[0].args.scope).toEqual({ server: "https://s", company: "c", user: "u" });
+    expect(n.calls[0].args).toMatchObject({ server: "https://s", company: "c", user: "u", id: "d1", done: false });
+    expect(n.calls[0].args).not.toHaveProperty("scope");
     expect(await s.get(A, "d1")).toEqual(d);
     expect(await s.get(A, "missing")).toBeNull();
+  });
+  it("flags a done draft so the native side can purge it after retention", async () => {
+    const n = fakeNative();
+    const s = createTauriDraftStore({ invoke: n.invoke });
+    await s.put(A, { ...newDraft({ id: "d1", docType: "purchase_order", input: {}, now: 5 }), state: "done" });
+    expect(n.calls[0].args.done).toBe(true);
   });
   it("lists oldest first, scoped", async () => {
     const s = createTauriDraftStore({ invoke: fakeNative().invoke });

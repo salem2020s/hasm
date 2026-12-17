@@ -30,6 +30,10 @@ public sealed class WindowsUninstallOps : IUninstallOps
 
     public void StopService()
     {
+        // The stop control is sent ONCE: re-sending it on every poll to a service that already accepted it is noise. A service that is still starting (StartPending)
+        // cannot accept a control yet (Windows answers ERROR_SERVICE_CANNOT_ACCEPT_CTRL), so it is waited for within the same bounded polls; the same answer to a
+        // request is treated as "not yet" and the request is repeated on a later poll. Every other refusal and the timeout fail closed.
+        var stopAccepted = false;
         for (var i = 0; i <= _stopPolls; i++)
         {
             var q = _services.Query(_serviceName);
@@ -37,10 +41,12 @@ public sealed class WindowsUninstallOps : IUninstallOps
             switch (q.State)
             {
                 case WinServiceState.NotInstalled or WinServiceState.Stopped: return;
-                case WinServiceState.StopPending: break;
+                case WinServiceState.StopPending or WinServiceState.StartPending: break;
                 default:
+                    if (stopAccepted) break;
                     var r = _services.RequestStop(_serviceName);
-                    if (!r.Ok && r.Error != Win32Services.ErrorServiceNotActive) throw new InvalidOperationException("The service refused the stop request (error " + r.Error + ").");
+                    if (r.Ok || r.Error == Win32Services.ErrorServiceNotActive) stopAccepted = true;
+                    else if (r.Error != Win32Services.ErrorServiceCannotAcceptCtrl) throw new InvalidOperationException("The service refused the stop request (error " + r.Error + ").");
                     break;
             }
             if (i < _stopPolls) _delay(_pollInterval);

@@ -29,6 +29,39 @@ public sealed class WindowsInstallConfigFilesTests
     }
 
     [Fact]
+    public void Exists_is_false_when_the_parent_directory_is_missing()
+    {
+        // Review L2 (M7): PathNotFound (a missing parent) is a positive "not there", like NotFound.
+        var (_, sut) = Make();
+        Assert.False(sut.Exists(@"C:\HASM\missing\hasm.settings.json"));
+        Assert.True(sut.Exists(@"C:\HASM\config"));
+    }
+
+    [Theory]
+    [InlineData("elsewhere")]       // an ancestor resolved at another location without a reparse flag (M5)
+    [InlineData("link")]            // an ancestor that is a junction (the post-create check alone would also catch it, after a create)
+    [InlineData("file")]            // an ancestor that is not a directory (M9)
+    public void CreateNew_refuses_an_unverifiable_ancestor_before_any_create_is_attempted(string kind)
+    {
+        // Review L1 (M5, M9): the ancestor pre-check alone must refuse; no CreateNew open is attempted below such an ancestor.
+        var fs = new FakeWinFs(); fs.Dir(@"C:\HASM"); fs.Dir(@"D:\target");
+        switch (kind)
+        {
+            case "elsewhere": fs.Dir(Cfg); fs.FinalPathOverride[Cfg] = @"D:\target"; break;
+            case "link": fs.Link(Cfg, @"D:\target"); break;
+            default: fs.File(Cfg); break;
+        }
+        var creates = 0;
+        fs.BeforeOpen = (_, mode) => { if (mode == WinOpenMode.CreateNew) creates++; };
+        var sut = new WindowsInstallConfigFiles(fs);
+        var ex = Assert.Throws<IOException>(() => sut.CreateNew(File1, Bytes));
+        Assert.Contains("parent directory", ex.Message);
+        Assert.Equal(0, creates);
+        Assert.False(fs.Has(@"D:\target\hasm.settings.json"));
+        Assert.Equal(0, fs.OpenHandles);
+    }
+
+    [Fact]
     public void CreateNew_race_a_foreign_file_that_appears_after_the_existence_check_is_never_touched()
     {
         var (fs, sut) = Make();
