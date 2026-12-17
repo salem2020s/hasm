@@ -29,7 +29,7 @@ done
 OPENREFS=$(printf '%s\n' "$OPENREFS" | sed '/^$/d' | sort -u)
 echo "open PRs: $total (head and base refs: $(printf '%s\n' "$OPENREFS" | sed '/^$/d' | wc -l))"
 DRY="${DRY:-1}"                                                  # 1 = git push --dry-run only; DRY=0 for the real run
-retire() {   # retire <branch> <expected-head> <main|int|hyg5>
+retire() {   # retire <branch> <expected-head> <main|int|hyg5|res>
   b=$1; sha=$2; mode=$3
   [ "$(git ls-remote origin refs/heads/$b | cut -f1)" = "$sha" ] || { echo "SKIP $b (head moved or gone)"; return; }
   printf '%s\n' "$OPENREFS" | grep -qxF "$b" && { echo "SKIP $b (open PR uses it)"; return; }
