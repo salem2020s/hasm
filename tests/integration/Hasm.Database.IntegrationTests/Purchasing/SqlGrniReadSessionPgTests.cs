@@ -6,6 +6,7 @@ using Npgsql;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
 using SIC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing;
+using RV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReceiptValuation;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -187,5 +188,19 @@ public class SqlGrniReadSessionPgTests : MasterSupplierClearingFixtureBase
         var (facts, code) = await Adapter(Grni).TryReadAsync(Company.Id);
         Assert.Null(facts);
         Assert.Equal("grni_receipt_fact_missing", code);
+    }
+    [PostgresRoleFact]
+    public async Task S09_an_approved_direct_mode_receipt_that_already_has_valuation_rows_is_listed_by_the_valuation_branch_of_the_predicate()
+    {
+        await Setup(); await Std();
+        var doc = await ReceiptWithoutValuation(1, 3m, 4m);   // mode 1, no physical event: listed ONLY if the valuation-rows branch of the 0067 predicate holds (a mutation down to mode = 2 would drop it and understate GRNI)
+        var posting = await StockPosted([3m, 4m], [30m, 40m]);
+        for (var i = 0; i < 2; i++)
+            await Sql($"INSERT INTO {RV.Table} ({RV.DocumentId}, {RV.LineNo}, {RV.Amount}, {RV.Basis}, {RV.MinorUnits}, {RV.EvidenceCount}, {RV.Evidence}, {RV.StockPostingId}, {RV.PostingLineNo}, {RV.ValuationApprover}, {RV.ApprovedAtUtc}, {RV.TxId}, {RV.ContentHash}) " +
+                      $"VALUES ('{doc}', {i + 1}, {F(i == 0 ? 30m : 40m)}, 2, {Minor}, 1, 'Q-C17 S09 evidence', '{posting}', {i + 1}, '{Approver}', now(), txid_current(), repeat('0', 64))");
+        await using var session = (SqlGrniReadSession)await Factory().BeginAsync(Company.Id, default);
+        var keys = await session.ReceiptLineKeysAsync(default);
+        Assert.Contains((doc, 1), keys);
+        Assert.Contains((doc, 2), keys);
     }
 }
