@@ -6,4 +6,7 @@
 - Reservations: docs/evidence/queue/hyg/DRYRUN-*, OWNER-RETIREMENT-COMMANDS.md, Q-H3-STATUS.md.
 - Never: deletes, tries a deletion or deletion dry run through the agent proxy, force-updates or rewrites anything.
 - Start UTC: 2026-12-17
-- Status: ACTIVE
+- Status: DELIVERED (preparation complete; the owner runs the deletions)
+
+## Delivered
+Backups (full, integration, extra) created and verified outside the repository, HYG5 bundle verified; per-group read-only dry runs `docs/evidence/queue/hyg/DRYRUN-<group>.tsv` (385 rows: 382 PASS, 3 SKIP worktree); owner commands `OWNER-RETIREMENT-COMMANDS.md`; `RETIREMENT-SUMMARY.md`; held-row review `HELD-REVIEW-266.tsv` (103 release after backup, 150 defer 24 h, 13 keep). NOT RUN: any real deletion or deletion dry run (owner side only). NOT VERIFIED: hosted CI.
