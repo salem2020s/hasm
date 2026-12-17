@@ -8,3 +8,6 @@
 
 ## Checkpoint 1 (delivered, awaiting independent review)
 `docs/evidence/queue/hyg/h4/`: `LOCAL-BRANCH-REVIEW.tsv` and `OWNER-RETIREMENT-COMMANDS-N1.md` (17 merged local/* branches, int mode; 37 more after stale worktrees are removed), `CODEX-BRANCH-REVIEW.tsv` (2 redundant candidates for a future group, privileged-approval-read-design KEPT), `DRYRUN-EXTRA-231.tsv` and `EXTRA-231-OWNER-REQUEST.md` (221 ready, 10 quoted; UNAUTHORIZED), `HELD-RECHECK.tsv` and `HELD-OWNER-REQUEST.md` (68 release, 12 owner-confirm, 46 still deferred, 140 keep), `RECOVERY-CANDIDATES-H4.md`. NOT RUN: any deletion or deletion dry run against the real repository. NOT VERIFIED: hosted CI.
+
+## Checkpoint 2
+Integration 0b5307b372aa merged in. N2 (37 rows) re-analysed after the 36 worktree removals (`h4/LOCAL-BRANCH-REVIEW-2.tsv`, `h4/OWNER-RETIREMENT-COMMANDS-N2.md`); q-l5 and q-l8 are INTEGRATED in the tree audit and no longer named ACTIVE/READY in a table row, so they are retire candidates (in N2); `h4/OWNER-REQUEST-CONSOLIDATED.md` lists every package. `local/q-l10-draft-sync` worktree untracked content: only `src/frontend/apps/web/.vitest/json/output.json` (52 KB vitest JSON report, a test-run artifact, not ignored by git; no source). NOT RUN: any deletion. NOT VERIFIED: hosted CI.
