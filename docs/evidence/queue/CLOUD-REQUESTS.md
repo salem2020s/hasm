@@ -1,0 +1,8 @@
+# Cloud requests from Q-L7 (branch local/q-l7-lows-hardening)
+
+| # | What | Exact file / line | Why |
+|---|---|---|---|
+| Q7-1 | Registry: `StockTrackingApiTests` 6 to 7 (one new fact `Tracking_rows_of_an_item_that_is_no_longer_tracked_are_neither_read_on_the_document_nor_traced`); new class `SqlGrniReadSessionPgTests` 5 facts | `.github/workflows/backend.yml` registry (protected, Cloud) | DP-02 bookkeeping; counts from local execution below |
+| Q7-2 | Register `SqlGrniReadSessionFactory` as `IGrniReadSessionFactory` (needs `CompanyDatabaseResolver` + `LedgerReportService`) and, when wanted, a host that calls `OperationalAlertPoller.PollAsync` with an `IOperationalSnapshotSource` (replica snapshot via `OperationalAlertSnapshots.ReadReplicas`, disk via `ReadDisk`, licence snapshot from the Licensing side, N-1) | Program.cs / Add* wiring | Local never edits wiring; both classes are inert |
+| Q7-3 | Opus review of S-2 (accounting-adjacent read): decide whether the receipt keys should be ALL approved goods receipt lines (implemented: a line without a valuation record refuses the whole read, `grni_receipt_fact_missing`) or only lines with a valuation record. Pending-entry source (N-22) and GRNI account identity stay Cloud | `Purchasing/SqlGrniReadSession.cs` `ReceiptLineKeysAsync` | the interface text says "approved receipt lines"; the valuation-record coverage of approved receipts is NOT VERIFIED |
+| Q7-4 | `IRecurringRunStore.ListAsync` returns every row of a template; L-04 is bounded only on the derived alerts, not on the rows read. A paged or limited read needs the interface | `Recurring/RecurringRunEngine.cs` line 8 (Q-L2 owns the file) | memory bound of the projection |
