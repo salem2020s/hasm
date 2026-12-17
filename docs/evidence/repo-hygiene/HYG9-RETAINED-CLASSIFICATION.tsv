@@ -10,8 +10,8 @@ ci/diag-pr	782e26121f02c744a925c1cb35098167049559d4	PROTECTED-OR-MIGRATION	PROTE
 claude/allocwrite-seam-fix	eda12a42afe4cd2b08bb6c65d2f041676987b04b	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/ar002-codes	52501b7aa9e3ae3aeec95cd50f656188b43eb3d0	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/audit-tree-1	afe9af07ccd889fd20e193f8802995b9c222d22e	COVERED	COVERED		-	-		NONE
-claude/batch-f	3205c419162103e187d0b204c9411d0d1de7c1ee	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=6 variant_code=5	NONE
-claude/broker-windows-compat	bec3ad81cd9aceb47e6bfcccfa9f637ffb095b86	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=4 variant_code=8	NONE
+claude/batch-f	3205c419162103e187d0b204c9411d0d1de7c1ee	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=6 variant_code=5	NONE
+claude/broker-windows-compat	bec3ad81cd9aceb47e6bfcccfa9f637ffb095b86	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=4 variant_code=8	NONE
 claude/c0-adm001-prep	b2e5ec18ae0254174d7964e35224ebaf8ddb6805	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/c1-generator-check-steps	3a4cc28f1c5fb7d9ae1c25fc76560560403843fb	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		B	-	distinct_unpreserved=2 variant_of_living_docs=0	NONE
 claude/c1-lwm14-wiring	9bf0626b543edc1373eae62978d8d8f662b6a53d	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
@@ -40,7 +40,7 @@ claude/company-chain-review	aaa6d7d9bd6168158b5d46f9fa4a0bb44101450e	COVERED-INT
 claude/company-header-cleanup	1c8fd804f6c1c862ef794190915430b73aed8c85	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/company-pgtests-delta-review	8ce1021cadc7549fd8b4e677b02d99f897cef867	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/company-pgtests-review	10d8b479db9f724932cf8d8fb62a5ffb662a8f51	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
-claude/console-interactive-launch	4a51c1c274e36a4ddfefc134b6cff844374a109d	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		E	-	absent_code=3 variant_code=4	NONE
+claude/console-interactive-launch	4a51c1c274e36a4ddfefc134b6cff844374a109d	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		E	-	absent_code=3 variant_code=4	NONE
 claude/console-reliability	936e1fcac78c01b7d1dbfac3c356435499a0e0dc	COVERED-INT	COVERED-INT		B	-		INTEGRATION
 claude/cu1-codes-2	66a555530a40b4ae6988bfc8545b2b15072f4bd1	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/cu10-fx	37d13338bf6bc4997e42a3d8beffee918fa23edc	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
@@ -113,7 +113,7 @@ claude/lb-master-01c-prep	2a47adc40eb448c669790d83ef8f895ec0e7b97e	EVIDENCE-ONLY
 claude/lb-master-02-full-prep	84f64a8dfdb72728cff775ce3bfcd5df72ad3d8b	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		C	-	distinct_unpreserved=4 variant_of_living_docs=97	NONE
 claude/lb-master-02-prep	1815bc96e9eb33af90395aa1008c5e511f7aa3d2	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		D	-	distinct_unpreserved=4 variant_of_living_docs=0	NONE
 claude/lb-master-03-base	4bc400410da4477ef0576ba29763aedf2a046eab	COVERED	COVERED		F	-		NONE
-claude/lb-master-03-full-prep	f11a9f856cfd7fac87baab67e0a3443532ae8bb2	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		D	-	absent_code=3 variant_code=0	NONE
+claude/lb-master-03-full-prep	f11a9f856cfd7fac87baab67e0a3443532ae8bb2	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		D	-	absent_code=3 variant_code=0	NONE
 claude/lb-master-03-full-prep-b	7d0a3bdba821dcdacb374af89ba58ccbc90e2d19	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		F	-	distinct_unpreserved=2 variant_of_living_docs=96	NONE
 claude/lb-master-03-recon	4c8eadc1aa4dc221b033c7fc272a11214dc65499	COVERED	COVERED		F	-		NONE
 claude/lb-master-04-analysis	d8630315f1e89817ee3800cd7096a8cf0e80f330	COVERED	COVERED		F	-		NONE
@@ -142,7 +142,7 @@ claude/lb3-delivery-review	e240bd9ad78328d66036c82200a550ebd342583d	COVERED-INT	
 claude/lbm-02full-review	1c64aaeba14a36d98ef6ac4613eb8b015313ecd9	COVERED	COVERED		-	HOLD-T2: recent claude/* session branch; release by lead onl		BUNDLE
 claude/lbm-03-base-review	514af4fa7c68e3259de0f20706e87723f6f70fbc	COVERED	COVERED		-	HOLD-T2: recent claude/* session branch; release by lead onl		BUNDLE
 claude/lbm-03-delivery-review	7f9624550f13488b2ca9aae64f8b2541359c8b4d	COVERED	COVERED		-	HOLD-T2: recent claude/* session branch; release by lead onl		BUNDLE
-claude/lbm-03-runtime-review	399385cbf3b43d4d5039debf88092400a6109cd8	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		E	-	absent_code=3 variant_code=0	NONE
+claude/lbm-03-runtime-review	399385cbf3b43d4d5039debf88092400a6109cd8	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		E	-	absent_code=3 variant_code=0	NONE
 claude/lbm-03-runtime-v08-review	89345882fe29692aefb95c3035650784a9537a95	UNRECOVERED-IMPLEMENTATION	UNRECOVERED-KNOWN-RP04b-Q-L9		D	-	absent_code=21 variant_code=32	NONE
 claude/lbm-03-wiring-review	0ca6d4e22c94f948c678df9bd8c87cbad2c079e6	COVERED	COVERED		-	HOLD-T2: recent claude/* session branch; release by lead onl		BUNDLE
 claude/lbm-04-delivery-review	53a2125c476e6ed264b7d54511eca75d15bd1715	COVERED	COVERED		F	-		NONE
@@ -166,8 +166,8 @@ claude/lic001	dcf427a2ae62f806f8fdec140f59a4effaeddf5b	COVERED-INT	COVERED-INT		
 claude/local-backend-phases	3ee53cf171454b78d2a82164ac07347e88b310c9	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/local-batch-prep	62cb2f64618c0b0cb6f01b8c58a4fb3a1c58ab1d	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/local-broker-b0	c0e69fa6c9b9983e0199fe5ca6771a14793f6c67	COVERED-MAIN	COVERED-MAIN		B	-		MAIN
-claude/local-direct-push	5cbec2a020b73b58faea9cced85deb453b7ff352	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		D	-	absent_code=3 variant_code=6	NONE
-claude/local-multi-agent	1e0c7979fe15f53a5fdda052f61dd276a53716b5	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15	ACTIVE-NAMED	B	-	absent_code=6 variant_code=3	NONE
+claude/local-direct-push	5cbec2a020b73b58faea9cced85deb453b7ff352	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		D	-	absent_code=3 variant_code=6	NONE
+claude/local-multi-agent	1e0c7979fe15f53a5fdda052f61dd276a53716b5	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE	ACTIVE-NAMED	B	-	absent_code=6 variant_code=3	NONE
 claude/local-refresh-proc	1ef08443ec8e2b48d82f0b5cdd908cdcc05a4bbe	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/local-v2-fixes-review	20e25eb510af98a362038d95d85aa955d47b46f6	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/local-v2-intake-mech	259fc139c707293ccf811ead1854dcbe23c4909f	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
@@ -185,24 +185,24 @@ claude/local-v3-initial-review	75ee6a131ec0a34beef72d746bf3d81cfc349046	COVERED-
 claude/lphA-review	4c939a4ca93050d64c3ef8df2ab314540135fd8e	COVERED	COVERED		-	HOLD-T2: recent claude/* session branch; release by lead onl		BUNDLE
 claude/lphB-review	66eead7e955c2e07fd8df265f51b60badbfca413	COVERED	COVERED		-	HOLD-T2: recent claude/* session branch; release by lead onl		BUNDLE
 claude/ls-000-package	c5edde3d457049bffc34a670ae03e245e51766be	UNRECOVERED-IMPLEMENTATION	UNRECOVERED-KNOWN-RP15		B	-	absent_code=2 variant_code=1	NONE
-claude/ls-001-runbook	455691d2ad4ce50aca17ce5f1a3ffbfd938e5fa3	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=2 variant_code=5	NONE
+claude/ls-001-runbook	455691d2ad4ce50aca17ce5f1a3ffbfd938e5fa3	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=2 variant_code=5	NONE
 claude/ls-blocker-audit-a	71b5ade9ec756de01a8eb893b3f49dc9eee3389c	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
 claude/ls-blocker-audit-b	f2342aa64a5d7faabf7b1e891ba422ab1e333625	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
-claude/ls-bundle-transfer	6e5856675f98822603ae0cc17887db33c90f84d0	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=3 variant_code=3	NONE
-claude/ls-launcher-hardening	42092401eb8bc21879f4692571b8b99f7bf1f612	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=4 variant_code=13	NONE
+claude/ls-bundle-transfer	6e5856675f98822603ae0cc17887db33c90f84d0	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=3 variant_code=3	NONE
+claude/ls-launcher-hardening	42092401eb8bc21879f4692571b8b99f7bf1f612	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=4 variant_code=13	NONE
 claude/ls-ls001-rehearsal	d1604b295c53d448f1e04bb621e36f43d2659347	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=2 variant_of_living_docs=0	NONE
 claude/ls-mutex-abandon-fix	cdd2499dd2789ba31df240702cb89001649f2336	UNRECOVERED-IMPLEMENTATION	SUPERSEDED-ITERATION		B	-	absent_code=0 variant_code=8	NONE
-claude/lw-m1-setup	b684af1614110409b6496c6ae7bf18a6e784048b	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=2 variant_code=0	NONE
+claude/lw-m1-setup	b684af1614110409b6496c6ae7bf18a6e784048b	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=2 variant_code=0	NONE
 claude/lw-m12-installer	2521a5fe993d312582eb799fc2437beb24e0773a	PROTECTED-OR-MIGRATION	PROTECTED-OR-MIGRATION	ACTIVE-NAMED	D	-	absent_code=0 variant_code=1	NONE
-claude/lw-m12-launch	4a7141b196ba33bc2bb24b6e03b10249e5c5ce1a	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=2 variant_code=0	NONE
+claude/lw-m12-launch	4a7141b196ba33bc2bb24b6e03b10249e5c5ce1a	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=2 variant_code=0	NONE
 claude/lw-m13-continuation	fd72c957fb4297b54f4a88a5c52cd7996bbd2606	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=2 variant_of_living_docs=0	NONE
-claude/lw-m13-launch	26e0832f4949307ee1b95e1f04af094ff8a38707	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=2 variant_code=0	NONE
-claude/lw-m13-launch2	796ee00b4480843d06c84df25c08f98750c9749a	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		D	-	absent_code=1 variant_code=0	NONE
-claude/lw-m13-launch3	f98ea83604e595552962aececc8201aa8e996487	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		D	-	absent_code=2 variant_code=0	NONE
-claude/lw-m13-launch4	ceade4a5964713549bf80a9554bc8297a14ec6e2	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		D	-	absent_code=3 variant_code=0	NONE
+claude/lw-m13-launch	26e0832f4949307ee1b95e1f04af094ff8a38707	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=2 variant_code=0	NONE
+claude/lw-m13-launch2	796ee00b4480843d06c84df25c08f98750c9749a	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		D	-	absent_code=1 variant_code=0	NONE
+claude/lw-m13-launch3	f98ea83604e595552962aececc8201aa8e996487	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		D	-	absent_code=2 variant_code=0	NONE
+claude/lw-m13-launch4	ceade4a5964713549bf80a9554bc8297a14ec6e2	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		D	-	absent_code=3 variant_code=0	NONE
 claude/lw-m14-integration	2f1de9f2536d795b475d714cb0e05f7d18f568e4	COVERED-MAIN	COVERED-MAIN		-	HOLD-T2: recent claude/* session branch; release by lead onl		MAIN
-claude/lw-m14-launch	06c80926c0f65a901d382f7e3ccad7911610e168	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		E	-	absent_code=4 variant_code=0	NONE
-claude/lw-m6-launch	8dd5f1c3e0bacc4e190efd5ed16b6f75b7949371	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=2 variant_code=0	NONE
+claude/lw-m14-launch	06c80926c0f65a901d382f7e3ccad7911610e168	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		E	-	absent_code=4 variant_code=0	NONE
+claude/lw-m6-launch	8dd5f1c3e0bacc4e190efd5ed16b6f75b7949371	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=2 variant_code=0	NONE
 claude/lw-reconcile	743882221c7b5fbea93f3fc7bb715112bb805115	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/lw-unlock-package	cd5112c9065f97863bf5465ac805c6c9f7794596	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/lw-v4-launch-candidate	dc476ca7553e110cb2f62d70f3d88d440832bc98	COVERED-INT	COVERED-INT	NEVER-DELETE-PATTERN	-	-		INTEGRATION
@@ -243,7 +243,7 @@ claude/mig-tail-work	45470154e95de95cf2f3ada1f5f6b22c6922d407	COVERED-INT	COVERE
 claude/mig-tail1	923cfbb52f1c5dea5726152d4844df347e8b77f7	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		B	-	distinct_unpreserved=7 variant_of_living_docs=108	NONE
 claude/mig-tail2	7da28f89da655483d64cb063171834853328cf23	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		F	-	distinct_unpreserved=14 variant_of_living_docs=108	NONE
 claude/migguard-review-2	1d59106ada921ced620e96edfae149d1293a495c	PROTECTED-OR-MIGRATION	PROTECTED-OR-MIGRATION		B	-	absent_code=2 variant_code=3	NONE
-claude/multi-agent-followups	18eff2090b000df3021954a38decf86e59e52c4b	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15	ACTIVE-NAMED	B	-	absent_code=9 variant_code=5	NONE
+claude/multi-agent-followups	18eff2090b000df3021954a38decf86e59e52c4b	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE	ACTIVE-NAMED	B	-	absent_code=9 variant_code=5	NONE
 claude/n4-entity-lookup	dc1bc35717cbed1915453e04ec87a46a3dea680d	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/n4-failure-diagnosis	bbd9803bfcf54123568d550cee1d4e47368d2f91	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/n4-lookup-review	235431d785d107a68d97f7d71afe2eab206f6d57	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
@@ -371,7 +371,7 @@ claude/s6-delta8-draft	15c877b2dd7b8c86a35e81813c11872a29368b97	COVERED-INT	COVE
 claude/s6-delta8-review	e8b57266f223a0146aed51bf614d6cec02cd7c8e	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/sec-005	9b02b0a5c4ff584aa314e7da97e6d6cb127977b1	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/sec005	cd8a56696d4c7287e9ea178a2dff49fd7b8491ad	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
-claude/session-continuity	6c866223e9156ec19c44fbb2a9ff143f11e5a428	UNRECOVERED-IMPLEMENTATION	RECOVERY-CANDIDATE-PREPARED		D	-	absent_code=4 variant_code=0	NONE
+claude/session-continuity	6c866223e9156ec19c44fbb2a9ff143f11e5a428	UNRECOVERED-IMPLEMENTATION	REJECTED-BY-DIRECTIVE-ARCHIVE-ONLY		D	-	absent_code=4 variant_code=0	NONE
 claude/sp-1-3-shared	01c6190244e34d8a2c7d1fe8736241e1abe539fe	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/sql-drafts	82b5d4a2e7fa70130bd5de28946d2c853b7553e9	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
 claude/sql-drafts2	589242b5094d9a25c5a97ea82b3d617001db1712	COVERED-INT	COVERED-INT		-	HOLD-T2: recent claude/* session branch; release by lead onl		INTEGRATION
@@ -429,9 +429,9 @@ docs/local-sdk-operating-model	2ad02c388430c3cf20888afae9b3b7a4d31d85b8	COVERED	
 docs/local-v3-final-preparation	27b0904fd758ff0e5a8b61d05deaad7655628c62	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=35 variant_of_living_docs=62	NONE
 docs/lw-m13-package	9511093fc55cb3d6b60a2c25143389da6beb8f08	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		D	-	distinct_unpreserved=4 variant_of_living_docs=0	NONE
 docs/lw-m14-package	4b1ddc478190d4a5f257a1b0972b0471435b4ac9	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		D	-	distinct_unpreserved=4 variant_of_living_docs=0	NONE
-docs/lw-m15-package	d9c5af9aba17c6df8a2454283b22e6741591100f	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15	ACTIVE-NAMED	E	-	absent_code=5 variant_code=0	NONE
-docs/lw-master-chain	d7801fc3224925fb058e72809d1fba8077d9ee3d	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		C	-	absent_code=9 variant_code=0	NONE
-docs/lw-master-launch	31e39056be84f7aac443f5f32c2f50b028fee404	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		D	-	absent_code=6 variant_code=0	NONE
+docs/lw-m15-package	d9c5af9aba17c6df8a2454283b22e6741591100f	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE	ACTIVE-NAMED	E	-	absent_code=5 variant_code=0	NONE
+docs/lw-master-chain	d7801fc3224925fb058e72809d1fba8077d9ee3d	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		C	-	absent_code=9 variant_code=0	NONE
+docs/lw-master-launch	31e39056be84f7aac443f5f32c2f50b028fee404	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		D	-	absent_code=6 variant_code=0	NONE
 docs/lw-next-packages	f32361de03cf5001e2e09bd58586dae1f7461326	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=8 variant_of_living_docs=0	NONE
 docs/owner-auth-package	9f972f52596e6bba4e407449db126ea0c6232481	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-PRESERVED		B	-		NONE
 docs/p0-1-evidence	e2f636754b5c23ef40084703d32f9a096d185f27	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
@@ -489,7 +489,7 @@ docs/review-batch-8-9-10	694eca7150039df1a810a9c50d4e4c29a1ccb1a1	EVIDENCE-ONLY-
 docs/review-batch-8-9-integrated	df609bf40dead0a4d667401dc6ab73d558f77250	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-PRESERVED		E	-		NONE
 docs/review-batch-c5-lows	ecf2e0cd96d8493abf9a7f03a2128f1daa53390b	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
 docs/review-batch-d	5c2227e8c0bfcd3b6c8ac8ef3a9b7c0494804818	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
-docs/review-batch-f	a0536b4d68cc0ebdf1b531645d641911b3eb2ee8	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=6 variant_code=5	NONE
+docs/review-batch-f	a0536b4d68cc0ebdf1b531645d641911b3eb2ee8	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=6 variant_code=5	NONE
 docs/review-batch-int-1	a48fbc6b32b338498bfd891945416d86bc01114e	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
 docs/review-batch-int-1d	af9cd52cd974a7a6d6f54e7a3de7c81a10374340	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=2 variant_of_living_docs=0	NONE
 docs/review-batch-int-2	080b3143ec37e802c3dc0a4d28de72e5dcc0c837	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
@@ -557,7 +557,7 @@ docs/review-mig-delta	723b7cbccb762cbd99945dc1fd61271ad73f1f4d	EVIDENCE-ONLY-UNP
 docs/review-mig-integration	08861a72b7331c2953f3bedf6a771c8056b76ed9	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-PRESERVED		E	-		NONE
 docs/review-mig-option-a	7f9ab9bd678e2fbdc2a1613266322c6ce747cd99	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-PRESERVED		E	-		NONE
 docs/review-migrations-0072-0075	1ab36e7d5193954ad698b5827e47396f2dad6c0f	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
-docs/review-multi-agent	d9f539086402997bc6814c30ac74c441a411874f	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15		B	-	absent_code=6 variant_code=1	NONE
+docs/review-multi-agent	d9f539086402997bc6814c30ac74c441a411874f	UNRECOVERED-IMPLEMENTATION	LAUNCHER-CHAIN-RP15-REJECTED-BY-DIRECTIVE		B	-	absent_code=6 variant_code=1	NONE
 docs/review-multi-agent2	077bc5723669ab50f756763f4a21c0c09fe9d55c	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
 docs/review-multi-agent3	aedd283da5cb41148f795cd039b235c019890678	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
 docs/review-multi-agent4	9928a89ecb2b09daa487d174f81c8712d5520b07	EVIDENCE-ONLY-UNPRESERVED-DOCS	EVIDENCE-DISTINCT-AT-RISK		E	-	distinct_unpreserved=1 variant_of_living_docs=0	NONE
