@@ -38,3 +38,10 @@ Hosted CI, `dotnet build` of the whole solution outside the PG entry's own build
 
 ## H-1 correction (Cloud review REQUEST-CHANGES, queue row Q-L2)
 Status: ACTIVE (2026-12-17T02:07:10Z, Local lead). Scope: commit the three test files that were run but never committed (`tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringRunRequeueTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/PgAdvisoryRecurringLeaseTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/RecurringRequeuePgTests.cs`) and re-run them on the committed content. M-1..M-3 are Cloud corrections: not touched by Local.
+Result of the H-1 re-run on the COMMITTED test files (commit 7bb4e33c732b; expected counts written first: q-l2/h1-rerun-expected.txt):
+| Class | Command | Expected | Result |
+|---|---|---|---|
+| RecurringRunRequeueTests (unit) | `flock -o ... dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore --filter FullyQualifiedName~RecurringRunRequeueTests` | 17 | Passed 17, Failed 0, Skipped 0 (q-l2/h1-unit.txt) |
+| PgAdvisoryRecurringLeaseTests | `scripts/test-pg/local-pg-test.sh --class PgAdvisoryRecurringLeaseTests --expect PgAdvisoryRecurringLeaseTests=4` | 4 | LOCAL PG GATE: PASS (strict TRX, 0 skipped, 0 failed) |
+| RecurringRequeuePgTests | `scripts/test-pg/local-pg-test.sh --class RecurringRequeuePgTests --expect RecurringRequeuePgTests=3` | 3 | LOCAL PG GATE: PASS |
+Root cause of H-1: the implementer staged files by explicit path and omitted the three new test files; the earlier STATUS figures were real runs of these same files, which are now committed unchanged. Status: DELIVERED (2026-12-17T02:11:28Z); Cloud keeps M-1..M-3.
