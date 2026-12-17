@@ -13,6 +13,9 @@ public class ReconciliationReportMatchesTests
 
     private sealed class Port : IReconciliationPort
     {
+        public Task<StatementImportRef?> FindImportByFileAsync(Guid c, Guid a, string h, CancellationToken ct) => Task.FromResult<StatementImportRef?>(null);
+        public Task<Guid?> FindOpenSessionIdAsync(Guid c, Guid a, CancellationToken ct) => Task.FromResult<Guid?>(null);
+        public Task<IReadOnlyList<MatchLineInfo>> ListMatchLinesAsync(Guid c, Guid a, Guid s, CancellationToken ct) => Task.FromResult<IReadOnlyList<MatchLineInfo>>([]);
         public ReconciliationSessionView? Session; public List<BankMatchView> Matches = []; public List<(Guid Account, Guid Session)> Listed = [];
         public Task<ReconciliationSessionView?> GetSessionAsync(Guid c, Guid s, CancellationToken ct) => Task.FromResult(Session);
         public Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid c, Guid a, Guid s, CancellationToken ct) { Listed.Add((a, s)); return Task.FromResult<IReadOnlyList<BankMatchView>>(Matches); }

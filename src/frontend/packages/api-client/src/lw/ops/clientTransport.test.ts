@@ -27,6 +27,17 @@ describe("Q-L11 production OpsTransport route guard", () => {
     expect(ops).not.toHaveBeenCalled();
   });
 
+  it("refuses whitespace, a backslash or a hash anywhere in an otherwise allowed path (dedicated guard clause)", async () => {
+    const { ops, src } = source();
+    const t = createOpsTransport(src);
+    const base = `${OPS_ROUTE_PREFIXES[2]}/${G}`;
+    for (const path of [`${base} `, ` ${base}`, `${base}\t`, `${base}\n`, `${base}\u00a0`, `${base}\u2028`, `${OPS_ROUTE_PREFIXES[0]}/a b`, `${base}\\x`, `${base}\\..\\journal`, `${OPS_ROUTE_PREFIXES[1]}\\${G}`, `${base}#x`, `${base}/#/..`, `${base}?a=1#frag`, `${base}?a=b c`, `${base}?a=\\`]) {
+      expect(await code(t.request({ method: "GET", path })), JSON.stringify(path)).toBe("400 path_not_allowed");
+    }
+    await expect(t.request({ method: "GET", path: `${base}?a=1&b=2` })).resolves.toEqual({ ok: true });   // the same path without them still passes
+    expect(ops).toHaveBeenCalledTimes(1);
+  });
+
   it("passes the source's refusal through unchanged and exposes no retry route", async () => {
     const t = createOpsTransport({ ops: async () => { throw new ApiError(501, "recurring_retry_not_available"); } } as unknown as OpsSource);
     expect(await code(t.request({ method: "GET", path: "/api/v1/company/recurring/templates" }))).toBe("501 recurring_retry_not_available");
