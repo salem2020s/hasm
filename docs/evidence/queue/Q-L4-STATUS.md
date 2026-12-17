@@ -11,7 +11,7 @@
 | Shared-file reservations | src/desktop/src-tauri/src/lib.rs is SHARED with Q-L5 (local/q-l5-offline-drafts): Q-L5 adds only one line `mod draft_store;`; every other lib.rs change belongs to Q-L4. capabilities/default.json and src-tauri/src/** other than draft_store.rs: Q-L4 |
 | Duplicate check | claude/win-007 (original WIN-007) is fully merged into the integration head; docs/review-win007 adds only a review record; the integration head still uses non-atomic std::fs::write (lib.rs line 37) and has no command ACL: F2/F3 not implemented anywhere |
 | Start time (UTC) | 2026-12-17T00:10Z (probe); claim published 2026-12-17T00:14:36Z before any code commit |
-| Status | ACTIVE (validation only) |
+| Status | BLOCKED (2026-12-17T00:32:32Z): remaining steps need (a) Q-C9 merged to the integration branch (then validate its F2/F3), (b) owner act Q-L4-2 (cargo fetch + npm ci in src/desktop) for cargo test, tauri build --debug --no-bundle and the launch smoke. Everything runnable now is done (table below). |
 
 ## WIN-007 F2/F3: WITHDRAWN (duplicate of Cloud-owned Q-C9)
 * The lead wrote `origin_store.rs` + a `lib.rs` change in commit f1033f963 (6 standalone rustc tests passed) BEFORE reading the updated queue (integration 60da3d3f2): Q-C9 (Cloud, claimed 2026-12-17T00:00Z, earlier than this claim) is the SOLE WRITER of `lib.rs`, `build.rs`, `capabilities/default.json`, `origin_store.rs`, and F2/F3 already exist on `claude/cloud-ops-1-e`. Per the ownership rules the Local copy is withdrawn by a follow-up commit (no history rewrite); the branch no longer changes any Rust source. Cloud: do NOT take f1033f963's Rust files; use Q-C9's.
