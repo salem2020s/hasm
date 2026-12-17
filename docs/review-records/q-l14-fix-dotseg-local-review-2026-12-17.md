@@ -1,0 +1,14 @@
+# Independent review record: Q-L14 dot-segment guard fix (delta confirmation)
+
+* **Pull request:** none (Local integration candidate `local/q-l14-fix-dotseg`, target `feature/batch-1-2-cloud`)
+* **Head SHA reviewed (full 40 characters):** 3542f0255f00e213e7bd0865603ec18c1634c14b
+* **Reviewer context:** separate Local agent, Claude Opus 5.5, not the author (the author is the Local lead). Prompt summary: delta confirmation of the lead's fix of the Q-L14 review Medium (the OpsTransport guard let `.%2e` and `%2e.` through); check that every encoding that decodes to a dot-segment and every encoded separator is refused without refusing legitimate route ids; rerun the api-client ops tests; mutation-probe. This is a delta confirmation; it adds to, and does not replace, the full-diff review of Q-L14.
+* **Scope read:** full diff `origin/feature/batch-1-2-cloud...3542f0255f00` (2 files: `src/frontend/packages/api-client/src/lw/ops/clientTransport.ts`, `clientTransport.test.ts`); `src/lw/routes.ts` (path-parameter encoding, which route families reach this transport); `git merge-tree --write-tree` against integration head 08e754cc22f8: no conflict, no deletion.
+* **Checks run (commands and results):** in a scratch worktree of the head: `npx vitest run src/lw/ops` (api-client): 4 files, 23 passed. `npx tsc -p .` (api-client): exit 0. Mutation 1: decode step reverted to the old whole-segment regex (`^%2e(%2e)?$`): killed (`/api/v1/company/recurring/.%2e/journal` resolved instead of 400). Mutation 2: the `%2f|%5c` refusal removed: killed (`/recurring/a%5cb` resolved). Both reverted; worktree clean.
+* **Findings:** none at Critical, High or Medium. The fix lower-cases nothing and decodes only `%2e` (case-insensitive) per segment before comparing with `.` and `..`, which is exactly the WHATWG URL dot-segment rule (`.`, `%2e`, `.%2e`, `%2e.`, `%2e%2e`, any case); encoded `/` and `\` are refused anywhere in the path; the query is excluded from both checks (it is split off first). Legitimate ids: every path parameter of the three route families (bank reconciliation, print templates, recurring) is a GUID (`routes.ts`), so no legitimate path contains `%2f`, `%5c` or a dot-only segment; the accept test (`accepts exactly the three operate route families`) still passes. Low L1 (no action): double encoding (`%252e%252e`) is passed through; that is correct (it is not a dot-segment for the URL parser and ASP.NET Core decodes the path once), noted for completeness.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** browser fetch on a real Web or Tauri client (unit tests only); hosted CI; the rest of Q-L14 (covered by its own review).
+* **Verdict:** approve
+
+## Design fidelity
+No UI effect: a transport guard in the api-client package with no visible screen, string or layout change.
