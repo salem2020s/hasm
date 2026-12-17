@@ -34,3 +34,9 @@ Source blobs from `claude/lw-m12-installer` 2521a5fe9: InstallExecutor.cs efd9a0
 
 ## NOT RUN / NOT VERIFIED
 OS implementations of the transaction ports on Windows (ACL apply/read-back, service control with Start/Current/IsRunning, handle-based file operations, journal fsync); CT-3 admin commands; PlanExecution* PostgreSQL classes other than the two above; hosted CI.
+
+## Independent review fixes (Local review 2026-12-17, REQUEST CHANGES 0C/0H/1M)
+- M1 fixed: the listed-paths step adds the configurator's `CreatedPath` to the rollback list ONLY when `cfg.Ok`; on failure a reported path (unknown ownership) is never removed and is named as the problem `settings_path_not_removed:<path>`. Test `InstallTransactionReviewFixTests.A_foreign_settings_file_...` FAILS without the fix (verified by stashing the source) and passes with it.
+- L2 fixed: an empty set id is refused (`set_id_invalid`) for every operation (3 theory cases; Upgrade and Repair failed before the fix).
+- L3 fixed: the `running` variable in Preflight is renamed `registered`.
+- Linux filter `Installer|InstallTransaction`: 554 passed, 2 skipped, 0 failed (LOCAL EVIDENCE).
