@@ -12,6 +12,8 @@ internal sealed class FakeWinFs : IWinFs
     public readonly Dictionary<string, WinStatus> OpenError = new(StringComparer.OrdinalIgnoreCase);
     public Action<string, WinOpenMode>? BeforeOpen;
     public bool FailWrite, FailFlush, FailMarkDelete, NullFinalPath;
+    /// <summary>Final path a handle of that node reports instead of its own key: a location that differs WITHOUT a reparse flag (e.g. a mount point or a rename seen by the OS).</summary>
+    public readonly Dictionary<string, string> FinalPathOverride = new(StringComparer.OrdinalIgnoreCase);
     public int OpenHandles, TotalOpens;
     public readonly List<string> Deleted = [];
 
@@ -61,7 +63,7 @@ internal sealed class FakeWinFs : IWinFs
         private bool _disposed;
         private Node N => fs.Nodes[key];
         public WinHandleFacts? Facts() => !fs.Nodes.TryGetValue(key, out var n) ? null : n.Kind switch { NodeKind.File => new(false, false), NodeKind.Dir => new(true, false), _ => new(n.IsDirLink, true) };
-        public string? FinalPath() => fs.NullFinalPath ? null : @"\\?\" + key;
+        public string? FinalPath() => fs.NullFinalPath ? null : fs.FinalPathOverride.TryGetValue(key, out var o) ? @"\\?\" + o : @"\\?\" + key;
         public long? Length() => N.Content.Length;
         public WinStatus Write(byte[] bytes) { if (fs.FailWrite) return WinStatus.Other; N.Content = [.. bytes]; return WinStatus.Ok; }
         public WinStatus Flush() => fs.FailFlush ? WinStatus.Other : WinStatus.Ok;
@@ -85,7 +87,11 @@ internal sealed class FakeWinServices : IWinServices
     public WinServiceOutcome DeleteResult = new(WinServiceState.Other, 0);
     public int QueryCalls, StopCalls, DeleteCalls;
     public WinServiceOutcome Query(string name) { var r = QuerySequence[Math.Min(QueryCalls, QuerySequence.Length - 1)]; QueryCalls++; return r; }
-    public WinServiceOutcome RequestStop(string name) { StopCalls++; return StopResult; }
+    /// <summary>When set, the n-th stop request answers the n-th entry (the last one repeats); otherwise every request answers <see cref="StopResult"/>.</summary>
+    public WinServiceOutcome[]? StopSequence;
+    /// <summary>Number of state queries made before each stop request (which poll sent it).</summary>
+    public readonly List<int> StopAtQuery = [];
+    public WinServiceOutcome RequestStop(string name) { StopAtQuery.Add(QueryCalls); var r = StopSequence is { Length: > 0 } q ? q[Math.Min(StopCalls, q.Length - 1)] : StopResult; StopCalls++; return r; }
     public WinServiceOutcome Delete(string name) { DeleteCalls++; return DeleteResult; }
 }
 

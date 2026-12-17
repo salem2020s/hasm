@@ -15,7 +15,7 @@
 - src/backend/Hasm.Infrastructure/Installer has no Windows folder and no OS adapter (AclAllowList, AclPlan, ExistingFolderGate, InstallLayout, InstallSettingsBuilder, LayoutCheck, PostgresPreflight, PreservationRules, PreservedSet, SettingsContentGuard, UninstallPlanner, WindowsPathRules). Q-C9 (C22/C25) integrated code provides planners and ports only, not equivalent adapters.
 - Conclusion: no equivalent exists; implement.
 
-## Delivered (7 new files, no existing file edited)
+## Delivered (9 new code files (5 source, 4 test; corrected per review L6), no existing file edited)
 - src/backend/Hasm.Infrastructure/Installer/Windows/: WinFileSeam.cs (IWinFs/IWinFileHandle seam, path helpers), Win32Fs.cs (kernel32 P/Invoke, no new package), WinServiceSeam.cs (IWinServices, Win32Services advapi32), WindowsInstallConfigFiles.cs (IInstallConfigFiles + shared delete-by-handle), WindowsUninstallOps.cs (IUninstallOps).
 - tests/unit/Hasm.Infrastructure.Tests/Installer/Windows/: FakeWinFs.cs, WindowsInstallConfigFilesTests.cs, WindowsUninstallOpsTests.cs, WindowsInstallAdaptersWindowsTests.cs (WindowsOnlyFact: skipped with a reason off Windows).
 - Execution stays disabled: nothing registered in DI or Admin, no existing Installer file, UninstallExecutor, PlanExecutionDisabledTests or signing touched. No refusal codes invented: failures are IOException / UnauthorizedAccess / InvalidOperation (mapped by the existing runner) or the ports' own InstallPartialCreateException / AlreadyExisted.
@@ -36,3 +36,13 @@
 - Delete: kind, location and delete all on one handle; no path re-resolution between them.
 - Handle leaks: every open is in using; every test asserts zero open handles.
 - Recorded limits (not defects): a subst or mapped drive or 8.3 alias makes the resolved path differ and is refused (fail closed); a read-only attribute makes the delete fail (reported as IOException); StopService does not re-query after its very last stop request (times out one poll early).
+
+## Review Lows follow-up (review q-l8-installer-os-slice-review-2026-12-17)
+Status: ACTIVE (2026-12-17T09:18:01Z, Local lead; integration merged in at 8778874d3505). Scope: L1 (fake-seam tests for the redundant ancestor/link checks), L2 (Exists PathNotFound test), L3 (StopService: wait while StartPending, send the stop control once), L6 (file-count correction). L4 (POSIX delete disposition) and L5 (explicit DACL, partial-file recovery) are design changes recorded for Windows validation, not changed here. Files: `src/backend/Hasm.Infrastructure/Installer/Windows/**`, its tests, this STATUS.
+Result (2026-12-17T09:45:49Z): Status DELIVERED (Lows follow-up; head: the commit carrying this line).
+- L3 fixed (`WindowsUninstallOps.StopService`): StartPending is waited for within the bounded polls, and no stop control is sent while the service is starting. The stop control is sent once; ERROR_SERVICE_CANNOT_ACCEPT_CTRL (1061) is treated as "not yet" and repeated on a later poll; any other refusal, and the timeout, fail closed. New constant `ErrorServiceCannotAcceptCtrl = 1061`.
+- L1 tests: an ancestor resolved elsewhere without a reparse flag (probe, M3); a leaf resolved elsewhere with every ancestor in place (probe, M4); in CreateNew, an ancestor resolved elsewhere, a junction or a file is refused before any CreateNew open (M5, M9; asserts zero create attempts and nothing at the target). L2 test: Exists with a missing parent returns false (M7). Fake seam additions: `FinalPathOverride`, `StopSequence`, `StopAtQuery`.
+- L6: file count corrected above.
+- L4 (classic delete disposition: a file held with FILE_SHARE_DELETE stays delete-pending) and L5 (no explicit security descriptor; a crash between create and write leaves a partial file reported as `settings_exists`): NOT changed. Both fail closed today. A change needs a design decision plus native Windows validation (FileDispositionInfoEx POSIX semantics; an explicit DACL once the `config\` ACL slice exists). Recorded as Cloud request rows.
+- Tests (executed): Linux `Installer.Windows` 56 passed, 2 skipped (Windows-guarded). Real Windows (owner host, `dotnet.exe` 10.0.405, `git archive HEAD` copy in %TEMP%, offline restore from the local NuGet cache): 58/58 passed, 0 skipped. Mutation: 6 mutants (M3, M4, M5, M7, L3 StartPending wait, L3 stop-once), each fails exactly 1 test.
+- Evidence privacy: local user paths in `docs/evidence/queue/**` on this branch replaced with placeholders (as on Q-L4).
