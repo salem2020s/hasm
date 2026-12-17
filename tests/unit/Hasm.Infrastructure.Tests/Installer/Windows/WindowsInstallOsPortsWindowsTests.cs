@@ -65,6 +65,33 @@ public sealed class WindowsInstallOsPortsWindowsTests
     }
 
     [WindowsOnlyFact]
+    public void Overwrite_on_real_ntfs_is_an_atomic_replace_that_leaves_no_temporary_file_and_never_replaces_a_directory()
+    {
+        var root = NewTemp();
+        try
+        {
+            var sut = new WindowsInstallFileSystem(new Win32Fs());
+            var f = Path.Combine(root, "p.dll"); File.WriteAllBytes(f, new byte[100_000]);
+            Assert.True(sut.OverwriteFile(f, [1, 2, 3])); Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(f));
+            var big = Enumerable.Range(0, 200_000).Select(i => (byte)i).ToArray();
+            Assert.True(sut.OverwriteFile(f, big)); Assert.Equal(big, File.ReadAllBytes(f));
+            Assert.Equal([f], Directory.GetFileSystemEntries(root));                                       // no .hasm-new-* left
+            // a reader holding the old file open with delete sharing keeps its old view; a reader without delete sharing makes the replace fail and nothing changes
+            using (var blocker = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.False(sut.OverwriteFile(f, [9])); Assert.Equal(big.Length, blocker.Length);
+            }
+            Assert.Equal(big, File.ReadAllBytes(f)); Assert.Equal([f], Directory.GetFileSystemEntries(root));
+            var d = Path.Combine(root, "dir"); Directory.CreateDirectory(d);
+            Assert.False(sut.OverwriteFile(d, [1])); Assert.True(Directory.Exists(d)); Assert.Equal(2, Directory.GetFileSystemEntries(root).Length);
+            Assert.False(sut.OverwriteFile(Path.Combine(root, "absent"), [1])); Assert.Equal(2, Directory.GetFileSystemEntries(root).Length);
+            var t = Path.Combine(root, "t"); Directory.CreateDirectory(t); File.WriteAllText(Path.Combine(t, "keep"), "keep"); var lk = Path.Combine(root, "lk"); Junction(lk, t);
+            Assert.False(sut.OverwriteFile(Path.Combine(lk, "keep"), [1])); Assert.Equal("keep", File.ReadAllText(Path.Combine(t, "keep")));
+        }
+        finally { Cleanup(root); }
+    }
+
+    [WindowsOnlyFact]
     public void Acl_port_on_real_ntfs_applies_a_protected_dacl_for_the_current_user_and_reads_it_back()
     {
         var root = NewTemp();

@@ -14,6 +14,9 @@ internal sealed class FakeWinFs : IWinFs
     public bool FailWrite, FailFlush, FailMarkDelete, NullFinalPath, FailWriteAt, FailSetLength, FailList, FailReadSecurity, FailWriteSecurity;
     public Action<string>? AfterCreateDirectory;
     public int Flushes;
+    public bool FailRename;
+    public Action<string>? BeforeRename;
+    public readonly List<(string From, string To)> Renames = [];
     /// <summary>Final path a handle of that node reports instead of its own key: a location that differs WITHOUT a reparse flag (e.g. a mount point or a rename seen by the OS).</summary>
     public readonly Dictionary<string, string> FinalPathOverride = new(StringComparer.OrdinalIgnoreCase);
     public int OpenHandles, TotalOpens;
@@ -27,7 +30,7 @@ internal sealed class FakeWinFs : IWinFs
     public string Text(string path) => System.Text.Encoding.UTF8.GetString(Nodes[path].Content);
 
     /// <summary>Resolves a path the way the OS does: links met before the last segment are followed. Returns the node key (= final location) or a failure.</summary>
-    private (WinStatus Status, string Key) Resolve(string path)
+    internal (WinStatus Status, string Key) Resolve(string path)
     {
         var segs = path[3..].Split('\\');
         var prefix = path[..2];
@@ -108,6 +111,20 @@ internal sealed class FakeWinFs : IWinFs
             N.Sd = WinAclCodec.BuildDescriptor(ownerSid, dacl, daclProtected: true); return WinStatus.Ok;
         }
         public byte[]? ReadAll(int maxBytes) => N.Content.Length > maxBytes ? null : [.. N.Content];
+        public WinStatus RenameReplace(string normalizedTarget)
+        {
+            fs.BeforeRename?.Invoke(normalizedTarget);
+            if (fs.FailRename) return WinStatus.AccessDenied;
+            var (rs, to) = fs.Resolve(normalizedTarget);
+            if (rs != WinStatus.Ok) return rs;
+            if (!fs.Nodes.TryGetValue(to, out var existing)) { fs.Nodes[to] = N; }
+            else if (existing.Kind == NodeKind.Dir) return WinStatus.AccessDenied;
+            else fs.Nodes[to] = N;                                  // a file or a link NAME is replaced; a link's target is never touched
+            if (!string.Equals(to, key, StringComparison.OrdinalIgnoreCase)) fs.Nodes.Remove(key);
+            fs.Renames.Add((key, to));
+            return WinStatus.Ok;
+        }
+
         public WinStatus MarkDelete()
         {
             if (fs.FailMarkDelete) return WinStatus.AccessDenied;

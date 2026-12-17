@@ -150,6 +150,19 @@ public sealed class Win32Fs : IWinFs
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
         }
 
+        public WinStatus RenameReplace(string normalizedTarget)
+        {
+            // FILE_RENAME_INFO: BOOLEAN ReplaceIfExists (padded to the pointer size), HANDLE RootDirectory, DWORD FileNameLength, WCHAR FileName[]; the name is the full NT-style path (\\?\ prefix is kept as given by WinPaths).
+            var name = normalizedTarget; var nameBytes = System.Text.Encoding.Unicode.GetBytes(name);
+            var offset = IntPtr.Size == 8 ? 20 : 12;                                // offset of FileName: 8 (flag+pad) + 8 (root) + 4 (length) on x64
+            var buf = new byte[offset + nameBytes.Length + 2];
+            buf[0] = 1;
+            BitConverter.GetBytes(nameBytes.Length).CopyTo(buf, IntPtr.Size == 8 ? 16 : 8);
+            nameBytes.CopyTo(buf, offset);
+            if (Native.SetFileInformationByHandle(h, 3 /* FileRenameInfo */, ref buf[0], (uint)buf.Length)) return WinStatus.Ok;
+            return Map(Marshal.GetLastWin32Error());
+        }
+
         public WinStatus MarkDelete()
         {
             byte one = 1;       // FILE_DISPOSITION_INFO { BOOLEAN DeleteFile }
