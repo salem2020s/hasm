@@ -2,7 +2,7 @@
 
 Status: UNAUTHORIZED. Nothing here may be run until the owner decides; agents never run these commands. Mode `hyg5` against the extra bundle: the heads are NOT reachable from main or integration, so this bundle (and the full bundle) holds the only copy after deletion.
 
-Evidence: `DRYRUN-EXTRA-231.tsv` (live head equals listed head for all 231, bundle membership, open PR, worktree, branch-NAME and SHA quote check including the `origin/<branch>` form, quiet hours). Backup `hasm-extra-20261217T1327Z.bundle`, sha256 `c8d0f015eaf5023a1c9bf5e05adce8a1dc5239802789b6b713b3794efa89c9bc`. Evidence documents of E10-E12 and F01/F02 are archived under `docs/evidence/archive/<branch>/`.
+Evidence: `DRYRUN-EXTRA-231.tsv` (live head equals listed head for all 231, bundle membership, open PR, worktree, branch-NAME and SHA quote check including the `origin/<branch>` form, names followed by punctuation, and 8-hex SHA prefixes, quiet hours). Backup `hasm-extra-20261217T1327Z.bundle`, sha256 `c8d0f015eaf5023a1c9bf5e05adce8a1dc5239802789b6b713b3794efa89c9bc`. Evidence documents of E10-E12 and F01/F02 are archived under `docs/evidence/archive/<branch>/`.
 Rule (same as the held rows): named or quoted in an authority-type document (owner, authorization, migration, decision, status, coordination, licensing, review records): KEEP, for example `claude/mig-0076-0082-final`, which holds the owner-approved migration package commit named in the m2 authorization package; quoted only elsewhere: OWNER-CONFIRM; younger than 48 quiet hours: DEFER-48H (eligibility time per row in the TSV); only the remainder is READY and has a command.
 
 | Group | Rows | READY | KEEP | OWNER-CONFIRM | DEFER-48H |
@@ -13,10 +13,10 @@ Rule (same as the held rows): named or quoted in an authority-type document (own
 | E01 | 14 | 0 | 12 | 2 | 0 |
 | E10 | 39 | 22 | 15 | 1 | 1 |
 | E11 | 39 | 30 | 7 | 2 | 0 |
-| E12 | 37 | 29 | 7 | 1 | 0 |
-| F01 | 44 | 23 | 18 | 1 | 2 |
+| E12 | 37 | 28 | 8 | 1 | 0 |
+| F01 | 44 | 22 | 18 | 2 | 2 |
 | F02 | 43 | 28 | 14 | 1 | 0 |
-| Total | 231 | 132 | 88 | 8 | 3 |
+| Total | 231 | 130 | 89 | 9 | 3 |
 
 ## What the owner replaces (nothing else may be edited)
 * `<backups>`: the folder that holds the bundle file `hasm-extra-20261217T1327Z.bundle`. The file name and the pinned sha256 below are already correct for this package.
@@ -157,8 +157,6 @@ retire docs/review-v19-v21 89b4e076065c84636a6633a16add0033733ba96c hyg5
 retire docs/review-v20-fix3 7666475fe97ab91b3373d61a7d89768c442a914d hyg5
 retire docs/review-wave3-2 f7522f8f14c24f392b5902b064ac4109bef95106 hyg5
 retire docs/review-wave3-design e0914ba62ed0dde2f804d123ce8bd2c2211a5edd hyg5
-retire validation/merge-gate-green 56592af49b7cb589efc6d07baa92f207a17d4b14 hyg5
-retire claude/lw-m13-continuation fd72c957fb4297b54f4a88a5c52cd7996bbd2606 hyg5
 retire docs/3.13-readiness b93e619e26b53f0c2c34b253093255a69b63c3ac hyg5
 retire docs/3.18-readiness 24817689c632b4be89441c21c1b20f8d3a62a0ac hyg5
 retire docs/batch-baseline 9a3d5cb8258be964ee24521b489c646a9b8fdc61 hyg5
@@ -177,12 +175,12 @@ retire docs/review-broker-b3 ba6137e90791f7c0683604111c29e9715c7647ff hyg5
 retire docs/review-broker-b4 cdc74c0399c2e724c70ad3c87f05a901dbcf2fff hyg5
 retire docs/review-c1b fa4af58ea8c08bfa5e6c393a908b58edcff12f4f hyg5
 retire docs/review-c1b-r2 2448e43eeafcb66e43a49efa239f23339470b935 hyg5
-```
-
-## Group X3 (32 rows; mode hyg5)
-```bash
 retire docs/review-c1b-r3 4bb7bec5cba100dbbd55226c4d4cd1f5e85b998b hyg5
 retire docs/review-c5 ad1c97b341590fea209ff8587fba03588e4f7a33 hyg5
+```
+
+## Group X3 (30 rows; mode hyg5)
+```bash
 retire docs/review-codex-file-import-fixture 56bec7a4d7b65ff025b3e1ad925996f47cfeeb75 hyg5
 retire docs/review-console-reliability edf3f9dac6ab566640dbf33774b8fab8c43b52e6 hyg5
 retire docs/review-ct2-lows a46696b4bdcf624f135b087c6cdec0fe148105e8 hyg5

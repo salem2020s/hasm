@@ -2,7 +2,7 @@
 
 Status: NOT AUTHORIZED until the owner decides. Mode `int` (every head is an ancestor of the integration head).
 
-Evidence: `HELD-RECHECK.tsv` (266 rows, re-checked with the branch-NAME quote check, including names written as `origin/<branch>`). Verdicts: RELEASE-AFTER-BACKUP 68; the others stay KEEP / OWNER-CONFIRM / DEFER-48H (exact eligibility time per row). Rule: named or quoted in an authority-type document (owner, authorization, migration, decision, status, coordination, licensing, review records): KEEP; quoted elsewhere: OWNER-CONFIRM; younger than 48 quiet hours: DEFER-48H. `claude/stage-persistence-review` and `claude/stage-persistence-delta-review` are KEEP (named in the 0085 migration review records). Backup: `hasm-integration-20261217T1839Z.bundle`, sha256 `558f8f22d1d0a820c83cfae7b19c601e974eb6fecf451b27c21d93308df3bc6c`.
+Evidence: `HELD-RECHECK.tsv` (266 rows, re-checked with the branch-NAME quote check including names written as `origin/<branch>` and followed by punctuation, and with 8-hex SHA prefixes). Verdicts: RELEASE-AFTER-BACKUP 69; the others stay KEEP / OWNER-CONFIRM / DEFER-48H (exact eligibility time per row). Rule: named or quoted in an authority-type document (owner, authorization, migration, decision, status, coordination, licensing, review records): KEEP; quoted elsewhere: OWNER-CONFIRM; younger than 48 quiet hours: DEFER-48H. `claude/stage-persistence-review` and `claude/stage-persistence-delta-review` are KEEP (named in the 0085 migration review records). Backup: `hasm-integration-20261217T1839Z.bundle`, sha256 `558f8f22d1d0a820c83cfae7b19c601e974eb6fecf451b27c21d93308df3bc6c`.
 
 ## What the owner replaces (nothing else may be edited)
 * `<backups>`: the folder that holds the bundle file `hasm-integration-20261217T1839Z.bundle`. The file name and the pinned sha256 below are already correct for this package.
@@ -80,6 +80,7 @@ retire claude/fx-reconcile-review 8873e10f83ae627772b12c24974a9cd16e3f71d3 int
 retire claude/lb-corrections-delta-review 64ed6b25dc7b0e8a850776762fcc9316079e50de int
 retire claude/lb-launch-package-review f3108564cf11a2e10504a37bca87afe6f0ac1dc7 int
 retire claude/lb1-corrections-delta-review 77abd616ed7391ffed54635d0d47b6657084e6d3 int
+retire claude/lb1-corrections-delta2-review 1d3ce534e365f5c1e5340f5b36c455284bbcd805 int
 retire claude/lb2-cloud-requests-review 01001f86a7eb4f9825820aa75e0fa6232cbd646c int
 retire claude/lb3-delivery-review e240bd9ad78328d66036c82200a550ebd342583d int
 retire claude/lead-docs-cu b9a90c0bef8396aa45df5a458cb43495d3a6f05b int
@@ -106,11 +107,11 @@ retire claude/owner-pkg-r3 3d49e03fccc3a410e84f0e625f36ce39f6c72ec5 int
 retire claude/owner-pkg-r4 8caafcc21f015c7f2ef02e12a9d4c97b52afb0c1 int
 retire claude/progress-bookkeeping-1530 be12b0343f81b69717f5f7386da4f66554b9d6ad int
 retire claude/qa008 3e5a1aaa307cfe79771fe955e8e3d84b0933b744 int
-retire claude/resv-resolution-delta 5969e94854af4fd0e6bcc50f000e383bfc761f5a int
 ```
 
-## Group H2 (18 rows; mode int)
+## Group H2 (19 rows; mode int)
 ```bash
+retire claude/resv-resolution-delta 5969e94854af4fd0e6bcc50f000e383bfc761f5a int
 retire claude/resv-resolution-review 3049e47fbfb518bb200fb987fa96ae1b2819d896 int
 retire claude/resv-sqlstore-review 2e805cbc7cd23fda2569ac1cccae56108b872621 int
 retire claude/retention-0086-delta-review 8d9ca258abefe744494135b1953c8029f2c9916f int

@@ -14,3 +14,6 @@ Integration 0b5307b372aa merged in. N2 (37 rows) re-analysed after the 36 worktr
 
 ## Checkpoint 3 (review H1/M1/M2/L1-L4 fixes)
 Package 1 name quote check (`h4/PACKAGE1-NAME-QUOTE-CHECK.tsv`, `PACKAGE1-QUOTE-EXCLUSION-PROPOSAL.md`: 36 hyg5 rows proposed for exclusion; package 1 itself unchanged). Name check now matches `origin/<branch>`. Extra set: 132 READY, 88 KEEP, 8 OWNER-CONFIRM, 3 DEFER-48H. Held: stage-persistence rows KEEP. N1 17, N2 35 (q-l34, q-l36 deferred). Every package self-contained. NOT RUN: any deletion. NOT VERIFIED: hosted CI.
+
+## Checkpoint 4 (delta review D-H1, H1)
+Name matcher ends a name at `.`, `,`, `;`, `:`, `)` or a quote; SHA match uses 8-hex prefixes; re-run on all packages. Package 1: 37 hyg5 rows to exclude (`docs/review-pr678` added), 345 remain, exact lines in `h4/PACKAGE1-QUOTE-EXCLUSION-PROPOSAL.md`. Extra: 130 READY, 89 KEEP, 9 OWNER-CONFIRM, 3 DEFER-48H. Held RELEASE 69. N1/N2 unchanged (17 / 35). NOT RUN: any deletion. NOT VERIFIED: hosted CI.
