@@ -35,6 +35,15 @@ function datePart(p: Record<string, string>, dateFormat: string): string {
     : `${p.year}-${p.month}-${p.day}`;
 }
 
+/**
+ * The company business date today (`yyyy-MM-dd`) in the company time zone (A7-M1, D-278; the same definition as the server's `FiscalCalendarService.TodayAsync`).
+ * A null or unknown zone gives the UTC date (the same fallback as every other date helper here). `now` is injectable for tests.
+ */
+export function companyToday(timeZone: string | null, now: Date = new Date()): string {
+  const p = zonedParts(now, timeZone);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
 /** Date and time (24h) in the company time zone using the company date format. */
 export function formatDateTime(iso: string, f: DisplayFormat): string {
   const d = new Date(iso);

@@ -196,7 +196,6 @@ describe("guard: private number formatting is flagged", () => {
     "./numberInput.ts": [1, "input parsing (toFixed precision check), stays"],
     "./pages/Security.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/MfaPolicy.tsx": [1, "date toLocaleString (date policy)"],
-    "./pages/ExchangeRates.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/Stocktakes.tsx": [1, "input parsing (parseCount toFixed precision check), stays"],
   };
   const found = Object.entries(sources).map(([file, text]) => [file, count(text, PRIVATE), count(text, LEGACY)] as const);

@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
+import { invalidateDisplayFormat } from "./useDisplayFormat";
 import { ALL_PERMISSIONS, apiError, chooseOption, renderApp, signedIn } from "./test-utils";
 
 const A = (k: string) => catalog.ar[k]!;
@@ -124,6 +125,44 @@ describe("exchange rates screen", () => {
     await go("#/company/exchange-rates");
     await screen.findByTestId("fx-table");
     expect(screen.queryByTestId("fx-form")).not.toBeInTheDocument();
+  });
+
+  describe("A7-M1: default Effective from is the company business date (D-278)", () => {
+    const settings = (timeZone: string | null) => vi.fn().mockResolvedValue({
+      settings: { defaultLanguage: "ar", dateFormat: "yyyy-MM-dd", numeralSystem: "latin", timeZone }, revision: 1, exists: true, setupComplete: true, updatedAtUtc: null,
+      options: { languages: ["ar", "en"], dateFormats: ["yyyy-MM-dd"], numeralSystems: ["latin"] },
+    });
+    const withClock = async (tz: string | null, expected: string) => {
+      invalidateDisplayFormat();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-17T22:30:00Z"));          // 01:30 on 2026-12-18 in UTC+3
+      try {
+        render(overview(), vi.fn().mockResolvedValue({ id: 8 }), { getSettings: settings(tz) });
+        await go("#/company/exchange-rates");
+        const input = (await screen.findByLabelText(lbl("fx.valid_from"))) as HTMLInputElement;
+        await waitFor(() => expect(input.value).toBe(expected));
+      } finally { vi.useRealTimers(); }
+    };
+    it("uses the company zone date between 00:00 and 03:00 local (UTC+3)", async () => { await withClock("Asia/Damascus", "2026-12-18"); });
+    it("uses the UTC date while the zone is unset", async () => { await withClock(null, "2026-12-17"); });
+    it("keeps a date the user typed when the zone arrives later", async () => {
+      invalidateDisplayFormat();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-17T22:30:00Z"));
+      try {
+        let release: (v: unknown) => void = () => {};
+        const slow = vi.fn().mockReturnValue(new Promise((r) => { release = r; }));
+        render(overview(), vi.fn().mockResolvedValue({ id: 8 }), { getSettings: slow });
+        await go("#/company/exchange-rates");
+        const input = (await screen.findByLabelText(lbl("fx.valid_from"))) as HTMLInputElement;
+        expect(input.value).toBe("2026-12-17");
+        fireEvent.change(input, { target: { value: "2026-12-10" } });
+        release({ settings: { defaultLanguage: "ar", dateFormat: "yyyy-MM-dd", numeralSystem: "latin", timeZone: "Asia/Damascus" }, revision: 1, exists: true, setupComplete: true, updatedAtUtc: null, options: { languages: ["ar", "en"], dateFormats: ["yyyy-MM-dd"], numeralSystems: ["latin"] } });
+        await waitFor(() => expect(slow).toHaveBeenCalled());
+        await new Promise((r) => setTimeout(r, 20));
+        expect(input.value).toBe("2026-12-10");
+      } finally { vi.useRealTimers(); }
+    });
   });
 
   it("reports an empty currency list", async () => {
