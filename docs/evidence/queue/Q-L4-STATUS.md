@@ -32,3 +32,15 @@
 
 ## Q-L4 follow-up claim (2026-12-17T00:54:24Z, Local lead)
 Status: ACTIVE. Trigger: Q-C9 INTEGRATED @ a20b32979, src-tauri reservation released (queue 7c2809b3e). Scope: validate the integrated WIN-007 F2/F3 code (evidence only, no Rust edits). Start: merge of origin/feature/batch-1-2-cloud @ a1776a3f4567.
+
+### Validation of the integrated Q-C9 WIN-007 F2/F3 (branch merged with the integration head a1776a3f4567; no Rust source edited by Q-L4)
+| Check | Command | Result |
+|---|---|---|
+| F3 `origin_store.rs` (std only) | copy to %TEMP%\hasm-q4-c9; `rustc.exe --edition 2021 --test origin_store.rs`; run (Windows 11, rustc 1.100.1, MSVC 14.44) | 6 passed, 0 failed (create/replace without temp leftover, failed write keeps previous content, stale temp file neither blocks nor is touched, name-collision retry keeps the foreign file, unique suffixes, no-parent refusal) |
+| `backend_origin.rs` (fail-safe validation) | same | 3 passed, 0 failed |
+| F3 wiring | read `lib.rs` line 38 | `set_backend_origin` calls `origin_store::write_atomic` (replaces `std::fs::write`) |
+| F2 | read `build.rs`, `capabilities/default.json` | app manifest lists exactly the two commands; `default` capability (windows: `main` only) grants `allow-get-backend-origin`, `allow-set-backend-origin`; `connect-src`/CSP untouched (tauri.conf.json not in the diff) |
+| Code review (lead) | F3 write path | sync_all before rename; temp created with create_new (no clobbering); only own temp removed on error; directory fsync on unix only (Windows has no directory fsync: rename durability there relies on NTFS metadata journaling; acceptable, noted) |
+| F2 effective at runtime / generated permission identifiers | needs a crate build | NOT VERIFIED (no cargo registry; Q-L4-2) |
+
+Status: BLOCKED (2026-12-17T00:55:17Z): cargo test, `tauri build --debug --no-bundle` and the launch smoke still need owner act Q-L4-2 (`cargo fetch` in src\desktop\src-tauri and `npm ci` in src\desktop on Windows). Everything runnable is done.
