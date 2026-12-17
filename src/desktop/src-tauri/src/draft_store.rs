@@ -13,6 +13,10 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// A temp file younger than this may belong to a put in progress and is never removed.
+const STALE_TMP_AGE: Duration = Duration::from_secs(600);
 
 /// The identity a store is scoped to. All parts must be non-empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,9 +122,13 @@ impl<S: Sealer> DraftStore<S> {
         };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            // leftover temp file of a crashed put: never a valid record, remove it (best effort)
+            // leftover temp file of a crashed put: never a valid record. Only temps older than STALE_TMP_AGE are removed, so the
+            // live temp of a concurrent put (which also calls list for its case check) is never deleted (best effort)
             if name.ends_with(".tmp") {
-                let _ = fs::remove_file(entry.path());
+                let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|age| age >= STALE_TMP_AGE).unwrap_or(false);
+                if old {
+                    let _ = fs::remove_file(entry.path());
+                }
                 continue;
             }
             if let Some(id) = name.strip_suffix(".draft") {
@@ -359,14 +367,21 @@ mod tests {
     }
 
     #[test]
-    fn stale_tmp_files_are_cleaned_by_list() {
+    fn only_stale_tmp_files_are_cleaned_by_list() {
         let s = store("tmp", b"k1");
         let a = scope("u1");
         s.put(&a, "d1", b"x").unwrap();
         let stale = s.root().join(a.dir_name()).join("d9.tmp");
         fs::write(&stale, b"partial").unwrap();
+        let f = fs::OpenOptions::new().write(true).open(&stale).unwrap();
+        f.set_modified(std::time::SystemTime::now() - Duration::from_secs(3600)).unwrap();
+        drop(f);
+        // a fresh temp (a put in progress) must survive the same list call
+        let fresh = s.root().join(a.dir_name()).join("d8.tmp");
+        fs::write(&fresh, b"in progress").unwrap();
         assert_eq!(s.list(&a).unwrap(), vec!["d1"]);
         assert!(!stale.exists());
+        assert!(fresh.exists(), "a live temp of a concurrent put must not be deleted");
         let _ = fs::remove_dir_all(s.root());
     }
 }
