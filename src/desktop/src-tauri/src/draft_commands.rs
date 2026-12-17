@@ -183,13 +183,13 @@ mod tests {
     #[test]
     fn unavailable_store_fails_closed_for_every_command() {
         let st: DraftState<TestSealer> = DraftState::new(Err("no sealer"));
-        let u = Err("unavailable".to_string());
-        assert_eq!(op_put(&st, sc("u1"), "d1", b"x", None), u);
-        assert_eq!(op_get(&st, sc("u1"), "d1"), u);
-        assert_eq!(op_list(&st, sc("u1")), u);
-        assert_eq!(op_delete(&st, sc("u1"), "d1"), u);
-        assert_eq!(op_wipe(&st, sc("u1")), u);
-        assert_eq!(op_wipe_others(&st, sc("u1")), u);
+        let u = "unavailable".to_string();
+        assert_eq!(op_put(&st, sc("u1"), "d1", b"x", None), Err(u.clone()));
+        assert_eq!(op_get(&st, sc("u1"), "d1"), Err(u.clone()));
+        assert_eq!(op_list(&st, sc("u1")), Err(u.clone()));
+        assert_eq!(op_delete(&st, sc("u1"), "d1"), Err(u.clone()));
+        assert_eq!(op_wipe(&st, sc("u1")), Err(u.clone()));
+        assert_eq!(op_wipe_others(&st, sc("u1")), Err(u));
     }
 
     #[test]

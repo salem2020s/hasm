@@ -188,6 +188,7 @@ impl<S: Sealer> DraftStore<S> {
     }
 
     /// Configures the retention of `done` drafts (`None`: never purge).
+    #[allow(dead_code)]
     pub fn with_done_retention(mut self, retention: Option<Duration>) -> Self {
         self.done_retention = retention;
         self
@@ -212,6 +213,7 @@ impl<S: Sealer> DraftStore<S> {
     }
 
     /// Atomic write of a draft that is not `done` (see [`DraftStore::put_with_state`]).
+    #[allow(dead_code)]
     pub fn put(&self, scope: &Scope, id: &str, data: &[u8]) -> Result<(), DraftError> {
         self.put_with_state(scope, id, data, false)
     }
