@@ -10,7 +10,7 @@
 | Functional scope | Verdicts for open RP items of HYG5-RECOVERY-PLAN/HYG7 (HYG8-RECOVERY-VERDICTS.md), register delta (HYG8-REGISTER-DELTA.tsv), recovery branches local/q-h1-recover-<rp> for unreserved, unprotected RECOVER items. No product code edits on this branch. |
 | Shared-file reservations | docs/evidence/repo-hygiene/HYG8-*; docs/evidence/queue/Q-H1-STATUS.md |
 | Start UTC | 2026-12-17 |
-| Status | DELIVERED (checkpoint: first batch of verdicts) |
+| Status | DELIVERED (checkpoint 2: all RP verdicts, tests executed) |
 | Last pushed SHA | see git log of this branch |
 
 ## Delivered
@@ -19,10 +19,14 @@ HYG8-RECOVERY-VERDICTS.md (RP-04a, 04b, 05, 06, 09, 11, 12, 15, 16 decided; RP-0
 ## Executed
 git fetch of every source head and equality with the recorded SHA; diffs against the integration head; offline `dotnet restore --source <nuget cache>` attempted.
 
-## NOT RUN
-- RP-05 PG test (`local-pg-test.sh --class SecondAdministratorBootstrapTests`, expected 14, registry count unchanged): first attempt refused (packages not restored); the restore and test then sat behind the shared heavy lock for 17+ minutes and were stopped by me (my own PIDs). NOT VERIFIED; Cloud runs cloud-validate.sh anyway.
-- RP-04a unit test (CostOfSalesDerivationTests, expected 8 facts incl. 4 new): restore queued behind the lock, stopped. NOT VERIFIED.
-- Nothing built locally for rp11/rp12 (docs only).
+## Executed (checkpoint 2)
+- RP-04a: `CostOfSalesDerivationTests` 9/9 passed (unit, flock -o, -nodeReuse:false). Opus accounting review still required.
+- RP-05: unadapted fix2 FAILED 13/14 on PG (rewind forbidden by migration 0031 trigger); adapted branch 14/14 passed via `local-pg-test.sh --expect SecondAdministratorBootstrapTests=14` (LOCAL EVIDENCE).
+- Second batch verdicts: RP-07 blocked (design), RP-08 already present, RP-10 archive-only, RP-13 already named, RP-14 blocked (owner), RP-17 archive-only.
 
-## Open owner questions
-RP-06 revive pg-template-db; RP-15 keep merge-only-check.js or reject the Local SDK chain.
+## NOT RUN
+Rest of the unit/PG suites; rp11/rp12 are docs only (nothing built).
+
+## Open owner questions (once)
+1. RP-06: revive `feature/pg-template-db` (PG suite clone-from-template; provisioner seams; relates to protected backend.yml)? yes/no.
+2. RP-15: keep `scripts/ops/merge-only-check.js` (+test) from `claude/ls-000-package` as a merge helper, or reject it together with the Local SDK/launcher chain (about 35 branches)?

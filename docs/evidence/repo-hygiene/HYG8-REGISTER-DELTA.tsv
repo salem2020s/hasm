@@ -16,3 +16,7 @@ feature/pg-template-db	af5826bbf076	RETAIN	OWNER-DECISION RP-06	HYG8 RP-06
 claude/ls-000-package	c5edde3d4570	RETAIN	OWNER-DECISION RP-15	HYG8 RP-15
 local/LW-V3	9ac163e7b935	RETAIN	RP-04a on recovery branch, RP-04b queued as Q-L9	HYG8 RP-04
 feature/session-rotation-review-test-r2931612124	9a8c11825	deletion PROPOSAL (RP-10 recommended ARCHIVE-ONLY; lead/owner decision)	single LOCK.json runtime state	HYG8 not-worked list
+integration/chain-with-security	85526937ee63	deletion PROPOSAL (RP-08 ALREADY-PRESENT)	single merge commit, both parents ancestors of the integration head; 93 paths all present (26 identical, 67 evolved)	HYG8 RP-08; Cloud confirm, owner authorize
+feature/mobile-web-slice-4	45ac93d82983	RETAIN	RP-07 design-gated input (Codex-owned packages/ui)	HYG8 RP-07
+claude/mig-guard-harden	dcc05fa2c162	RETAIN	named in Q-C4 owner package (RP-13)	HYG8 RP-13
+docs/lw-packages-2, docs/lw-m12-package, docs/local-worker-packages, docs/lw-m6-package	see HYG5	deletion PROPOSAL after Cloud review (RP-17 ARCHIVE-ONLY)	launcher/assignment artifacts, delivered per docs/evidence/lw-m12/FINAL.md	HYG8 RP-17
