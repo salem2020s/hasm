@@ -11,6 +11,7 @@ import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { snapshotWithDate, useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RecordHead, RecordNote, RowAction, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useStickyActionBar } from "../useStickyActionBar";
@@ -28,7 +29,7 @@ import { StocktakeTrackingEditor, countKind, countRow, countInputs, type CountRo
  */
 const PAGE = 25;
 const STATUSES: StocktakeStatus[] = [1, 2, 3, 4, 5];
-const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+// A7-M1 (D-278): the count date default is the company business date (useCompanyToday), never the browser's or UTC's day.
 /** A counted quantity: zero is a valid count, so this is a non-negative decimal with at most 10 decimals (NaN when invalid). */
 const parseCount = (s: string): number => { const n = parseDecimalInput(s); return Number.isFinite(n) && n >= 0 && Number(n.toFixed(10)) === n ? n : Number.NaN; };
 
@@ -202,8 +203,12 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const [doc, setDoc] = useState<Stocktake | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [warehouseId, setWarehouseId] = useState("");
-  const [form, setForm] = useState<Form>({ countDate: todayIso(), reference: "", notes: "", lines: [] });
+  const today = useCompanyToday();
+  const [form, setForm] = useState<Form>({ countDate: today, reference: "", notes: "", lines: [] });
   const [base, setBase] = useState(() => snap(form));
+  // a NEW count's default date follows the company date while untouched (the baseline moves with it); a typed or loaded date is never overwritten
+  const [dateTouched, setDateTouched] = useState(false);
+  useFollowCompanyToday(today, dateTouched || !isNew || doc !== null, (d) => { setForm((f) => (f.countDate === d ? f : { ...f, countDate: d })); setBase((b) => snapshotWithDate(b, "countDate", d)); });
   const [known] = useState(() => new Map<string, StockItemRef>());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -399,7 +404,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
             ? <select {...aria} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.filter((w) => w.isActive && caps.create.includes(w.id)).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>
             : <input {...aria} readOnly value={whName(warehouses.find((w) => w.id === warehouseId), locale)} />}
         </Field>
-        <Field id="stk-date" size="S" label={t("stk.count_date")} error={errors.countDate} required help={t("stk.count_date_hint")}>{(aria) => <input {...aria} type="date" value={form.countDate} readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, countDate: e.target.value }))} dir="ltr" />}</Field>
+        <Field id="stk-date" size="S" label={t("stk.count_date")} error={errors.countDate} required help={t("stk.count_date_hint")}>{(aria) => <input {...aria} type="date" value={form.countDate} readOnly={!canEdit} onChange={(e) => { setDateTouched(true); setForm((f) => ({ ...f, countDate: e.target.value })); }} dir="ltr" />}</Field>
         <Field id="stk-ref" size="S" label={t("stk.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} autoComplete="off" />}</Field>
         {doc && <Field id="stk-snap" size="L" label={t("stk.snapshot_at")}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.snapshotAtUtc.slice(0, 19).replace("T", " ")} />}</Field>}
         {doc && (doc.decisionNote || doc.cancelReason) && <Field id="stk-decision" size="L" label={doc.cancelReason ? t("stk.cancel_reason") : t("stk.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}

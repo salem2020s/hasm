@@ -10,8 +10,9 @@ import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageH
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { cashAccountName } from "./CashAccounts";
-import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, showDate, showMoney, todayIso, useCashLabels, useCashLookups, useCreateKey, type CashLookups } from "./cashDocs";
+import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, showDate, showMoney, useCashLabels, useCashLookups, useCreateKey, type CashLookups } from "./cashDocs";
 
 /**
  * Cash transfers (Phase 3.14 slice S4a over the S3a backend). ONE implementation for the Web app and the Windows Desktop app. A transfer moves ONE amount between two cash or bank accounts of the SAME branch in the base
@@ -22,9 +23,9 @@ type Editor = { mode: "new"; session: number } | { mode: "open"; transfer: CashT
 const P = "company.cashtransfers";
 
 interface Form { fromAccountId: string; toAccountId: string; date: string; amount: string; reference: string; note: string }
-const toForm = (v: CashTransfer | null): Form => v
+const toForm = (v: CashTransfer | null, today: string): Form => v
   ? { fromAccountId: v.fromAccountId, toAccountId: v.toAccountId, date: v.transferDate, amount: String(v.amount), reference: v.reference ?? "", note: v.note ?? "" }
-  : { fromAccountId: "", toAccountId: "", date: todayIso(), amount: "", reference: "", note: "" };
+  : { fromAccountId: "", toAccountId: "", date: today, amount: "", reference: "", note: "" };
 const signature = (f: Form) => JSON.stringify(f);
 
 /** Active accounts of an active branch where the caller holds the create permission (the server decides again, and needs the branch permission for BOTH accounts). */
@@ -180,8 +181,12 @@ function TransferForm({ initial, lookups, onClose, onChanged, onNotice }: {
   const createKey = useCreateKey();
   const minor = lookups.minor;
   const [current, setCurrent] = useState<CashTransfer | null>(initial);
-  const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
-  const [form, setForm] = useState<Form>(() => toForm(initial));
+  const today = useCompanyToday();
+  const [baseline, setBaseline] = useState(() => signature(toForm(initial, today)));
+  const [form, setForm] = useState<Form>(() => toForm(initial, today));
+  // A7-M1 (D-278): a NEW document's default date is the company business date; it follows the zone while untouched (the baseline moves with it, so the form is not dirty) and never overrides a typed or loaded date.
+  const [dateTouched, setDateTouched] = useState(false);
+  useFollowCompanyToday(today, dateTouched || current !== null, (d) => { setForm((f) => (f.date === d ? f : { ...f, date: d })); setBaseline((b) => { const o = JSON.parse(b) as { date: string }; return o.date === d ? b : JSON.stringify({ ...o, date: d }); }); });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -217,7 +222,7 @@ function TransferForm({ initial, lookups, onClose, onChanged, onNotice }: {
   }
 
   function apply(v: CashTransfer) {
-    setCurrent(v); setBaseline(signature(toForm(v))); setForm(toForm(v)); setErrors({}); setConflict(false); onChanged(v);
+    setCurrent(v); setBaseline(signature(toForm(v, today))); setForm(toForm(v, today)); setErrors({}); setConflict(false); onChanged(v);
   }
 
   const body = (): CashTransferInput => ({ transferDate: form.date, amount: Number.isFinite(amount) ? amount : null, reference: blankToNull(form.reference), note: blankToNull(form.note) });
@@ -295,7 +300,7 @@ function TransferForm({ initial, lookups, onClose, onChanged, onNotice }: {
     {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
     <div className="field-row">
       <Field id="cx-date" size="S" label={t("cashx.date")} error={errors.transferDate} required>
-        {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}
+        {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => { setDateTouched(true); set("date", e.target.value); }} />}
       </Field>
       <Field id="cx-amount" size="M" label={t("cashx.amount")} error={errors.amount} required hint={t("cashx.amount_hint")}>
         {(aria) => <input {...aria} name="amount" type="text" inputMode="decimal" dir="ltr" value={form.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => set("amount", e.target.value)} />}

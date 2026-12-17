@@ -12,12 +12,13 @@ import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, tabsWithErrors as errorTabs } from "../formErrors";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RecordHead, RecordNote, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useStickyActionBar } from "../useStickyActionBar";
 import { localName } from "../ledgerCommon";
-import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, newKey, shortId, showDate, showMoney, todayIso, useCashLabels, useCashLookups, useCreateKey, type CashLookups } from "./cashDocs";
+import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, newKey, shortId, showDate, showMoney, useCashLabels, useCashLookups, useCreateKey, type CashLookups } from "./cashDocs";
 import { cashAccountName } from "./CashAccounts";
 
 /**
@@ -32,10 +33,10 @@ const P = "company.cashvouchers";
 interface LineForm { key: string; accountId: string; amount: string; description: string }
 interface Form { kind: CashVoucherKind; cashAccountId: string; date: string; party: { id: string; label: string } | null; reference: string; note: string; lines: LineForm[] }
 const blankLine = (): LineForm => ({ key: newKey(), accountId: "", amount: "", description: "" });
-const toForm = (v: CashVoucher | null): Form => v
+const toForm = (v: CashVoucher | null, today: string): Form => v
   ? { kind: v.kind, cashAccountId: v.cashAccountId, date: v.voucherDate, party: v.partyId ? { id: v.partyId, label: shortId(v.partyId) } : null, reference: v.reference ?? "", note: v.note ?? "",
       lines: v.lines.map((l) => ({ key: newKey(), accountId: l.accountId, amount: String(l.amount), description: l.description ?? "" })) }
-  : { kind: "receipt", cashAccountId: "", date: todayIso(), party: null, reference: "", note: "", lines: [blankLine()] };
+  : { kind: "receipt", cashAccountId: "", date: today, party: null, reference: "", note: "", lines: [blankLine()] };
 const signature = (f: Form) => JSON.stringify({ ...f, party: f.party?.id ?? null, lines: f.lines.map(({ accountId, amount, description }) => ({ accountId, amount, description })) });
 
 export function CashVouchersPage() {
@@ -238,12 +239,16 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const createKey = useCreateKey();
   const minor = lookups.minor;
   const [current, setCurrent] = useState<CashVoucher | null>(initial);
-  const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
-  const [form, setForm] = useState<Form>(() => toForm(initial));
+  const today = useCompanyToday();
+  const [baseline, setBaseline] = useState(() => signature(toForm(initial, today)));
+  const [form, setForm] = useState<Form>(() => toForm(initial, today));
+  // A7-M1 (D-278): a NEW document's default date is the company business date; it follows the zone while untouched (the baseline moves with it, so the form is not dirty) and never overrides a typed or loaded date.
+  const [dateTouched, setDateTouched] = useState(false);
+  useFollowCompanyToday(today, dateTouched || current !== null, (d) => { setForm((f) => (f.date === d ? f : { ...f, date: d })); setBaseline((b) => { const o = JSON.parse(b) as { date: string }; return o.date === d ? b : JSON.stringify({ ...o, date: d }); }); });
   const linked = useDocumentRoute();
   const [tab, setTab] = useState(linked ? "history" : "lines");
   const historyActivity = useHistoryActivity(current, tab === "history");
-  const [noteOpen, setNoteOpen] = useState(() => toForm(initial).note !== "");   // the Note is a disclosure: closed until it holds text or an error
+  const [noteOpen, setNoteOpen] = useState(() => toForm(initial, today).note !== "");   // the Note is a disclosure: closed until it holds text or an error
   const formRef = useRef<HTMLFormElement>(null);
   const [summaryFocus, setSummaryFocus] = useState(0);
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
@@ -295,7 +300,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const revealLines = (errs: Record<string, string>) => { if (Object.keys(errs).some((k) => k.startsWith("lines"))) setTab("lines"); };
 
   function apply(v: CashVoucher) {
-    const next = toForm(v);
+    const next = toForm(v, today);
     setCurrent(v); setBaseline(signature(next)); setForm(next); setNoteOpen((o) => o || next.note !== ""); setErrors({}); setConflict(false); onChanged(v);
   }
 
@@ -467,7 +472,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
                 : <input {...aria} name="cashAccountId" value={labels.account(current.cashAccountId)} readOnly />}
             </Field>
             <Field id="cv-date" size="S" label={t("cashv.date")} error={errors.voucherDate} required>
-              {(aria) => <input {...aria} name="voucherDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => setField("date", e.target.value)} />}
+              {(aria) => <input {...aria} name="voucherDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => { setDateTouched(true); setField("date", e.target.value); }} />}
             </Field>
             <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => setField("party", p)} onClear={() => setField("party", null)} />
             <Field id="cv-reference" size="S" label={t("cashv.reference")} error={errors.reference}>

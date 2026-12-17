@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, saveBlob, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { monthStartOf, useDateDefault } from "../useCompanyToday";
 import { invName, stockCost, stockQty } from "./inventoryCommon";
 import { StockTrackingBalances } from "./StockTrackingBalances";
 
@@ -13,9 +14,9 @@ import { StockTrackingBalances } from "./StockTrackingBalances";
  * never today's stock. Tabs: balances, item ledger, reconciliation; the filters of a tab survive switching tabs.
  */
 const PAGE = 25;
-const firstOfMonthIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; };
+// A7-M1 (D-278): range and as-of defaults come from the company business date (useCompanyToday), never the browser's or UTC's day.
 /** The user's LOCAL calendar date (the UTC date is another day for part of the day). */
-const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+
 const wh = (w: { warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null }, locale: string) => `${w.warehouseCode} — ${(contentLanguageOf(locale) === "en" ? w.warehouseNameEn ?? w.warehouseNameAr : w.warehouseNameAr ?? w.warehouseNameEn) ?? ""}`;
 
 /** Presentation-only column model of the balances table (W1-S4, D-295): item, warehouse, quantity, value (the total row sums it) and the ledger action are required; average cost and valuation method are optional. The ledger and reconciliation tables carry opening/closing/reconciling figures and are not configurable. */
@@ -86,8 +87,10 @@ export function StockBalancesPage() {
   const [page, setPage] = useState<StockBalancePage | null>(null);
   const [balError, setBalError] = useState<string | null>(null);
   // movement tab (RR-1): the report is run explicitly, so a half-typed range never queries the server
-  const [mvFrom, setMvFrom] = useState(firstOfMonthIso());
-  const [mvTo, setMvTo] = useState(todayIso());
+  const mvFromDef = useDateDefault((d) => setMvFrom(monthStartOf(d)));
+  const mvToDef = useDateDefault((d) => setMvTo(d));
+  const [mvFrom, setMvFrom] = useState(monthStartOf(mvToDef.today));
+  const [mvTo, setMvTo] = useState(mvToDef.today);
   const [mvWh, setMvWh] = useState("");
   const [mvSearch, setMvSearch] = useState("");
   const [mvZero, setMvZero] = useState(false);
@@ -105,7 +108,8 @@ export function StockBalancesPage() {
   const [ledger, setLedger] = useState<StockLedgerPage | null>(null);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
   // reconciliation tab
-  const [recDate, setRecDate] = useState(todayIso());
+  const recDef = useDateDefault((d) => setRecDate(d));
+  const [recDate, setRecDate] = useState(recDef.today);
   const [rec, setRec] = useState<StockReconciliation | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
 
@@ -247,8 +251,8 @@ export function StockBalancesPage() {
         <div>
           <p className="hint">{t("stockbal.mv.hint")}</p>
           <div className="field-row">
-            <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
-            <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
+            <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => { mvFromDef.touch(); setMvFrom(e.target.value); }} dir="ltr" />}</Field>
+            <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => { mvToDef.touch(); setMvTo(e.target.value); }} dir="ltr" />}</Field>
             <Field id="mv-wh" size="L" label={t("stock.warehouse")}>
               {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
             </Field>
@@ -359,7 +363,7 @@ export function StockBalancesPage() {
         <div>
           <p className="hint">{t("stockbal.rec_hint")}</p>
           <div className="toolbar">
-            <Field id="sr-date" size="S" label={t("stockbal.as_of")}>{(aria) => <input {...aria} type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} dir="ltr" />}</Field>
+            <Field id="sr-date" size="S" label={t("stockbal.as_of")}>{(aria) => <input {...aria} type="date" value={recDate} onChange={(e) => { recDef.touch(); setRecDate(e.target.value); }} dir="ltr" />}</Field>
             <button type="button" className="primary" disabled={!recDate} onClick={() => void runRec()}>{t("stockbal.run_reconciliation")}</button>
           </div>
           {recError && <Banner kind="error" testId="rec-error">{recError}</Banner>}

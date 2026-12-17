@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
+import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
 
 const A = (k: string) => catalog.ar[k]!;
@@ -227,3 +228,14 @@ describe("field size roles on the tax forms (R4-1 adoption)", () => {
   }
 });
 
+
+describe("Q-L41 (A7-M1, D-278): the effective-date defaults are the company business date", () => {
+  const byId = (id: string) => () => document.getElementById(id) as HTMLInputElement;
+  const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
+  const openRate = async (s: ReturnType<typeof slowSettings>) => { render({ getSettings: s.fn }); await go("#/company/taxes"); await userEvent.click(within(await screen.findByTestId("tax-row-VAT")).getByRole("button", { name: A("tax.rates") })); await screen.findByTestId("tax-rates-table"); };
+  const openRule = async (s: ReturnType<typeof slowSettings>) => { render({ getSettings: s.fn }); await go("#/company/taxes"); await userEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${A("tax.tab.rules")}`) })); await waitFor(() => expect(byId("tax-rule-from")()).not.toBeNull()); };
+  it("tax rate: follows the zone while untouched", async () => { await withLateClock(async () => { const s = slowSettings(); await openRate(s); await expectFollowsZone(byId("tax-rate-from"), s); }); });
+  it("tax rate: never overwrites a typed date", async () => { await withLateClock(async () => { const s = slowSettings(); await openRate(s); await expectKeepsTyped(byId("tax-rate-from"), type, s); }); });
+  it("tax rule: follows the zone while untouched", async () => { await withLateClock(async () => { const s = slowSettings(); await openRule(s); await expectFollowsZone(byId("tax-rule-from"), s); }); });
+  it("tax rule: never overwrites a typed date", async () => { await withLateClock(async () => { const s = slowSettings(); await openRule(s); await expectKeepsTyped(byId("tax-rule-from"), type, s); }); });
+});

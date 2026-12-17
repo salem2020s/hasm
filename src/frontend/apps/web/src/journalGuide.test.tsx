@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { A, E, clickSave, fillDate, fillDescription, journalClient, mountApp, openExisting, openNew, openPanel, pickAccount, savedEntry, toEnglish, typeAmount } from "./fixtures/journalKit";
+import { companyToday } from "./format";
 import { assistantBus, assistantDocuments } from "./learning/assistant/events";
 import { apiError } from "./test-utils";
 
@@ -225,7 +226,7 @@ describe("controls: pause, resume, skip, restart, dismiss, locate", () => {
     expect(document.activeElement).not.toBe(date);
     await userEvent.click(screen.getByTestId("guide-locate"));
     expect(document.activeElement).toBe(date);
-    expect(date.value).toBe(new Date().toISOString().slice(0, 10));                    // focusing never edits
+    expect(date.value).toBe(companyToday(null));                    // focusing never edits; the fixture has no company zone, so the company date is the UTC date (D-278 (3))
     screen.getByTestId("guide-skip").focus();
     await userEvent.keyboard("{Escape}");
     expect(screen.getByTestId("guide")).toHaveAttribute("data-phase", "paused");
