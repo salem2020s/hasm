@@ -1,0 +1,72 @@
+branch	live_head	ancestor_of_int	patch_unique	worktree	named_active	commit_age_h	verdict	reason
+local/LW-46	4f7442cda09f1a5156a4caa55fe5f4ec837972f1	yes	0	no	no	100	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-47	1d1002133b62bb0b6318f2b861220a9d89732e78	yes	0	no	no	99	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-BATCH1-pre-refresh	bfd6d5fbcad7cd444202384490e7cc4e1cad50ae	no	0	no	no	67	OWNER-CONFIRM	not an ancestor; every commit has a patch-equivalent in integration
+local/LW-BATCH1-v2-final	19d63e7c5711bd21f139f4db2b0feba40883044e	yes	0	no	no	58	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-M1	5e1b2518f7fb48cab368187e758435adcf7c2f83	yes	0	no	no	96	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-M12	f3badbb6f0d9ab85b9469a47c7b45cc2f71fc231	yes	0	no	no	83	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-M13	6f11d60642d78ebaa3c967c757773a8ea5af89d3	yes	0	no	no	77	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-M14	b0daaab89e43310ad1b0a9fa81655c3cbc4a7b92	yes	0	no	no	75	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-M2	4b60818eb813441ee3c5fcf79ba427b60073d6ad	yes	0	no	no	95	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-M3	b207218fe05d70a563e4c791073028a072f28146	yes	0	no	no	94	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-M6	761a6341ebe5a349216adea3a612c103ac57d15e	yes	0	no	no	91	RETIRE-CANDIDATE	head is an ancestor of integration
+local/LW-V3	9ac163e7b935c62b5833c996d378bd14a6b752e5	no	53	no	no	53	KEEP	53 commit(s) without patch-equivalent in integration
+local/cli-master-04	61887d17cda02dcfd4c8741f3126d841c7d2b149	yes	0	yes	no	19	KEEP	checked out in a worktree
+local/cli-master-05	e7a8dab36c4294ef6e808273d045591f298fc856	no	1	no	no	19	KEEP	1 commit(s) without patch-equivalent in integration
+local/lb-launch	3a9ee7f01521c1ef096f66258133485b8319a067	yes	0	no	no	50	RETIRE-CANDIDATE	head is an ancestor of integration
+local/lb-master-03-full	a6ff814d4c91a927dd26a3c530841c21f5204cb1	yes	0	no	no	21	RETIRE-CANDIDATE	head is an ancestor of integration
+local/lb-next	5f15237460ae4ccb83bb3e3a6cec305f1f501d64	yes	0	no	no	24	RETIRE-CANDIDATE	head is an ancestor of integration
+local/lead-queue	5d827a98ad85968fa03aabb605efc463ddeccb52	no	16	yes	no	5	KEEP	checked out in a worktree
+local/q-h1-recover-rp04a	5b9140cf58b0740240a1c378a694003188347ff0	no	2	yes	no	9	KEEP	checked out in a worktree
+local/q-h1-recover-rp05	1c2ad5e005f9682150bbd8c3b1f01b1ae5dab54d	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-h1-recover-rp11	6c2f41502b37385072871483b3d50922fd93ae4b	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-h1-recover-rp12	8786efcf29dfe95addeae087700aa332a789d45e	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-h1-recovery	50f70c0de08a13770a94f7c09ad14de493980663	no	5	yes	no	9	KEEP	checked out in a worktree
+local/q-h2-consolidation	e7a9f338c74ac6c315b77b88f12952b75d5a7583	yes	0	no	no	6	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-h2-recover-session-continuity	c3aff6912b58ebb90408a1f744e531ba11c267eb	no	1	yes	no	8	KEEP	checked out in a worktree
+local/q-h3-retirement	5c66b625e00e8609c154091fd96070270efc1014	yes	0	no	no	5	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-h4-hygiene	18f0b7b8787f3032b999497f62cdb23c129aa160	no	3	yes	yes	0	KEEP	checked out in a worktree
+local/q-l1-acceptance-pg	d6219665f066977562364408059b8c28cd984434	yes	0	no	no	18	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l10-draft-sync	f9f419d6e86d269788aa25df4ee29246f1472de7	yes	0	yes	no	17	KEEP	checked out in a worktree
+local/q-l11-ops-adapters	6c1f66debb773ef7571fbb8e5f9cfd84b542efb1	yes	0	no	no	17	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l12-admin-guides	b971b881c60da7f37f85307931a8e01bdfa438a2	yes	0	no	no	17	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l14-fix-dotseg	3542f0255f00e213e7bd0865603ec18c1634c14b	yes	0	no	no	7	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l14-frontend-completion	97b9603e09e38db979b8906ad82119b42285a14b	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l14-held-ui-mod	6e08d8c45293c485e90e99ada78bab9549d1c752	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l15-discovery-e2e	c8d2692439f71e13ce5510c3ddbc5b4bc497685a	yes	0	no	no	8	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l16-desktop-drafts	6acf48d7e2c8852b3d34e66abe54579525c4691f	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l17-backend-wiring	fdbb973a8f1aac053f38b99058746639a65c8c99	yes	0	no	no	8	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l17-pin-restore	d5fefb9406859f07ba29d96d0b837e4ce78fd85f	yes	0	no	no	6	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l19-c2-recon	76441c3c802e384b44e11342c3e19247339ca84e	yes	0	no	no	8	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l2-recurring-requeue	d5445c754100593fd77902b9cae7837d93006d4b	yes	0	no	no	16	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l20-install-transaction	a257debe1f6f8f8b388d761e461652bf111e7ddc	yes	0	no	no	6	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l21-grni-guard	a80f6258dbeb4956060a7f54888f70508b495222	yes	0	no	no	8	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l22-install-os-ports	45f794f3731c1c6add1c9bda6c452465cedd3217	yes	0	no	no	6	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l23-c2-backend	49a2cb728a26a740d344de9adccdf350e62465d4	yes	0	no	no	7	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l24-q-l7-wiring	3a0dacfe19bd1315fc2a222f6359f64b74344c45	yes	0	no	no	8	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l25-drafts-engine	99b450de9b4f4b3e8aee01c54dcf31c7819f32f9	yes	0	no	no	8	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l26-entity-lookup	bdb659ec95393978a1bd5e3044757ca3c13e2c57	yes	0	no	no	7	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l27-audit-findings	65fc51bcbaa7be0af13a12b3950aa0bd0b21b7cc	yes	0	no	no	7	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l28-c2-client	7afc7c3cb284080ff50faf279d73694f794c683d	yes	0	no	no	7	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l29-review-lows	2c130664cfb4f881a24a2cd1cefbbe3f1c14b094	yes	0	no	no	6	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l3-linux-validation	ef249e1c3c7b9d26032f2d3b76d1cfe0fc4fbbf7	yes	0	no	no	18	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l30-install-atomic	ba96255934b8355653c5df715e9637ca06a5bc42	yes	0	no	no	3	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l31-c2-lows	478756b5343195beddc0b8c5608cafe6decb1118	yes	0	no	no	6	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l32-install-rollback	7fadd9cc4a1c1e7485521ab95ff94766a84ac111	yes	0	no	no	3	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l33-install-lows	9de41dbdab026c89b43f7c68d47abb6b27ba1b67	yes	0	no	no	3	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l34-c1-shell	c1b462cb3d107380878c04ab7f38bb0f3edd0423	yes	0	no	no	0	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l35-package-reconciliation	e1480e6f54fa210066987589e1ae24e990bdbbd8	yes	0	no	no	2	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l36-ready-packages	17f301686eb27d0c2581c90be54cf3633c260672	yes	0	no	no	0	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l37-c2-wp6	884dcdf8f907e6dad0951bae869b7af374b82d7a	no	1	yes	yes	2	KEEP	checked out in a worktree
+local/q-l38-web-baseline	efd8f68f7e29d5e7d4eab9315b63aec397603dc5	yes	0	no	no	0	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l4-windows-tauri	f8f89990788cbae9486cb0320b1dcd9dcc6de591	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l40-date-drafts	1ec5dabbae5c37fe5f8db26bda5603a28447c052	no	1	no	yes	0	KEEP	active item or excluded by the lead (q-l37, q-l39, q-l40, q-h4) or ACTIVE/READY/UNDER-REVIEW table row
+local/q-l5-offline-drafts	6900fdb5d57cc6f80f65837a84685a7abcf0e828	yes	0	no	no	18	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l6-e2e-followup	7a95be31e599b824df0a0e4f0798ed9f4a5b82c9	yes	0	no	no	18	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l7-lows-hardening	c2d58f35b550a52575d5a45e59ac36c747b2410d	yes	0	no	no	17	RETIRE-CANDIDATE	head is an ancestor of integration
+local/q-l8-installer-os-slice	a6a968f2a4622ddd22eb11ae1ecc64ca029ced31	yes	0	no	no	9	RETIRE-CANDIDATE	head is an ancestor of integration
+local/review-2026-12-17	769a2a53fed22ce199e7726ceb20f0e94ffbfb42	yes	0	yes	no	0	KEEP	checked out in a worktree
+local/review-a-2026-12-17	a83258f56da7b0a2dfb583cf49d818e6663be4ba	yes	0	yes	no	7	KEEP	checked out in a worktree
+local/review-b-2026-12-17	88761cfcafa3416e18864931084978a6f84848f1	yes	0	yes	no	6	KEEP	checked out in a worktree
+local/review-c-2026-12-17	ae116aa0d03c4b79e5786a67a60253b090b5848d	no	1	yes	no	0	KEEP	checked out in a worktree
+local/review-d-2026-12-17	dbef088564d2a59d30b07b63f58f0fd02b58c3db	yes	0	yes	no	0	KEEP	checked out in a worktree

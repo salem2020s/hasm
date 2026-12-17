@@ -1,0 +1,3 @@
+# Q-H4 recovery candidates (historical unmerged work)
+
+No new candidates beyond `docs/evidence/repo-hygiene/HYG9-RECOVERY-CANDIDATES.md` (RC-1..RC-9, verdict table) in this checkpoint. The classification of the 718 retained rows found no unrecovered product code beyond the tracked items RP-04a (rejected, preserved), RP-04b/Q-L9, RP-06, RP-07, RP-15 and the protected mig-guard scope. Unmerged Local work found this round: `local/q-l34-c1-shell`, `q-l37-c2-wp6`, `q-l38-web-baseline` are ACTIVE items (not hygiene scope); `local/LW-BATCH1-pre-refresh` is patch-equivalent to integration (OWNER-CONFIRM). Codex branches have no unique content (`CODEX-BRANCH-REVIEW.tsv`).
