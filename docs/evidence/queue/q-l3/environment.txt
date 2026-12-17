@@ -1,0 +1,14 @@
+date: 2026-12-16T23:57:45Z
+user: salem uid=1000
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+kernel: 6.18.58.1-microsoft-standard-WSL2
+systemd PID1: systemd
+systemctl: /usr/bin/systemctl
+systemd-analyze: /usr/bin/systemd-analyze
+nginx: absent
+dotnet: 10.0.116
+bash: 5.2.21(1)-release
+psql: psql (PostgreSQL) 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
+pg_ctl16: /usr/lib/postgresql/16/bin/pg_ctl
+openssl: OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+sha256sum: sha256sum (GNU coreutils) 9.4
