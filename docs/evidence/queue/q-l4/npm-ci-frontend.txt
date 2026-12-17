@@ -1,0 +1,4 @@
+# npm.cmd ci (Windows node 26.15.0, cwd C:\Users\Salem\hasm-q4-validate\src\frontend)
+
+added 107 packages in 8s
+exit 0

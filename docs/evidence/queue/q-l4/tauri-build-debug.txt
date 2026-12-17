@@ -1,0 +1,27 @@
+# npx tauri build --debug --no-bundle (cwd C:\Users\Salem\hasm-q4-validate\src\desktop, CARGO_NET_OFFLINE=true, head 3d65f6bfafc2)
+computing gzip size...
+dist/index.html                            0.75 kB │ gzip:   0.40 kB
+dist/assets/hasm-mark-CkgH8Bir.png        21.28 kB
+dist/assets/hasm-icon-qoBHpuH5.ico        62.30 kB
+dist/assets/registry-BrxMlBhR.css          0.33 kB │ gzip:   0.20 kB
+dist/assets/index-IPV3YzRk.css           100.64 kB │ gzip:  17.92 kB
+dist/assets/core-CwBWH9_g.js               2.87 kB │ gzip:   1.13 kB
+dist/assets/fieldHelp-Wb8ri0eK.js          4.25 kB │ gzip:   2.00 kB
+dist/assets/TourOverlay-B6zJ6FjH.js        4.56 kB │ gzip:   2.03 kB
+dist/assets/jsx-runtime-Am8b9ysO.js        8.27 kB │ gzip:   3.12 kB
+dist/assets/tours-72SUacew.js              8.30 kB │ gzip:   2.86 kB
+dist/assets/window-DE4vJe-E.js            14.43 kB │ gzip:   3.54 kB
+dist/assets/GuidedHost-BZPDjkVe.js        30.08 kB │ gzip:   9.79 kB
+dist/assets/LearningPanel-Lw8WMb4L.js    127.68 kB │ gzip:  36.97 kB
+dist/assets/registry-52zg9MVM.js         149.24 kB │ gzip:  40.77 kB
+dist/assets/index-PFPIB9xF.js          1,820.47 kB │ gzip: 451.04 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 2.24s[39m
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 51.52s
+       Built application at: C:\Users\Salem\hasm-q4-validate\src\desktop\src-tauri\target\debug\hasm-desktop.exe
+exit 0 (76 s)

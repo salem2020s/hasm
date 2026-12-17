@@ -47,3 +47,20 @@ Status: BLOCKED (2026-12-17T00:55:17Z): cargo test, `tauri build --debug --no-bu
 
 ## Owner-authorized Windows dependency setup and full validation (claim 2026-12-17T01:54:14Z)
 Status: ACTIVE. Owner authorization 2026-12-17: `cargo fetch --locked`, `npm.cmd ci` in a dedicated Windows checkout, then cargo test, debug build without bundling, isolated launch smoke. Candidate: integration head 3d65f6bfafc2 (Q-L5 not integrated; its delivered head is compiled separately as read-only extra evidence). Evidence only, no source edits. Note: this claim was pushed after the run had started (no implementation edit was made at any time).
+
+### Results (Windows 11 owner host via WSL interop; dedicated checkout C:\Users\Salem\hasm-q4-validate at 3d65f6bfafc2, clean tree after every step: no manifest, lockfile or version changed; no elevation, nothing installed system-wide)
+| Step | Command | Result | Evidence |
+|---|---|---|---|
+| Rust dependencies | `cargo fetch --locked` (src\desktop\src-tauri) | exit 0 | q-l4/cargo-fetch.txt |
+| Desktop npm | `npm.cmd ci` (src\desktop) | exit 0, 2 packages | q-l4/npm-ci-desktop.txt |
+| Frontend npm (needed by `beforeBuildCommand` `npm --prefix ../frontend run build`; same lockfile, CI runs it too) | `npm.cmd ci` (src\frontend) | exit 0, 107 packages | q-l4/npm-ci-frontend.txt |
+| cargo test (crate build) | `cargo test --locked --offline` | **9 passed, 0 failed** (backend_origin 3, origin_store 6); build 3 min 56 s. The crate build ran `build.rs` with the F2 app manifest and validated `capabilities/default.json` (`allow-get-backend-origin`, `allow-set-backend-origin` resolve) | q-l4/cargo-test.txt |
+| Debug build, no bundle (as desktop.yml) | `npx.cmd tauri build --debug --no-bundle` (CARGO_NET_OFFLINE=true) | exit 0 (76 s): frontend production build + `target\debug\hasm-desktop.exe` (13.3 MB); only the usual Vite >500 kB chunk warning | q-l4/tauri-build-debug.txt |
+| Isolated launch smoke | launch-smoke.ps1 (isolated APPDATA/LOCALAPPDATA) | **PASS**: window title "HASM — حسم", first-run server-address dialog shown (Arabic RTL) | q-l4/launch-smoke.txt, launch-smoke-first-run-ar.png |
+| Address submit through the dialog (runtime F2/F3) | UI Automation | NOT RUN: UIA blocks on the WebView2 window (2 attempts, then stopped) | q-l4/launch-smoke.txt |
+| EXTRA: delivered Q-L5 head 6900fdb5d57c in the crate (read-only, separate worktree) | `cargo test --locked --offline` | **17 passed, 0 failed** (draft_store 8, origin_store 6, backend_origin 3): `mod draft_store;` compiles inside the crate | q-l4/cargo-test-q-l5-head.txt |
+
+Statement of scope: LOCAL EVIDENCE on the owner's Windows 11 host (not a clean VM; not V-1/V-2/V-4 acceptance, OD-ENV-1). Full validation of the Rust tests, debug build and first-run launch: PASS. Not validated: runtime address submission + restart, a real loopback backend, the English locale screenshot, bundling/installer/signing (out of scope).
+
+Status: DELIVERED (2026-12-17T01:54Z).
+
