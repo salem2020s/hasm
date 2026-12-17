@@ -17,3 +17,7 @@
 - web vitest: 7 failed / 3238 passed, the same 7 as the baseline (errorCodes 5, messages 1, mobileFormsCss 1), no new failure; new shell test 12/12.
 - api-client vitest (whole package): 15 files, 261 passed. typecheck 0 errors; build OK; check-qa OK.
 - Mutation checks: shell (Close enabled, Review enabled when read-only, note cleared on error, 409 mapping removed, note-length check removed) 4 tests failed, all killed; Lows: removing the `/b:` refusal and the GUID check failed 3 tests, killed.
+## Update (lead note): integration head 0b5307b37 merged (no rebase)
+- The earlier runs used a borrowed `node_modules` symlink (it resolved `@hasm/api-client` to another checkout). Removed; `npm ci --offline` in this worktree; `readlink -f node_modules/@hasm/api-client` is now this worktree's `packages/api-client`.
+- Re-run on the merged tree with the own install: typecheck 0 errors, build OK, check-qa OK, api-client vitest 23 files / 420 passed, web vitest 5 failed / 3356 passed (the 5 are the known `errorCodes.test.ts` failures, no new failure; the shell test passes).
+- The addendum texts: the shell uses only existing keys; no key edited (`messages.lwb1.recon.ts` belongs to agent C, Q-L39); the visual parts of WP-C2-5/7 are not in this item.
