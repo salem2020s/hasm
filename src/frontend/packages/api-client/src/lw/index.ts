@@ -2,6 +2,8 @@
 export { EXPORT_FORMATS, LW_ROUTES, LW_ROUTE_GROUPS, RouteBuildError, buildLwPath, matchLwPath } from "./routes";
 export type { BuildInput, ExportFormat, FileMode, LwRouteDef, LwRouteId, MatchedLwPath, QueryValue, RouteBuildReason } from "./routes";
 export { createReportTransport } from "./reportTransport";
+export * from "./entityLookup";
+export * from "./matchStaging";
 export type { LwReportTransport, ReportSource } from "./reportTransport";
 export { STATEMENT_MAX_BYTES, createUploadTransport } from "./uploadTransport";
 export type { UploadResult, UploadTransport, UploadTransportOptions } from "./uploadTransport";

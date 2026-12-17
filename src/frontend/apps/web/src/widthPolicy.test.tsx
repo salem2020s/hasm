@@ -23,10 +23,15 @@ const OPERATIONAL = [
   "/accounting/statements", "/accounting/statement-mapping", "/accounting/cheques", "/accounting/receivables",
   "/inventory/accounting", "/inventory/stock-balances", "/inventory/stock-documents", "/inventory/stocktakes", "/inventory/negative-stock", "/inventory/items", "/inventory/groups", "/inventory/units",
   "/commercial/documents",
+  // Q-L34 (CLEARANCE-C1 section 3): the registered Lw16/Lw26/Lw27 report routes are operational screens (D-446/D-447); the statement import form is bounded.
+  "/accounting/operational-reports", "/accounting/receivables-statement", "/accounting/receivables-ageing", "/accounting/cheque-report", "/accounting/cheque-due-alerts", "/accounting/aggregation",
+  "/accounting/bank-reconciliation-report", "/commercial/reconciliation", "/commercial/daily-transactions", "/commercial/document-movement", "/commercial/document-flow", "/inventory/stock-valuation",
+  "/inventory/tracking-reports", "/company/numbering-register", "/commercial/recurring-runs", "/company/print-templates", "/company/print-standard-templates",
 ].sort();
 const BOUNDED = [
   "/account/security", "/company/details", "/company/details/general", "/company/currencies", "/company/fiscal-years", "/company/numbering", "/company/cost-center-policies",
   "/company/party-roles", "/company/attachment-retention", "/company/fiscal-closing", "/company/approval-policies", "/company/flow-mode", "/company/mfa-policy",
+  "/accounting/bank-statement-import",
 ].sort();
 const READING = ["/account/notes"];
 
