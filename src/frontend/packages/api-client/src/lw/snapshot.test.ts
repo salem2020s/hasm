@@ -109,6 +109,16 @@ describe("snapshot reader", () => {
     expect(fresh.snapshot).not.toBe(first);
   });
 
+  it("refresh maps an AbortError to stale: true with the error carried, never a rejection (documented)", async () => {
+    const first = await createSnapshotReader(source(standard).src).read(A, S);
+    const abort = new DOMException("aborted", "AbortError");
+    const r = await createSnapshotReader(source(() => abort).src).refresh(first, A, S);
+    expect(r.stale).toBe(true);
+    expect(r.snapshot).toBe(first);
+    expect(r.error).toBe(abort);
+    expect((r.error as Error).name).toBe("AbortError");
+  });
+
   it("reads flags with the documented query only", async () => {
     const { src, calls } = source(standard);
     const f = await createSnapshotReader(src).flags(A, false);

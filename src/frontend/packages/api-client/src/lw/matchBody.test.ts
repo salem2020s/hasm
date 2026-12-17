@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MatchBodyError, buildMatchBody, defaultMatchAmount, isMatchAmountText } from "./matchBody";
+import { MatchBodyError, buildMatchBody, defaultMatchAmount, hasLeadingDigit, isMatchAmountText, matchAmountFromTyped } from "./matchBody";
 
 const S = "11111111-2222-3333-4444-555555555555";
 const J = "AAAAAAAA-bbbb-CCCC-dddd-eeeeeeeeeeee";
@@ -77,5 +77,33 @@ describe("defaultMatchAmount (section 12 fixtures, in the served scale and its t
       expect(JSON.parse(body).amount).toBeGreaterThan(0);
       expect(body.slice(body.indexOf('"amount"'))).not.toContain("-");
     }
+  });
+});
+
+describe("C2 section 12: a typed amount without a leading digit is refused (lead decision)", () => {
+  it("hasLeadingDigit refuses .5, -.5, ,5, the Arabic decimal mark first and non-strings", () => {
+    for (const typed of [".5", "-.5", " .5", ",5", "\u066B5", "\u200F.5", "+.5", "", "-", ".", 5 as unknown as string]) expect(hasLeadingDigit(typed), JSON.stringify(typed)).toBe(false);
+  });
+  it("hasLeadingDigit accepts Latin, Arabic-Indic and Persian digits first, with blanks and bidi marks before", () => {
+    for (const typed of ["0.5", "5", " 12,5", "\u0660\u066B\u0665", "\u06F1", "\u200E7", "-5"]) expect(hasLeadingDigit(typed), typed).toBe(true);
+  });
+  it("matchAmountFromTyped applies the rule BEFORE the shared normaliser, which would read .5 as 0.5", () => {
+    let calls = 0;
+    const lenient = (t: string): string | null => { calls++; return t.startsWith(".") ? `0${t}` : t; };
+    expect(matchAmountFromTyped(".5", lenient)).toBeNull();
+    expect(calls).toBe(0);
+    expect(matchAmountFromTyped("0.5", lenient)).toBe("0.5");
+    expect(matchAmountFromTyped("5", () => null)).toBeNull();
+    expect(matchAmountFromTyped("5", () => "0")).toBeNull();      // the grammar guard still applies
+  });
+});
+
+describe("defaultMatchAmount: magnitudes that differ only by trailing zeros are different (review Low L1)", () => {
+  it("-100 against -1, 100 against 1, 10 against 1 give an empty default", () => {
+    for (const [s, l] of [["-100", "-1"], ["-1", "-100"], ["100", "1"], ["10", "1"], ["1000", "10"]] as const) expect(defaultMatchAmount(s, l), `${s} / ${l}`).toBe("");
+  });
+  it("equal integers and decimals that differ only by fraction zeros still agree", () => {
+    expect(defaultMatchAmount("-100", "-100")).toBe("100");
+    expect(defaultMatchAmount("250.0", "250")).toBe("250.0");
   });
 });
