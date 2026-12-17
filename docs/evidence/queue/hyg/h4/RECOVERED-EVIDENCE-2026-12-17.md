@@ -63,5 +63,12 @@ Byte copies, at their original paths (none existed in integration), from branche
 | `docs/QA/findings/2026-12-05/remediation/SECURITY-AND-PERMISSIONS-PLAN.md` | `audit/weekly-budget-2026-12-05` | `b4016abb8e0b` |
 | `docs/QA/findings/2026-12-05/remediation/WINDOWS-ONBOARDING-PLAN.md` | `audit/weekly-budget-2026-12-05` | `b4016abb8e0b` |
 | `docs/review-records/protected-diffs-batch3-review.md` | `docs/review-protected-diffs` | `5fb6b5752de5` |
-| `docs/local-worker/v3/V3-CONSOLE-RELEASE-GATE.md` | `feature/local-v3-launch-candidate` | `c73d06c20e1d` |
-| `docs/local-worker/v3/V3-OWNER-LAUNCH.md` | `feature/local-v3-launch-candidate` | `c73d06c20e1d` |
+| (removed, see note) `docs/local-worker/v3/V3-CONSOLE-RELEASE-GATE.md` | `feature/local-v3-launch-candidate` | `c73d06c20e1d` |
+| (removed, see note) `docs/local-worker/v3/V3-OWNER-LAUNCH.md` | `feature/local-v3-launch-candidate` | `c73d06c20e1d` |
+
+
+Corrections after the independent verification CONS-3 (request changes):
+- M1: the two V3 launch documents were removed again from their original paths because the originals contain a local account name and home paths; the screened copies (placeholders `<user>`/`<home>`) were already in integration under `docs/evidence/archive/` (commit 39e3209f8), so `feature/local-v3-launch-candidate` has no unique content left. The removal is a normal new commit; no history is rewritten.
+- M2: the `PURCHASING-S2-FOLLOWUPS` row of `docs/INTEGRATION-STATUS.md` now carries the update of `claude/purchasing-s2-lows` 233f3e6d (L2 resolved by 37b06e81 with its test, L5 resolved; L4 stays open), so that branch holds no unique content.
+- L1: `docs/QA/findings/2026-12-05/README.md` marks the folder as historical.
+- L2: in reconciliation items the 2026-12-05 findings are cited as `QA-2026-12-05/F-nnn` (their ids collide with AUDIT-001's F-120 and F-121). Open item from this audit: QA-2026-12-05/F-120 (automatic stock journal editable: `JournalService.UpdateDraftAsync` has no automatic-source guard, retained per V-F-120), for the reconciliation list.
