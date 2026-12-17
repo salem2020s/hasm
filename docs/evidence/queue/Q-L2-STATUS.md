@@ -6,7 +6,7 @@
 - Working branch: local/q-l2-recurring-requeue
 - Starting commit: 9251c12a212f1858dffc96963adb0c34e17c9a7a
 - Start time UTC: 2026-12-16 (implementation began before this file; file published 2026-12-17T00:14Z)
-- Status: ACTIVE
+- Status: DELIVERED (Cloud owns review, wiring, registry, integration)
 
 ## Functional scope
 `RecurringRunEngine.RequeueAsync` (additive), `Recurring/RecurringRunRequeue.cs`, `Scheduler/PgAdvisoryRecurringLeaseStore.cs` (no migration), `Scheduler/RecurringTickDriver.cs`, unit + PG tests. The retry ROUTE stays 501 (RecurringApiSetup.cs / RecurringEndpoints.cs untouched). No DI registration (Cloud).
@@ -21,13 +21,17 @@
 - grep for Requeue / pg_try_advisory in the recurring code of the base: none (hits are unrelated modules: backup, imports, company admin). `git log -- Recurring/`: only M2-REC work, no requeue/lease.
 - Deviation noted: `RequeueAsync` takes the `RecurringTemplateState` (the store has no get-run-by-id; the template carries the paused flag and id).
 
-## Executed so far
-- `dotnet restore tests/unit/Hasm.Infrastructure.Tests --source /home/salem/.nuget/packages`: done.
-- Unit `RecurringRunRequeueTests` (16 facts/theory cases authored): run in progress; result recorded below when finished.
+## Executed (LOCAL EVIDENCE; real counts)
+- Unit, `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore --filter FullyQualifiedName~RecurringRunRequeueTests`: 17 passed, 0 failed, 0 skipped.
+- Unit regression, filter RecurringRunEngineTests|RecurringSchedulerTests|RecurringCatchUpWindowTests|RecurringApiTests|RecurringRunRequeueTests: 88 passed, 0 failed (so 71 existing + 17 new).
+- PG, `scripts/test-pg/local-pg-test.sh --class PgAdvisoryRecurringLeaseTests --class RecurringRequeuePgTests --expect PgAdvisoryRecurringLeaseTests=4 --expect RecurringRequeuePgTests=3`: LOCAL PG GATE PASS, 4/4 and 3/3, 0 skipped, 0 failed.
+- PG regression, `--class MasterRecurringLifecyclePgTests --class RecurringRunLedgerTests` (registry 7 + 8): PASS 15/15.
+- Offline restores from /home/salem/.nuget/packages (unit project, integration project, Hasm.slnx).
 
-## Expected PG counts (written before running)
-- PgAdvisoryRecurringLeaseTests = 4
-- RecurringRequeuePgTests = 3
+## Design notes
+- Refusal codes are existing ones only: recurring_run_invalid, recurring_factory_not_registered, recurring_template_paused, recurring_run_not_found, revision_mismatch, recurring_run_not_failed, recurring_retry_exhausted (+ the ledger's recurring_run_state_conflict from a lost race).
+- Race: the ledger's revision/state check lets exactly one of N parallel requeues win (unit 16 parallel, PG 8 parallel); attempts never exceed MaxAttempts (unit and PG tests).
+- Lease: `pg_try_advisory_lock(bigint)` on SHA-256 key hash, one dedicated connection per lease; ttl advisory; takeover after `pg_terminate_backend` proven; runtime role proven.
 
-## NOT RUN yet
-PG classes, existing recurring unit classes regression.
+## NOT RUN
+Hosted CI, `dotnet build` of the whole solution outside the PG entry's own build (it built Hasm.slnx OK), Api tests (untouched), any DI/hosting (Cloud).
