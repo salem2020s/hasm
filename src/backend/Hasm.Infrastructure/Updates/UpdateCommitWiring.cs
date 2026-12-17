@@ -30,7 +30,7 @@ public static class UpdateCandidateTrustFile
     }
 
     /// <summary>The verified candidate of update <paramref name="updateId"/>; null when no candidate was staged. Any inconsistency (one file missing, bad signature, signer mismatch, signer not valid at creation) refuses.</summary>
-    public static UpdateTrust? Read(string stateDirectory, string updateId, UpdateTrust installed, string? boundVersion = null)
+    public static UpdateTrust? Read(string stateDirectory, string updateId, UpdateTrust installed, string? boundVersion = null, string? boundBuildDigest = null)
     {
         if (!UpdateWorkspace.IsSafeId(updateId)) throw new UpdateApplyException("update_id_invalid");
         ArgumentNullException.ThrowIfNull(installed);
@@ -44,6 +44,8 @@ public static class UpdateCandidateTrustFile
         UpdateTrust.EnsureValidAt(key, manifest.CreatedUtc);
         // N2: the candidate must be THIS update's package: its version equals the one the install step recorded in the journal (a different genuinely signed manifest dropped into the state directory is refused)
         if (boundVersion is not null && !string.Equals(manifest.Version, boundVersion, StringComparison.Ordinal)) throw new UpdatePackageException("manifest_not_this_update");
+        // R1 N2 (build id): when the install intent carries the build-id digest, a different genuinely signed manifest of the SAME version is refused too
+        if (boundBuildDigest is not null && !string.Equals(UpdateCommitWiring.BuildDigest(manifest.BuildId), boundBuildDigest, StringComparison.Ordinal)) throw new UpdatePackageException("manifest_not_this_update");
         return new UpdateTrust(manifest.Trust.Version, manifest.Trust.Keys);
     }
 
@@ -100,7 +102,7 @@ public sealed class UpdateFileTrustInstaller(string trustFilePath) : IUpdateTrus
 public static class UpdateCommitWiring
 {
     public const string TrustFileKey = "Hasm:Update:TrustFile";
-    public const string TrustFileMissing = "trust_file_not_configured";
+    public const string TrustFileMissing = "trust_file_not_configured", TrustFileUnreadable = "trust_file_unreadable";
 
     public static UpdateCommitPorts Build(string stateDirectory, string? installedTrustFile, IUpdateAuditWriter? audit)
     {
@@ -109,9 +111,12 @@ public static class UpdateCommitWiring
         var first = journal.Read().Records.FirstOrDefault() ?? throw new UpdateApplyException("update_journal_empty");
         var id = first.Detail.Split(';')[0].Replace("id=", "", StringComparison.Ordinal);
         if (!UpdateWorkspace.IsSafeId(id)) throw new UpdateJournalException("journal_corrupt");
-        var installed = UpdateTrust.Parse(File.ReadAllBytes(installedTrustFile));
+        byte[] trustBytes;
+        try { trustBytes = File.ReadAllBytes(installedTrustFile); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new UpdateApplyException(TrustFileUnreadable); }        // L-c: ONLY this read maps to the code
+        var installed = UpdateTrust.Parse(trustBytes);
         var boundVersion = BoundVersion(journal, id);
-        return new UpdateCommitPorts(installed, UpdateCandidateTrustFile.Read(Path.GetFullPath(stateDirectory), id, installed, boundVersion ?? ""), new UpdateFileTrustInstaller(installedTrustFile), audit);
+        return new UpdateCommitPorts(installed, UpdateCandidateTrustFile.Read(Path.GetFullPath(stateDirectory), id, installed, boundVersion ?? "", BoundBuildDigest(journal)), new UpdateFileTrustInstaller(installedTrustFile), audit);
     }
 
     /// <summary>The package version the <c>install</c> step recorded in the journal (intent <c>existed=N;version=V</c>); null when no install intent exists.</summary>
@@ -119,7 +124,19 @@ public static class UpdateCommitWiring
     {
         var details = journal.Observe().IntentDetails;
         if (!details.TryGetValue("install", out var d)) return null;
-        var m = System.Text.RegularExpressions.Regex.Match(d, @"version=(\d{1,9}\.\d{1,9}\.\d{1,9})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        var m = System.Text.RegularExpressions.Regex.Match(d, @"version=(\d{1,9}\.\d{1,9}\.\d{1,9})(;build=[0-9a-f]{64})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    public const string BuildKey = "build";
+    /// <summary>SHA-256 (lower-case hex) of the manifest's build id; the journal never carries the text itself.</summary>
+    public static string BuildDigest(string buildId) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(buildId ?? ""))).ToLowerInvariant();
+
+    /// <summary>The build-id digest the install intent recorded; null for an intent written before it existed (bound by version only, documented: the engine ships inert, no such journal is in production).</summary>
+    private static string? BoundBuildDigest(UpdateApplyJournal journal)
+    {
+        if (!journal.Observe().IntentDetails.TryGetValue("install", out var d)) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(d, @";build=([0-9a-f]{64})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         return m.Success ? m.Groups[1].Value : null;
     }
 
@@ -127,14 +144,16 @@ public static class UpdateCommitWiring
     public static async Task<(UpdateCommitPorts? Ports, string? RefusalCode)> TryBuildAsync(string stateDirectory, string? installedTrustFile, IUpdateAuditWriter? audit, string operatorLogin)
     {
         try { return (Build(stateDirectory, installedTrustFile, audit), null); }
-        catch (UpdatePackageException ex)
+        catch (Exception ex) when (ex is UpdatePackageException or UpdateApplyException or UpdateJournalException)
         {
+            // R2: the same audited refusal for a missing trust configuration, an empty or unreadable journal and a corrupt journal; the code is the exception's fixed code, never a message or a path
+            var code = ex switch { UpdatePackageException p => p.Code, UpdateApplyException a => a.Code, UpdateJournalException j => j.Code, _ => "update_commit_refused" };
             if (audit is not null)
             {
-                try { await audit.WriteAsync(UpdateAuditEvents.UpdateRefused, $"command=update-commit;by={operatorLogin};code={ex.Code}", CancellationToken.None); }
+                try { await audit.WriteAsync(UpdateAuditEvents.UpdateRefused, $"command=update-commit;by={operatorLogin};code={code}", CancellationToken.None); }
                 catch (Exception) { /* the refusal still stands; the operator sees the code */ }
             }
-            return (null, ex.Code);
+            return (null, code);
         }
     }
 }

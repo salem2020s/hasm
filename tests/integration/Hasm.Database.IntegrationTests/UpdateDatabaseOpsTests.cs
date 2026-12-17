@@ -123,7 +123,7 @@ public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
 
     private sealed class NoProofs : IUpdateHealthProofs
     {
-        public Task<UpdateHealthProof> CatalogPrivilegesAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> CatalogPrivilegesAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
         public Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
         public Task<UpdateHealthProof> KeyIdsAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
         public Task<UpdateHealthProof> NewBinaryHealthAsync(UpdateRunContext context, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);

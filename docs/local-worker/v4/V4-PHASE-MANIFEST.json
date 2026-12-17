@@ -3,31 +3,41 @@
   "task": "LW-V4",
   "phases": [
     {
-      "id": "P-REPORTING",
-      "title": "V4-P1 — Complete reporting and read/export frontend (T-UI-002)",
+      "id": "P-M4-1",
+      "title": "Reporting integration layer: typed api-client/lw adapters, aggregation trial-balance screen, API-level report E2E specs",
       "acceptance": [
-        "Cloud retains exclusive UI/UX design authority (including Codex design work where assigned). Local implements only an existing, explicitly approved design and component contract. Local must not originate or change layouts, navigation design, interaction patterns, visual tokens or shared component designs. If a design decision is missing, record the exact dependency and continue independent authorized implementation or the next phase; do not invent a design.",
-        "Complete the reserved reporting pages and authorized read/export workflows against the pinned API contracts; no inert or mock-only delivery.",
-        "Integrate navigation, screen registrations, commands, translations, authorized transport, bounded lookup, view preferences and error handling within the transferred scope.",
-        "Run unit and contract tests, frontend typecheck and production build; establish Arabic/English browser evidence at 1920x1080, 1366x768 and 960x600, including RTL and keyboard behaviour.",
-        "Execute real-backend E2E for the mapped and authorized report flows using the installed disposable test wrapper; report actual results and fix eligible defects.",
-        "Complete user documentation and committed evidence. Preserve all security gates and do not claim gated or absent functionality works."
+        "Cloud retains exclusive UI/UX design authority; Local implements only existing approved designs (docs/strategy/design/specs) and the existing shared kit and component contracts; it does not originate layouts, navigation, tokens or shared component designs. A missing design decision is recorded as an N-number row in NEEDS.md and independent work continues.",
+        "Scope is NEW files only inside the pinned allowlist (docs/local-worker/v4/LW-V4-ALLOWLIST.txt); no edit of screenRegistry.tsx, App.tsx, AppShell, WorkspaceFrame, Tabs, app.css, packages/ui, components.tsx, commands/, messages.ts, api-client index.ts or package.json, existing kit files (pages/Lw16/kit/*), existing specs, workflows, migrations or permission catalogues; wiring, registration, catalog merge and routing are Cloud's and are listed as Cloud requests in docs/evidence/lw-v4/CLOUD-REQUESTS.md.",
+        "Typed read/export adapters under packages/api-client/src/lw/ for the 22 mapped route groups R1-R22 of docs/strategy/v4/V4-ENDPOINT-READINESS-2026-12-15.md (authorized transport factory, route builders that reject unknown query keys, file routes require format, error mapping that preserves the server error code, upload transport for statement import); no client-side authorization decisions and no client-side arithmetic. Unit tests with a fake transport pass; report the real executed count from npm --prefix src/frontend run test.",
+        "Aggregation trial-balance screen (pages/Lw16/aggregation/AggregationTrialBalancePage.tsx, test, messages.lwb1.aggregation.ts) built on the existing Lw16 kit and docs/api-contracts/aggregation.md: exact server strings, partial-scope badge, gated 501 / 403 / 409 states, export left gated as the contract says; Arabic and English catalogs have identical key sets; component tests run in AR RTL and EN LTR with real counts; no new shared component and no new CSS.",
+        "Four API-level real-backend E2E specs e2e-lwv3-reports-operational, -documents, -stock-receivables and -denials (flat files in src/frontend/e2e-fullstack/specs/, every Playwright title containing E2E-LWV3-) covering 401 without session, 403 before 400, authorized 200 shape, branch scope and gated 409/501 answers, using only the existing harness helpers (seedFixtureRolePermissions, createFixtureIdentity, signInFixture). Evidence is the observed output of hasm-e2e v4 with executed equal to expected and zero skipped; a default-admin 403 on a no-preset route and a 501 are asserted as the expected answer, never as success.",
+        "Observed evidence only: npm --prefix src/frontend run typecheck, build and test results with real counts; failures that cannot be fixed inside the allowlist are listed as N-numbered Cloud requests and the phase is BLOCKED-PARTIAL, never reported DONE. Browser or screenshot evidence is not claimed (registry wiring is Cloud's)."
       ]
     },
     {
-      "id": "P-OPERATIONS",
-      "title": "V4-P2 — Bank reconciliation, recurring runs and read-only allocation operational screens",
+      "id": "P-M4-2",
+      "title": "Operations: bank statement import Screen A and operations real-backend E2E",
       "acceptance": [
-        "Cloud retains exclusive UI/UX design authority (including Codex design work where assigned). Local implements only an existing, explicitly approved design and component contract. Local must not originate or change layouts, navigation design, interaction patterns, visual tokens or shared component designs. If a design decision is missing, record the exact dependency and continue independent authorized implementation or the next phase; do not invent a design.",
-        "Deliver the complete supported operational workflows on mapped, authorized routes within the V4-P2 reservation; recurring template CRUD and allocation writes remain excluded.",
-        "Reuse the shared components and transport, register reachable screens, maintain Arabic/English and accessibility, and handle genuine refusal states without bypasses.",
-        "Run relevant unit, contract, browser and real-backend tests with observed evidence; fix eligible defects and document supported workflows.",
-        "Commit each productive milestone; complete the phase evidence and delivery report. Keep independent review, protected changes, accounting decisions and merge authority with Cloud/owner."
+        "Cloud retains exclusive UI/UX design authority; Local implements only existing approved designs (docs/strategy/design/specs) and the existing shared kit and component contracts; it does not originate layouts, navigation, tokens or shared component designs. A missing design decision is recorded as an N-number row in NEEDS.md and independent work continues.",
+        "Scope is NEW files only inside the pinned allowlist (docs/local-worker/v4/LW-V4-ALLOWLIST.txt); no edit of screenRegistry.tsx, App.tsx, AppShell, WorkspaceFrame, Tabs, app.css, packages/ui, components.tsx, commands/, messages.ts, api-client index.ts or package.json, existing kit files (pages/Lw16/kit/*), existing specs, workflows, migrations or permission catalogues; wiring, registration, catalog merge and routing are Cloud's and are listed as Cloud requests in docs/evidence/lw-v4/CLOUD-REQUESTS.md.",
+        "Bank statement import Screen A exactly per docs/strategy/design/specs/DS-05-BANK-RECONCILIATION.md section 1 (pages/Lw26/bank-workbench/StatementImportPage.tsx, statementImport.test.tsx, messages.lwb1.bankimport.ts): account chosen with the shared searchable Combobox, CSV-only file chooser limited to 10 MiB, template link, 200 versus 201 result, 409 statement_file_already_imported with the original reference, 413, 415, and the gated 501 statement_source_store_not_configured panel; input is preserved on every refusal; no dependence on the unmerged lookup mapping beyond what the existing kit offers; uses the P-M4-1 upload transport or the existing transport contract.",
+        "Unit and component tests for each refusal state in AR RTL and EN LTR plus keyboard operation, with real executed counts; Arabic and English catalogs have identical key sets.",
+        "One operations real-backend E2E spec e2e-lwv3-operations.spec.ts (titles contain E2E-LWV3-): statement-import route denial answers (401, and 403 without company.reconciliation.import, which the harness cannot seed; the 200/201/409/413/415/501 answers are covered by fake-transport component tests and listed as NOT RUN in real-backend evidence), bank reconciliation read routes R16, recurring runs read R17, allocation read R15, cheque due alerts R21, each asserted at its documented status for the seeded test roles; write routes stay closed and recurring retry stays 501; evidence is the observed hasm-e2e v4 output with executed equal to expected and zero skipped.",
+        "Bank reconciliation session workbench (Screen B visual), allocation panel host, recurring template CRUD, allocation writes and designers are NOT part of this phase and must not be started; non-visual Screen B adapters are not admitted in this launch."
+      ]
+    },
+    {
+      "id": "P-M4-3",
+      "title": "QA scenarios: V-7 assistance and Learning Mode, SRS 21.9 cascading menus (real-backend E2E)",
+      "acceptance": [
+        "Cloud retains exclusive UI/UX design authority; Local implements only existing approved designs (docs/strategy/design/specs) and the existing shared kit and component contracts; it does not originate layouts, navigation, tokens or shared component designs. A missing design decision is recorded as an N-number row in NEEDS.md and independent work continues.",
+        "Scope is NEW files only inside the pinned allowlist (docs/local-worker/v4/LW-V4-ALLOWLIST.txt); no edit of screenRegistry.tsx, App.tsx, AppShell, WorkspaceFrame, Tabs, app.css, packages/ui, components.tsx, commands/, messages.ts, api-client index.ts or package.json, existing kit files (pages/Lw16/kit/*), existing specs, workflows, migrations or permission catalogues; wiring, registration, catalog merge and routing are Cloud's and are listed as Cloud requests in docs/evidence/lw-v4/CLOUD-REQUESTS.md.",
+        "Two real-backend E2E specs e2e-lwv3-assistance-learning.spec.ts and e2e-lwv3-cascading-menu.spec.ts (titles contain E2E-LWV3-) that assert only behaviour already documented and implemented in the pinned source (apps/web/src/learning/** and the existing shell menu: toggle and persistence at the documented scope, cascade expand and collapse, active route, keyboard operation, RTL and LTR, permitted versus denied entries, no horizontal overflow at 1920x1080, 1366x768 and 960x600); every state a spec changes is restored in a finally block; a scenario whose documented behaviour cannot be found in the pinned source is recorded as an N-numbered finding and not written as a guess.",
+        "Evidence is the observed hasm-e2e v4 output with executed equal to expected and zero skipped, listed per scenario as executed or NOT RUN; geometry or screenshot evidence is not claimed beyond what the specs measure; shell, menu and Learning Mode source files are never edited (defects are Cloud requests)."
       ]
     }
   ],
   "capabilities": [
-    "frontend-browser",
     "real-backend-e2e"
   ]
 }
