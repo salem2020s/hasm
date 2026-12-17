@@ -1,0 +1,10 @@
+branch	exact_head	backup_cover
+claude/finish-binary-policy	32d787751ac23322c742f0eda169780f80746d81	MAIN
+claude/fix-update-ops-flake	e8e8f2a344073e08e7cc7c88db258d3d149f207b	MAIN
+claude/identity-probe-cloud	124677b730906202dc2ccd7641120930351a69b5	MAIN
+claude/lw-m14-integration	2f1de9f2536d795b475d714cb0e05f7d18f568e4	MAIN
+claude/pkg-backup	b7f55d2289403bb22910e2c7a974291101b5ad82	MAIN
+claude/pkg-lic	f6cdd2716aac14685e1ed5861ffd222a3a729a22	MAIN
+claude/pkg-m2b	90be46c2cbd2c7ef7254be2993dd38606d5e7611	MAIN
+claude/pkg-purch	703d50da7c2f671f8f3e4ffd30252d674c0ae69f	MAIN
+claude/pkg-stock	9751a25c3cc0f6588e8be4c085c57833e9cb0de4	MAIN

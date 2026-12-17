@@ -47,3 +47,31 @@ This work created no review or archive branch. The only new branch is `local/q-h
 
 ## 6. Not verified
 Owner bundle restore re-run by me; hosted-side facts beyond the public REST open-PR list; that an owner executor's recheck will pass at deletion time; the rows excluded by HYG5/HYG6 (T2, analyst-note, SHA-quoted) were not re-examined.
+
+## 7. Further approval groups from the retained and held branches (checkpoint 2)
+Source: `HYG9-RETAINED-CLASSIFICATION.tsv` (718 branches, per-branch check result and class) and `HYG9-RECOVERY-CANDIDATES.md`. These groups contain only branches whose class is COVERED (main, integration history or blob/superseded), EVIDENCE-PRESERVED or SUPERSEDED-ITERATION, that are not ACTIVE-named, not worktree branches, not never-delete patterns (`local/*`, Q-C*, hygiene, LW-V4 base) and not HYG5 retain categories A-D. Excluded and kept: 118 EVIDENCE-DISTINCT-AT-RISK (379 documents exist nowhere else), 24 launcher-chain, 23 protected/migration, the known-RP and active rows, 2 orphans, and all category B/C/D rows.
+
+| Group | Rows | Class | Backup cover (heads) | File sha256 |
+|---|---|---|---|---|
+| E01 | 14 | COV-BLOB | NONE 14 | 0abc236e35d73475b67674a27fade47594c80047d84987acacd5855831c933bc |
+| E02 | 49 | COV-BLOB-HELD | BUNDLE 49 | 94f31424cb4032253cb7a33651aaa99d15ed0caa98eb2703df7820521df39174 |
+| E03 | 32 | COV-INT | INTEGRATION 32 | 765ee14358cdb8d7d8b72f17aff3bcaa41d06591a5bcdb06535deabca8ea2004 |
+| E04 | 50 | COV-INT-HELD | INTEGRATION 50 | 8c0cb4391aa1685fba672f4d43e5db9c60f32a22532c041d1978f4c77df2eb5f |
+| E05 | 50 | COV-INT-HELD | INTEGRATION 50 | a478c6a3489a1ad33805b59741629de17720d9728718ef39d12b094c95bd606d |
+| E06 | 50 | COV-INT-HELD | INTEGRATION 50 | eeb1fc299f6589e653c73782cdd79ddf64e193f794d562fe1046d5c7a16b4695 |
+| E07 | 48 | COV-INT-HELD | INTEGRATION 48 | 45e66806bd28246e898d860848d3adac88cb0982d1e6cee3be515e2b4cc416e8 |
+| E08 | 2 | COV-MAIN | MAIN 2 | 116e188aa6753ca3a07887133717560facbba08d5da65312bad52cfab9b8bc6c |
+| E09 | 9 | COV-MAIN-HELD | MAIN 9 | a298b2b8e2ec792abcc90fb905e5794bb1b69a1c604f93a1bd26c3ecc001d9f7 |
+| E10 | 39 | EVD | NONE 39 | 2d877d9e6377c40a2d3f114222441a55e6e7d44879e87dc643b529349b641027 |
+| E11 | 39 | EVD | NONE 39 | 4fbb55fab695398d1b7c4dee2430edb6cff9c9085e3d11fa75dcaec440671bc7 |
+| E12 | 37 | EVD | NONE 37 | 99931f403cbf751ed07a3df21158484a0daebfabac349124913fba11eaee3ebe |
+| E13 | 10 | SUP-HELD | BUNDLE 10 | ef577dd6e3977ed4000dbfd8fbe539f18fc9d3653997a69688087fcc763b481f |
+
+Reading the groups:
+* **\*-HELD** (E02, E04-E07, E09, E13): rows HYG5 held (230 T2 recent `claude/*` session branches, rows whose SHA or name is quoted in authorization or handover documents, analyst-note rows). They are NOT requestable until the lead releases the T2 hold and, for SHA/name-quoted rows, the owner accepts documents naming a deleted branch. Backup: integration history (E04-E07), main (E09), bundle (E02, E13).
+* **E08, E03** (COV-MAIN, COV-INT): E08 is permanent in main; E03 is preserved by the integration history under the same condition as group B (never rewritten; final merge a merge commit).
+* **E01 (14)** blob-identical or superseded rows and **E10-E12 (115)** evidence-only rows have NO backup cover: they are not ancestors of main or integration and not in the verified 183-head bundle. Before any of these four groups is authorized the owner creates the extra bundle: `git fetch origin '+refs/heads/*:refs/remotes/origin/*' && git bundle create hyg9-e-heads.bundle ^origin/main $(cut -f1 HYG9-GROUP-E01-COV-BLOB.tsv HYG9-GROUP-E10-EVD.tsv HYG9-GROUP-E11-EVD.tsv HYG9-GROUP-E12-EVD.tsv | grep -v '^branch$' | sed 's#^#refs/remotes/origin/#')`, then `git bundle verify hyg9-e-heads.bundle` and `git bundle list-heads` against the four group files.
+* **Evidence groups E10-E12** additionally depend on the PR 826 archive: their documents are preserved by `claude/repo-hygiene-01-archive` (the archive branch tree, 402 files; PR 826 is still an open Draft, not merged to main) and, for variants, by newer living documents. Authorize only while that archive branch is kept or after PR 826 merged.
+* Same wording as section 4 per group, with the group id (E01..E13) and the sha256 above.
+
+Groups B1/B2, A1-A7, C1, D1 (section 4) and E03, E08 are the immediately requestable ones after Cloud review (E03 under the integration condition); E01 and E10-E12 after the extra bundle; the HELD groups after the lead's release.
