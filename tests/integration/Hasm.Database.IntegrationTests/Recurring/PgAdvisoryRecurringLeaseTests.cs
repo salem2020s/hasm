@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Recurring;
 using Hasm.Infrastructure.Recurring.Scheduler;
 using Npgsql;
 
@@ -71,5 +72,19 @@ public class PgAdvisoryRecurringLeaseTests : B6TestBase
         await lease!.DisposeAsync();
         var after = await Store().TryAcquireAsync(Key, "admin", Ttl, default);
         Assert.NotNull(after); await after!.DisposeAsync();
+    }
+
+    [PostgresFact]
+    public async Task M1_a_held_but_idle_lease_is_released_when_its_ttl_expires()
+    {
+        await PrepareB6();
+        var cs = new NpgsqlConnectionStringBuilder(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)) { Pooling = false }.ConnectionString;
+        var store = new PgAdvisoryRecurringLeaseStore(async ct => { var c = new NpgsqlConnection(cs); await c.OpenAsync(ct); return c; }, TimeProvider.System);
+        var hung = await store.TryAcquireAsync(Key, "hung", TimeSpan.FromMilliseconds(500), default);   // never disposed by its holder
+        Assert.NotNull(hung);
+        Assert.Null(await store.TryAcquireAsync(Key, "w2", Ttl, default));
+        IRecurringLease? taken = null;
+        for (var i = 0; i < 40 && taken is null; i++) { await Task.Delay(250); taken = await store.TryAcquireAsync(Key, "w2", Ttl, default); }
+        Assert.NotNull(taken); await taken!.DisposeAsync(); await hung!.DisposeAsync();
     }
 }

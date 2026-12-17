@@ -252,4 +252,39 @@ public class RecurringRunRequeueTests
         Assert.Equal(PgAdvisoryRecurringLeaseStore.LockKey(a), PgAdvisoryRecurringLeaseStore.LockKey(a));
         Assert.NotEqual(PgAdvisoryRecurringLeaseStore.LockKey(a), PgAdvisoryRecurringLeaseStore.LockKey(b));
     }
+
+    // ---- review fixes M-2 and M-3
+
+    [Fact]
+    public async Task M2_a_failed_or_false_unlock_discards_the_physical_connection_and_a_clean_unlock_does_not()
+    {
+        var discarded = 0;
+        Assert.True(await PgAdvisoryRecurringLeaseStore.ReleaseAsync(() => Task.FromResult(true), () => discarded++)); Assert.Equal(0, discarded);
+        Assert.False(await PgAdvisoryRecurringLeaseStore.ReleaseAsync(() => Task.FromResult(false), () => discarded++)); Assert.Equal(1, discarded);
+        Assert.False(await PgAdvisoryRecurringLeaseStore.ReleaseAsync(() => throw new InvalidOperationException("unlock failed"), () => discarded++)); Assert.Equal(2, discarded);
+    }
+
+    private static RecurringTemplate Stored(bool paused) =>
+        new(Tpl, "sales_invoice", "p", RecurrenceUnit.Day, 1, new DateOnly(2026, 3, 1), null, "UTC", paused, paused ? Now : null, paused ? Actor : null, 1, Actor, Now, Actor, Now);
+
+    [Fact]
+    public async Task M3_the_pause_state_comes_from_the_template_store_not_from_the_caller()
+    {
+        var (e, s, f) = Build(); var run = Run(RecurringRunStatus.Failed); s.Seed(Company, run);
+        var templates = new InMemoryRecurringTemplateStore(); Assert.True(await templates.InsertAsync(Stored(paused: true), default));
+        var r = await e.RequeueAsync(Actor, Company, templates, Tpl, run.Id, run.Revision);   // the engine never sees a caller-supplied Paused=false
+        Assert.Equal((false, "recurring_template_paused"), (r.Requeued, r.Code));
+        Assert.Empty(f.Calls); Assert.Equal(0, s.RetryCalls);
+    }
+
+    [Fact]
+    public async Task M3_an_unpaused_stored_template_requeues_and_an_unknown_template_is_refused()
+    {
+        var (e, s, f) = Build(); var run = Run(RecurringRunStatus.Failed); s.Seed(Company, run);
+        var templates = new InMemoryRecurringTemplateStore(); Assert.True(await templates.InsertAsync(Stored(paused: false), default));
+        Assert.Equal("recurring_run_not_found", (await e.RequeueAsync(Actor, Company, new InMemoryRecurringTemplateStore(), Tpl, run.Id, run.Revision)).Code);
+        Assert.Equal(0, s.RetryCalls);
+        Assert.True((await e.RequeueAsync(Actor, Company, templates, Tpl, run.Id, run.Revision)).Requeued);
+        Assert.Single(f.Calls);
+    }
 }
