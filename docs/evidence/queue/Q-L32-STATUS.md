@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Work item | Q-L32 (rollback folder for upgrade/repair, Recover for interrupted upgrade/repair, cross-process journal lock) |
+| Work item | Q-L32 (cross-process journal lock; the originally requested rollback-folder half was WITHDRAWN by the lead, see below; the branch name predates that) |
 | Implementation owner | Claude Local (CLI) |
 | Responsible | Local agent C |
 | Working branch | local/q-l32-install-rollback (STACKED on local/q-l30-install-atomic @ 35d35be0e47d) |
@@ -34,3 +34,9 @@ Real service creation (admin), foreign-principal ACLs (elevation), hosted CI, a 
 
 ## Lead decision: rollback folder WITHDRAWN
 The lead withdrew the rollback-folder decision: it is not routine, because it would change the E4 closed-list installer security policy (`PreservationRules`, `InstallerWritablePaths`), and the approved rollback hook is the program-directory switch-back (Phase 4.4) under D-231 Q3. Upgrade and repair recovery stays roll-forward (repeat the operation), as approved. If it is ever needed it is owner question OQ-L8. No rollback-folder code exists on this branch (verified: no `.hasm-rollback` or rollback-folder identifier in `src` or `tests`; only the lock, the Q-L30 atomic overwrite and the Q-L30 intent/Recover for fresh installs). The section "BLOCKED: rollback folder" above is superseded by this withdrawal; the Status line is therefore DELIVERED (lock only).
+
+## Wiring precondition: the lock is optional in the port (review L1 of the Opus review, recorded)
+`InstallPorts.Lock` defaults to null and `InstallTransaction.Apply`/`Recover` then run WITHOUT a lock (fail-open default of a safety control). No production composition of the install ports exists yet (nothing is registered or wired), so there is no composition to assert against; the precondition is recorded here and for the wiring slice: the composition MUST supply a `WindowsInstallLock` (journal directory outside the preserved areas) and the wiring slice must add a test that a production-shaped composition without a lock is refused, or make the lock a required constructor parameter at that time. The behaviour without a lock is pinned by `A_throwing_transaction_still_releases_the_lock_and_without_a_lock_port_the_transaction_runs_as_before`.
+
+## Q-L30 review fixes merged
+This branch contains the Q-L30 round 2 fixes (M1 interrupted upgrade/repair finishes when repeated, Lows L1-L6, L3 documented as not feasible); see `Q-L30-STATUS.md`. The wording "rollback" in this file's earlier sections refers only to the withdrawn rollback FOLDER; the transaction's own in-run rollback is unchanged.
