@@ -2,6 +2,7 @@ import type { StockBalancePage, StockBalanceRow, StockLedgerPage, StockMovementP
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
 import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import { aligned, hideOptional, storedHidden } from "./viewTestKit";
@@ -356,5 +357,25 @@ describe("tracking identifiers (D5)", () => {
       expect(identifier).toHaveAttribute("dir", "auto");
       expect(identifier.closest("td")).toHaveClass("nowrap");
     }
+  });
+});
+
+describe("Q-L41 (A7-M1, D-278): the movement range and the reconciliation date default to the company business date", () => {
+  const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
+  const mvTo = () => document.getElementById("mv-to") as HTMLInputElement;
+  const mvFrom = () => document.getElementById("mv-from") as HTMLInputElement;
+  const recDate = () => document.getElementById("sr-date") as HTMLInputElement;
+  const openTab = async (s: ReturnType<typeof slowSettings>, key: string) => { setup({ getSettings: s.fn }); await go("#/inventory/stock-balances"); await userEvent.click(await screen.findByRole("tab", { name: catalog.ar[key]! })); };
+  it("movement range: 'to' follows the zone while untouched and the month start follows with it", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openTab(s, "stockbal.tab.movement"); expect(mvTo().value).toBe("2026-11-30"); expect(mvFrom().value).toBe("2026-11-01"); s.arrive(); await waitFor(() => expect(mvTo().value).toBe("2026-12-01")); expect(mvFrom().value).toBe("2026-12-01"); }, "2026-11-30T22:30:00Z");
+  });
+  it("movement range: a typed 'to' and a typed 'from' are never overwritten", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openTab(s, "stockbal.tab.movement"); type(mvFrom(), "2026-01-05"); await expectKeepsTyped(mvTo, type, s); expect(mvFrom().value).toBe("2026-01-05"); });
+  });
+  it("reconciliation date: follows the zone while untouched", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openTab(s, "stockbal.tab.reconciliation"); await expectFollowsZone(recDate, s); });
+  });
+  it("reconciliation date: keeps a typed date", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openTab(s, "stockbal.tab.reconciliation"); await expectKeepsTyped(recDate, type, s); });
   });
 });

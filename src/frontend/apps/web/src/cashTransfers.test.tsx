@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listboxOptions, offeredOptions, pickOption } from "./comboTestKit";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
-import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
+import { expectFollowsZone, expectKeepsTyped, expectLoadedKept, slowSettings, withLateClock } from "./lateZone.testkit";
 
 /**
  * The cash transfer screen (Phase 3.14 slice S4a, shared by Web and Desktop) over the merged S3a backend: list, create and edit a draft, detail with history, submit, cancel with a reason. Only draft, submitted and cancelled
@@ -342,5 +342,8 @@ describe("Q-L41 (A7-M1, D-278): the new transfer date is the company business da
   });
   it("never overwrites a date the user typed", async () => {
     await withLateClock(async () => { const s = slowSettings(); setup([transfer()], { getSettings: s.fn }); await go(); await newTransfer(); await expectKeepsTyped(read, type, s); });
+  });
+  it("never overwrites the date of a loaded transfer when the zone arrives", async () => {
+    await withLateClock(async () => { const s = slowSettings(); setup([transfer()], { getSettings: s.fn }); await go(); await open(); await expectLoadedKept(read, transfer().transferDate, s); });
   });
 });

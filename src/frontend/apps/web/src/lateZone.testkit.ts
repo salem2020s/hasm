@@ -46,3 +46,23 @@ export async function expectKeepsTyped(read: () => HTMLInputElement, type: (el: 
   await new Promise((r) => setTimeout(r, 25));
   expect(read().value).toBe("2026-12-10");
 }
+
+/** A date that was LOADED (an existing record) survives the zone arriving: the default never applies to a saved document. */
+export async function expectLoadedKept(read: () => HTMLInputElement, loaded: string, settings: ReturnType<typeof slowSettings>): Promise<void> {
+  expect(read().value).toBe(loaded);
+  settings.arrive();
+  await waitFor(() => expect(settings.fn).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 25));
+  expect(read().value).toBe(loaded);
+}
+
+/** Company midnight passes while the form is open and re-renders: the untouched default does NOT flip to the next day (review M1 of Q-L41; it moves only when the zone changes). */
+export const BEFORE_MIDNIGHT = "2026-12-17T20:30:00Z";   // 23:30 on 2026-12-17 in Asia/Damascus (UTC+3)
+export async function expectNoMidnightFlip(read: () => HTMLInputElement, settings: ReturnType<typeof slowSettings>, poke: () => void | Promise<void>): Promise<void> {
+  settings.arrive();
+  await waitFor(() => expect(read().value).toBe(UTC_DAY));
+  vi.setSystemTime(new Date("2026-12-17T21:30:00Z"));   // 00:30 on 2026-12-18 in Damascus
+  await poke();
+  await new Promise((r) => setTimeout(r, 25));
+  expect(read().value).toBe(UTC_DAY);
+}

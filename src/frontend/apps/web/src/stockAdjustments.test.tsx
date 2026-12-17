@@ -2,6 +2,7 @@ import type { StockAdjustment, StockWarehouseRef, Stocktake, StocktakeCapabiliti
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
 
 // Phase 3.8B-2: the adjustment of an approved stocktake on the shared stocktake screen (Web and Desktop), and follow-up M2 (reloaded lines offer every unit of their item).
@@ -168,4 +169,15 @@ describe("negative-obligation refusal names the items with the language's list s
   };
   it("Arabic uses the Arabic comma", async () => expect(await postWith(false)).toContain("(APPLE، PEAR)"));
   it("English uses a Latin comma", async () => expect(await postWith(true)).toContain("(APPLE, PEAR)"));
+});
+
+describe("Q-L41 (A7-M1, D-278): the reversal date default is the company business date", () => {
+  const read = () => document.getElementById("adj-rev-date") as HTMLInputElement;
+  const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
+  const openRev = async (s: ReturnType<typeof slowSettings>) => {
+    setup({ getStockAdjustment: vi.fn().mockResolvedValue(posted), getSettings: s.fn }, caps(), take({ adjustmentId: "a1", adjustmentNumber: "SA-2026-000001" }));
+    await open(); await userEvent.click(tab("التسوية")); await screen.findByTestId("adj-reverse");
+  };
+  it("follows the zone while untouched", async () => { await withLateClock(async () => { const s = slowSettings(); await openRev(s); await expectFollowsZone(read, s); }); });
+  it("never overwrites a typed date", async () => { await withLateClock(async () => { const s = slowSettings(); await openRev(s); await expectKeepsTyped(read, type, s); }); });
 });

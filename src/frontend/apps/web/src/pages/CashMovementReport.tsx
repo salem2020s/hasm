@@ -38,8 +38,8 @@ function CashMovementScreen() {
   const auth = useAuth();
   const tRef = useRef(t);
   tRef.current = t;
-  const toDef = useDateDefault((d) => setF((f) => (f.to === d || false ? f : { ...f, to: d })));
-  const fromDef = useDateDefault((d) => setF((f) => (f.from === `${d.slice(0, 4)}-01-01` || false ? f : { ...f, from: `${d.slice(0, 4)}-01-01` })));
+  const toDef = useDateDefault((d) => setF((f) => (f.to === d ? f : { ...f, to: d })));
+  const fromDef = useDateDefault((d) => setF((f) => (f.from === `${d.slice(0, 4)}-01-01` ? f : { ...f, from: `${d.slice(0, 4)}-01-01` })));
   const year = toDef.today.slice(0, 4);
   const [f, setF] = useState({ cashAccountId: "", from: `${year}-01-01`, to: toDef.today, excludeClosing: false });
   const [accounts, setAccounts] = useState<CashAccount[] | null>(null);

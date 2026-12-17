@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
+import { expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
 
 /**
@@ -207,5 +208,21 @@ describe("cash movement report: authorization display rules", () => {
     const card = await screen.findByTestId("rc-cash-movement");
     await userEvent.click(within(card).getByRole("button"));
     await waitFor(() => expect(window.location.hash).toBe("#/accounting/cash-movement"));
+  });
+});
+
+describe("Q-L41 (A7-M1, D-278): the report range defaults to the company business year to date", () => {
+  const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
+  const to = () => document.getElementById("cashmov-to") as HTMLInputElement;
+  const from = () => document.getElementById("cashmov-from") as HTMLInputElement;
+  const openReport = async (s: ReturnType<typeof slowSettings>) => { open({ getSettings: s.fn }); await go("#/accounting/cash-movement"); await screen.findByTestId("cashmov-to").catch(() => undefined); await waitFor(() => expect(to()).not.toBeNull()); };
+  it("'to' follows the zone and 'from' is 1 January of the company year while untouched", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openReport(s); expect(from().value).toBe("2026-01-01"); expect(to().value).toBe("2026-12-31"); s.arrive(); await waitFor(() => expect(to().value).toBe("2027-01-01")); expect(from().value).toBe("2027-01-01"); }, "2026-12-31T22:30:00Z");
+  });
+  it("a typed range is never overwritten", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openReport(s); type(from(), "2026-02-02"); await expectKeepsTyped(to, type, s); expect(from().value).toBe("2026-02-02"); }, "2026-12-31T22:30:00Z");
+  });
+  it("'from' is 1 January of the company year of the day the screen opens (not a fixed year)", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openReport(s); expect(from().value).toBe("2027-01-01"); expect(to().value).toBe("2027-06-15"); }, "2027-06-15T12:00:00Z");
   });
 });

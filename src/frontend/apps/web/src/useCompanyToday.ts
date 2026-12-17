@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { companyToday } from "./format";
 import { useDisplayFormat } from "./useDisplayFormat";
 
 /**
- * Q-L41 (A7-M1, D-278): the company business date today, reactive to the company time zone arriving after the screen mounted (a delayed settings load). A UI DEFAULT only: the date
- * fields stay visible, required and editable, and every date is validated by the server exactly as before.
+ * Q-L41 (A7-M1, D-278): the company business date, reactive ONLY to the company time zone arriving or changing after the screen mounted (a delayed settings load; C8 F-4: recomputed when the zone arrives).
+ * It is deliberately NOT re-read on re-render: the value is fixed per (mount, zone), so an open form never changes its date by itself when company midnight passes (review M1 of Q-L41; same rule as the Exchange
+ * Rates screen of Q-L40). A UI DEFAULT only: the date fields stay visible, required and editable, and every date is validated by the server exactly as before.
  */
 export function useCompanyToday(): string {
   const { format } = useDisplayFormat();
-  return companyToday(format.timeZone);
+  const zone = format.timeZone;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the zone on purpose: the clock is read when the zone is first known or changes, never on a plain re-render
+  return useMemo(() => companyToday(zone), [zone]);
 }
 
 /**

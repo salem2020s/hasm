@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, it } from "vitest";
-import { journalClient, mountApp, openNew } from "./fixtures/journalKit";
-import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
+import { fillDescription, journalClient, mountApp, openExisting, openNew, savedEntry } from "./fixtures/journalKit";
+import { BEFORE_MIDNIGHT, expectFollowsZone, expectKeepsTyped, expectLoadedKept, expectNoMidnightFlip, slowSettings, withLateClock } from "./lateZone.testkit";
 
 /**
  * Q-L41 (A7-M1, D-278): the default journal ENTRY DATE is the company business date (the date picks the fiscal period and the rate). Only the DEFAULT changes: the field stays visible,
@@ -19,5 +19,15 @@ describe("journal entry date default", () => {
   });
   it("never overwrites a date the user typed", async () => {
     await withLateClock(async () => { const s = slowSettings(); await open(s); await expectKeepsTyped(read, type, s); });
+  });
+  it("does not flip to the next day when company midnight passes while the form is open (no zone change)", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await open(s); await expectNoMidnightFlip(read, s, () => fillDescription("after midnight")); }, BEFORE_MIDNIGHT);
+  });
+  it("never overwrites the date of a loaded entry when the zone arrives", async () => {
+    await withLateClock(async () => {
+      const s = slowSettings(); const e = savedEntry(1);
+      mountApp(journalClient({ getSettings: s.fn }, { existing: e })); await screen.findByTestId("company-name"); await openExisting();
+      await expectLoadedKept(read, e.entry.entryDate, s);
+    });
   });
 });

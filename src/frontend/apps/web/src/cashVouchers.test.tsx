@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listboxOptions, offeredOptions, pickOption } from "./comboTestKit";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
-import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
+import { BEFORE_MIDNIGHT, expectFollowsZone, expectKeepsTyped, expectLoadedKept, expectNoMidnightFlip, slowSettings, withLateClock } from "./lateZone.testkit";
 
 /**
  * The cash voucher screen (Phase 3.14 slice S4a, shared by Web and Desktop) over the merged S2a backend: list, create and edit a draft, detail with history, submit, cancel with a reason. Only draft, submitted and cancelled
@@ -620,5 +620,31 @@ describe("Q-L41 (A7-M1, D-278): the new voucher date is the company business dat
   });
   it("never overwrites a date the user typed", async () => {
     await withLateClock(async () => { const s = slowSettings(); setup([voucher()], { getSettings: s.fn }); await go(); await newVoucher(); await expectKeepsTyped(read, type, s); });
+  });
+  it("never overwrites the date of a loaded voucher when the zone arrives", async () => {
+    await withLateClock(async () => { const s = slowSettings(); setup([voucher()], { getSettings: s.fn }); await go(); await open(); await expectLoadedKept(read, "2026-03-05", s); });
+  });
+  it("does not flip to the next day at company midnight and the untouched form stays clean", async () => {
+    await withLateClock(async () => {
+      const s = slowSettings(); setup([voucher()], { getSettings: s.fn }); await go(); await newVoucher();
+      await expectNoMidnightFlip(read, s, () => { fireEvent.change(form().getByLabelText(A("cashv.note")), { target: { value: "n" } }); });
+    }, BEFORE_MIDNIGHT);
+  });
+  it("moves the dirty baseline with the zone-driven default: Close on the untouched form does not ask, after a real edit it does", async () => {
+    await withLateClock(async () => {
+      const s = slowSettings(); setup([voucher()], { getSettings: s.fn }); await go(); await newVoucher();
+      s.arrive(); await waitFor(() => expect(read().value).toBe("2026-12-18"));
+      fireEvent.change(form().getByLabelText(A("cashv.note")), { target: { value: "x" } });
+      await userEvent.click(form().getByRole("button", { name: A("cashd.close_form") }));
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();                       // a real edit is still dirty
+    });
+  });
+  it("Close on the untouched zone-driven form asks nothing (the baseline moved with the date)", async () => {
+    await withLateClock(async () => {
+      const s = slowSettings(); setup([voucher()], { getSettings: s.fn }); await go(); await newVoucher();
+      s.arrive(); await waitFor(() => expect(read().value).toBe("2026-12-18"));
+      await userEvent.click(form().getByRole("button", { name: A("cashd.close_form") }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 });

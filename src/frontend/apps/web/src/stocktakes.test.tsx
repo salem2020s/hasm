@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn, USER } from "./test-utils";
 import { catalog } from "./messages";
-import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
+import { expectFollowsZone, expectKeepsTyped, expectLoadedKept, slowSettings, withLateClock } from "./lateZone.testkit";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -324,4 +324,7 @@ describe("Q-L41 (A7-M1, D-278): the new count date is the company business date"
   const openNew = async (s: ReturnType<typeof slowSettings>) => { setup({ getSettings: s.fn }); await go("#/inventory/stocktakes"); await screen.findByTestId("stk-s1"); await userEvent.click(screen.getByRole("button", { name: "جرد جديد" })); await screen.findByTestId("stk-header"); };
   it("follows the company zone while untouched", async () => { await withLateClock(async () => { const s = slowSettings(); await openNew(s); await expectFollowsZone(read, s); }); });
   it("never overwrites a date the user typed", async () => { await withLateClock(async () => { const s = slowSettings(); await openNew(s); await expectKeepsTyped(read, type, s); }); });
+  it("never overwrites the date of a loaded count when the zone arrives", async () => {
+    await withLateClock(async () => { const s = slowSettings(); setup({ getSettings: s.fn }); await open(); await waitFor(() => expect(read().value).toBe(take().countDate)); await expectLoadedKept(read, take().countDate, s); });
+  });
 });
