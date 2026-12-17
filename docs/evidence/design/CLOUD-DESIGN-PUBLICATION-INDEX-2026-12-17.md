@@ -80,3 +80,17 @@ Design gate G1 remains OPEN for every item: no implementation or screenshots exi
 | C19 | author in progress | n/a | n/a | none | all |
 
 New owner questions: Q-34-1 (show withheld reports; recommend no), Q-34-2 (accept no separate receivables export permission; recommend accept); OQ-C16-1..4 (template content source, manual run-now, pause/resume permission code, catch-up window location) plus the DraftOnly default vs D-634 D4/D-663 conflict (review M-6); OQ-C31-1..3. Design gate G1 stays OPEN for all items.
+
+## 8. Update (later 2026-12-17): C16, C31, C35 rev 4 approved; C17, C19, C20 in revision
+
+| Item | Latest revision | Latest review | Verdict | Releasable now (new files only) | Held |
+|---|---|---|---|---|---|
+| C35 rev 4 (adds inline G6 variant, R-C35-7) | `claude/design-clearance-c35d` @ de53be5c5fe4 | `claude/c35-rev4-review` @ c086e82a51d3 | APPROVE (3 Low: N4-L1 line 83 and criterion (1) say gateStateFor returns "exactly the state"; N4-L2 line 90 G6 under variant=page should say reads only; N4-L3 per-user wording left to C19) | WP-C35-1 (state function; `variant` output after this delta), WP-C35-2 | WP-C35-3/4/5; R-C35-6 Arabic review; pending C35 rev 5 for C20 requests (four extra licence codes, installation-wide "licence" wording, G16 write-control rule) |
+| C16 recurring schedules | `claude/design-clearance-c16c` @ 31586beb9b9c (rev 3) | `claude/c16-confirm-review` @ f6d0e5dd6d7d (earlier: c16-review c3018efad01a, c16-delta-review 40a2b36c57ac) | APPROVE (2 Low: R-C35-7 now exists in C35 rev 4; add the write-403-inline and `ctx.idempotent:false` assertions to WP-C16-1 criterion 5) | WP-C16-1 (`apps/web/src/recurring/` model + test), WP-C16-2 (file creation only) | WP-C16-3..6 (GatePanel, catalogue registration, backend routes R-C16-1..9, fidelity audit) |
+| C31 Learning Mode coverage | `claude/design-clearance-c31b` @ e74b87a9e6d3 (rev 2) | `claude/c31-delta-review` @ 3aef10e25916 | APPROVE (3 Low D-1..D-3: name learningLazy*/FieldHelpLazy/GuidedLazy tests, WP-C31-1 imports PAGES from ./registry only, editorial-review sentence placement and T3 reviewer model) | WP-C31-1 (ratchet test) | WP-C31-2..6 |
+| C34 | unchanged (approved, section 7) | | | | |
+| C19 security notices tab | rev 1 `claude/design-clearance-c19` @ 951ace9d01b0; rev 2 in progress | `claude/c19-review` @ c979e410b883 (Opus) | REQUEST-CHANGES (1 High: duplicates approved C9b; 1 Medium; 7 Low). Decision: C9b stays the authority; C19 rescoped to the detailed WP-C9b-7 tab design | none from C19 beyond C9b's own packages | all |
+| C17 migration wizard | rev 1 `claude/design-clearance-c17` @ 1ce9ba001257; rev 2 in progress | `claude/c17-review` @ d7988e1c0245 (Opus) | REQUEST-CHANGES (1 High: competes with approved C9c template step; 3 Medium; 6 Low). Decision: C9c stays the authority for the template step; C17 adds only the analysis wizard | none | all |
+| C20 licence status/banners/read-only | rev 1 `claude/design-clearance-c20` @ 06ab7ae2583f; rev 2 in progress | `claude/c20-review` @ 629a185cdfba (Opus) | REQUEST-CHANGES (5 Medium, 10 Low) | none | all |
+
+Owner questions added: Q-20-1..3 (Q-20-2: D-577 mode 2 vs desktop offline-draft behaviour, conflict not decided by Cloud), OQ-C16-5 (DraftOnly default vs D-634 D4/D-663), OQ-C19-1 (read-only privileged-approval list; recommend no; cite PHASE-NOTIFICATION-CENTER.md line 24/61), OQ-C17-1/2. Design gate G1 remains OPEN for every item.
