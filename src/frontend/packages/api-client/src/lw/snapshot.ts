@@ -139,9 +139,16 @@ const dec = (o: Obj, k: string, path: string): string => {
   return v;
 };
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar date: the shape AND a round trip through UTC (2026-02-30 and 2026-13-45 are refused). */
+const isRealDate = (v: string): boolean => {
+  if (!DATE_ONLY.test(v)) return false;
+  const [y, m, d] = v.split("-").map(Number) as [number, number, number];
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+};
 const ndate = (o: Obj, k: string, path: string): string | null => {
   const v = nstr(o, k, path);
-  if (v !== null && !DATE_ONLY.test(v)) throw new SnapshotShapeError(`${path}.${k}`);
+  if (v !== null && !isRealDate(v)) throw new SnapshotShapeError(`${path}.${k}`);
   return v;
 };
 const int = (o: Obj, k: string, path: string): number => {
@@ -194,7 +201,7 @@ export function parseReport(body: unknown): ReportView {
       statementLines: arr(co["statementLines"], `${p}.statementLines`).map((l, j): StatementLineView => {
         const lp = `${p}.statementLines[${j}]`;
         const lo = obj(l, lp);
-        return { id: str(lo, "id", lp), date: str(lo, "date", lp), amount: str(lo, "amount", lp), remainingAmount: dec(lo, "remainingAmount", lp), reference: nstr(lo, "reference", lp) };
+        return { id: str(lo, "id", lp), date: str(lo, "date", lp), amount: dec(lo, "amount", lp), remainingAmount: dec(lo, "remainingAmount", lp), reference: nstr(lo, "reference", lp) };
       }),
       ledgerLines: arr(co["ledgerLines"], `${p}.ledgerLines`).map((l, j): LedgerLineView => {
         const lp = `${p}.ledgerLines[${j}]`;

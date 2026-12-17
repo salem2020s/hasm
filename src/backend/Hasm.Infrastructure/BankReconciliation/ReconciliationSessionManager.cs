@@ -48,13 +48,13 @@ public interface IReconciliationPort
     Task<IReadOnlyList<LedgerCandidate>> UnmatchedLedgerLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct);
     /// <summary>FIN-12: the active matches of one session of one bank account (scope applied by the read itself).</summary>
     Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct);
-    // C2 contract reads (R-4, R-1, R-2). Default implementations keep test doubles compiling; the PostgreSQL adapter overrides all three.
+    // C2 contract reads (R-4, R-1, R-2). Abstract like every other member: an implementation that forgets one fails to compile instead of silently returning nothing.
     /// <summary>R-4: the original import of the file with this hash for this bank account, or null.</summary>
-    Task<StatementImportRef?> FindImportByFileAsync(Guid companyId, Guid bankAccountId, string fileSha256, CancellationToken ct) => Task.FromResult<StatementImportRef?>(null);
+    Task<StatementImportRef?> FindImportByFileAsync(Guid companyId, Guid bankAccountId, string fileSha256, CancellationToken ct);
     /// <summary>R-1: the id of the open session of the bank account, or null.</summary>
-    Task<Guid?> FindOpenSessionIdAsync(Guid companyId, Guid bankAccountId, CancellationToken ct) => Task.FromResult<Guid?>(null);
+    Task<Guid?> FindOpenSessionIdAsync(Guid companyId, Guid bankAccountId, CancellationToken ct);
     /// <summary>R-2: date and reference of both lines of the active matches of a session.</summary>
-    Task<IReadOnlyList<MatchLineInfo>> ListMatchLinesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct) => Task.FromResult<IReadOnlyList<MatchLineInfo>>([]);
+    Task<IReadOnlyList<MatchLineInfo>> ListMatchLinesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct);
 }
 
 /// <summary>Adapter of the PostgreSQL service to the port. No logic.</summary>

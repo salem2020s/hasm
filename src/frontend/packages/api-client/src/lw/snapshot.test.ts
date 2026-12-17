@@ -158,11 +158,23 @@ describe("C2 fields (R-2, R-9)", () => {
       expect(() => parseReport(b), String(bad)).toThrow(expect.objectContaining({ field: "report.currencies[0].statementLines[0].remainingAmount" }));
     }
   });
+  it("accepts real calendar dates including a leap day", () => {
+    const b = reportBody() as unknown as { matches: Record<string, unknown>[] };
+    Object.assign(b.matches[0]!, { statementLineDate: "2024-02-29", journalLineDate: "2026-12-31" });
+    expect(parseReport(b).matches[0]).toMatchObject({ statementLineDate: "2024-02-29", journalLineDate: "2026-12-31" });
+  });
+  it("refuses a statement line amount that is not an exact decimal string (review L3)", () => {
+    for (const bad of [250, "1e3", "", "NaN"]) {
+      const b = reportBody() as unknown as { currencies: { statementLines: Record<string, unknown>[] }[] };
+      b.currencies[0]!.statementLines[0]!.amount = bad;
+      expect(() => parseReport(b), String(bad)).toThrow(expect.objectContaining({ field: "report.currencies[0].statementLines[0].amount" }));
+    }
+  });
   it("accepts null line fields but refuses a malformed date or a non-string reference", () => {
     const ok = reportBody() as unknown as { matches: Record<string, unknown>[] };
     Object.assign(ok.matches[0]!, { statementLineDate: null, journalLineReference: null });
     expect(parseReport(ok).matches[0]).toMatchObject({ statementLineDate: null, journalLineReference: null });
-    for (const [k, v] of [["journalLineDate", "2026-02-01T00:00:00Z"], ["statementLineDate", 20260131], ["statementLineReference", 7]] as const) {
+    for (const [k, v] of [["journalLineDate", "2026-02-01T00:00:00Z"], ["journalLineDate", "2026-02-30"], ["statementLineDate", "2026-13-45"], ["statementLineDate", "2025-02-29"], ["statementLineDate", "2026-00-10"], ["statementLineDate", 20260131], ["statementLineReference", 7]] as const) {
       const b = reportBody() as unknown as { matches: Record<string, unknown>[] };
       b.matches[0]![k] = v;
       expect(() => parseReport(b)).toThrow(expect.objectContaining({ field: `report.matches[0].${k}` }));
