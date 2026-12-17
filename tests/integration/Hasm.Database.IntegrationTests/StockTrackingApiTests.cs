@@ -233,4 +233,23 @@ public class StockTrackingApiTests : StockPostingTestBase
         var trace = await Send(HttpMethod.Get, Base + $"/trace/line?documentId={id}&lineNo=1", cookie: viewer);
         Assert.Equal((0L, 0, "FIFO1"), (trace.Json.GetProperty("total").GetInt64(), trace.Json.GetProperty("items").GetArrayLength(), trace.Json.GetProperty("itemCode").GetString()));   // the trace agrees with the document read
     }
+    /// <summary>PR 636 L-1: the "item is still tracked" predicate of <c>TrackingLineCurrentSet</c> (mutation: dropping it left every other test green). The line keeps its item; only the item stops being tracked.</summary>
+    [PostgresFact]
+    public async Task Tracking_rows_of_an_item_that_is_no_longer_tracked_are_neither_read_on_the_document_nor_traced()
+    {
+        await Prepare();
+        var admin = await SignIn(Admin);
+        var made = await Send(HttpMethod.Post, "/api/v1/company/stock-documents", new { docType = 1, targetWarehouseId = W1.Id, documentDate = "2026-03-01", lines = new object[] { new { itemId = LotItem.Id, unitId = Pcs.Id, quantity = 5, tracking = new object[] { new { lotCode = "STILL", baseQuantity = 5, expiryDate = "2027-01-01" } } } } }, cookie: admin);
+        Assert.Equal(HttpStatusCode.Created, made.Status);
+        var id = made.Json.GetProperty("id").GetGuid();
+        var viewer = await SignIn(await Holder(PermissionCatalog.Codes.StockTrackingView));
+        Assert.Equal(1, (await Send(HttpMethod.Get, "/api/v1/company/stock-documents/" + id, cookie: admin)).Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
+        Assert.Equal(1L, (await Send(HttpMethod.Get, Base + $"/trace/line?documentId={id}&lineNo=1", cookie: viewer)).Json.GetProperty("total").GetInt64());
+        // the database refuses un-tracking an item that is in use (0054 trigger); the predicate is the read's own second line of defence, so the guard is switched off for this single statement to prove the READ does not depend on it
+        await Sql($"ALTER TABLE {CompanySchema.Item.Table} DISABLE TRIGGER {CompanySchema.ItemTracking.TrRow}");
+        await Sql($"UPDATE {CompanySchema.Item.Table} SET {CompanySchema.Item.IsLot} = false, {CompanySchema.Item.IsSerial} = false, {CompanySchema.Item.HasExpiry} = false, {CompanySchema.Item.Revision} = {CompanySchema.Item.Revision} + 1 WHERE {CompanySchema.Item.Id} = '{LotItem.Id}'");
+        await Sql($"ALTER TABLE {CompanySchema.Item.Table} ENABLE TRIGGER {CompanySchema.ItemTracking.TrRow}");
+        Assert.Equal(0, (await Send(HttpMethod.Get, "/api/v1/company/stock-documents/" + id, cookie: admin)).Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
+        Assert.Equal(0L, (await Send(HttpMethod.Get, Base + $"/trace/line?documentId={id}&lineNo=1", cookie: viewer)).Json.GetProperty("total").GetInt64());
+    }
 }
