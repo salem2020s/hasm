@@ -91,7 +91,7 @@ public class CommercialAccountingPendingUnitTests
         var service = BackendFile("Hasm.Infrastructure", "Commercial", "CommercialReconciliationService.cs");
         Assert.Contains("CommercialAccountingPending.ReportAsync", service);
         Assert.Contains("CommercialAccountingPending.HasPendingAsync", source);   // the probe
-        Assert.Equal(1, Regex.Matches(source, @"internal static readonly string Derived").Count);   // ONE SQL definition
+        Assert.Single(Regex.Matches(source, @"internal static readonly string Derived"));   // ONE SQL definition
         Assert.Equal(2, Regex.Matches(source, @"\{Derived\}").Count);   // used by the report (one grouped pass) and by the probe, defined once
         Assert.DoesNotContain("commercial_accounting_track_not_built", Regex.Replace(service, @"UnavailableReason = ""[^""]*""", ""));
     }

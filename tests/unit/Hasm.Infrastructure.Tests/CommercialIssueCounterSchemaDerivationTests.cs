@@ -48,13 +48,13 @@ public class CommercialIssueCounterSchemaDerivationTests
         Assert.Contains($"ADD CONSTRAINT {CompanySchema.CommercialIssueCounter.FkAccount} FOREIGN KEY ({CompanySchema.CommercialIssueCounter.AccountId}) REFERENCES {CompanySchema.Account.Table} ({CompanySchema.Account.Id});", sql);
         Assert.Equal(2, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
         Assert.Equal(2, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);   // the version row and the group child row
-        Assert.Equal(0, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"CREATE TABLE ").Count);
+        Assert.Empty(Regex.Matches(sql, @"CREATE TRIGGER "));
+        Assert.Empty(Regex.Matches(sql, @"CREATE TABLE "));
         Assert.Contains("DEFERRABLE INITIALLY DEFERRED", sql);
         Assert.Contains($"WHEN (NEW.{CompanySchema.CommercialIssueCounter.AccountId} IS NOT NULL)", sql);
         foreach (var forbidden in new[] { "DROP ", "DELETE ", "UPDATE ", "TRUNCATE", "GRANT ", "REVOKE ", "CREATE OR REPLACE", "SECURITY DEFINER", "EXECUTE format", "EXECUTE '", "set_config", "SEARCH_PATH", "DISABLE TRIGGER", "ENABLE TRIGGER", "ALTER FUNCTION", "ALTER TRIGGER" })
             Assert.DoesNotContain(forbidden, sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, Regex.Matches(sql, @"INSERT INTO ").Count);   // nothing is seeded, no row is backfilled
+        Assert.Empty(Regex.Matches(sql, @"INSERT INTO "));   // nothing is seeded, no row is backfilled
         Assert.Contains("FOR SHARE", sql);                           // the only lock: the referenced account row
         Assert.DoesNotContain("FOR UPDATE", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("LOCK TABLE", sql, StringComparison.OrdinalIgnoreCase);

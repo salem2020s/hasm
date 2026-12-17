@@ -65,7 +65,6 @@ public sealed class ChartOfAccountsImportAdapter(ChartOfAccountsService chart) :
         public AccountCurrencyPolicy Policy = AccountCurrencyPolicy.Base;
         public List<RowIssue> Issues = [];
         public RowOutcome Outcome = RowOutcome.Valid;          // Valid = will be created (so far)
-        public bool Creates;                                   // survives all checks and is not skipped
         public int Depth;
         public string? Explanation;
         public bool Exists;

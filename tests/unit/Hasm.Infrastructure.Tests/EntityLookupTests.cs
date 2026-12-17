@@ -264,8 +264,8 @@ public class EntityLookupTests
         var svc = Svc(Company(PermissionCatalog.Codes.PartiesView), store);
         Assert.Equal(EntityLookupService.DefaultLimit, (await svc.SearchAsync(User, Co, Req("party"))).Value!.Items.Count);
         Assert.Equal(EntityLookupService.MaxLimit, (await svc.SearchAsync(User, Co, Req("party", limit: 100000))).Value!.Items.Count);
-        Assert.Equal(1, (await svc.SearchAsync(User, Co, Req("party", limit: 0))).Value!.Items.Count);
-        Assert.Equal(1, (await svc.SearchAsync(User, Co, Req("party", limit: -7))).Value!.Items.Count);
+        Assert.Single((await svc.SearchAsync(User, Co, Req("party", limit: 0))).Value!.Items);
+        Assert.Single((await svc.SearchAsync(User, Co, Req("party", limit: -7))).Value!.Items);
         Assert.All(store.Queries, q => Assert.True(q.Limit <= EntityLookupService.MaxLimit + 1));
     }
 

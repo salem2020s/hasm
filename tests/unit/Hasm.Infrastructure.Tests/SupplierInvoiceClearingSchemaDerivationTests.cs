@@ -41,13 +41,13 @@ public class SupplierInvoiceClearingSchemaDerivationTests
     public void The_migration_is_additive_and_creates_exactly_one_table_twelve_functions_and_eight_triggers()
     {
         var sql = Sql();
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE TABLE ").Count);
+        Assert.Single(Regex.Matches(sql, @"CREATE TABLE "));
         Assert.Equal(2, Regex.Matches(sql, @"CREATE INDEX ").Count);
         Assert.Equal(12, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
         Assert.Equal(5, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
         Assert.Equal(3, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
         Assert.Equal(3, Regex.Matches(sql, @"DEFERRABLE INITIALLY DEFERRED").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"^DO \$\$", RegexOptions.Multiline).Count);
+        Assert.Single(Regex.Matches(sql, @"^DO \$\$", RegexOptions.Multiline));
         // triggers on EXISTING tables: the document (deferred), the link (deferred kind 2, immediate kind 3), the journal entry (immediate)
         Assert.Contains($"CREATE CONSTRAINT TRIGGER {SIC.TrDeferredDocument} AFTER INSERT OR UPDATE ON {CompanySchema.CommercialDocument.Table}", sql);
         Assert.Contains($"CREATE CONSTRAINT TRIGGER {SIC.TrDeferredLink} AFTER INSERT ON {CompanySchema.DocumentLink.Table}", sql);

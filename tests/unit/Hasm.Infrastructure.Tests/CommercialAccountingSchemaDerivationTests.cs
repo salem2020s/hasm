@@ -46,7 +46,7 @@ public class CommercialAccountingSchemaDerivationTests
             Assert.DoesNotContain(forbidden, sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(CompanySchema.JournalEntry.Table, sql);
         Assert.DoesNotContain(CompanySchema.JournalLine.Table, sql);
-        Assert.Equal(0, Regex.Matches(sql, @"INSERT INTO ").Count);   // nothing is seeded
+        Assert.Empty(Regex.Matches(sql, @"INSERT INTO "));   // nothing is seeded
         foreach (var table in Entities.Select(e => CompanySchema.Map[e])) Assert.Contains($"REVOKE ALL ON TABLE {table} FROM PUBLIC", sql);
     }
 

@@ -54,12 +54,12 @@ public class TrackingReconciliationSchemaDerivationTests
     public void The_migration_is_additive_new_functions_and_triggers_only_and_the_triggers_on_existing_tables_are_exactly_the_named_ones()
     {
         var sql = Sql();
-        Assert.Equal(0, Regex.Matches(sql, @"CREATE (?:UNIQUE )?(?:TABLE|INDEX) ").Count);
+        Assert.Empty(Regex.Matches(sql, @"CREATE (?:UNIQUE )?(?:TABLE|INDEX) "));
         Assert.Equal(5, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
+        Assert.Single(Regex.Matches(sql, @"CREATE TRIGGER "));
         Assert.Equal(3, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"ALTER ").Count);                 // no existing table is altered
-        Assert.Equal(0, Regex.Matches(sql, @"INSERT INTO |UPDATE [a-z]|GRANT |REVOKE ").Count);   // no row written, nothing granted, nothing revoked
+        Assert.Empty(Regex.Matches(sql, @"ALTER "));                 // no existing table is altered
+        Assert.Empty(Regex.Matches(sql, @"INSERT INTO |UPDATE [a-z]|GRANT |REVOKE "));   // no row written, nothing granted, nothing revoked
         var onTables = Regex.Matches(sql, @"(?:BEFORE|AFTER) [A-Z ]+ ON (t_[0-9a-f]{8})").Select(m => m.Groups[1].Value).ToList();
         Assert.Equal(new[] { TE.Table, TB.Table, CE.Table, I.Table }.Order().ToList(), onTables.Order().ToList());   // each exactly once
         Assert.Contains($"AFTER INSERT ON {CE.Table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {TR.FnCost}()", sql);   // the hot table: one deferred row trigger, INSERT only

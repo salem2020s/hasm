@@ -120,7 +120,7 @@ public class AuditRetentionReportTests
         var source = File.ReadAllText(Path.Combine(dir, "AuditExportSource.cs"));
         Assert.Contains("SET TRANSACTION READ ONLY", source);
         Assert.Contains("RepeatableRead", source);
-        Assert.Equal(source.Split("ExecuteReaderAsync").Length - 1 + source.Split("ExecuteNonQueryAsync").Length - 1, 3);   // 2 readers + the single READ ONLY switch
+        Assert.Equal(3, source.Split("ExecuteReaderAsync").Length - 1 + source.Split("ExecuteNonQueryAsync").Length - 1);   // 2 readers + the single READ ONLY switch
         Assert.DoesNotContain("AuditTrail", source); Assert.DoesNotContain("AppendAsync", source);
     }
 

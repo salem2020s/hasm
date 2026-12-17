@@ -21,7 +21,7 @@ public sealed class FinanceReportConsumerTests
         Assert.Equal(["receivables-open-items", "payables-open-items", "receivables-ageing", "payables-ageing", "receivables-statement", "payables-statement"], ids);
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
         var catalogued = ReportDefinitionCatalog.Combined.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
-        Assert.Empty(ids.Where(catalogued.Contains));
+        Assert.DoesNotContain(ids, catalogued.Contains);
         Assert.DoesNotContain(AggregationReportDocuments.ReportId, ids);
     }
 

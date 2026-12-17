@@ -104,8 +104,8 @@ public class SupplierInvoiceMatcherTests
         Assert.False(InvoiceRoundingTolerance.Accepts(100m, 100m, 2));
         var t = typeof(InvoiceRoundingTolerance);
         Assert.True(t.IsAbstract && t.IsSealed);
-        Assert.Empty(t.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).Where(f => !f.IsLiteral && !f.IsInitOnly));
-        Assert.Empty(t.GetProperties(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public).Where(p => p.CanWrite));
+        Assert.DoesNotContain(t.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic), f => !f.IsLiteral && !f.IsInitOnly);
+        Assert.DoesNotContain(t.GetProperties(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public), p => p.CanWrite);
         Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, M(I(10m, 100.01m), R()).RefusalCode);
     }
 
