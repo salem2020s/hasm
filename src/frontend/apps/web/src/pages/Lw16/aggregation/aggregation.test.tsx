@@ -110,6 +110,14 @@ describe("LW-V4 aggregation trial balance screen", () => {
     expect(screen.queryAllByText("100.1250")).toHaveLength(0);
   });
 
+  it("403 mfa_enrolment_required shows the enrolment text, not the no-permission state", async () => {
+    renderAgg(<AggregationTrialBalancePage transport={fakeTransport(() => apiError(403, "mfa_enrolment_required"))} />);
+    await run();
+    expect(await screen.findByText(catalog.en["error.mfa_enrolment_required"]!)).toBeInTheDocument();
+    expect(screen.queryByTestId("aggregation-trial-balance-forbidden")).toBeNull();
+    expect(screen.queryByText(catalog.en["lwb1.state.forbidden"]!)).toBeNull();
+  });
+
   it("501 shows the gated state", async () => {
     renderAgg(<AggregationTrialBalancePage transport={fakeTransport(() => apiError(501, "not_implemented"))} />);
     await run();
@@ -162,7 +170,8 @@ describe("LW-V4 aggregation trial balance screen", () => {
 
   it("catalog parity and no collision with the existing catalogs", () => {
     expect(sameKeys(aggAr, aggEn)).toEqual({ onlyAr: [], onlyEn: [] });
-    for (const k of Object.keys(aggEn)) expect(lwb1Catalog.en[k], k).toBeUndefined();
+    // the aggregation keys are part of the merged kit catalog now (catalog.ts); no other catalog may override their text
+    for (const k of Object.keys(aggEn)) { expect(lwb1Catalog.en[k], k).toBe(aggEn[k]); expect(lwb1Catalog.ar[k], k).toBe(aggAr[k]); }
   });
 
   it("the keyboard alone runs the report (Enter submits the filter form)", async () => {

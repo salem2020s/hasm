@@ -49,6 +49,7 @@ import { quickAccessAr, quickAccessEn } from "./messages.quickaccess";
 import { importMapAr, importMapEn } from "./messages.importmap";
 import { notificationsAr, notificationsEn } from "./messages.notifications";
 import { backendAr, backendEn } from "./messages.backend";
+import { lwb1Ar, lwb1En } from "./pages/Lw16/kit/catalog";
 
 export const catalog: Catalog = {
   ar: { ...baseAr, ...mfaAr },
@@ -154,3 +155,6 @@ Object.assign(catalog.ar, notificationsAr);
 Object.assign(catalog.en, notificationsEn);
 Object.assign(catalog.ar, backendAr);
 Object.assign(catalog.en, backendEn);
+// LW-M16/M26/M27/V4 report-screen texts (pages/Lw16/kit/catalog.ts): the shell needs them (Q-C2 wiring item 5).
+Object.assign(catalog.ar, lwb1Ar);
+Object.assign(catalog.en, lwb1En);

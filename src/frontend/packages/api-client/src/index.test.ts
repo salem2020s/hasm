@@ -1045,3 +1045,56 @@ describe("generic report transport (getJson / download)", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("aggregation read guard and statement CSV upload (Q-C2)", () => {
+  it("allows exactly the aggregation trial-balance route (with query) and nothing else under /api/v1/aggregation", async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(json({ rows: [] })));
+    const client = createApiClient("https://x", f as unknown as typeof fetch);
+    await client.getJson("/api/v1/aggregation/trial-balance?from=2026-01-01&to=2026-12-31");
+    expect(call(f).url).toBe("https://x/api/v1/aggregation/trial-balance?from=2026-01-01&to=2026-12-31");
+    for (const p of ["/api/v1/aggregation/other", "/api/v1/aggregation/trial-balance/x", "/api/v1/aggregation/trial-balance#x", "/api/v1/aggregation/trial-balance?a=b c", "/api/v1/aggregation/../auth/x"]) {
+      await expect(client.getJson(p)).rejects.toMatchObject({ status: 400, code: "path_not_allowed" });
+    }
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  const ID = "0b8f5a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+  it("postStatementCsv sends raw text/csv with X-Hasm-Request, cookie on web, bearer on desktop, and keeps the status", async () => {
+    const web = vi.fn().mockImplementation(() => Promise.resolve(json({ created: 2 }, { status: 201 })));
+    const file = new Blob(["a,b\n1,2"], { type: "text/csv" });
+    const r = await createApiClient("https://x", web as unknown as typeof fetch).postStatementCsv<{ created: number }>(ID, file);
+    expect(r).toEqual({ status: 201, body: { created: 2 } });
+    const c = call(web);
+    expect(c.url).toBe(`https://x/api/v1/company/bank-reconciliation/accounts/${ID}/statements`);
+    expect(c.init.method).toBe("POST");
+    expect(c.init.body).toBe(file);
+    expect(c.init.credentials).toBe("include");
+    expect(c.init.headers as Record<string, string>).toMatchObject({ "Content-Type": "text/csv", "X-Hasm-Request": "1" });
+    expect((c.init.headers as Record<string, string>).Authorization).toBeUndefined();
+
+    const desk = vi.fn()
+      .mockImplementationOnce(() => Promise.resolve(json({ user: { id: "u" }, token: "tok" })))
+      .mockImplementation(() => Promise.resolve(json({ created: 0 }, { status: 200 })));
+    const dc = createApiClient("https://x", desk as unknown as typeof fetch, { client: "desktop" });
+    await dc.login("a", "b");
+    expect((await dc.postStatementCsv(ID, file)).status).toBe(200);
+    const d = call(desk, 1);
+    expect(d.init.credentials).toBe("omit");
+    expect((d.init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+  });
+
+  it("postStatementCsv refuses a bad id or an oversize file before any request, and maps errors like other calls (403 enrolment hook, 401 hook)", async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "mfa_enrolment_required" }, { status: 403 })));
+    const onEnrolmentRequired = vi.fn();
+    const client = createApiClient("https://x", f as unknown as typeof fetch, { onEnrolmentRequired });
+    await expect(client.postStatementCsv("../x", new Blob(["a"]))).rejects.toMatchObject({ status: 400, code: "path_not_allowed" });
+    await expect(client.postStatementCsv(ID, { size: 10 * 1024 * 1024 + 1 } as Blob)).rejects.toMatchObject({ status: 413 });
+    expect(f).not.toHaveBeenCalled();
+    await expect(client.postStatementCsv(ID, new Blob(["a"]))).rejects.toMatchObject({ status: 403, code: "mfa_enrolment_required" });
+    expect(onEnrolmentRequired).toHaveBeenCalledTimes(1);
+    const unauth = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "unauthorized" }, { status: 401 })));
+    const onUnauthenticated = vi.fn();
+    await expect(createApiClient("https://x", unauth as unknown as typeof fetch, { onUnauthenticated }).postStatementCsv(ID, new Blob(["a"]))).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthenticated).toHaveBeenCalledTimes(1);
+  });
+});
