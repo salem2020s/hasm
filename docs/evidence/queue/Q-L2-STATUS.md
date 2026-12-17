@@ -35,3 +35,6 @@
 
 ## NOT RUN
 Hosted CI, `dotnet build` of the whole solution outside the PG entry's own build (it built Hasm.slnx OK), Api tests (untouched), any DI/hosting (Cloud).
+
+## H-1 correction (Cloud review REQUEST-CHANGES, queue row Q-L2)
+Status: ACTIVE (2026-12-17T02:07:10Z, Local lead). Scope: commit the three test files that were run but never committed (`tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringRunRequeueTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/PgAdvisoryRecurringLeaseTests.cs`, `tests/integration/Hasm.Database.IntegrationTests/Recurring/RecurringRequeuePgTests.cs`) and re-run them on the committed content. M-1..M-3 are Cloud corrections: not touched by Local.
