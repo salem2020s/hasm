@@ -65,7 +65,7 @@ public sealed class InstallTransaction(InstallPorts ports)
         {
             _step = "preflight";
             if (r.Operation is not (InstallOperation.FreshInstall or InstallOperation.Upgrade or InstallOperation.Repair)) throw new StepFailure("operation_not_supported");
-            if (r.SetId == Guid.Empty && r.Operation == InstallOperation.FreshInstall) throw new StepFailure("set_id_invalid");
+            if (r.SetId == Guid.Empty) throw new StepFailure("set_id_invalid");
             if (string.IsNullOrWhiteSpace(r.ProgramVersion) || r.ProgramVersion.Length > 64 || r.ProgramVersion.Any(char.IsControl)) throw new StepFailure("program_version_invalid");
             if (r.Operation == InstallOperation.FreshInstall)
             {
@@ -90,11 +90,11 @@ public sealed class InstallTransaction(InstallPorts ports)
             var program = p.Files.Probe(_l.ProgramRoot) ?? throw new StepFailure("facts_unknown");
             if (r.Operation == InstallOperation.FreshInstall)
             {
-                var running = p.Services.Exists(_l.ServiceName);
-                if (running is null) throw new StepFailure("service_state_unknown");
-                if (program.Exists && adopted == 3 && running == true && program is { IsDirectory: true, IsReparsePoint: false, IsEmptyDirectory: false }) return new Plan(gate, true, true, files, dirs);
+                var registered = p.Services.Exists(_l.ServiceName);
+                if (registered is null) throw new StepFailure("service_state_unknown");
+                if (program.Exists && adopted == 3 && registered == true && program is { IsDirectory: true, IsReparsePoint: false, IsEmptyDirectory: false }) return new Plan(gate, true, true, files, dirs);
                 if (program.Exists) throw new StepFailure("preflight_program_root_exists");
-                if (running == true) throw new StepFailure("preflight_service_exists");
+                if (registered == true) throw new StepFailure("preflight_service_exists");
             }
             else
             {
@@ -226,8 +226,14 @@ public sealed class InstallTransaction(InstallPorts ports)
             {
                 MakeDirectory(_l.ConfigDir + "\\" + InstallerWritablePaths.LicenseDirectoryName);
                 var cfg = InstallConfigurator.Apply(_l, r.Settings!, r.Preflight!, p.Config);          // the ONE settings writer (C22): gate, guard, exclusive create, read-back, own-file rollback
-                if (cfg.CreatedPath is not null) _created.Add((cfg.CreatedPath, false));              // also when the configurator could not remove it: this rollback then tries again and reports
-                if (!cfg.Ok) throw new StepFailure(cfg.Code);
+                // Only a file the configurator created AND verified is ours to remove on rollback. On failure the configurator has already rolled back its own file; a path it still reports then has UNKNOWN ownership
+                // (a foreign file may have appeared between its check and its create): it is never removed here, only named (review M1 of Q-L20).
+                if (cfg.Ok) { if (cfg.CreatedPath is not null) _created.Add((cfg.CreatedPath, false)); }
+                else
+                {
+                    if (cfg.CreatedPath is not null) _problems.Add("settings_path_not_removed:" + cfg.CreatedPath);
+                    throw new StepFailure(cfg.Code);
+                }
             }
 
             _step = "service";
