@@ -1,0 +1,5 @@
+RP-04a (CostOfSalesDerivationTests), branch local/q-h1-recover-rp04a, LOCAL EVIDENCE
+Commands: flock -o /tmp/hasm-q-heavy.lock dotnet restore tests/unit/Hasm.Infrastructure.Tests --source <nuget cache> -p:UseSharedCompilation=false
+          flock -o /tmp/hasm-q-heavy.lock dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore -nodeReuse:false -p:UseSharedCompilation=false --filter "FullyQualifiedName~CostOfSalesDerivationTests"
+Result: Passed! Failed: 0, Passed: 9, Skipped: 0, Total: 9 (5 existing + 4 new facts)
+Accounting review (Opus) still REQUIRED before integration. Not run: the rest of the unit suite.
