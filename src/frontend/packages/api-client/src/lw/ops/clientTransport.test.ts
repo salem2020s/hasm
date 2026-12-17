@@ -21,7 +21,7 @@ describe("Q-L11 production OpsTransport route guard", () => {
   it("refuses every other path, traversal and method with 400 path_not_allowed before any call", async () => {
     const { ops, src } = source();
     const t = createOpsTransport(src);
-    for (const path of ["/api/v1/company/journal", "/api/v1/company/recurringX", "/api/v1/company/recurring/../journal", "/api/v1/company/recurring/%2e%2e/x", "/api/v1/admin/users", "https://evil/api/v1/company/recurring", "/api/v1/company/recurring/a b", "/api/v1/company/recurring\\x", "/api/v1/company/recurring#x"])
+    for (const path of ["/api/v1/company/journal", "/api/v1/company/recurringX", "/api/v1/company/recurring/../journal", "/api/v1/company/recurring/%2e%2e/x", "/api/v1/company/recurring/.%2e/journal", "/api/v1/company/recurring/%2e./journal", "/api/v1/company/recurring/%2E/x", "/api/v1/company/recurring/./x", "/api/v1/company/recurring%2f..%2fjournal", "/api/v1/company/recurring/a%5cb", "/api/v1/admin/users", "https://evil/api/v1/company/recurring", "/api/v1/company/recurring/a b", "/api/v1/company/recurring\\x", "/api/v1/company/recurring#x"])
       expect(await code(t.request({ method: "GET", path })), path).toBe("400 path_not_allowed");
     expect(await code(t.request({ method: "DELETE" as "GET", path: OPS_ROUTE_PREFIXES[0] }))).toBe("400 path_not_allowed");
     expect(ops).not.toHaveBeenCalled();
