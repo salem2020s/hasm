@@ -13,6 +13,7 @@
 | Alerts and diagnostics | [../RUNBOOK-OPERATIONS-ALERTS-AND-DIAGNOSTICS.md](../RUNBOOK-OPERATIONS-ALERTS-AND-DIAGNOSTICS.md) |
 | Key rotation and support bundle | [../RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md](../RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md) |
 | Linux server layout and steps | [../runbooks/linux/INSTALL.md](../runbooks/linux/INSTALL.md) (DRAFT) |
+| Administrator guides (backup and restore, audit, identity and approvals, updates, Linux operations, troubleshooting; each with an Arabic version) | [../admin-guide/README.md](../admin-guide/README.md) (DRAFT) |
 
 ## 2. The administration tool (CLI)
 Source of truth: `src/backend/Hasm.Admin/Program.cs`, documented in the CLI reference above.

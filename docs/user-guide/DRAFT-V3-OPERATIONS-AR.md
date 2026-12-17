@@ -15,6 +15,7 @@
 | التنبيهات والتشخيص | [../RUNBOOK-OPERATIONS-ALERTS-AND-DIAGNOSTICS.md](../RUNBOOK-OPERATIONS-ALERTS-AND-DIAGNOSTICS.md) |
 | تدوير المفاتيح وحزمة الدعم | [../RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md](../RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md) |
 | تخطيط خادم لينكس وخطواته | [../runbooks/linux/INSTALL.md](../runbooks/linux/INSTALL.md) (مسودة) |
+| أدلة المسؤول (النسخ الاحتياطي والاستعادة، التدقيق، الهوية والاعتمادات، التحديثات، تشغيل لينكس، استكشاف الأعطال؛ ولكل منها نسخة إنجليزية) | [../admin-guide/README.md](../admin-guide/README.md) (مسودة) |
 
 ## 2. أداة الإدارة (سطر الأوامر)
 المصدر المعتمد: `src/backend/Hasm.Admin/Program.cs`، وموثّق في مرجع الأوامر أعلاه.
