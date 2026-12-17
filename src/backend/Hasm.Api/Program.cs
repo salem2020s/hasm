@@ -91,6 +91,7 @@ builder.Services.AddHasmCommercialPrintSource();   // LW-M14 M-D
 builder.Services.AddHasmBankReconciliationApi();
 builder.Services.AddHasmBankReconciliationReport();   // LW-M14 M-E
 builder.Services.AddHasmRecurringApi();
+builder.Services.AddHasmRecurringScheduler(builder.Configuration);   // Q-L17: Q-L2 tick driver + advisory lease; hosted service OFF by default (Recurring:Scheduler:Enabled)
 builder.Services.AddHasmStockTracking();
 builder.Services.AddHasmTrackingReports();   // LW-M14 M-G
 builder.Services.AddHasmMinStock();
@@ -110,6 +111,7 @@ builder.Services.AddHasmParties(builder.Configuration);
 builder.Services.AddHasmPreferences(builder.Configuration);
 builder.Services.AddHasmPersonalNotes(builder.Configuration);
 builder.Services.AddHasmInbox();
+builder.Services.AddHasmOfflineDrafts();   // Q-L17: offline-draft dry run (LB-3 REQUEST-001); no write, no new permission code
 // LW-M13 read-only reports and static templates (reviewed wiring; purchase and sales document endpoints and the purchase mapping drafts stay unwired, guarded by the foundation pins)
 builder.Services.AddHasmCommercialReconciliation();
 builder.Services.AddHasmInterBranch();
@@ -202,6 +204,7 @@ app.MapPartyEndpoints();
 app.MapPreferenceEndpoints();
 app.MapPersonalNoteEndpoints();
 app.MapInboxEndpoints();
+app.MapHasmOfflineDrafts();   // Q-L17: GET drafts/eligible-types, POST drafts/validate (dry run)
 app.MapCommercialReconciliationEndpoints();
 app.MapMigrationTemplateEndpoints();
 app.MapInterBranchEndpoints();

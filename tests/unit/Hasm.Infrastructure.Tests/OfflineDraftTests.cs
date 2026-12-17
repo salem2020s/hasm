@@ -117,7 +117,7 @@ public sealed class OfflineDraftTests
     }
 
     [Fact]
-    public void Contract_routes_exist_in_the_inert_endpoint_class_and_it_stays_unmapped()
+    public void Contract_routes_exist_in_the_endpoint_class_and_it_is_mapped_through_the_setup_wrapper()
     {
         var root = RepositoryRoot();
         var contract = File.ReadAllText(Path.Combine(root, "docs", "api-contracts", "offline-drafts.md"));
@@ -128,8 +128,10 @@ public sealed class OfflineDraftTests
         Assert.Contains("\"/api/v1/company/drafts/validate\"", endpoints);
         Assert.Contains("MapGet(\"/eligible-types\"", endpoints);
         Assert.Contains("MapPost(\"/validate\"", endpoints);
-        // PENDING-CLOUD: nobody maps it yet; this assertion must change deliberately when Cloud wires it
-        Assert.DoesNotContain("MapOfflineDraftsEndpoints()", File.ReadAllText(Path.Combine(root, "src", "backend", "Hasm.Api", "Program.cs")));
+        // Q-L17 (deliberate change of the earlier PENDING-CLOUD pin): Program.cs maps it only through the setup wrapper, never the endpoint extension directly
+        var program = File.ReadAllText(Path.Combine(root, "src", "backend", "Hasm.Api", "Program.cs"));
+        Assert.Contains("app.MapHasmOfflineDrafts()", program);
+        Assert.DoesNotContain("MapOfflineDraftsEndpoints()", program);
     }
 
     [Fact]
