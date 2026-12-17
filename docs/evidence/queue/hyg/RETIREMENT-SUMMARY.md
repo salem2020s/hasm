@@ -35,9 +35,9 @@ Extra bundle created and verified as above (sha256 c8d0f015eaf5023a1c9bf5e05adce
 ## The 266 held rows (E02, E04-E07, E09, E13) and B3-HOLD (`HELD-REVIEW-266.tsv`)
 | Proposal | Rows | Meaning |
 |---|---|---|
-| KEEP | 139 | open-PR/worktree/protected-name, exact head quoted in owner documents, OR the branch name or SHA is quoted in an authority-type document (owner, authorization, migration, decision, status, coordination, review-record, local-worker, roadmap files; exact file:line in the `reason` column; includes `claude/local-v2-integrate`, `claude/sql-drafts2`, `claude/pkg-purch`, `claude/lic-001`, `claude/perm-prereqs`, `claude/pkg-m2b`); deliberately over-inclusive (fails closed) |
+| KEEP | 140 | open-PR/worktree/protected-name, exact head quoted in owner documents, OR the branch name or SHA is quoted in an authority-type document (owner, authorization, migration, decision, status, coordination, review-record, local-worker, roadmap files; exact file:line in the `reason` column; includes `claude/local-v2-integrate`, `claude/sql-drafts2`, `claude/pkg-purch`, `claude/lic-001`, `claude/perm-prereqs`, `claude/pkg-m2b`); deliberately over-inclusive (fails closed) |
 | DEFER-48H | 81 | last commit under 48 h ago (re-checked 2026-12-17 after review: the earlier 24 h window had lapsed for many rows); re-evaluate when quiet over 48 h |
-| OWNER-CONFIRM | 9 | quoted only in non-authority documents (first hits in `reason`, e.g. `claude/lw-m14-integration`); release only if the lead confirms the quote is historical |
-| RELEASE-AFTER-BACKUP | 37 | no document quote anywhere in the current tree (full-SHA, 12-hex or exact branch name), no PR, worktree, reservation; age over 48 h; content in main, integration or the verified bundles |
+| OWNER-CONFIRM | 11 | quoted only in non-authority documents (first hits in `reason`, e.g. `claude/lw-m14-integration`); release only if the lead confirms the quote is historical |
+| RELEASE-AFTER-BACKUP | 34 | no full-SHA, 12-hex or exact-branch-name quote in the current tree (two rows are quoted by an 8-hex prefix in evidence documents only; reason says so), no PR, worktree, reservation; age over 48 h; content in main, integration or the verified bundles |
 
 B3-HOLD (6 `validation/tail-chq-run*`): KEEP: they hold the only copy of the reverted tail stack (company 0083-0085, system 0049), an owner-authorized migration matter (D-214 / Q-C4); never re-applied or retired by Local.
