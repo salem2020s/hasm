@@ -11,11 +11,21 @@
 | Shared-file reservations | src/desktop/src-tauri/src/lib.rs is SHARED with Q-L5 (local/q-l5-offline-drafts): Q-L5 adds only one line `mod draft_store;`; every other lib.rs change belongs to Q-L4. capabilities/default.json and src-tauri/src/** other than draft_store.rs: Q-L4 |
 | Duplicate check | claude/win-007 (original WIN-007) is fully merged into the integration head; docs/review-win007 adds only a review record; the integration head still uses non-atomic std::fs::write (lib.rs line 37) and has no command ACL: F2/F3 not implemented anywhere |
 | Start time (UTC) | 2026-12-17T00:10Z (probe); claim published 2026-12-17T00:14:36Z before any code commit |
-| Status | ACTIVE |
+| Status | ACTIVE (validation only) |
 
-## WIN-007 F3 (implemented)
-* NEW `src/desktop/src-tauri/src/origin_store.rs` (std only): `write_atomic` = sibling temp file + `sync_all` + rename (+ directory fsync on unix); on any error the temp file is removed and the previous file is untouched. `lib.rs`: `mod origin_store;` and `set_backend_origin` uses it (the only lib.rs changes of Q-L4).
-* Executed: standalone rustc test of the pure module on Windows (MSVC 14.44, rustc 1.100.1): copy `origin_store.rs` to `%TEMP%\hasm-q4`, `rustc.exe --edition 2021 --test origin_store.rs -o origin_store_tests.exe`, run: **6 passed, 0 failed**. The existing `backend_origin.rs` tests, same way: **3 passed, 0 failed** (no regression of the validation fail-safe).
-* NOT VERIFIED: compilation of `lib.rs` inside the crate (cargo build impossible offline, Q-L4-2), runtime behaviour in the Tauri app.
+## WIN-007 F2/F3: WITHDRAWN (duplicate of Cloud-owned Q-C9)
+* The lead wrote `origin_store.rs` + a `lib.rs` change in commit f1033f963 (6 standalone rustc tests passed) BEFORE reading the updated queue (integration 60da3d3f2): Q-C9 (Cloud, claimed 2026-12-17T00:00Z, earlier than this claim) is the SOLE WRITER of `lib.rs`, `build.rs`, `capabilities/default.json`, `origin_store.rs`, and F2/F3 already exist on `claude/cloud-ops-1-e`. Per the ownership rules the Local copy is withdrawn by a follow-up commit (no history rewrite); the branch no longer changes any Rust source. Cloud: do NOT take f1033f963's Rust files; use Q-C9's.
+* Q-L4 continues as validation/evidence only; after Q-C9 merges, Q-L4 validates its F2/F3 code.
 
-## WIN-007 F2: Cloud request Q-L4-1 (build.rs outside the boundary); `capabilities/default.json` deliberately unchanged.
+## Validation run (evidence only; LOCAL EVIDENCE, not V-1/V-2/V-4 acceptance; Windows 11 owner host via WSL interop, not a clean VM)
+| Step | Command | Result |
+|---|---|---|
+| test-setup-helpers.ps1 | copy scripts/windows-preview/*.ps1 to %TEMP%\hasm-q4-ps; `powershell.exe -NoProfile -ExecutionPolicy Bypass -File test-setup-helpers.ps1` (as windows-test-smoke.yml, PowerShell 5.1) | PASS exit 0 "all verdicts as expected" (q-l4/test-setup-helpers.txt) |
+| test-upgrade-helpers.ps1 | same | PASS exit 0 "all 318 assertions as expected" |
+| test-validators.ps1 | same | PASS exit 0 "6 accepted and 41 rejected inputs gave the expected verdict" |
+| smoke-login.test.mjs | `node --test smoke-login.test.mjs` (Linux node 24.24.0; Windows node 26.15.0) | PASS 2/2 on both |
+| backend_origin.rs tests | standalone `rustc.exe --edition 2021 --test backend_origin.rs` (std-only module, not a crate build) | 3 passed, 0 failed |
+| cargo test (src-tauri) | n/a | NOT RUN: no cargo registry (Q-L4-2) |
+| `npx tauri build --debug --no-bundle` | n/a | NOT RUN: Tauri CLI not installed, crates not fetched (Q-L4-2) |
+| launch smoke of built exe | n/a | NOT RUN: no build |
+| pwsh 7 variant | n/a | NOT RUN: only Windows PowerShell 5.1 present |
