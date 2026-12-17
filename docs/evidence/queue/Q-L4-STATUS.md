@@ -64,3 +64,6 @@ Statement of scope: LOCAL EVIDENCE on the owner's Windows 11 host (not a clean V
 
 Status: DELIVERED (2026-12-17T01:54Z).
 
+
+## Review correction (Cloud: user name in 9 files of a public repo; Q-L4 not merged)
+Status: ACTIVE (2026-12-17T08:59:59Z, Local lead). Scope: merge the integration branch; replace local user paths (home directory, Windows profile path, WSL user name) in every docs/evidence/queue/** file with neutral placeholders (also in already integrated Q-L2/Q-L3/Q-L5/Q-L8 evidence, which carries the same pattern). History is not rewritten.
