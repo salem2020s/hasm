@@ -1,5 +1,6 @@
 // The desktop shell only hosts the shared React UI. All data access goes through the Backend API over HTTPS.
 mod backend_origin;
+mod draft_store;
 
 use std::path::PathBuf;
 
