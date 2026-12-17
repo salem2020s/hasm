@@ -49,3 +49,8 @@ Unit (`dotnet test tests/unit/Hasm.Infrastructure.Tests`, offline restore): new 
 
 ## NOT RUN / NOT VERIFIED
 Hosted CI; whole-solution unit and integration suites other than the classes above; the complete Hasm.Infrastructure.Tests project after the allow-list fix; Hasm.Api.Tests; mutation checks for L-04 and L-5 (tests written, not mutated); frontend, Tauri, Windows.
+
+## Lead verification (after delivery)
+* Full `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore` on the delivered head (after the allow-list fix): **Passed 8289, Failed 0, Skipped 0** (3 min 46 s; q-l7/unit-full-lead.txt). Closes the "complete project not re-run" gap for this project; Hasm.Api.Tests and other integration classes remain NOT RUN.
+* Lead review notes: the two allow-list entries follow the existing pattern of the other read-only Purchasing SQL adapters and are tightened by a new pin (no guard weakened; Cloud review Q7-5). The PR-636 L-1 fact disables the 0054 trigger only around one UPDATE on the disposable test database and re-enables it immediately.
+* L-04: the cap `MaxAlertsPerTemplate = 1000` and the refusal code `recurring_alert_projection_too_many_alerts_for_template` are a Local PROPOSAL (the finding asks for a bound; the standing rule forbids error-code inventions without Cloud approval): Cloud request Q7-6.
