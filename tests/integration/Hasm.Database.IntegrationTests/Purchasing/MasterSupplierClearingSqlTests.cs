@@ -25,7 +25,7 @@ public abstract class MasterSupplierClearingFixtureBase : PurchaseSkeletonBase
     protected override bool RolesRequired => true;
     protected const int Minor = 3;
     protected const short FixtureAuditEvent = 1100;
-    private static string F(decimal v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    protected static string F(decimal v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private InventoryCostingService Cost = null!;
     private InventoryAccountingService Acc = null!;
     private JournalService Journal = null!;
@@ -74,7 +74,7 @@ public abstract class MasterSupplierClearingFixtureBase : PurchaseSkeletonBase
         return Ok(await StockDocs.ApproveAsync(StockApprover, Company.Id, s.Id, s.Revision));
     }
 
-    private async Task<Guid> StockPosted(decimal[] qtys, decimal[] amounts)
+    protected async Task<Guid> StockPosted(decimal[] qtys, decimal[] amounts)
     {
         var a = await StockApprovedDoc(W1, qtys);
         return Ok(await Posting.PostAsync(Admin.Id, Company.Id, a.Id, a.Revision, new StockPostInput([.. amounts.Select((x, i) => new StockPostLineInput(i + 1, x))]))).Id;

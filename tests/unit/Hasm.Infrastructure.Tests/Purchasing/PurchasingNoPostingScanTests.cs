@@ -46,7 +46,7 @@ public class PurchasingNoPostingScanTests
     internal static IReadOnlyList<string> NarrowViolations(IEnumerable<(string Name, string Text)> files) =>
         files.Where(f => NarrowAdapters.Contains(f.Name) && NarrowProblems(f.Name, f.Text).Count > 0).Select(f => f.Name).Order().ToList();
 
-    internal static readonly System.Text.RegularExpressions.Regex ReviewedHoles = new(@"^\{((SIC|CD|CL|RV)\.\w+|args)\}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    internal static readonly System.Text.RegularExpressions.Regex ReviewedHoles = new(@"^\{((SIC|CD|CL|RV|DPE)\.\w+|args)\}$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     internal static IReadOnlyList<string> NarrowProblems(string file, string text)
     {
@@ -117,6 +117,7 @@ public class PurchasingNoPostingScanTests
     [
         "using Hasm.Infrastructure.CompanyDatabase;", "using Hasm.Infrastructure.Ledger;", "using Npgsql;",
         "using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;", "using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;",
+        "using DPE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;", "using RV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReceiptValuation;",
     ];
 
     /// <summary>
@@ -133,7 +134,7 @@ public class PurchasingNoPostingScanTests
         p.AddRange(GuardScan.ForeignWrites(text, []).Select(w => "write " + w));
         p.AddRange(GuardScan.PhysicalNames(text, []).Select(n => "physical " + n));
         if (!GuardScan.UsingLines(text).SequenceEqual(file == "SqlGrniReadSession.cs" ? SessionUsings : FactoryUsings)) p.Add("using lines differ");
-        p.AddRange(GuardScan.UnlistedSqlCalls(text, [], ReviewedHoles).Select(f => "sql call " + f));
+        p.AddRange(GuardScan.UnlistedSqlCalls(text, ["AND", "EXISTS"], ReviewedHoles).Select(f => "sql call " + f));
         foreach (var s in GuardScan.SqlTexts(GuardScan.Lex(text)))
             if (System.Text.RegularExpressions.Regex.IsMatch(s, @"(?i)\b(COMMIT|ROLLBACK|SAVEPOINT|RELEASE|ABORT)\b|\bREAD\s+WRITE\b|\bf_post|\bset_config\b|\bSET\s+(SESSION|LOCAL|ROLE)\b")) p.Add("transaction control or session change in sql text");
         foreach (var v in views)
