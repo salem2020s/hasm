@@ -1,5 +1,6 @@
 // The desktop shell only hosts the shared React UI. All data access goes through the Backend API over HTTPS.
 mod backend_origin;
+mod origin_store;
 
 use std::path::PathBuf;
 
@@ -34,7 +35,8 @@ fn set_backend_origin(app: tauri::AppHandle, origin: String) -> Result<(), Strin
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|_| "storage".to_string())?;
     }
-    std::fs::write(&file, &origin).map_err(|_| "storage".to_string())?;
+    // WIN-007 F3: temporary file + fsync + rename (a crash never leaves a truncated origin file).
+    origin_store::write_atomic(&file, origin.as_bytes()).map_err(|_| "storage".to_string())?;
     app.restart()
 }
 
