@@ -1,0 +1,8 @@
+{"package":"LW-M13","slices":[
+{"id":"A1","title":"3.13 commercial reconciliation report HTTP endpoint","symbols":["CommercialReconciliationService","CommercialReconciliationEndpoints"],"endpoints":["commercial-reconciliation"],"tests":["CommercialReconciliationEndpointTests"],"requireApi":true},
+{"id":"A2","title":"3.27 M3 canonical template download endpoint","symbols":["MigrationTemplateWriter","MigrationTemplateEndpoints"],"endpoints":["data-migration/templates"],"tests":["MigrationTemplateEndpointTests"],"requireApi":true},
+{"id":"A3","title":"3.22 inter-branch clearing balance report endpoint","symbols":["ClearingBalanceReport","ClearingBalanceReadService","InterBranchEndpoints"],"endpoints":["inter-branch"],"tests":["ClearingBalanceEndpointTests"],"requireApi":true},
+{"id":"B","title":"3.15 purchase document header and prices HTTP endpoints","symbols":["PurchaseDocumentManagementService","PurchaseDocumentEndpoints"],"endpoints":["purchase-documents"],"tests":["PurchaseDocumentEndpointTests"],"requireApi":true},
+{"id":"C","title":"3.15 S4a purchase accounting mapping HTTP endpoints","symbols":["PurchaseAccountingManagementService","PurchaseAccountingEndpoints"],"endpoints":["purchase-accounting"],"tests":["PurchaseAccountingEndpointTests"],"requireApi":true},
+{"id":"D","title":"3.16 sales document header HTTP endpoints","symbols":["SalesDocumentManagementService","SalesDocumentEndpoints"],"endpoints":["sales-documents"],"tests":["SalesDocumentEndpointTests"],"requireApi":true}
+]}

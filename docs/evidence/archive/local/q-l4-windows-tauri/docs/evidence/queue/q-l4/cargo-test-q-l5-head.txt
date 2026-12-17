@@ -1,0 +1,26 @@
+# EXTRA (read-only) crate test of the delivered Q-L5 head 6900fdb5d57c (integration head + draft_store.rs + one mod line): cargo test --locked --offline in %USERPROFILE%\hasm-q4-validate-q5\src\desktop\src-tauri
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 13s
+running 17 tests
+test backend_origin::tests::accepts_normalised_origins ... ok
+test backend_origin::tests::policy_replaces_the_build_origin_only ... ok
+test backend_origin::tests::refuses_everything_else ... ok
+test draft_store::tests::bad_scope_and_ids_are_refused ... ok
+test draft_store::tests::scopes_are_isolated ... ok
+test draft_store::tests::plaintext_and_key_never_on_disk ... ok
+test draft_store::tests::file_copied_between_scopes_is_refused ... ok
+test draft_store::tests::scope_encoding_cannot_collide ... ok
+test origin_store::tests::refuses_a_target_without_a_parent_or_file_name ... ok
+test origin_store::tests::suffixes_differ_per_call ... ok
+test draft_store::tests::put_get_list_delete_round_trip ... ok
+test draft_store::tests::wrong_key_and_tampering_are_refused ... ok
+test origin_store::tests::a_collision_on_the_first_candidate_name_retries_with_the_next_and_keeps_the_foreign_file ... ok
+test origin_store::tests::a_stale_temporary_file_neither_blocks_the_save_nor_is_touched ... ok
+test draft_store::tests::wipe_and_user_switch ... ok
+test origin_store::tests::creates_and_replaces_without_leaving_a_temporary_file ... ok
+test origin_store::tests::a_failed_write_keeps_the_previous_content_and_removes_its_temporary_file ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 0 (197 s)

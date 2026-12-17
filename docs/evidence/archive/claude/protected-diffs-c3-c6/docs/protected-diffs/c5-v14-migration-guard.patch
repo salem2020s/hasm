@@ -1,0 +1,132 @@
+diff --git a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedNotNullDrops.cs b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedNotNullDrops.cs
+index 208085b7..e41fdb82 100644
+--- a/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedNotNullDrops.cs
++++ b/src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedNotNullDrops.cs
+@@ -13,9 +13,9 @@ public static partial class MigrationGuard
+     /// </summary>
+     public static IReadOnlyList<GuardNotNullDrop> ApprovedNotNullDrops { get; } =
+     [
+-        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingEntry.PostingId,
++        new(MigrationSet.Company, 61, "0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingEntry.PostingId,
+             "Owner decision D-485 (OQ-7 option (a)): the posting id of a tracking entry may be null, because the entry of a tracking reassignment has a reassignment line as its parent instead; exactly one parent is enforced by constraint and guard."),
+-        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingEntry.PostingLineNo,
++        new(MigrationSet.Company, 61, "0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingEntry.PostingLineNo,
+             "Owner decision D-485 (OQ-7 option (a)): the posting line number of a tracking entry may be null for the same reason; both posting columns are set or both are null by constraint."),
+     ];
+ }
+diff --git a/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs b/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
+index bc06dc0d..18c1bf39 100644
+--- a/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
++++ b/src/backend/Hasm.Infrastructure/SystemDatabase/MigrationGuard.cs
+@@ -14,7 +14,7 @@ public sealed record GuardFunctionReplacement(string Migration, string Checksum,
+ /// One owner-approved removal of NOT NULL from ONE column (the statement "ALTER TABLE t ALTER COLUMN c DROP NOT NULL", nothing else of DROP exists as an allowed form). The entry is bound to the exact content of the
+ /// migration (its checksum), the table and the column, so an edited migration, another column or another table can never reuse it. Owner decision D-485 (OQ-7 option (a)).
+ /// </summary>
+-public sealed record GuardNotNullDrop(string Migration, string Checksum, string Table, string Column, string Justification);
++public sealed record GuardNotNullDrop(MigrationSet Set, int Version, string Migration, string Checksum, string Table, string Column, string Justification);
+ 
+ /// <summary>
+ /// The migration guard (owner decision 2026-11-21, Q5 of docs/PHASE-3.8D-RESUME-REVIEW.md; design: docs/MIGRATION-GUARD.md).
+@@ -151,7 +151,7 @@ public static partial class MigrationGuard
+             var analysis = Analyze(script.Sql);
+             if (analysis.Violation is not null) throw new MigrationException($"Migration {script.Name} {analysis.Violation}");
+             EnsureTriggerSwitchesApproved(script, analysis);
+-            var dropProblem = NotNullDropProblem(ApprovedNotNullDrops, script.Name, script.Checksum, analysis);
++            var dropProblem = NotNullDropProblem(ApprovedNotNullDrops, script.Name, script.Checksum, analysis, script.Set, script.Version);
+             if (dropProblem is not null) throw new MigrationException(dropProblem);
+             foreach (var function in analysis.ReplacedFunctions)
+             {
+@@ -177,11 +177,13 @@ public static partial class MigrationGuard
+     }
+ 
+     /// <summary>The refusal for a script that removes NOT NULL from a column that is not listed (for exactly this migration name, checksum, table and column) in <paramref name="approved"/>, or null. The list is a parameter so the tests can prove each condition on its own.</summary>
+-    internal static string? NotNullDropProblem(IReadOnlyList<GuardNotNullDrop> approved, string migration, string checksum, Analysis analysis)
++    internal static string? NotNullDropProblem(IReadOnlyList<GuardNotNullDrop> approved, string migration, string checksum, Analysis analysis, MigrationSet? set = null, int? version = null)
+     {
+         foreach (var (table, column) in analysis.DroppedNotNull ?? [])
+         {
+-            if (approved.Any(a => a.Migration == migration && a.Checksum == checksum && Key(a.Table) == table && Key(a.Column) == column)) continue;
++            // V-14 L-2: when the set and number are known (EnsureAcceptableSet) the entry must be bound to them as well, like ApprovedTriggerSwitches; the single-script check (EnsureAcceptable, before a set is assigned) keeps name and checksum.
++            if (approved.Any(a => a.Migration == migration && a.Checksum == checksum && Key(a.Table) == table && Key(a.Column) == column
++                                  && (set is null || a.Set == set) && (version is null || a.Version == version))) continue;
+             return $"Migration {migration} (checksum {checksum}) removes NOT NULL from column {Show(column)} of table {Show(table)}. Relaxing a column constraint is a safeguard change and is refused unless the exact migration, checksum, table and column " +
+                    "are on the owner-approved allowlist (MigrationGuard.ApprovedNotNullDrops; procedure in docs/DEVELOPMENT.md and docs/MIGRATION-GUARD.md). This migration is refused.";
+         }
+@@ -283,6 +285,9 @@ public static partial class MigrationGuard
+         if (TriggerSwitch().Count(lexed.Scan) != canonical)
+             return Refuse("switches a trigger or rule in a form other than the whole top-level statements \"ALTER TABLE <table> DISABLE TRIGGER <name>\" / " +
+                           "\"ALTER TABLE <table> ENABLE TRIGGER <name>\" (for example ALL, USER, REPLICA, ALWAYS, RULE, several actions in one ALTER TABLE, or inside a DO block, function or string); not allowed.");
++        // V-14 L-1: the raw text (line comments removed, block comments and strings NOT removed) must contain exactly as many whole "DROP NOT NULL" statements as were accepted; a statement text hidden in a block comment or string is refused fail-closed.
++        if (NotNullDropText().Count(LegacyLineComment().Replace(sql, "")) != notNullDrops.Count)
++            return Refuse("contains the text of a NOT NULL removal that is not a whole top-level statement (for example inside a block comment or a string); not allowed.");
+         if (AnyNotNullDrop().Count(lexed.Scan) != notNullDrops.Count)
+             return Refuse("removes NOT NULL in a form other than the whole top-level statement \"ALTER TABLE <table> ALTER COLUMN <column> DROP NOT NULL\" (for example inside a DO block, a function, a string or combined with other actions); not allowed.");
+         if (AnyExecute().Count(lexed.Code) != acceptedExecutes)
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+index fedd586b..ec311701 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/MigrationGuardTests.cs
+@@ -641,6 +641,7 @@ public class MigrationGuardTests
+         Assert.Null(analysis.Violation);
+         Assert.Equal([(TrackingEntryTable, "c_f3e0bb7a"), (TrackingEntryTable, "c_f03579cb")], analysis.DroppedNotNull);
+         Assert.Null(MigrationGuard.NotNullDropProblem(MigrationGuard.ApprovedNotNullDrops, m.Name, m.Checksum, analysis));
++        Assert.Null(MigrationGuard.NotNullDropProblem(MigrationGuard.ApprovedNotNullDrops, m.Name, m.Checksum, analysis, MigrationSet.Company, 61));
+         MigrationScript.Validate(MigrationScript.LoadEmbeddedCompany());
+     }
+ 
+@@ -699,17 +700,17 @@ public class MigrationGuardTests
+     public void Every_other_drop_and_every_other_form_of_the_not_null_drop_stays_refused(string sql) => Assert.Throws<MigrationException>(() => P(sql));
+ 
+     [Fact]
+-    public void A_not_null_drop_text_inside_a_real_comment_is_ignored()
++    public void A_not_null_drop_text_inside_a_line_comment_is_ignored_and_inside_a_block_comment_is_refused_V14_L1()
+     {
+         P("-- ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;\nCREATE TABLE x (a int);");
+-        P("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ CREATE TABLE x (a int);");
++        Assert.Contains("not a whole top-level statement", Refused("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ CREATE TABLE x (a int);"));
+     }
+ 
+     [Fact]
+     public void The_problem_check_is_bound_to_migration_checksum_table_and_column_each_on_its_own()
+     {
+         var analysis = MigrationGuard.Analyze("ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;");
+-        var entry = new GuardNotNullDrop("0002_x.sql", "abc", "t_a", "c_a", "test");
++        var entry = new GuardNotNullDrop(MigrationSet.Company, 2, "0002_x.sql", "abc", "t_a", "c_a", "test");
+         Assert.Null(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis));
+         Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0003_x.sql", "abc", analysis));
+         Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abd", analysis));
+@@ -718,4 +719,34 @@ public class MigrationGuardTests
+         Assert.NotNull(MigrationGuard.NotNullDropProblem([], "0002_x.sql", "abc", analysis));
+         Assert.Null(MigrationGuard.NotNullDropProblem([], "0002_x.sql", "abc", MigrationGuard.Analyze("SELECT 1;")));
+     }
++
++    [Fact]
++    public void V14_L2_the_entry_is_bound_to_set_and_version_when_they_are_known()
++    {
++        var analysis = MigrationGuard.Analyze("ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;");
++        var entry = new GuardNotNullDrop(MigrationSet.Company, 2, "0002_x.sql", "abc", "t_a", "c_a", "test");
++        Assert.Null(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.Company, 2));
++        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.System, 2));
++        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.Unspecified, 2));
++        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.Company, 3));
++        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry with { Set = MigrationSet.System }], "0002_x.sql", "abc", analysis, MigrationSet.Company, 2));
++        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry with { Version = 9 }], "0002_x.sql", "abc", analysis, MigrationSet.Company, 2));
++    }
++
++    [Fact]
++    public void V14_L2_the_same_approved_text_under_another_set_or_number_is_refused_in_the_ordered_set()
++    {
++        var m = Embedded(61);
++        Assert.Throws<MigrationException>(() => MigrationGuard.EnsureAcceptableSet([m with { Set = MigrationSet.System }]));
++        Assert.Throws<MigrationException>(() => MigrationGuard.EnsureAcceptableSet([m with { Set = MigrationSet.Company, Version = 62 }]));
++    }
++
++    [Theory]
++    [InlineData("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;")]
++    [InlineData("SELECT 'ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL'; ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;")]
++    [InlineData("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ CREATE TABLE x (a int);")]
++    public void V14_L1_a_raw_not_null_drop_text_that_is_not_an_accepted_statement_is_refused(string sql)
++    {
++        Assert.NotNull(MigrationGuard.Analyze(sql).Violation);
++    }
+ }

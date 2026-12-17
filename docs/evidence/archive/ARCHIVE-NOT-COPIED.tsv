@@ -1,0 +1,5 @@
+source_branch	source_exact_head	original_path	original_blob_sha	size_bytes	reason	recommendation
+design-artifacts/revision-3-final	a2e4d157cc8b9685617b376d9f9a917178d88151	design-artifacts/HASM-Revision-3-Final.zip	e92038555a34f0f6f436191c3ed721c928d76485	10306022	LARGE>1MiB	bundle coverage (git bundle of the source head), not copied into the repository
+claude/ql4-review	1421ff0fc9cc8ba58d05b24c0af1de3a91431d1f	docs/evidence/queue/q-l4/launch-smoke-first-run-ar.png	bf82beba0dd77c25d7b6a5f9492614f9a7f5aa3e	494129	BINARY	bundle coverage (git bundle of the source head), not copied into the repository
+local/q-l4-windows-tauri	0e1840bc2bb947a55a44c9ea9106e32a0727b9a7	docs/evidence/queue/q-l4/launch-smoke-first-run-ar.png	bf82beba0dd77c25d7b6a5f9492614f9a7f5aa3e	494129	BINARY	bundle coverage (git bundle of the source head), not copied into the repository
+(none)	-	-	-	0	WITHHELD for secrets: none found	-

@@ -1,0 +1,46 @@
+# HYG3 LW-V3 slice plan (analysis only; nothing applied)
+
+Basis: `origin/local/LW-V3` 9ac163e7b (54 commits, 88 files, merge-base c29eb35a1) vs `origin/feature/batch-1-2-cloud` 2011de272 (analysis time). Method: per-path blob comparison of branch tip vs integration tip vs merge-base (28 paths identical, 31 branch-only change, 26 absent, 3 changed on both sides), then semantic reading of the differing hunks. Commit 92b156e4d on the integration branch ("carry forward reviewed Local V3 9ac163e7b non-UI paths by path ... Lw16 kit files withheld until M-1 closes") already carried most non-UI content; the HYG2 statement that the Linux package "was already there from an earlier delivery" is incomplete: two files were NOT carried (slice A).
+
+## Verified result (executed in this analysis, Linux, no PostgreSQL)
+`bash scripts/linux/tests/test-linux-package.sh` on the integration tree: passed=30 failed=14 (all "integrity refuses ..." cases: missing/empty manifest, dot-dot, duplicate, absolute path ...). After `git checkout origin/local/LW-V3 -- scripts/linux/install-layout.sh deploy/linux/hasm-backup.service` (temporary, reverted; the worktree is clean): passed=44 failed=0. So the integration branch carries tests for a pre-install integrity validation whose implementation (`install-layout.sh`) was not carried: a real, demonstrated gap in a security-relevant installer path (detects damaged/tampered package files; NOT authenticity, the script says so).
+
+## Slice A: Linux package completion (SAFE by path, pure additive/fix, no protected path)
+Dependency order 1. Paths and what each does:
+| Path | Change (factual) |
+|---|---|
+| `scripts/linux/install-layout.sh` | +28 lines: `verify_package` runs before any privileged action, also in `--dry-run`; exit 4 on missing/empty/invalid SHA256SUMS, symlink or special file, newline in file name, dot-dot/absolute/duplicate entries, files missing or extra to the manifest, checksum mismatch |
+| `deploy/linux/hasm-backup.service` | +1 line `Wants=network-online.target` beside the existing `After=` (ordering alone does not pull the target in) |
+| `tests/unit/Hasm.Infrastructure.Tests/Lw20/LinuxDeploymentFilesTests.cs` | +31 lines: 3 source-pin facts (backup unit wants network; builder writes NUL-safe sorted manifest; installer verifies manifest before first action). NOT run here (dotnet not executed); must be run by the reviewer |
+Commands (in a worktree of the integration branch):
+```
+git checkout origin/local/LW-V3 -- scripts/linux/install-layout.sh deploy/linux/hasm-backup.service tests/unit/Hasm.Infrastructure.Tests/Lw20/LinuxDeploymentFilesTests.cs
+bash scripts/linux/tests/test-linux-package.sh        # expect passed=44 failed=0 (verified for the first two files)
+dotnet test tests/unit/Hasm.Infrastructure.Tests --filter "FullyQualifiedName~LinuxDeploymentFilesTests"   # NOT VERIFIED (not run)
+```
+Review: Sonnet independent review (shell, security-relevant but additive; Opus not required by CLAUDE.md, lead may choose). Effort ESTIMATE 1-2 h + validation. Queue effect: this is the "carry-forward" half of Q-L3; see the effect table below.
+Consistency note: `docs/evidence/lw-v3/*` on the branch already equals the integration copy for 6 of 7 files; the files claim "package suite 44/44", which is TRUE only with this slice.
+
+## Slice B: already integrated (no action)
+`scripts/linux/V3-health-smoke.sh`, `scripts/linux/tests/V3-health-smoke-test.sh`, `scripts/linux/build-package.sh`, `scripts/linux/tests/test-linux-package.sh`, `deploy/linux/nginx-hasm.conf.template`, `docs/runbooks/linux/INSTALL.md`, `docs/user-guide/DRAFT-V3-OPERATIONS-{AR,EN}.md`, `docs/evidence/lw-v3/{FINAL,METRICS,NEEDS,STATE,INITIAL-DELIVERY,DELIVERY-REPORT-REVIEW-FIXES}.md`, and 17 backend test files under `tests/unit/Hasm.Infrastructure.Tests/Lw17,Lw20,Lw22,Lw23,Lw24,Lw25` (blob-identical to the branch). `RecurringScheduler.cs`: the branch change (Deferred outcome, positional cap, null-template Failed report) is present on the integration branch, which also carries a newer `TickAsync`/`RecurringTickReport`; the integration version is a superset, do NOT take the branch file (it would delete TickAsync).
+
+## Slice C: superseded by decisions, do not recover
+`TrackedReturnRuleTests.cs` and `V3BankReopenWorkflowResidualTests.cs` (changed on both sides): the integration version intentionally encodes the corrected D-256/D-481 expiry rule (expired partial/serial refused at receipt) and the later FIN reopen design (commits d028e7980, 2a16f2fb8, f9d598bbe). Taking the branch copy would revert tested corrections.
+
+## Slice D: accounting-sensitive: REQUIRES independent Opus accounting review, never recover without it
+`src/backend/Hasm.Infrastructure/Inventory/CostOfSales/CostOfSalesDerivation.cs` (+ `tests/unit/.../Lw28/CostOfSalesDerivationTests.cs`, +35 lines, 4 facts). Factual description: adds enum member `InvalidLedgerData = 3` to `CostOfSalesNotApplicableReason`; in `Derive`, after the empty-period check, if any in-period ledger line is a reversal with a positive amount or a recognition with a negative amount, it returns Applicable=false, Reason=InvalidLedgerData, Total=null instead of netting the lines. Zero amounts and out-of-period lines unchanged. No judgement made here whether the sign contract is correct for all costing methods, or whether consumers of the enum (switches, API/report mappers) handle the new value: NOT VERIFIED. Not on the integration branch (blob unchanged since merge-base). No activation involved (derivation helper). Commands for the reviewer only: `git diff origin/feature/batch-1-2-cloud origin/local/LW-V3 -- src/backend/Hasm.Infrastructure/Inventory/CostOfSales tests/unit/Hasm.Infrastructure.Tests/Lw28`; do not checkout before the review.
+
+## Slice E: UI (31 files): HOLD, needs approved design + design-fidelity review, ownership coordination
+Paths: `src/frontend/apps/web/src/pages/Lw16/**` (22 files incl. `kit/ReportScreen.tsx`, `kit/cells.tsx`, `kit/reportSpec.ts`, `kit/testKit.tsx`, new `kit/entityPicker.test.tsx` and report pages/tests), `pages/Lw26/{allocation-panel,bank-workbench,recurring-runs}/**` (6 files), `messages.lwb1.common.ts` (+6 keys per locale: entity picker unavailable/denied/unresolved/remove/selected/scope_changed). Content: review-fix pass L-9 (fixed BankAccountId, independent Voided/currency-difference seal checks), scoped entity pickers with bounded options (50) and repeatable selection, raw-id cells replaced. All 30 modified files are unchanged on the integration branch since the merge-base, so they apply cleanly. Gates: UI screens are unrouted (T-UI-004/005 "7 tech-blocked" in REMAINING-WORK-INVENTORY); the same folders are currently reserved to Local V4 (docs/COORDINATION.md rows LW-V4-P1/P2, MASTER-04 `local/cli-master-04`), so recovery by Cloud would collide with that reservation; the withheld reason "until M-1 closes" is NOT VERIFIED (the review record was not found by name on the integration branch). Recommended: give the Local V4 owner (Q-C2 intake of MASTER-04) the instruction to rebase these 31 paths as input; independent design-fidelity review (D-445/D-446; screenshots AR/EN at 3 sizes) required; new strings must go through the catalog integration owner. Command (only after authorization): `git checkout origin/local/LW-V3 -- <paths above>`; `messages.lwb1.common.ts` must be 3-way merged, not checked out, because MASTER-04 adds 19 keys.
+
+## Slice F: orchestration documents (24 files `docs/local-worker/v3/*`, absent on integration) and `docs/evidence/lw-v3/PLAN.md`
+Prompts, allowlists, ledgers, write-scope audit of the Local V3 launch. Tooling-class content tied to the discontinued launcher/continuous-assignment mechanism (OWNER-2026-12-14-BROKER-DISCONTINUED / FREEZE-MULTI-AGENT). Verdict: rejected for integration (stale, the commit 92b156e4d states stale Cloud docs were NOT folded in). Preserved by the branch/bundle only. `V3-TASK-COVERAGE.md` and `V3-WRITE-SCOPE-AUDIT.md` are the only items of record value (task coverage of the 72 parents); optional archive copy under `docs/evidence/lw-v3/` if the lead wants the branch retired.
+
+## Queue and inventory effect (ESTIMATES, plus 60/-35 percent)
+| Row | Effect | Hours |
+|---|---|---|
+| Q-L3 (Linux validation in WSL, 14-26 h) | SHRINKS: the "carry forward from LW-V3" part is already done except slice A; Q-L3 remaining = apply slice A (or have Local do it) + WSL validation run + defect pins. Do not remove: T-LNX-006 and a real WSL/Linux run remain NOT VERIFIED | about -3 to -6 h (re-estimate 11-20 h) |
+| T-LNX-001/002/004 (inventory rows 394-397) | no row eliminated: implementation partly delivered; validation on real Linux still open | 0 |
+| Q-L1, Q-L2, Q-L5, Q-L7 | no overlap with any LW-V3 slice (Q-L2 scheduler work builds on the integration `RecurringScheduler`; do NOT take the branch file). Q-L7 Lows: none map to LW-V3 | 0 |
+| T-UI-004/005 | not eliminated; the 31-path UI delta would reduce the review-fix portion of the Local V4 P1/P2 work if rebased by its owner; unquantified (NOT VERIFIED) | maybe -4 to -8 h inside V4 |
+| Cost-of-sales derivation guard (no inventory row id found) | extra, small, gated on Opus review | +2-4 h review |
