@@ -80,7 +80,7 @@ public class PgAdvisoryRecurringLeaseTests : B6TestBase
         await PrepareB6();
         var cs = new NpgsqlConnectionStringBuilder(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)) { Pooling = false }.ConnectionString;
         var store = new PgAdvisoryRecurringLeaseStore(async ct => { var c = new NpgsqlConnection(cs); await c.OpenAsync(ct); return c; }, TimeProvider.System);
-        var hung = await store.TryAcquireAsync(Key, "hung", TimeSpan.FromMilliseconds(500), default);   // never disposed by its holder
+        var hung = await store.TryAcquireAsync(Key, "hung", TimeSpan.FromSeconds(2), default);   // never disposed by its holder
         Assert.NotNull(hung);
         Assert.Null(await store.TryAcquireAsync(Key, "w2", Ttl, default));
         IRecurringLease? taken = null;

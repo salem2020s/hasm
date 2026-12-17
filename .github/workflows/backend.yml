@@ -344,7 +344,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (4116 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (4127 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -694,6 +694,7 @@ jobs:
                 # DP-02 bookkeeping 2026-12-17 (raise-only; six PostgreSQL classes of the Q-L1 acceptance delivery, counts equal source discovery by the independent review: [PostgresFact]/[PostgresRoleFact] and one 2-row theory in AcceptanceBackDatedCostPreviewPgTests; total 21 facts)
                 "AcceptanceCrossCompanyReceivablesReadPgTests": 3, "AcceptanceRecurringPeriodAndApprovalPgTests": 3, "AcceptanceCashVoucherRetryMatrixPgTests": 5, "AcceptanceCashTransferRetryMatrixPgTests": 4, "AcceptanceAllocationRetryMatrixPgTests": 4, "AcceptanceBackDatedCostPreviewPgTests": 2,
                 # DP-02 bookkeeping 2026-12-17 (raise-only; Q-L7/Q-C15: new class SqlGrniReadSessionPgTests = 6 [PostgresRoleFact] facts S01-S06 counted from source by the independent delta review, and StockTrackingApiTests 6 -> 7 for the PR-636 L-1 fact; total +7)
-                "SqlGrniReadSessionPgTests": 6,
+                # DP-02 bookkeeping 2026-12-17 (raise-only; Q-C17: SqlGrniReadSessionPgTests 6 -> 9 for S07-S09 of the 0067 predicate fix, review q-c17-grni-predicate-review; Q-L2: new classes PgAdvisoryRecurringLeaseTests = 5 and RecurringRequeuePgTests = 3 [PostgresFact] counted from source by the independent review q-l2-recurring-requeue-review; total +11, to be confirmed by the exact-head cloud-validate run)
+                "SqlGrniReadSessionPgTests": 9, "PgAdvisoryRecurringLeaseTests": 5, "RecurringRequeuePgTests": 3,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
