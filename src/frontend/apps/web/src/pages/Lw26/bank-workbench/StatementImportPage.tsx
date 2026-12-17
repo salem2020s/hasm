@@ -3,6 +3,7 @@ import { Combobox, Field, useI18n } from "@hasm/ui";
 import { useState, type ReactNode } from "react";
 import { Banner, PageHeader } from "../../../components";
 import { ltr } from "../../Lw16/kit/cells";
+import { StatementFormatGuide } from "./StatementFormatGuide";
 
 /**
  * LW-V4 (P-M4-2) bank statement import, Screen A of DS-05 section 1 (tab-less). The server decides everything (access, format, duplicates, counts):
@@ -65,6 +66,7 @@ export function StatementImportPage({ transport, accounts, can }: StatementImpor
 
   return <section aria-labelledby="page-title" data-testid="bank-import">
     <PageHeader title={title} description={t("lwb1.bankimport.description")} />
+    <StatementFormatGuide />
     <form aria-label={title} onSubmit={(event) => { event.preventDefault(); if (!busy) void submit(); }} noValidate>
       <div className="field-row">
         <Field id="bank-import-account" size="L" label={t("lwb1.bankimport.account")} required error={errors.account}>
