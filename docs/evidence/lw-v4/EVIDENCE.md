@@ -1,6 +1,6 @@
 # LW-V4 / MASTER-04 evidence (observed only)
 
-Machine: owner's WSL HASM-Worker (Linux 6.18 WSL2), user salem (not root). Branch local/cli-master-04. Base dc476ca7553e110cb2f62d70f3d88d440832bc98. Validation head: the commit that adds this file's final version (code unchanged since 1210cb3de7ed3d4f160ae896c7229b4592c6fde8; the final validation below ran on 1210cb3).
+Machine: owner's WSL HASM-Worker (Linux 6.18 WSL2), user <user> (not root). Branch local/cli-master-04. Base dc476ca7553e110cb2f62d70f3d88d440832bc98. Validation head: the commit that adds this file's final version (code unchanged since 1210cb3de7ed3d4f160ae896c7229b4592c6fde8; the final validation below ran on 1210cb3).
 Dependencies: `npm ci` in src/frontend (exit 0, locked versions).
 
 ## Executed (final run on 1210cb3)

@@ -12,8 +12,8 @@ Branch `local/cli-master-04`, base dc476ca7553e110cb2f62d70f3d88d440832bc98. Fin
 All three phases BLOCKED-PARTIAL: all implementation, unit/component, typecheck, build and discovery work is done; real-backend E2E is NOT RUN (N-1, owner-side setup below). No phase is DONE or DELIVERED-VALIDATED.
 
 ## Owner-side setup to run the real-backend E2E (N-1)
-As user salem (no root), with no other test on ports 5433/4173/18443/18444:
-1. `git -C ~/hasm-local/LW-V4 fetch /home/salem/hasm-cli local/cli-master-04 && git -C ~/hasm-local/LW-V4 merge --ff-only FETCH_HEAD` (the clone is clean at the pinned base; fast-forward only; its guards stay as they are)
+As user <user> (no root), with no other test on ports 5433/4173/18443/18444:
+1. `git -C ~/hasm-local/LW-V4 fetch <home>/hasm-cli local/cli-master-04 && git -C ~/hasm-local/LW-V4 merge --ff-only FETCH_HEAD` (the clone is clean at the pinned base; fast-forward only; its guards stay as they are)
 2. `~/hasm-local/kit/run-local-v4-e2e.sh LW-V4 v4` (then `... LW-V4 smoke` and, if wanted, `... LW-V4 all`)
 3. Hand the output to Local or Cloud; failures are fixed on local/cli-master-04 and rerun.
 

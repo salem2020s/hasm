@@ -36,3 +36,16 @@ No candidate in the lead's or agents A/B's areas was prepared; RC-2 and RC-9 are
 
 ## Not verified
 The classification is blob/path based; a branch whose functionality was re-implemented under different paths and content is reported SUPERSEDED only where the commit evidence above shows it. The 32 SUPERSEDED-ITERATION rows were verified by commit family, not file by file.
+
+## Verdicts for the remaining historical product code (Local authority, 2026-12-17)
+| Candidate | Verdict | Reason | Action / owner |
+|---|---|---|---|
+| RC-2 LW-V3 slice E (I04 entity pickers, `b71e91af5`, 27 FE files) | RECOVER (already queued) | not on the integration tree; same work as Q-L9 | Q-L9 owner; no second branch from Q-H2 (would duplicate) |
+| RC-3 LW-V3 slice D cost-of-sales guard (`03513ca4e`) | RECOVER (prepared) | accounting sensitive, absent | `local/q-h1-recover-rp04a` (agent C); Opus accounting review |
+| RC-4 `feature/pg-template-db` (af5826bbf) | ARCHIVE | PostgreSQL template-database harness for the suite; the sanctioned PG entries (`local-pg-test.sh`, `cloud-validate.sh`) are fixed by owner policy; reviving needs the owner decision RP-06 | stays preserved; no recovery branch |
+| RC-5 `feature/mobile-web-slice-4` (45ac93d82983) | ARCHIVE | shared `packages/ui` table card fallback; Codex-owned area and design clearance (RP-07) | stays preserved |
+| RC-7 `claude/mig-guard-harden` family | KEEP (protected) | migration-guard scope, Q-C4 owner package (RP-13) | Cloud/owner; never touched |
+| RC-1, RC-6, RC-8 tooling (session-continuity, merge-only-check, launcher chain 24) | REJECT (archive-only) | owner directive: no new tools or orchestration mechanisms | branches stay until bundle coverage; archive-only |
+| 32 SUPERSEDED-ITERATION review/validation branches | REJECT (superseded) | same code integrated in a later form (commit families in this file) | retire via group E13 after the owner's hold release |
+| Q-L14/L16/L17 branches | ACTIVE | queue items | their owners |
+No further unintegrated product code remains outside these rows: no additional `local/q-h2-recover-*` branch is needed.
