@@ -36,8 +36,9 @@ function datePart(p: Record<string, string>, dateFormat: string): string {
 }
 
 /**
- * The company business date today (`yyyy-MM-dd`) in the company time zone (A7-M1, D-278; the same definition as the server's `FiscalCalendarService.TodayAsync`).
- * A null or unknown zone gives the UTC date (the same fallback as every other date helper here). `now` is injectable for tests.
+ * The company business date today (`yyyy-MM-dd`) in the company time zone (A7-M1, D-278). For a configured zone it is the same date as the server's
+ * `FiscalCalendarService.TodayAsync`. With no zone or an unknown zone the client gives the UTC date (C8 F-4, D-278 (3): the user confirms the visible date),
+ * whereas the server returns null or throws. `now` is injectable for tests.
  */
 export function companyToday(timeZone: string | null, now: Date = new Date()): string {
   const p = zonedParts(now, timeZone);

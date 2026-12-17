@@ -25,3 +25,7 @@
 - api-client full vitest 23 files, 418 passed; `tsc -p .` 0. Web full vitest (before the numberPolicy fix): 208 files, 6 failed, 3357 passed; the 5 `errorCodes.test.ts` failures are the open Q-L38 requests, the 6th (numberPolicy allow-list) was caused by this change and fixed; web `tsc --noEmit` 0; `npm run build` OK; `check-qa` OK. The web suite was not rerun in full after that last fix (only `numberPolicy.test.ts`, 36 passed).
 ## NOT RUN
 Playwright, hosted CI, native Tauri store, real backend, desktop UI prompt.
+
+## Review delta (M1, L1)
+- M1: `ledger.test.tsx` "C8 A3 second half" (slow settings, untouched field: 2026-12-17 then 2026-12-18 when the zone arrives). Mutation: removing the zone-follow `useEffect` in `ExchangeRates.tsx` now fails exactly this test (ledger 56 tests: 1 failed, 55 passed); with the effect `ledger.test.tsx` + `format.test.ts` 73 passed.
+- L1: `format.ts` comment reworded (same as `TodayAsync` for a configured zone; UTC for no or unknown zone per C8 F-4 and D-278 (3), whereas the server returns null or throws).
