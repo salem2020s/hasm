@@ -42,3 +42,22 @@ describe.each(["web", "desktop"] as ClientKind[])("postRawJson on the %s client"
     expect((e as ApiError).code).toBe("match_invalid");
   });
 });
+
+// Q-L34 review M1: the shared generic guard refuses dot-segments in every encoding mix and encoded separators, for EVERY generic method, before any request.
+describe.each(["web", "desktop"] as ClientKind[])("generic path guard on the %s client", (kind) => {
+  const bad = ["/api/v1/company/.%2e/admin/users", "/api/v1/company/%2e./admin/users", "/api/v1/company/%2E%2e/admin/users", "/api/v1/company/./x", "/api/v1/company/a%2fb", "/api/v1/company/a%5Cb", "/api/v1/company/%2e%2e/x"];
+  const methods: [string, (c: ReturnType<typeof harness>["client"], p: string) => Promise<unknown>][] = [
+    ["getJson", (c, p) => c.getJson(p)], ["download", (c, p) => c.download(p)],
+    ["ops", (c, p) => c.ops({ method: "POST", path: p })], ["postRawJson", (c, p) => c.postRawJson(p, "{}")],
+  ];
+  for (const [name, call] of methods) for (const p of bad) it(`${name} refuses ${p} with 400 path_not_allowed and sends nothing`, async () => {
+    const h = harness(kind);
+    await expect(call(h.client, p)).rejects.toMatchObject({ status: 400, code: "path_not_allowed" });
+    expect(h.fetchMock).not.toHaveBeenCalled();
+  });
+  it("still accepts an ordinary encoded segment and a dotted name", async () => {
+    const h = harness(kind);
+    await h.client.getJson("/api/v1/company/items/a%20b/v1.2");
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

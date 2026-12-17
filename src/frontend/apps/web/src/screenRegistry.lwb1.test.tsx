@@ -79,6 +79,29 @@ describe("C1 registration of the delivered report screens", () => {
   });
 });
 
+describe("C1 route hosts pass the session's own capability probe", () => {
+  const open = async (perms: string[]) => {
+    const client = signedIn({ getJson: vi.fn().mockReturnValue(new Promise(() => {})) } as never, perms);
+    renderApp(client);
+    await screen.findByTestId("company-name");
+    window.location.hash = "#/inventory/stock-valuation";
+    fireEvent(window, new HashChangeEvent("hashchange"));
+  };
+  afterEach(() => cleanup());
+
+  it("a user who passes the route gate (export) but lacks the view code gets the PAGE's forbidden state, which only exists when the host passes auth.can (a permissive probe would render the form)", async () => {
+    await open(["company.stockbalance.export"]);
+    expect(await screen.findByTestId("stock-valuation-export-forbidden")).toBeTruthy();
+    expect(screen.queryByTestId("stock-valuation-export")).toBeNull();
+  });
+
+  it("a holder of both codes gets the real first state", async () => {
+    await open(["company.stockbalance.export", "company.stockbalance.view"]);
+    expect(await screen.findByTestId("stock-valuation-export")).toBeTruthy();
+    expect(screen.queryByTestId("stock-valuation-export-forbidden")).toBeNull();
+  });
+});
+
 describe("C1 registered routes in the running shell", () => {
   const go = async (hash: string) => { await screen.findByTestId("company-name"); window.location.hash = hash; fireEvent(window, new HashChangeEvent("hashchange")); };
   beforeEach(() => { window.location.hash = ""; });

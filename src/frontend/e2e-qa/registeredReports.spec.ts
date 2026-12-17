@@ -21,7 +21,9 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
     test("each registered route renders its page and the sidebar lists it", async ({ page }) => {
       test.setTimeout(240_000);
       const api = new MockApi("web");
-      api.extraPermissions = CODES;
+      api.extraPermissions = [...CODES, "company.stockbalance.view"];                        // stock valuation needs BOTH codes for its real first state
+      api.fixtures["/api/v1/company/print/templates"] = { items: [] };                        // the two print screens load on open: valid, empty answers
+      api.fixtures["/api/v1/company/print/standard-templates"] = { items: [] };
       await makeDeterministic(page);
       await api.install(page);
       await page.goto("/");
@@ -39,6 +41,8 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
         const heading = page.locator("#content h1, #content h2").first();
         await expect(heading, s.path).toBeVisible();
         await expect(page.getByTestId("forbidden"), s.path).toHaveCount(0);
+        await expect(page.locator('#content [data-testid$="-forbidden"]'), `${s.path} must show its real first state, not a page-level forbidden state`).toHaveCount(0);
+        if (s.path.startsWith("/company/print-")) await expect(page.locator('#content [data-testid$="-error"]'), `${s.path} loads on open: the mock answers it`).toHaveCount(0);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, `${s.path} page-level horizontal scroll`).toBeLessThanOrEqual(0);
         await shot(`reg-${slug(s.path)}`, "first-state", { busy: true, evidence: [heading] });

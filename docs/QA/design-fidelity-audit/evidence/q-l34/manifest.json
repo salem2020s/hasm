@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8",
+  "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d",
   "workingTreeDirty": true,
   "generatedBy": "npm run qa:screens",
   "mock": "e2e/mockApi.ts (synthetic data)",
@@ -47,10 +47,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-aggregation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-reconciliation-report",
@@ -91,10 +92,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-bank-reconciliation-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-statement-import",
@@ -135,10 +137,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-bank-statement-import--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-due-alerts",
@@ -179,10 +182,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-cheque-due-alerts--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-report",
@@ -223,10 +227,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-cheque-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-operational-reports",
@@ -267,10 +272,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-operational-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-ageing",
@@ -311,10 +317,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-receivables-ageing--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-statement",
@@ -355,10 +362,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-accounting-receivables-statement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-daily-transactions",
@@ -399,10 +407,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-commercial-daily-transactions--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-flow",
@@ -443,10 +452,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-commercial-document-flow--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-movement",
@@ -487,10 +497,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-commercial-document-movement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-reconciliation",
@@ -531,10 +542,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-commercial-reconciliation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-recurring-runs",
@@ -575,10 +587,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-commercial-recurring-runs--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-numbering-register",
@@ -619,10 +632,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-company-numbering-register--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-standard-templates",
@@ -663,10 +677,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-company-print-standard-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-templates",
@@ -707,10 +722,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-company-print-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-stock-valuation",
@@ -751,10 +767,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-inventory-stock-valuation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-tracking-reports",
@@ -795,10 +812,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-inventory-tracking-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-1",
@@ -839,10 +857,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-1--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-2",
@@ -883,10 +902,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-2--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-3",
@@ -927,10 +947,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-3--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-4",
@@ -971,10 +992,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-4--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-5",
@@ -1015,10 +1037,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-5--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-6",
@@ -1059,10 +1082,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-6--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-7",
@@ -1103,10 +1127,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-7--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-8",
@@ -1147,10 +1172,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-8--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-9",
@@ -1191,10 +1217,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1366x768/reg-sidebar-group-9--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-aggregation",
@@ -1235,10 +1262,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-aggregation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-reconciliation-report",
@@ -1279,10 +1307,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-bank-reconciliation-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-statement-import",
@@ -1323,10 +1352,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-bank-statement-import--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-due-alerts",
@@ -1367,10 +1397,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-cheque-due-alerts--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-report",
@@ -1411,10 +1442,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-cheque-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-operational-reports",
@@ -1455,10 +1487,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-operational-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-ageing",
@@ -1499,10 +1532,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-receivables-ageing--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-statement",
@@ -1543,10 +1577,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-accounting-receivables-statement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-daily-transactions",
@@ -1587,10 +1622,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-commercial-daily-transactions--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-flow",
@@ -1631,10 +1667,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-commercial-document-flow--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-movement",
@@ -1675,10 +1712,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-commercial-document-movement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-reconciliation",
@@ -1719,10 +1757,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-commercial-reconciliation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-recurring-runs",
@@ -1763,10 +1802,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-commercial-recurring-runs--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-numbering-register",
@@ -1807,10 +1847,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-company-numbering-register--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-standard-templates",
@@ -1851,10 +1892,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-company-print-standard-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-templates",
@@ -1895,10 +1937,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-company-print-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-stock-valuation",
@@ -1939,10 +1982,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-inventory-stock-valuation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-tracking-reports",
@@ -1983,10 +2027,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-inventory-tracking-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-1",
@@ -2027,10 +2072,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-1--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-2",
@@ -2071,10 +2117,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-2--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-3",
@@ -2115,10 +2162,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-3--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-4",
@@ -2159,10 +2207,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-4--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-5",
@@ -2203,10 +2252,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-5--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-6",
@@ -2247,10 +2297,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-6--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-7",
@@ -2291,10 +2342,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-7--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-8",
@@ -2335,10 +2387,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-8--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-9",
@@ -2379,10 +2432,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/1920x1080/reg-sidebar-group-9--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-aggregation",
@@ -2423,10 +2477,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-aggregation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-reconciliation-report",
@@ -2467,10 +2522,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-bank-reconciliation-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-statement-import",
@@ -2511,10 +2567,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-bank-statement-import--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-due-alerts",
@@ -2555,10 +2612,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-cheque-due-alerts--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-report",
@@ -2599,10 +2657,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-cheque-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-operational-reports",
@@ -2643,10 +2702,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-operational-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-ageing",
@@ -2687,10 +2747,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-receivables-ageing--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-statement",
@@ -2731,10 +2792,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-accounting-receivables-statement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-daily-transactions",
@@ -2775,10 +2837,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-commercial-daily-transactions--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-flow",
@@ -2819,10 +2882,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-commercial-document-flow--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-movement",
@@ -2863,10 +2927,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-commercial-document-movement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-reconciliation",
@@ -2907,10 +2972,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-commercial-reconciliation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-recurring-runs",
@@ -2951,10 +3017,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-commercial-recurring-runs--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-numbering-register",
@@ -2995,10 +3062,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-company-numbering-register--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-standard-templates",
@@ -3039,10 +3107,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-company-print-standard-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-templates",
@@ -3083,10 +3152,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-company-print-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-stock-valuation",
@@ -3127,10 +3197,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-inventory-stock-valuation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-tracking-reports",
@@ -3171,10 +3242,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-inventory-tracking-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-1",
@@ -3215,10 +3287,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-1--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-2",
@@ -3259,10 +3332,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-2--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-3",
@@ -3303,10 +3377,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-3--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-4",
@@ -3347,10 +3422,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-4--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-5",
@@ -3391,10 +3467,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-5--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-6",
@@ -3435,10 +3512,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-6--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-7",
@@ -3479,10 +3557,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-7--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-8",
@@ -3523,10 +3602,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-8--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-9",
@@ -3567,10 +3647,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "ar/960x600/reg-sidebar-group-9--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-aggregation",
@@ -3611,10 +3692,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-aggregation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-reconciliation-report",
@@ -3655,10 +3737,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-bank-reconciliation-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-statement-import",
@@ -3699,10 +3782,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-bank-statement-import--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-due-alerts",
@@ -3743,10 +3827,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-cheque-due-alerts--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-report",
@@ -3787,10 +3872,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-cheque-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-operational-reports",
@@ -3831,10 +3917,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-operational-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-ageing",
@@ -3875,10 +3962,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-receivables-ageing--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-statement",
@@ -3919,10 +4007,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-accounting-receivables-statement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-daily-transactions",
@@ -3963,10 +4052,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-commercial-daily-transactions--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-flow",
@@ -4007,10 +4097,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-commercial-document-flow--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-movement",
@@ -4051,10 +4142,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-commercial-document-movement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-reconciliation",
@@ -4095,10 +4187,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-commercial-reconciliation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-recurring-runs",
@@ -4139,10 +4232,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-commercial-recurring-runs--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-numbering-register",
@@ -4183,10 +4277,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-company-numbering-register--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-standard-templates",
@@ -4227,10 +4322,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-company-print-standard-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-templates",
@@ -4271,10 +4367,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-company-print-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-stock-valuation",
@@ -4315,10 +4412,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-inventory-stock-valuation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-tracking-reports",
@@ -4359,10 +4457,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-inventory-tracking-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-1",
@@ -4403,10 +4502,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-1--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-2",
@@ -4447,10 +4547,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-2--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-3",
@@ -4491,10 +4592,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-3--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-4",
@@ -4535,10 +4637,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-4--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-5",
@@ -4579,10 +4682,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-5--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-6",
@@ -4623,10 +4727,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-6--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-7",
@@ -4667,10 +4772,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-7--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-8",
@@ -4711,10 +4817,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-8--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-9",
@@ -4755,10 +4862,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1366x768/reg-sidebar-group-9--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-aggregation",
@@ -4799,10 +4907,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-aggregation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-reconciliation-report",
@@ -4843,10 +4952,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-bank-reconciliation-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-statement-import",
@@ -4887,10 +4997,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-bank-statement-import--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-due-alerts",
@@ -4931,10 +5042,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-cheque-due-alerts--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-report",
@@ -4975,10 +5087,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-cheque-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-operational-reports",
@@ -5019,10 +5132,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-operational-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-ageing",
@@ -5063,10 +5177,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-receivables-ageing--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-statement",
@@ -5107,10 +5222,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-accounting-receivables-statement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-daily-transactions",
@@ -5151,10 +5267,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-commercial-daily-transactions--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-flow",
@@ -5195,10 +5312,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-commercial-document-flow--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-movement",
@@ -5239,10 +5357,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-commercial-document-movement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-reconciliation",
@@ -5283,10 +5402,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-commercial-reconciliation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-recurring-runs",
@@ -5327,10 +5447,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-commercial-recurring-runs--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-numbering-register",
@@ -5371,10 +5492,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-company-numbering-register--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-standard-templates",
@@ -5415,10 +5537,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-company-print-standard-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-templates",
@@ -5459,10 +5582,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-company-print-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-stock-valuation",
@@ -5503,10 +5627,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-inventory-stock-valuation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-tracking-reports",
@@ -5547,10 +5672,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-inventory-tracking-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-1",
@@ -5591,10 +5717,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-1--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-2",
@@ -5635,10 +5762,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-2--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-3",
@@ -5679,10 +5807,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-3--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-4",
@@ -5723,10 +5852,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-4--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-5",
@@ -5767,10 +5897,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-5--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-6",
@@ -5811,10 +5942,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-6--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-7",
@@ -5855,10 +5987,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-7--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-8",
@@ -5899,10 +6032,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-8--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-9",
@@ -5943,10 +6077,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/1920x1080/reg-sidebar-group-9--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-aggregation",
@@ -5987,10 +6122,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-aggregation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-reconciliation-report",
@@ -6031,10 +6167,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-bank-reconciliation-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-bank-statement-import",
@@ -6075,10 +6212,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-bank-statement-import--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-due-alerts",
@@ -6119,10 +6257,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-cheque-due-alerts--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-cheque-report",
@@ -6163,10 +6302,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-cheque-report--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-operational-reports",
@@ -6207,10 +6347,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-operational-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-ageing",
@@ -6251,10 +6392,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-receivables-ageing--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-accounting-receivables-statement",
@@ -6295,10 +6437,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-accounting-receivables-statement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-daily-transactions",
@@ -6339,10 +6482,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-commercial-daily-transactions--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-flow",
@@ -6383,10 +6527,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-commercial-document-flow--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-document-movement",
@@ -6427,10 +6572,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-commercial-document-movement--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-reconciliation",
@@ -6471,10 +6617,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-commercial-reconciliation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-commercial-recurring-runs",
@@ -6515,10 +6662,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-commercial-recurring-runs--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-numbering-register",
@@ -6559,10 +6707,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-company-numbering-register--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-standard-templates",
@@ -6603,10 +6752,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-company-print-standard-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-company-print-templates",
@@ -6647,10 +6797,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-company-print-templates--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-stock-valuation",
@@ -6691,10 +6842,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-inventory-stock-valuation--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-inventory-tracking-reports",
@@ -6735,10 +6887,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-inventory-tracking-reports--first-state.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-1",
@@ -6779,10 +6932,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-1--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-2",
@@ -6823,10 +6977,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-2--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-3",
@@ -6867,10 +7022,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-3--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-4",
@@ -6911,10 +7067,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-4--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-5",
@@ -6955,10 +7112,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-5--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-6",
@@ -6999,10 +7157,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-6--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-7",
@@ -7043,10 +7202,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-7--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-8",
@@ -7087,10 +7247,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-8--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     },
     {
       "screen": "reg-sidebar-group-9",
@@ -7131,10 +7292,11 @@
         "company.printtemplates.design",
         "company.printtemplates.publish",
         "company.printtemplates.retire",
-        "company.printtemplates.print"
+        "company.printtemplates.print",
+        "company.stockbalance.view"
       ],
       "file": "en/960x600/reg-sidebar-group-9--hover.png",
-      "commit": "2cebe24342f6c92017b8c98f4da498f310d58bb8"
+      "commit": "047e9e1877cb1b55ffbdb486cd7a629f511f6f5d"
     }
   ]
 }

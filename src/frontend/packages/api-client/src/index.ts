@@ -1143,7 +1143,13 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
   ].filter(Boolean).join("&");
 
   /** Generic read transport for report screens (SP-3 transport). Only company and own-profile routes; no scheme/host, no dot segments, no backslash. Same cookie/bearer, 401 and ApiError rules as every call. */
-  const allowedGenericPath = (path: string) => (/^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) || /^\/api\/v1\/aggregation\/trial-balance(\?[^\s\\#]*)?$/.test(path)) && !path.split("?")[0].split("/").some((seg) => seg === "." || seg === ".." || /^%2e(%2e)?$/i.test(seg));
+  const allowedGenericPath = (path: string) => (/^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) || /^\/api\/v1\/aggregation\/trial-balance(\?[^\s\\#]*)?$/.test(path)) && safePathShape(path);
+  /** No dot-segment in ANY encoding mix (a segment that DECODES to "." or "..", e.g. ".%2e", "%2e.", "%2E%2e", is a dot-segment for the URL parser) and no encoded separator (%2f, %5c) in the path part (Q-L34 review M1; same rule as lw/ops/clientTransport.ts). */
+  function safePathShape(path: string): boolean {
+    const bare = path.split("?")[0]!;
+    if (/%2f|%5c/i.test(bare)) return false;
+    return !bare.split("/").some((seg) => { const dec = seg.replace(/%2e/gi, "."); return dec === "." || dec === ".."; });
+  }
   const guardPath = (path: string) => { if (!allowedGenericPath(path)) throw new ApiError(400, "path_not_allowed"); return path; };
 
   return {
