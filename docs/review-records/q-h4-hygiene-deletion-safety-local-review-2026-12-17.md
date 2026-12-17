@@ -1,7 +1,7 @@
 # Independent review record: Q-H4 hygiene checkpoints 1 and 2 (deletion safety of the owner retirement packages)
 
 * **Pull request:** none (Local integration candidate `local/q-h4-hygiene`, target `feature/batch-1-2-cloud`, integration head 0b5307b372aaca877d233cb3603b764616593e4a)
-* **Head SHA reviewed (full 40 characters):** 4950fe86b4179e2af8cf6dd6c077d6af2d0ace45 (full-diff review at b48e84c3916be002bcfd1a59d541a71d3fca4193 above, plus delta confirmations at 1968f4c5bfbe0eeb37b77ab7156fa4ec4d9d37a3 and 4950fe86 below)
+* **Head SHA reviewed (full 40 characters):** 4a1372159a08390f3091a5b24ff126dc4305fcd9 (full-diff review at b48e84c3916be002bcfd1a59d541a71d3fca4193 above, plus delta confirmations at 1968f4c5bfbe0eeb37b77ab7156fa4ec4d9d37a3, 4950fe86b4179e2af8cf6dd6c077d6af2d0ace45 and 4a137215 below)
 * **Reviewer context:** separate Local review agent, Claude Opus 5.5 (the review branch `local/review-d-2026-12-17`). I am not the author: the candidate is the hygiene agent's (its STATUS says "agent: D", which is that agent's slot label, not this reviewer), and there is no self-review. Prompt summary: an Opus review of deletion safety, docs and commands only. The scope is the full diff against the integration head. The checks asked for:
   * (1) Every command row is expected-head leased, its SHA equals the live head now, and the preflight really aborts on an open PR (head or base), a worktree, a moved head, a missing bundle or a bad sha256. Prove this on a FAKE local bare remote, never the real origin.
   * (2) `int` heads are ancestors of integration now; bundle-mode heads are present in the named bundle, and the bundle sha256 matches.
@@ -82,7 +82,7 @@
     * 45 N1/N2 rows are SHA-quoted and 3 name-quoted in COORDINATION and review records.
     * The commits remain in integration, the lease refuses a moved head, and the owner directive targets exactly these merged branches, so this is not a content risk. Say so in the request, and consider deferring the branches of items with open corrections.
   * **L4 Low, `chk`.** `git bundle verify` does not check pack integrity. A truncated copy with a matching sha256 passes it on the fake. The pinned sha256 is the real integrity guard and is correct for all six bundles. The request should not present `verify OK` as an integrity check.
-* **Blocker or High findings open:** none at 4950fe86 (first round H1 and, at 1968f4c5, D-H1 and the H1 residual are closed by delta confirmation 2 below)
+* **Blocker or High findings open:** none at 4a137215 and 4950fe86 (first round H1 and, at 1968f4c5, D-H1 and the H1 residual are closed by delta confirmation 2 below)
 * **NOT VERIFIED:** Hosted CI. The live open-PR list (the scripts query it at run time; "only #826" is the author's claim and was not re-queried here). The archive completeness of each name-quoted extra row (whether every cited path is in `docs/evidence/archive/`). Package 1 beyond the live-head, ancestry and HYG5 membership checks above (it was reviewed and authorized earlier). Any run on the real origin: by design, none was made.
 * **Verdict:** approve
 
@@ -142,6 +142,32 @@
 * **L-D1 Low (new, no safety effect).** The `quiet_hours` column of HELD-RECHECK.tsv is a snapshot. Five RELEASE rows still show 46 or 47 hours (for example `claude/lb1-corrections-delta2-review` 46), although by the git dates all of them were quiet for 48 h or more at the candidate commit. The verdicts are correct, and `retire()` rechecks the live head anyway. Refreshing the column, or stating the time it was computed, would avoid confusion.
 * Open from the first round and unchanged: L3 (q-l34/q-l36 recency, deferred by the author) is an owner note, not a blocker.
 * Delta verdict: approve at 4950fe86b4179e2af8cf6dd6c077d6af2d0ace45. Every Critical, High and Medium finding is closed. Nothing was run against the real origin except `ls-remote` and `fetch`, and this review authorizes no deletion: the owner decides.
+
+## Delta confirmation 3: consolidated Package 2 file at 4a137215 (`h4/OWNER-CLEANUP-PACKAGE-FINAL.md`; compared with the approved 4950fe86; confirmed independently by this reviewer)
+* **Context.** Owner directive D-678 (in `DECISIONS.md` at integration dc553758) lets the hygiene agent run the deletions itself, so this file will be executed. The candidate is already contained in integration dc553758, so the delta is 4950fe86..4a137215. In hygiene evidence it changes only three files: the new FINAL file, and the `quiet_hours` column of `HELD-RECHECK.tsv` and `DRYRUN-EXTRA-231.tsv`. A column-wise comparison shows the header, row count and every other column unchanged.
+* **Rows: CONFIRMED.** I parsed each part's bash blocks.
+  * The 251 `retire` lines are byte-identical, as a sorted set and also part by part, to the reviewed N1 (17), N2 (35), HELD (69) and EXTRA (130) files at 4950fe86. All rows have 4 fields. The group blocks hold no line other than `retire` rows.
+  * There is no overlap with Package 1 (0 common names with the 345 rows).
+  * The verdict columns are unchanged, so no KEEP, OWNER-CONFIRM or DEFER-48H row is included.
+* **Preflights and bundles: CONFIRMED.** Each part's preflight is byte-identical to the preflight of the corresponding reviewed file (`cmp` on the four extracted blocks).
+  * Part 1 (N1) and Part 3 (Held) use `hasm-integration-20261217T1839Z.bundle` 558f8f22. Part 2 (N2) uses `...1908Z.bundle` d46914c0. Part 4 uses `hasm-extra-20261217T1327Z.bundle` c8d0f015 as `HYG5`.
+  * I recomputed the sha256 of the three owner bundles just now and they are equal. `git bundle verify` reports a complete history for each.
+  * Every N1 and Held row is an ancestor of the 1839Z bundle head 29362729, and every N2 row of the 1908Z bundle head 0b5307b3. So the int rows are in the bundle named by their own part, not only in integration.
+  * All 130 Part 4 rows are listed as `refs/remotes/origin/<branch>` with their head in the extra bundle.
+  * Recovery test in scratch: I fetched `docs/3.13-readiness` from the extra bundle into an empty repository, got head b93e619e, and the connectivity check passed. The scratch repository was removed.
+* **Run order and placeholders: no SKIP can turn into a delete.**
+  * Each part is a separate script whose only edits are `BK` and `SHARED`.
+  * A wrong `BK` stops at `chk`. A wrong `SHARED` stops at `cd`.
+  * A clone whose `origin` is another repository makes every live-head check fail, so every row is skipped.
+  * Running the parts out of order changes nothing, because each `retire()` rechecks the live head, the open PRs, the worktrees and the int ancestry or bundle membership itself.
+  * A hyg5 row placed in Parts 1 to 3 would hit the unset `HYG5` under `set -u` and stop the script.
+  * The only edit that weakens a guard is pointing `SHARED` at a clone without the agent worktrees. On this machine, every agent worktree belongs to ONE shared clone (18 worktree paths with one common git directory, plus this reviewer's clone). No worktree, in either clone, has a row branch checked out or a HEAD equal to a row head. The executing agent must set `SHARED` to that shared clone.
+* **L-D1: CLOSED.** The refreshed `quiet_hours` values of all 266 held and 231 extra rows are consistent with ONE reference time of about 2026-12-17T20:06Z, recomputed from the git committer dates (window 20:06:31Z to 20:06:41Z). Every `last_commit_utc` equals the git date. No RELEASE or READY row is under 48 h; the youngest held RELEASE row is 48 h, as stated.
+* **Live state at 2026-12-17T21:35Z: CONFIRMED.** `ls-remote` returned 1223 heads (Package 1 had not visibly reduced the count at that moment). All 251 rows equal their live head, and every int row (121) is an ancestor of integration dc553758.
+* **Active `local/*` rows.** The 52 `local/*` rows (N1 and N2) are all ancestors of integration. Four have a STATUS file whose first line still says ACTIVE: Q-L2, Q-L4, Q-L5 and Q-L8. `COORDINATION.md` records all four as integrated (lines 365, 369 and 388), and they were already in the approved 4950fe86 set. So these STATUS headers are stale, not active work, and the commits stay in integration.
+* **L-D2 Low (new, defensive).** The `case $mode` in `retire()` has no default branch. A row with an unknown mode word would skip the ancestry and bundle checks and reach the push. All 251 rows carry `int` or `hyg5`, so this cannot happen with this file. A `*) echo "SKIP $b (unknown mode)"; return ;;` arm would make it fail closed for future packages.
+* **L-D3 Low (new, documentation).** The file's status line still says "NOT AUTHORIZED ... agents never ... run these commands", and the replacement notes are addressed to the owner. Under D-678 this is stale. The executing agent should record that D-678 supersedes the line, and that `SHARED` is the shared clone, so that the evidence matches what was run.
+* Delta verdict: approve at 4a1372159a08390f3091a5b24ff126dc4305fcd9. No Critical, High or Medium finding. This review checks deletion safety; it does not authorize a deletion (that authority is D-678's). Nothing was run against the real origin except `ls-remote` and `fetch`.
 
 ## Design fidelity
 No UI effect: hygiene evidence, tables and owner-side shell commands only; no screen, component, token or string of the product changed.
