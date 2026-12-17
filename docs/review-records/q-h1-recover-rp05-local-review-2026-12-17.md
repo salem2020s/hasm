@@ -1,0 +1,19 @@
+# Independent review record: local/q-h1-recover-rp05 (V-20 TOTP test flake fix, adapted)
+
+* **Pull request:** none (integration candidate `local/q-h1-recover-rp05`, reviewed against `origin/feature/batch-1-2-cloud` @ ad2ff361a0abdec232961a50cbc90883f6c3e3cb)
+* **Head SHA reviewed (full 40 characters):** 1c2ad5e005f9682150bbd8c3b1f01b1ae5dab54d
+* **Reviewer context:** separate Local agent, Claude Opus 5.5, not the author (Local independent review, owner directive 2026-12-17). Security-adjacent (MFA replay guard tests): reviewed with Opus.
+* **Scope read:** the FULL diff `origin/feature/batch-1-2-cloud...1c2ad5e00` (2 files): `tests/integration/Hasm.Database.IntegrationTests/SecondAdministratorBootstrapTests.cs` (WallCode helpers, LastStepOf probe, three test bodies) and `docs/evidence/queue/Q-H1-RP05-TEST.txt`. No production file, no protected path.
+* **Checks run (commands and results):** (1) explicit-refspec fetch; head as briefed; `git merge-tree --write-tree`: clean, 0 deletions. (2) Scratch worktree at the head; `dotnet restore` of the three test projects offline from the local cache (`--source <home>/.nuget/packages`, `-nodeReuse:false -p:UseSharedCompilation=false`, under `flock -o /tmp/hasm-q-heavy.lock`). (3) `flock -o /tmp/hasm-q-heavy.lock scripts/test-pg/local-pg-test.sh --class SecondAdministratorBootstrapTests --expect SecondAdministratorBootstrapTests=14 --workers 1` (expected count 14 = registry, stated before the run): outcomes Passed 14, problems none, failures none, "LOCAL PG GATE: PASS (strict TRX gate: executed == expected, 0 skipped, 0 failed)", exit 0 (LOCAL EVIDENCE). The first attempt was refused by the wrapper ("BUILD REFUSED: NuGet packages are not restored") until all three projects were restored offline. (4) Step-ordering analysis of the changed test: secret2 spends `wall-1` (filing, after `AlignToFreshStepAsync`), then `wall'` (self-approval), then `wall''+1` (approval); since wall steps never decrease, the three are strictly increasing in every timing, so the 0031 guard trigger (stored step never lowered or cleared) cannot fire; only the first code (`-1`) depends on the 22 s align margin. The new `LastStepOf` assertions strengthen the test (they prove the refused self-approval consumed exactly its step).
+* **Findings:** Low L1, `SecondAdministratorBootstrapTests.cs` (approve test): two comments still describe the dropped rewind ("the rewind below is setup only ...", "the self-approval spent one, rewound as setup above"); no rewind exists any more. Follow-up: correct the comments. Low L2: residual boundary sensitivity of the `WallCode(secret2, -1)` filing code on a very loaded host (bounded by the 22 s align, unchanged from the integration head), recorded honestly in the evidence. No Critical, High or Medium finding.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** hosted CI; repeated runs under load (one PG run only); Cloud PG validation.
+* **Verdict:** approve
+
+## Design fidelity (required for every PR that changes a visible screen, layout, component, token, workspace tool or UI string; otherwise write "no UI effect" and why)
+* **References inspected (path or image name; the reviewer opened each personally):** not applicable: no UI effect (PostgreSQL integration test only).
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable (no UI effect).
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable (no UI effect).
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable (no UI effect).
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** real PostgreSQL through the sanctioned local wrapper (LOCAL EVIDENCE).
+* **Design verdict:** no UI effect: test-only.
