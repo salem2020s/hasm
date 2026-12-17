@@ -17,6 +17,15 @@ const shippedAr = without({ ...catalog.ar, ...lwb1Ar }, reconAr);
 const shippedEn = without({ ...catalog.en, ...lwb1En }, reconEn);
 
 describe("lwb1.recon catalog (WP-C2-4)", () => {
+  it("C2 addendum 1: the three retired keys are gone and the six addendum keys exist with their placeholders (94 keys per language: three removed, six added)", () => {
+    for (const k of ["lwb1.recon.session.alreadyOpen", "lwb1.recon.statementLines.partialNotice", "lwb1.recon.col.statementAmountFull"]) { expect(k in reconAr, `ar ${k}`).toBe(false); expect(k in reconEn, `en ${k}`).toBe(false); }
+    const added = ["lwb1.recon.session.alreadyOpenLink", "lwb1.recon.session.openExisting", "lwb1.recon.session.alreadyOpenNoLink", "lwb1.recon.import.originalRef", "lwb1.recon.col.statementRemaining", "lwb1.recon.session.close"];
+    for (const k of added) { expect(reconAr[k], `ar ${k}`).toBeTruthy(); expect(reconEn[k], `en ${k}`).toBeTruthy(); }
+    expect(ph(reconAr["lwb1.recon.import.originalRef"]!)).toEqual(["{id}", "{when}"]);
+    expect(Object.keys(reconAr)).toHaveLength(94);
+    expect(Object.keys(reconEn)).toHaveLength(94);
+  });
+
   it("has identical Arabic and English keys, non-empty texts and the same placeholders", () => {
     expect(Object.keys(reconAr).sort()).toEqual(Object.keys(reconEn).sort());
     expect(Object.keys(reconAr).length).toBeGreaterThan(80);
