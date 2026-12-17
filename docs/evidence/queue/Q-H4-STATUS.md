@@ -1,7 +1,10 @@
 # Q-H4 STATUS (continuous repository hygiene and historical consolidation)
 - Item: Q-H4; implementation owner: Local; agent: D
-- Status: ACTIVE
+- Status: ACTIVE (checkpoint 1 delivered; hygiene continues)
 - Branch: `local/q-h4-hygiene`; starting commit: 29362729ca51 (`feature/batch-1-2-cloud`)
 - Scope: (1) merged local/* and local/review-* branches, next owner deletion group; (2) Codex branch classification; (3) 231 extra rows dry runs and owner request text (UNAUTHORIZED until the owner decides); (4) 266 held rows re-check; (5) recovery candidate notes.
 - Reservations: `docs/evidence/queue/Q-H4-STATUS.md`, `docs/evidence/queue/hyg/h4/**` only; no protected files.
 - Rules: agents never delete or force-update remote branches; owner-side commands only.
+
+## Checkpoint 1 (delivered, awaiting independent review)
+`docs/evidence/queue/hyg/h4/`: `LOCAL-BRANCH-REVIEW.tsv` and `OWNER-RETIREMENT-COMMANDS-N1.md` (17 merged local/* branches, int mode; 37 more after stale worktrees are removed), `CODEX-BRANCH-REVIEW.tsv` (2 redundant candidates for a future group, privileged-approval-read-design KEPT), `DRYRUN-EXTRA-231.tsv` and `EXTRA-231-OWNER-REQUEST.md` (221 ready, 10 quoted; UNAUTHORIZED), `HELD-RECHECK.tsv` and `HELD-OWNER-REQUEST.md` (68 release, 12 owner-confirm, 46 still deferred, 140 keep), `RECOVERY-CANDIDATES-H4.md`. NOT RUN: any deletion or deletion dry run against the real repository. NOT VERIFIED: hosted CI.
