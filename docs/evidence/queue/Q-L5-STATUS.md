@@ -29,3 +29,4 @@
 
 ## Q-L5 follow-up claim (2026-12-17T00:54:24Z, Local lead)
 Status: ACTIVE. Trigger: Q-C9 INTEGRATED @ a20b32979, src-tauri reservation released (queue 7c2809b3e). Scope: re-apply the single `mod draft_store;` line in lib.rs; nothing else. Start: merge of origin/feature/batch-1-2-cloud @ a1776a3f4567.
+Result (2026-12-17T00:54:39Z): `mod draft_store;` added after `mod origin_store;` (one line, the only lib.rs difference to the integration head). Crate compilation NOT VERIFIED (no cargo registry; Cloud reports gdk-3.0 missing on its VM). Status: DELIVERED.
