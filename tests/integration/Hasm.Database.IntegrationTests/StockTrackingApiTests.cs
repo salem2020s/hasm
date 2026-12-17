@@ -247,8 +247,11 @@ public class StockTrackingApiTests : StockPostingTestBase
         Assert.Equal(1L, (await Send(HttpMethod.Get, Base + $"/trace/line?documentId={id}&lineNo=1", cookie: viewer)).Json.GetProperty("total").GetInt64());
         // the database refuses un-tracking an item that is in use (0054 trigger); the predicate is the read's own second line of defence, so the guard is switched off for this single statement to prove the READ does not depend on it
         await Sql($"ALTER TABLE {CompanySchema.Item.Table} DISABLE TRIGGER {CompanySchema.ItemTracking.TrRow}");
-        await Sql($"UPDATE {CompanySchema.Item.Table} SET {CompanySchema.Item.IsLot} = false, {CompanySchema.Item.IsSerial} = false, {CompanySchema.Item.HasExpiry} = false, {CompanySchema.Item.Revision} = {CompanySchema.Item.Revision} + 1 WHERE {CompanySchema.Item.Id} = '{LotItem.Id}'");
-        await Sql($"ALTER TABLE {CompanySchema.Item.Table} ENABLE TRIGGER {CompanySchema.ItemTracking.TrRow}");
+        try
+        {
+            await Sql($"UPDATE {CompanySchema.Item.Table} SET {CompanySchema.Item.IsLot} = false, {CompanySchema.Item.IsSerial} = false, {CompanySchema.Item.HasExpiry} = false, {CompanySchema.Item.Revision} = {CompanySchema.Item.Revision} + 1 WHERE {CompanySchema.Item.Id} = '{LotItem.Id}'");
+        }
+        finally { await Sql($"ALTER TABLE {CompanySchema.Item.Table} ENABLE TRIGGER {CompanySchema.ItemTracking.TrRow}"); }
         Assert.Equal(0, (await Send(HttpMethod.Get, "/api/v1/company/stock-documents/" + id, cookie: admin)).Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
         Assert.Equal(0L, (await Send(HttpMethod.Get, Base + $"/trace/line?documentId={id}&lineNo=1", cookie: viewer)).Json.GetProperty("total").GetInt64());
     }

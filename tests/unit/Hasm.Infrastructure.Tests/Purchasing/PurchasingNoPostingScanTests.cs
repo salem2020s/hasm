@@ -111,19 +111,83 @@ public class PurchasingNoPostingScanTests
 
     [Fact] public void Purchasing_sources_outside_allow_list_reference_no_write_api() { Assert.Empty(Violations(Sources())); }
 
-    /// <summary>S-2: the two allow-listed GRNI session files stay read only: no write form, no commit, no posting or journal API, no INSERT, and the READ ONLY statement stays in the factory.</summary>
+    internal static readonly string[] GrniSessionFiles = ["SqlGrniReadSession.cs", "SqlGrniReadSessionFactory.cs"];
+    private static readonly string[] FactoryUsings = ["using Hasm.Infrastructure.CompanyDatabase;", "using Hasm.Infrastructure.Ledger;", "using Npgsql;"];
+    private static readonly string[] SessionUsings =
+    [
+        "using Hasm.Infrastructure.CompanyDatabase;", "using Hasm.Infrastructure.Ledger;", "using Npgsql;",
+        "using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;", "using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;",
+    ];
+
+    /// <summary>
+    /// S-2 (Q-C15, review M-2): the narrow-adapter bar for the two GRNI session files. Every forbidden token except the tolerated Npgsql stays out, no write of any kind, no physical table name, pinned usings, no SQL call outside reviewed holes
+    /// (so no f_post_* or other function), no COMMIT/ROLLBACK/SAVEPOINT/READ WRITE/session change in a SQL text, no own connection, no .Commit, no copy API; the session never begins a transaction or opens a connection (the factory has exactly one
+    /// BeginTransactionAsync and obtains the connection only from the resolver), and the READ ONLY statement stays in the factory.
+    /// </summary>
+    internal static IReadOnlyList<string> GrniSessionProblems(string file, string text)
+    {
+        var p = new List<string>();
+        var views = GuardScan.Views(text);
+        foreach (var t in ForbiddenTokens.Except(["Npgsql"])) if (text.Contains(t, StringComparison.OrdinalIgnoreCase) || views.Any(v => v.Contains(t, StringComparison.OrdinalIgnoreCase))) p.Add("token " + t);
+        if (SqlWriteForm(text)) p.Add("sql write form");
+        p.AddRange(GuardScan.ForeignWrites(text, []).Select(w => "write " + w));
+        p.AddRange(GuardScan.PhysicalNames(text, []).Select(n => "physical " + n));
+        if (!GuardScan.UsingLines(text).SequenceEqual(file == "SqlGrniReadSession.cs" ? SessionUsings : FactoryUsings)) p.Add("using lines differ");
+        p.AddRange(GuardScan.UnlistedSqlCalls(text, [], ReviewedHoles).Select(f => "sql call " + f));
+        foreach (var s in GuardScan.SqlTexts(GuardScan.Lex(text)))
+            if (System.Text.RegularExpressions.Regex.IsMatch(s, @"(?i)\b(COMMIT|ROLLBACK|SAVEPOINT|RELEASE|ABORT)\b|\bREAD\s+WRITE\b|\bf_post|\bset_config\b|\bSET\s+(SESSION|LOCAL|ROLE)\b")) p.Add("transaction control or session change in sql text");
+        foreach (var v in views)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(v, @"\.Commit(Async)?\(|new\s+NpgsqlConnection|\.Open\(\)|\.(PostAsync|AppendAuditAsync)\s*\(|\b(PERFORM|CALL)\b|\bf_post", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) p.Add("commit, own connection or post");
+            if (GuardScan.CopyApi.IsMatch(v)) p.Add("copy api");
+        }
+        var code = GuardScan.CodeOnly(text);
+        var begins = System.Text.RegularExpressions.Regex.Matches(code, "BeginTransaction").Count;
+        var opens = System.Text.RegularExpressions.Regex.Matches(code, "OpenAsync").Count;
+        var ownership = file == "SqlGrniReadSession.cs" ? begins + opens == 0 : begins == 1 && opens == 1 && code.Contains("resolver.OpenAsync(", StringComparison.Ordinal) && text.Contains("SET TRANSACTION READ ONLY", StringComparison.Ordinal);
+        if (!ownership) p.Add("transaction or connection ownership");
+        if (GuardScan.Lex(text).Directives.Count > 0) p.Add("preprocessor directive");
+        if (code.Contains("\\u", StringComparison.Ordinal) || code.Contains("\\U", StringComparison.Ordinal)) p.Add("unicode escape");
+        if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\bpartial\b")) p.Add("partial class");
+        return p.Distinct().ToList();
+    }
+
+    /// <summary>S-2: the two allow-listed GRNI session files stay read only (narrow-adapter bar, see <see cref="GrniSessionProblems"/>).</summary>
     [Fact]
     public void Grni_read_session_files_are_read_only()
     {
-        foreach (var name in new[] { "SqlGrniReadSession.cs", "SqlGrniReadSessionFactory.cs" })
-        {
-            var text = Sources().First(s => s.Item1 == name).Item2;
-            Assert.False(SqlWriteForm(text), name);
-            foreach (var bad in new[] { "INSERT INTO", "JournalService", "JournalManagementService", "InventoryCostingService", "CompanyAuditedTransactions", "IReservationReversalPoster", "PostAsync(", ".Commit(", ".CommitAsync(" })
-                Assert.DoesNotContain(bad, GuardScan.CodeOnly(text), StringComparison.Ordinal);
-        }
-        Assert.Contains("SET TRANSACTION READ ONLY", Sources().First(s => s.Item1 == "SqlGrniReadSessionFactory.cs").Item2, StringComparison.Ordinal);
+        foreach (var name in GrniSessionFiles) Assert.Empty(GrniSessionProblems(name, Sources().Single(s => s.Item1 == name).Item2));
+        Assert.Contains("finally { await _connection.DisposeAsync(); }", Sources().Single(s => s.Item1 == "SqlGrniReadSession.cs").Item2, StringComparison.Ordinal);   // Q-C15 L-6: the connection is disposed even if the transaction dispose throws
     }
+
+    /// <summary>Mutation proof (Q-C15 M-2): each of these additions to a real session file must be reported.</summary>
+    [Fact]
+    public void Mutation_proof_grni_session_scan_catches_commit_post_connection_and_write_forms()
+    {
+        foreach (var name in GrniSessionFiles)
+        {
+            var text = Sources().Single(s => s.Item1 == name).Item2;
+            foreach (var bad in new[]
+            {
+                "var q = \"COMMIT\";", "var q = \"rollback\";", "var q = \"SAVEPOINT a\";", "var q = \"SET TRANSACTION READ WRITE\";", "var q = \"SELECT f_post_entry(1)\";", "var q = \"SELECT 1\" + \"; COMMIT\";",
+                "var c = new NpgsqlConnection(\"x\");", "x.Commit();", "await x.CommitAsync();", "var q = \"INSERT INTO t_1 (a) VALUES (1)\";", "var q = \"update t_1 set a = 1\";", "var q = \"SELECT nextval('s')\";",
+                "var j = new JournalService();", "using Hasm.Infrastructure.Purchasing;", "await conn.BeginTransactionAsync();", "await conn.OpenAsync();", "var q = \"SET ROLE x\";", "var q = \"SELECT set_config('a','b',false)\";",
+            })
+                Assert.True(GrniSessionProblems(name, text + "\n" + bad).Count > 0, $"{name} + {bad}");
+        }
+        var factory = Sources().Single(s => s.Item1 == "SqlGrniReadSessionFactory.cs").Item2;
+        Assert.NotEmpty(GrniSessionProblems("SqlGrniReadSessionFactory.cs", factory.Replace("SET TRANSACTION READ ONLY", "SET TRANSACTION")));
+    }
+
+    /// <summary>Q-C15 L-1: the allow-list is keyed by file name, so a same-named file in a subfolder would escape it: no two files under Purchasing/ may share a name.</summary>
+    [Fact]
+    public void Purchasing_sources_have_unique_file_names_so_the_name_keyed_allow_list_cannot_be_evaded()
+    {
+        Assert.Empty(DuplicateNames(Sources()));
+        Assert.Equal(["SqlGrniReadSession.cs"], DuplicateNames([("SqlGrniReadSession.cs", ""), ("SqlGrniReadSession.cs", "")]).ToList());   // the check itself detects a duplicate
+    }
+
+    private static IEnumerable<string> DuplicateNames(IEnumerable<(string, string)> files) => files.GroupBy(f => f.Item1, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key);
 
     [Fact] public void Allow_list_entries_exist_and_carry_a_reason() { foreach (var (k, v) in AllowList) { Assert.False(string.IsNullOrWhiteSpace(v)); Assert.Contains(Sources(), s => s.Item1 == k); } }
 

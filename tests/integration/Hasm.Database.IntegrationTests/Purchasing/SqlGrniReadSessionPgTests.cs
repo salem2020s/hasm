@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.Purchasing;
 using Npgsql;
@@ -8,8 +9,7 @@ using SIC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceCle
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// S-2 LOCAL EVIDENCE (real PostgreSQL, company migrations through 0076 installed by the loader; the fixture of the existing 0076 class): the PRODUCTION <see cref="SqlGrniReadSession"/> and <see cref="SqlGrniReadSessionFactory"/> under
-/// the real per-company runtime role: the receipt keys it discovers, the composed read through <see cref="Master2GrniReadAdapter"/> (no key list is supplied by the test), snapshot consistency (a posting committed after the first read is
+/// S-2 LOCAL EVIDENCE (real PostgreSQL, company migrations through 0076 installed by the loader; the fixture of the existing 0076 class): the PRODUCTION <see cref="SqlGrniReadSession"/> and <see cref="SqlGrniReadSessionFactory"/> (through the company ADMIN connection of the fixture resolver, S01-S05; the REAL per-company runtime role is exercised by S06 only): the receipt keys it discovers, the composed read through <see cref="Master2GrniReadAdapter"/> (no key list is supplied by the test), snapshot consistency (a posting committed after the first read is
 /// invisible inside the session and visible to a new one), read-only and REPEATABLE READ at the database, company equality, and disposal (rollback, no commit). The pending-entry count stays the labelled N-22 test delegate. Nothing is registered or wired.
 /// </summary>
 public class SqlGrniReadSessionPgTests : MasterSupplierClearingFixtureBase
@@ -108,5 +108,47 @@ public class SqlGrniReadSessionPgTests : MasterSupplierClearingFixtureBase
         Assert.Equal(System.Data.ConnectionState.Closed, connection.State);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => session.ReceiptLineKeysAsync(default));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => session.TrialBalanceAsync(Company.Id, Scope(), true, default));
+    }
+
+    /// <summary>
+    /// Q-C15 (review M-1): the production factory and session through the REAL per-company runtime role (RealResolver, the role granted by the provisioner, as the other runtime-role tests do): the session's connection IS that role, the keys and the
+    /// composed read work with the role's grants alone, the transaction is READ ONLY at the database and a write attempt through it is refused. Which SQLSTATE a write inside a READ ONLY transaction yields (25006 or 42501) is not asserted
+    /// (S04 accepts either); the insufficient_privilege path of the role itself is proven on a plain runtime connection. NOT EXECUTED by the author on the Cloud VM (PostgreSQL policy): LOCAL/Cloud validation required.
+    /// </summary>
+    [PostgresRoleFact]
+    public async Task S06_the_session_through_the_real_runtime_role_reads_with_its_grants_and_refuses_any_write()
+    {
+        await Setup(); var f = await Std();
+        Assert.True((await AppendTx(f, [Row(f)], [Snap(f)])).Appended);
+        await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(Company.Id);
+        var role = CompanyRuntimeRole.NameFor(Company.PhysicalDatabaseName);
+        var resolver = RealResolver();
+        var factory = new SqlGrniReadSessionFactory(resolver, new LedgerReportService(resolver));
+
+        await using (var session = (SqlGrniReadSession)await factory.BeginAsync(Company.Id, default))
+        {
+            await using (var who = new NpgsqlCommand("SELECT current_user::text", session.Connection)) Assert.Equal(role, (string)(await who.ExecuteScalarAsync())!);
+            var keys = await session.ReceiptLineKeysAsync(default);
+            Assert.Contains((f.R.Doc, 1), keys);
+            var tb = await ((IGrniLedgerReadSession)session).TrialBalanceAsync(Company.Id, Scope(), true, default);
+            Assert.Contains(tb.Rows, r => r.AccountId == Grni);
+        }
+
+        var report = new LedgerReportService(resolver);
+        var adapter = new Master2GrniReadAdapter(factory, new Master2GrniLedgerFactsReader((_, _) => Task.FromResult<Guid?>(Grni), (c, scope, zero, ct) => report.TrialBalanceAsync(c, scope, zero, ct), TestPending));
+        var (facts, code) = await adapter.TryReadAsync(Company.Id);
+        Assert.True(facts is not null, code);
+        Assert.Equal(-100m, facts!.LedgerBalanceCreditPositive);
+
+        await using (var session = (SqlGrniReadSession)await factory.BeginAsync(Company.Id, default))
+        {
+            await using var w = new NpgsqlCommand($"DELETE FROM {SIC.Table} WHERE false", session.Connection);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => w.ExecuteNonQueryAsync());
+            Assert.True(ex.SqlState is "25006" or "42501", ex.SqlState);
+        }
+        await using var plain = await resolver.OpenAsync(Company.Id);   // not READ ONLY: the role itself has no DELETE on the register
+        await using var d = new NpgsqlCommand($"DELETE FROM {SIC.Table} WHERE false", plain);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => d.ExecuteNonQueryAsync())).SqlState);
+        Assert.Equal(1L, await Rows());
     }
 }

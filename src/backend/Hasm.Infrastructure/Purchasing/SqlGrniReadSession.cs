@@ -67,7 +67,7 @@ public sealed class SqlGrniReadSession : IGrniLedgerReadSession
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         try { await _transaction.RollbackAsync(); }
         catch (Exception) { /* a broken connection cannot be rolled back: closing it ends the transaction */ }
-        await _transaction.DisposeAsync();
-        await _connection.DisposeAsync();
+        try { await _transaction.DisposeAsync(); }
+        finally { await _connection.DisposeAsync(); }   // the connection is closed even if disposing the transaction throws (Q-C15 L-6)
     }
 }
