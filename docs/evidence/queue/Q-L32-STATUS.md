@@ -7,7 +7,7 @@
 | Responsible | Local agent C |
 | Working branch | local/q-l32-install-rollback (STACKED on local/q-l30-install-atomic @ 35d35be0e47d) |
 | Shared-file reservations | src/backend/Hasm.Infrastructure/Installer/** ; tests/unit/Hasm.Infrastructure.Tests/Installer/** and InstallTransaction*Tests ; docs/evidence/queue/Q-L32-* |
-| Status | DELIVERED-PARTIAL (cross-process lock done; rollback folder and interrupted upgrade/repair Recover BLOCKED on a lead decision, see below) |
+| Status | DELIVERED (cross-process lock; rollback folder WITHDRAWN by lead, see the end of this file) |
 
 ## Done: cross-process install lock
 - New port `IInstallLock` (`TryAcquire()` returns `InstallLockAttempt(Held, Busy)`), optional member `InstallPorts.Lock` (null = no lock; production wiring must supply it). `InstallTransaction.Apply` and `Recover` take it before the first read of the journal and hold it for the whole transaction; a held lock refuses with `install_in_progress` (step `lock`) before anything is read or changed; a lock that cannot be established or throws refuses with `install_lock_unavailable`; the lock is released on success, failure and exception.
@@ -31,3 +31,6 @@ Proposal for ONE decision (nothing else is blocked): (A) `<DataRoot>\.hasm-rollb
 
 ## NOT RUN
 Real service creation (admin), foreign-principal ACLs (elevation), hosted CI, a real crash of a lock holder (the OS releasing the handle is relied on, not demonstrated beyond release by dispose), rollback folder and interrupted upgrade/repair recovery (blocked, above).
+
+## Lead decision: rollback folder WITHDRAWN
+The lead withdrew the rollback-folder decision: it is not routine, because it would change the E4 closed-list installer security policy (`PreservationRules`, `InstallerWritablePaths`), and the approved rollback hook is the program-directory switch-back (Phase 4.4) under D-231 Q3. Upgrade and repair recovery stays roll-forward (repeat the operation), as approved. If it is ever needed it is owner question OQ-L8. No rollback-folder code exists on this branch (verified: no `.hasm-rollback` or rollback-folder identifier in `src` or `tests`; only the lock, the Q-L30 atomic overwrite and the Q-L30 intent/Recover for fresh installs). The section "BLOCKED: rollback folder" above is superseded by this withdrawal; the Status line is therefore DELIVERED (lock only).
