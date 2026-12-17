@@ -1,3 +1,4 @@
+import { applyNumerals, type DisplayFormat } from "../../../format";
 import type { AllocationRecord, AllocationReadState } from "../../../../../../packages/api-client/src/lw/allocationRead";
 
 /**
@@ -56,7 +57,7 @@ export const partialNoticeKey = (v: PanelView): string | null => ((v.kind === "e
 export function failureKey(s: AllocationReadState): string {
   switch (s.kind) {
     case "session": return "error.session_expired";
-    case "denied": return "error.forbidden";
+    case "denied": return "lwb1.alloc.error.forbidden";
     case "not_available": return "lwb1.alloc.error.not_found";
     case "voucher_party_missing": return "lwb1.alloc.error.allocation_voucher_party_missing";
     case "validation": return "lwb1.alloc.error.validation_failed";
@@ -65,10 +66,9 @@ export function failureKey(s: AllocationReadState): string {
   }
 }
 
-/** H6: amounts are shown from the SERVER string with only the digits localised; nothing is parsed, rounded or summed. Arabic-Indic digits for `ar`, Latin otherwise; `.` is kept. */
-export function displayDigits(amount: string, lang: "ar" | "en"): string {
-  if (lang === "en") return amount;
-  return amount.replace(/[0-9]/g, (d) => String.fromCharCode(0x0660 + Number(d)));
+/** H6: amounts are shown from the SERVER string with only the digits localised; nothing is parsed, rounded or summed. The digit set follows the company display format (`numeralSystem`, via `applyNumerals`), never the UI language; `.` is kept. */
+export function displayDigits(amount: string, format: Pick<DisplayFormat, "numeralSystem">): string {
+  return applyNumerals(amount, format);
 }
 
 /** H8: the only actions the read-only panel may offer. */

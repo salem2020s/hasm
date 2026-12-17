@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../../../../packages/api-client/src/index";
 import { mapAllocationReadError } from "../../../../../../packages/api-client/src/lw/allocationRead";
 import { PANEL_ACTIONS, canShowAllocationsTab, counterpartOf, displayDigits, failureKey, initialLoad, onActive, onDocumentChange, onRefresh, partialNoticeKey, viewOf } from "./allocationPanelLogic";
+const LATIN = { numeralSystem: "latin" } as const;
+const ARABIC = { numeralSystem: "arabic-indic" } as const;
 
 const D = "11111111-1111-4111-8111-111111111111";
 const T = "22222222-2222-4222-8222-222222222222";
@@ -72,7 +74,7 @@ describe("views and notices (H5, H7)", () => {
   it("each failure state has its own key and 401/403/404/409/400/501/5xx are distinct where the design says so", () => {
     const keys = [new ApiError(401, "u"), new ApiError(403, "forbidden"), new ApiError(404, "not_found"), new ApiError(409, "allocation_voucher_party_missing"), new ApiError(400, "validation_failed"), new ApiError(501, "g"), new ApiError(500, "e")].map((e) => failureKey(mapAllocationReadError(e)));
     expect(new Set(keys).size).toBe(7 - 0);
-    expect(keys[1]).toBe("error.forbidden");
+    expect(keys[1]).toBe("lwb1.alloc.error.forbidden");
     expect(keys[6]).toBe("error.generic");
   });
 });
@@ -80,12 +82,12 @@ describe("views and notices (H5, H7)", () => {
 describe("amount display (H6)", () => {
   it("only digits are localised; the string is never parsed", () => {
     for (const a of ["0.1", "0.2", "0.123456", "123456789012345678.123456"]) {
-      expect(displayDigits(a, "en")).toBe(a);
-      const ar = displayDigits(a, "ar");
+      expect(displayDigits(a, LATIN)).toBe(a);
+      const ar = displayDigits(a, ARABIC);
       expect(ar.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))).toBe(a);
       expect(ar).not.toMatch(/[0-9]/);
     }
-    expect(displayDigits("0.30000000000000004", "ar")).toBe("٠." + "٣" + "٠".repeat(15) + "٤");
+    expect(displayDigits("0.30000000000000004", ARABIC)).toBe("٠." + "٣" + "٠".repeat(15) + "٤");
   });
 });
 
@@ -93,5 +95,14 @@ describe("read-only (H8)", () => {
   it("offers only refresh, details and close", () => {
     expect([...PANEL_ACTIONS]).toEqual(["refresh", "details", "close"]);
     expect(PANEL_ACTIONS.join(" ")).not.toMatch(/allocate|approve|unallocate|apply|request|delete|save/);
+  });
+});
+
+describe("displayDigits follows the company numeral system, not the UI language (Q-L36 review M1)", () => {
+  it("keeps Latin digits under the default company format whatever the UI language", () => {
+    expect(displayDigits("1250.75", LATIN)).toBe("1250.75");
+  });
+  it("uses Arabic-Indic digits only when the company format says so", () => {
+    expect(displayDigits("1250.75", ARABIC)).toBe("١٢٥٠.٧٥");
   });
 });

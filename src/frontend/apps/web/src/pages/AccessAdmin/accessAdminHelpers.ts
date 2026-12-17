@@ -156,7 +156,7 @@ export function holdsRole(grants: readonly GrantLike[], roleId: string): boolean
 const APPROVAL_ID_FORMAT = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 /** True for an empty field (optional) or a GUID-shaped id. Shape only: the server decides whether the request exists and is approved. */
 export function isApprovalIdShape(text: string): boolean {
-  return text === "" || APPROVAL_ID_FORMAT.test(text);
+  return text === "" || (APPROVAL_ID_FORMAT.test(text) && !/^[0-]+$/.test(text));
 }
 
 /** Assignments of one user, for the "View role assignments" filter of the Members tab. Pure filter on the served list. */

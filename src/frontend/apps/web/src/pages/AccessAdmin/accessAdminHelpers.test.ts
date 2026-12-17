@@ -142,6 +142,6 @@ describe("tabsForGrants and holdsRole (D-2, D-11)", () => {
 describe("isApprovalIdShape", () => {
   it("accepts empty (optional) and GUID shape in any case, refuses everything else", () => {
     for (const ok of ["", "00000000-0000-4000-8000-000000000001", "ABCDEF00-0000-4000-8000-00000000000A"]) expect(isApprovalIdShape(ok), ok).toBe(true);
-    for (const bad of [" ", "abc", "00000000-0000-4000-8000-00000000000", "00000000-0000-4000-8000-0000000000012", "00000000-0000-4000-8000-00000000000g", "{00000000-0000-4000-8000-000000000001}", " 00000000-0000-4000-8000-000000000001"]) expect(isApprovalIdShape(bad), bad).toBe(false);
+    for (const bad of [" ", "abc", "00000000-0000-4000-8000-00000000000", "00000000-0000-4000-8000-0000000000012", "00000000-0000-4000-8000-00000000000g", "{00000000-0000-4000-8000-000000000001}", "00000000-0000-0000-0000-000000000000", " 00000000-0000-4000-8000-000000000001"]) expect(isApprovalIdShape(bad), bad).toBe(false);
   });
 });
