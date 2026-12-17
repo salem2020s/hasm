@@ -5,5 +5,5 @@ export { createReportTransport } from "./reportTransport";
 export type { LwReportTransport, ReportSource } from "./reportTransport";
 export { STATEMENT_MAX_BYTES, createUploadTransport } from "./uploadTransport";
 export type { UploadResult, UploadTransport, UploadTransportOptions } from "./uploadTransport";
-export { errorFromResponse, isForbidden, isGated, toApiError } from "./errors";
-export type { ServerErrorBody } from "./errors";
+export { conflictRefFromResponse, errorFromResponse, isForbidden, isGated, parseConflictRef, toApiError } from "./errors";
+export type { ConflictRef, ImportConflictRef, ServerErrorBody, SessionConflictRef } from "./errors";

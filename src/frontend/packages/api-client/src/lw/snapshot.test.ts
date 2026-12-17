@@ -12,9 +12,9 @@ const flag = { id: "f1", matchId: "m1", sessionId: S, journalLineId: "j1", isOpe
 const reportBody = (state = "open") => ({
   bankAccountId: A, sessionId: S, sessionState: state, sessionIsOpen: state === "open", matchesIncluded: true,
   currencies: [{ currency: "USD", unmatchedStatementNet: "0.1", unmatchedLedgerNet: "0.2", difference: "-0.1", unmatchedStatementLines: 1, unmatchedLedgerLines: 1, isFullyMatched: false,
-    statementLines: [{ id: "s1", date: "2026-01-31", amount: "-250.00", reference: "Rent" }, { id: "s2", date: "2026-02-01", amount: "1200.000000", reference: null }],
+    statementLines: [{ id: "s1", date: "2026-01-31", amount: "-250.00", remainingAmount: "-250.00", reference: "Rent" }, { id: "s2", date: "2026-02-01", amount: "1200.000000", remainingAmount: "1200.000000", reference: null }],
     ledgerLines: [{ id: "l1", date: "2026-01-31", remainingAmount: "-250", reference: null }] }],
-  openFlags: [flag], matches: [{ id: "m1", statementLineId: "s1", journalLineId: "j1", matchedAmount: "100.0000", matchedAtUtc: "2026-12-02T10:00:00Z" }],
+  openFlags: [flag], matches: [{ id: "m1", statementLineId: "s1", journalLineId: "j1", matchedAmount: "100.0000", matchedAtUtc: "2026-12-02T10:00:00Z", statementLineDate: "2026-01-31", statementLineReference: "Rent", journalLineDate: "2026-02-01", journalLineReference: "JE-7" }],
 });
 
 function source(handler: (path: string) => unknown) {
@@ -132,5 +132,30 @@ describe("route allow-list (F6)", () => {
       `${C}/accounts/${A}/statements`, `${C}/sessions/${S}?x=1`, "/api/v1/company/journal", `${C}/sessions/../x`,
     ];
     for (const p of refused) expect(isWorkbenchReadPath(p), p).toBe(false);
+  });
+});
+
+describe("C2 fields (R-2, R-9)", () => {
+  it("keeps remainingAmount and the match line fields as served", () => {
+    const r = parseReport(reportBody());
+    expect(r.currencies[0]!.statementLines.map((l) => l.remainingAmount)).toEqual(["-250.00", "1200.000000"]);
+    expect(r.matches[0]).toMatchObject({ statementLineDate: "2026-01-31", statementLineReference: "Rent", journalLineDate: "2026-02-01", journalLineReference: "JE-7" });
+  });
+  it("refuses a remainingAmount that is a number, missing or not an exact decimal", () => {
+    for (const bad of [60, undefined, "", "1e3", "NaN", ".5", "1,5", " 1", "٣"]) {
+      const b = reportBody() as unknown as { currencies: { statementLines: Record<string, unknown>[] }[] };
+      b.currencies[0]!.statementLines[0]!.remainingAmount = bad;
+      expect(() => parseReport(b), String(bad)).toThrow(expect.objectContaining({ field: "report.currencies[0].statementLines[0].remainingAmount" }));
+    }
+  });
+  it("accepts null line fields but refuses a malformed date or a non-string reference", () => {
+    const ok = reportBody() as unknown as { matches: Record<string, unknown>[] };
+    Object.assign(ok.matches[0]!, { statementLineDate: null, journalLineReference: null });
+    expect(parseReport(ok).matches[0]).toMatchObject({ statementLineDate: null, journalLineReference: null });
+    for (const [k, v] of [["journalLineDate", "2026-02-01T00:00:00Z"], ["statementLineDate", 20260131], ["statementLineReference", 7]] as const) {
+      const b = reportBody() as unknown as { matches: Record<string, unknown>[] };
+      b.matches[0]![k] = v;
+      expect(() => parseReport(b)).toThrow(expect.objectContaining({ field: `report.matches[0].${k}` }));
+    }
   });
 });

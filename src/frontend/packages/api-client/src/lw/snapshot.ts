@@ -31,7 +31,14 @@ export interface SessionView {
   readonly revision: number;
 }
 
-export interface StatementLineView { readonly id: string; readonly date: string; readonly amount: string; readonly reference: string | null }
+export interface StatementLineView {
+  readonly id: string;
+  readonly date: string;
+  readonly amount: string;
+  /** C2 R-9: the server-computed unmatched remainder (exact decimal string, signed like the statement line). Never computed or converted by the client. */
+  readonly remainingAmount: string;
+  readonly reference: string | null;
+}
 export interface LedgerLineView { readonly id: string; readonly date: string; readonly remainingAmount: string; readonly reference: string | null }
 export interface CurrencyView {
   readonly currency: string;
@@ -44,7 +51,18 @@ export interface CurrencyView {
   readonly statementLines: readonly StatementLineView[];
   readonly ledgerLines: readonly LedgerLineView[];
 }
-export interface MatchView { readonly id: string; readonly statementLineId: string; readonly journalLineId: string; readonly matchedAmount: string; readonly matchedAtUtc: string }
+export interface MatchView {
+  readonly id: string;
+  readonly statementLineId: string;
+  readonly journalLineId: string;
+  readonly matchedAmount: string;
+  readonly matchedAtUtc: string;
+  /** C2 R-2 (yyyy-MM-dd, or null when the server could not read the line). */
+  readonly statementLineDate: string | null;
+  readonly statementLineReference: string | null;
+  readonly journalLineDate: string | null;
+  readonly journalLineReference: string | null;
+}
 export interface FlagView {
   readonly id: string;
   readonly matchId: string;
@@ -113,6 +131,19 @@ const nstr = (o: Obj, k: string, path: string): string | null => {
   if (typeof v !== "string") throw new SnapshotShapeError(`${path}.${k}`);
   return v;
 };
+/** An exact decimal STRING as served (optional minus, digits, optional fraction); anything else (a number, "1e3", "NaN", ".5", spaces) is refused. */
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+const dec = (o: Obj, k: string, path: string): string => {
+  const v = str(o, k, path);
+  if (!DECIMAL.test(v)) throw new SnapshotShapeError(`${path}.${k}`);
+  return v;
+};
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const ndate = (o: Obj, k: string, path: string): string | null => {
+  const v = nstr(o, k, path);
+  if (v !== null && !DATE_ONLY.test(v)) throw new SnapshotShapeError(`${path}.${k}`);
+  return v;
+};
 const int = (o: Obj, k: string, path: string): number => {
   const v = o[k];
   if (typeof v !== "number" || !Number.isInteger(v)) throw new SnapshotShapeError(`${path}.${k}`);
@@ -163,7 +194,7 @@ export function parseReport(body: unknown): ReportView {
       statementLines: arr(co["statementLines"], `${p}.statementLines`).map((l, j): StatementLineView => {
         const lp = `${p}.statementLines[${j}]`;
         const lo = obj(l, lp);
-        return { id: str(lo, "id", lp), date: str(lo, "date", lp), amount: str(lo, "amount", lp), reference: nstr(lo, "reference", lp) };
+        return { id: str(lo, "id", lp), date: str(lo, "date", lp), amount: str(lo, "amount", lp), remainingAmount: dec(lo, "remainingAmount", lp), reference: nstr(lo, "reference", lp) };
       }),
       ledgerLines: arr(co["ledgerLines"], `${p}.ledgerLines`).map((l, j): LedgerLineView => {
         const lp = `${p}.ledgerLines[${j}]`;
@@ -175,7 +206,10 @@ export function parseReport(body: unknown): ReportView {
   const matches = o["matches"] === null || o["matches"] === undefined ? [] : arr(o["matches"], "report.matches").map((m, i): MatchView => {
     const p = `report.matches[${i}]`;
     const mo = obj(m, p);
-    return { id: str(mo, "id", p), statementLineId: str(mo, "statementLineId", p), journalLineId: str(mo, "journalLineId", p), matchedAmount: str(mo, "matchedAmount", p), matchedAtUtc: str(mo, "matchedAtUtc", p) };
+    return { id: str(mo, "id", p), statementLineId: str(mo, "statementLineId", p), journalLineId: str(mo, "journalLineId", p), matchedAmount: str(mo, "matchedAmount", p), matchedAtUtc: str(mo, "matchedAtUtc", p),
+      statementLineDate: ndate(mo, "statementLineDate", p), statementLineReference: nstr(mo, "statementLineReference", p),
+      journalLineDate: ndate(mo, "journalLineDate", p), journalLineReference: nstr(mo, "journalLineReference", p),
+    };
   });
   return {
     bankAccountId: str(o, "bankAccountId", "report"), sessionId: str(o, "sessionId", "report"), sessionState: state(o, "sessionState", "report"), sessionIsOpen, currencies,
