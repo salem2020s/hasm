@@ -97,6 +97,8 @@ const EXPORT_CODES = new Set(["export_busy", "export_rate_limited", "export_too_
 
 export function classify(error: unknown): Failure {
   if (!(error instanceof ApiError)) return { kind: "other", code: "network" };
+  // 403 mfa_enrolment_required is NOT a missing permission: the selected company's MFA policy applies and the user has no authenticator (the shared client's onEnrolmentRequired hook opens the prompt); the screen says so.
+  if (error.status === 403 && error.code === "mfa_enrolment_required") return { kind: "other", code: error.code };
   if (error.status === 403) return { kind: "forbidden", code: error.code };
   if (error.status === 501) return { kind: "gated", code: error.code };
   if (EXPORT_CODES.has(error.code)) return { kind: "export", code: error.code };
