@@ -17,7 +17,7 @@ public static class OfflineDraftCodes
     public const string SourcesUnsupported = "draft_sources_unsupported";
     public const string Conflict = "draft_conflict";
     public const string NeedsReview = "draft_needs_review";
-    /// <summary>Refusal of APPROVAL only (expired licence or Trial limit); never returned for create, edit or validate of a draft.</summary>
+    /// <summary>D-577 (Q-L43): licence read-only refuses a new draft and an edit (the dry run of it), and approval; the Trial limit refuses approval only. Existing drafts are retained. Reads are never refused.</summary>
     public const string LicenseReadOnly = "draft_license_read_only";
     public const string KeyExists = "draft_key_exists";
     public const string NotFound = "draft_not_found";
@@ -44,4 +44,14 @@ public sealed record OfflineDraftRequest(CommercialDocumentInput? Input, Guid? D
 public sealed record OfflineDraftVerdict(bool Accepted, string Code, IReadOnlyList<FieldError> Fields, Guid? ReplayOfDocumentId = null, long? CurrentRevision = null)
 {
     public static OfflineDraftVerdict Refuse(string code, params FieldError[] fields) => new(false, code, fields);
+}
+
+/// <summary>
+/// The neutral licence seam of the draft service (D-577, Q-L43): "may a new draft or an edit be written now?". Defined here, not in the licence folders, because the licence state code stays unreferenced from
+/// services until the owner-gated wiring (D-569; scan in LicenceStateTests). The wiring adapter answers it from the licence gate with the draft create-or-edit operation class; it must never throw, and
+/// the service treats an exception as a refusal anyway.
+/// </summary>
+public interface IDraftWriteLicence
+{
+    bool IsDraftWriteAllowed();
 }

@@ -275,6 +275,23 @@ describe("retry with bounded backoff and parking", () => {
   });
 });
 
+describe("licence read-only on the write path (D-577, Q-L43)", () => {
+  it("a read-only refusal of the real write keeps the draft pending and flagged, sends nothing in a loop, never discards it, and the server decides again after a reconnect", async () => {
+    ft.script("w1", { kind: "license_read_only" });
+    await store.put(A, draftIn("w1"));
+    const e = make({ validateFirst: false });
+    await e.drain();
+    expect(await state("w1")).toMatchObject({ state: "pending", lastCode: "draft_license_read_only", approvalBlocked: true, attempts: MAX_AUTOMATIC_ATTEMPTS });
+    expect(ft.puts("w1")).toBe(1);
+    await vi.advanceTimersByTimeAsync(3600_000);
+    expect(ft.puts("w1")).toBe(1);                       // no retry loop
+    expect((await store.list(A)).map((d) => d.id)).toContain("w1");   // preserved
+    e.notifyReconnect();
+    await e.drain();
+    expect((await state("w1")).state).toBe("done");     // the licence recovered: the same draft is delivered
+  });
+});
+
 describe("session problems", () => {
   it("401 stops the queue without consuming an attempt or arming a timer; reconnect resumes", async () => {
     ft.script("a", { kind: "auth_required", code: "unauthorized" });

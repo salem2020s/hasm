@@ -70,6 +70,9 @@ function commonMapping(status: number, json: unknown): PutResult | null {
   const code = errorCode(json);
   if (status === 401) return { kind: "auth_required", code: "unauthorized" };
   if (status === 409 && code === "company_not_selected") return { kind: "auth_required", code: "company_not_selected" };
+  // D-577 (Q-L43): a licence read-only company refuses a new draft and an edit. The draft is PRESERVED (pending, flagged, no retry loop, never discarded or needs_review); the server's own code
+  // is `draft_license_read_only` (409) from the dry run and the gate's `license_read_only` (403) from the write path.
+  if ((status === 409 && code === "draft_license_read_only") || (status === 403 && code === "license_read_only")) return { kind: "license_read_only" };
   if (status === 403) return failed(code ?? "forbidden"); // forbidden / entitlement_denied: the machine retries then parks
   if (status === 413) return review("payload_too_large"); // request body limit (1 MiB), retry cannot help
   if (status === 408 || status === 429) return failed(`http_${status}`);
@@ -153,6 +156,8 @@ export const CONTRACT_MAPPING: ReadonlyArray<{ route: "put" | "validate" | "elig
   { route: "put", status: 400, code: "invalid_request | invalid_if_match | any", outcome: "needs_review(code)" },
   { route: "put", status: 401, code: null, outcome: "auth_required(unauthorized)" },
   { route: "put", status: 403, code: "forbidden | entitlement_denied", outcome: "failed(code)" },
+  { route: "put", status: 403, code: "license_read_only", outcome: "license_read_only (draft preserved, D-577)" },
+  { route: "put", status: 409, code: "draft_license_read_only", outcome: "license_read_only (draft preserved, D-577)" },
   { route: "put", status: 404, code: "not_found | any", outcome: "needs_review(code)" },
   { route: "put", status: 409, code: "company_not_selected", outcome: "auth_required(company_not_selected)" },
   { route: "put", status: 409, code: "idempotency_key_reused", outcome: "key_reused" },
@@ -168,6 +173,7 @@ export const CONTRACT_MAPPING: ReadonlyArray<{ route: "put" | "validate" | "elig
   { route: "validate", status: 400, code: "invalid_request | draft_type_not_eligible | draft_sources_unsupported", outcome: "needs_review(code)" },
   { route: "validate", status: 401, code: null, outcome: "auth_required(unauthorized)" },
   { route: "validate", status: 403, code: "forbidden", outcome: "failed(forbidden)" },
+  { route: "validate", status: 403, code: "license_read_only", outcome: "license_read_only (draft preserved, D-577)" },
   { route: "validate", status: 404, code: "draft_not_found", outcome: "needs_review(code)" },
   { route: "validate", status: 404, code: null, outcome: "proceed (route not mapped: dry run skipped, the put decides)" },
   { route: "validate", status: 409, code: "company_not_selected", outcome: "auth_required(company_not_selected)" },

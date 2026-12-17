@@ -17,7 +17,7 @@ namespace Hasm.Infrastructure.OfflineDrafts;
 /// <see cref="ValidateAsync"/> is a DRY RUN: it reads and never writes (no document, event, audit, counter, stock or ledger row; it opens the company database for reads only and takes no lock that blocks a writer).
 /// It reuses the existing permissions (commercial create/update, purchasing/sales update by type, branch scoped); it adds no permission code. Inert: nothing calls it until Cloud maps the endpoint class.
 /// </summary>
-public sealed partial class OfflineDraftService(AccessService access, CompanyDatabaseResolver resolver, ICommercialDocumentTypeRegistry types)
+public sealed partial class OfflineDraftService(AccessService access, CompanyDatabaseResolver resolver, ICommercialDocumentTypeRegistry types, IDraftWriteLicence? licence = null)
 {
     [GeneratedRegex("^[a-z][a-z0-9_]{1,39}$")] private static partial Regex DocTypePattern();
     [GeneratedRegex("^[A-Z]{3}$")] private static partial Regex CurrencyPattern();
@@ -70,6 +70,9 @@ public sealed partial class OfflineDraftService(AccessService access, CompanyDat
         var eff = await access.GetEffectivePermissionsAsync(user, company, ct);
         var branch = input.BranchId!.Value;
         if (!Allowed(eff, docType, branch, request.DocumentId is not null)) return OfflineDraftVerdict.Refuse(OfflineDraftCodes.Forbidden);
+        // D-577 (Q-L43): licence read-only means no new draft and no edit, so the dry run of such a write refuses it as the real write would. After authorization (a forbidden caller learns nothing
+        // about the licence) and before any state is read. Reads (eligible-types) and the retained drafts themselves are never affected.
+        if (DraftWriteLicenceGate(licence) is { } refused) return refused;
 
         await using var conn = await resolver.OpenAsync(company, ct);
         await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
@@ -156,9 +159,24 @@ public sealed partial class OfflineDraftService(AccessService access, CompanyDat
     }
 
     /// <summary>
-    /// The licence rule of docs/PHASE-4.7.md conflict rule (5) and SRS 19.6 as a pure function: an expired licence or an exceeded Trial limit never blocks creating, editing or validating an offline DRAFT
-    /// (create, edit and <see cref="ValidateAsync"/> never consult it); it refuses only APPROVAL. This service has no approve path (approval is online and enforced there), so the function is kept for the approve
-    /// path that Cloud wires; it is not called by any draft operation. Cloud decides where the licence state is read; Local touches no licensing code.
+    /// The licence rule for writing a draft (owner decision D-577, Q-4): in a licence read-only state (expired, unverified, suspended, unentitled version, unlicensed over limit) a new draft and an edit are refused;
+    /// at the Trial LIMIT they stay allowed (the licence policy class "draft create or edit" decides; this method adds no rule). It supersedes the earlier reading of PHASE-4.7 conflict rule (5) that an expired
+    /// licence never blocks a draft. FAIL CLOSED: a refusal, an exception, or any non-allowed answer is <c>draft_license_read_only</c>. A <c>null</c> seam means the licence enforcement is not registered yet (D-569:
+    /// licensing is not activated, so no licence state exists to enforce); registering the adapter over the licence gate is Cloud's wiring step (the licence state types may not be referenced from this
+    /// folder: the wiring scan of LicenceStateTests keeps the licence code inert), after which this check is live. Existing drafts are retained in every state and are never consulted here.
+    /// </summary>
+    public static OfflineDraftVerdict? DraftWriteLicenceGate(IDraftWriteLicence? licence)
+    {
+        if (licence is null) return null;
+        bool allowed;
+        try { allowed = licence.IsDraftWriteAllowed(); }
+        catch (Exception) { return OfflineDraftVerdict.Refuse(OfflineDraftCodes.LicenseReadOnly); }
+        return allowed ? null : OfflineDraftVerdict.Refuse(OfflineDraftCodes.LicenseReadOnly);
+    }
+
+    /// <summary>
+    /// Approval of a draft in a licence read-only state (PHASE-4.7 conflict rule 5, SRS 19.6) as a pure function. Approval itself is online and enforced there (D-577: approvals are blocked in read-only and at the Trial limit);
+    /// this service has no approve path, so the function stays for the approve wiring that Cloud owns.
     /// </summary>
     public static OfflineDraftVerdict? ApprovalLicenseGate(bool licenseReadOnly) => licenseReadOnly ? OfflineDraftVerdict.Refuse(OfflineDraftCodes.LicenseReadOnly) : null;
 }

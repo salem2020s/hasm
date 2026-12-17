@@ -1,4 +1,6 @@
 using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.Licensing;
+using Hasm.Infrastructure.Licensing.State;
 using Hasm.Infrastructure.OfflineDrafts;
 using Xunit;
 
@@ -81,21 +83,72 @@ public sealed class OfflineDraftTests
         Assert.Equal(OfflineDraftCodes.SourcesUnsupported, v.Code);
     }
 
-    [Fact]
-    public async Task License_expiry_never_blocks_a_draft_and_refuses_only_approval()
+    // ---- D-577 (Q-L43): licence read-only refuses a new draft and an edit; the Trial limit does not; failure is a refusal; reads and retention are not affected ----
+    /// <summary>The reference adapter the wiring slice registers: the real licence policy answers the draft create-or-edit class (no mock of the rule itself). It records what it was asked.</summary>
+    private sealed class PolicyGate(LicenceSnapshot? state, UsageSnapshot? usage) : IDraftWriteLicence
     {
-        // create/edit/validate take no licence input at all: an expired licence cannot refuse them (PHASE-4.7 conflict rule 5)
-        var s = Svc("quote_x");
-        var create = await s.ValidateAsync(Guid.NewGuid(), Guid.NewGuid(), new OfflineDraftRequest(Valid() with { Lines = [new CommercialLineInput(null, null, -1m, null)] }));
-        Assert.DoesNotContain(create.Fields, f => f.Code == OfflineDraftCodes.LicenseReadOnly);
-        Assert.NotEqual(OfflineDraftCodes.LicenseReadOnly, create.Code);
-        var edit = await s.ValidateAsync(Guid.NewGuid(), Guid.NewGuid(), new OfflineDraftRequest(Valid(), Guid.NewGuid(), null));
-        Assert.NotEqual(OfflineDraftCodes.LicenseReadOnly, edit.Code);
+        public List<LicensedOperation> Seen { get; } = [];
+        public bool IsDraftWriteAllowed() { var r = new EnforcementRequest(LicensedOperation.DraftCreateOrEdit); Seen.Add(r.Operation); return LicenceEnforcementPolicy.Decide(state, usage, r).Allowed; }
+    }
+    private sealed class FuncGate(Func<bool> f) : IDraftWriteLicence { public bool IsDraftWriteAllowed() => f(); }
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 0, 0, 0, TimeSpan.Zero);
+    private static readonly UsageSnapshot Low = new(1, 1, 1, 1, 0);
+    private static LicenceSnapshot ReadOnly() => LicenceStateDerivation.Trial("license_absent", Low, Now) with { Capability = Capability.ReadOnly };
+
+    [Fact]
+    public void No_gate_registered_means_no_licence_state_exists_yet_and_changes_nothing()
+    {
+        Assert.Null(OfflineDraftService.DraftWriteLicenceGate(null));   // D-569: licensing is not activated; Cloud registers the gate
+    }
+
+    [Fact]
+    public void Licence_read_only_refuses_a_new_draft_or_edit_with_the_existing_code()
+    {
+        var gate = new PolicyGate(ReadOnly(), Low);
+        var v = OfflineDraftService.DraftWriteLicenceGate(gate)!;
+        Assert.False(v.Accepted);
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, v.Code);
+        Assert.Equal([LicensedOperation.DraftCreateOrEdit], gate.Seen);   // asks for exactly the draft-write class, nothing broader
+    }
+
+    [Fact]
+    public void Every_licence_state_that_the_policy_calls_read_only_refuses_and_the_trial_states_allow()
+    {
+        var trialActive = LicenceStateDerivation.Trial("license_absent", Low, Now);
+        Assert.Equal(Capability.TrialRules, trialActive.Capability);
+        Assert.Null(OfflineDraftService.DraftWriteLicenceGate(new PolicyGate(trialActive, Low)));                                   // Trial: allowed
+        var atLimit = new UsageSnapshot(1, 1, 1, 1, trialActive.Limits.TrialTransactions ?? 100);
+        var limitState = LicenceStateDerivation.Trial("license_absent", atLimit, Now);
+        Assert.Equal(LicenceStateKind.TrialLimitReached, limitState.Kind);
+        Assert.Null(OfflineDraftService.DraftWriteLicenceGate(new PolicyGate(limitState, atLimit)));                                // Trial LIMIT: drafts stay allowed (D-577 mode 1)
+        var over = new UsageSnapshot(500, 500, 500, 500, 0);
+        var overState = LicenceStateDerivation.Trial("license_absent", over, Now);
+        Assert.Equal(Capability.ReadOnly, overState.Capability);
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.DraftWriteLicenceGate(new PolicyGate(overState, over))!.Code);   // unlicensed over limit: read-only
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.DraftWriteLicenceGate(new PolicyGate(null, null))!.Code);       // no state: fail closed
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.DraftWriteLicenceGate(new PolicyGate(trialActive, null))!.Code);
+    }
+
+    [Fact]
+    public void A_failing_gate_is_a_refusal_fail_closed()
+    {
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.DraftWriteLicenceGate(new FuncGate(() => throw new InvalidOperationException("boom")))!.Code);
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.DraftWriteLicenceGate(new FuncGate(() => false))!.Code);
+        Assert.Null(OfflineDraftService.DraftWriteLicenceGate(new FuncGate(() => true)));
+    }
+
+    [Fact]
+    public void Retention_and_reads_are_never_refused_by_the_licence_policy()
+    {
+        var ro = ReadOnly();
+        foreach (var op in new[] { LicensedOperation.DraftRetain, LicensedOperation.Read, LicensedOperation.Report, LicensedOperation.Export, LicensedOperation.Backup, LicensedOperation.LicenceManagement })
+            Assert.True(LicenceEnforcementPolicy.Decide(ro, Low, new EnforcementRequest(op)).Allowed, op.ToString());
+        Assert.False(LicenceEnforcementPolicy.Decide(ro, Low, new EnforcementRequest(LicensedOperation.DraftCreateOrEdit)).Allowed);
+        // the service consults the gate only inside ValidateAsync (a write dry run); EligibleTypes (a read) has no licence input
         var src = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Infrastructure", "OfflineDrafts", "OfflineDraftService.cs"));
-        Assert.Equal(1, src.Split("OfflineDraftCodes.LicenseReadOnly").Length - 1);   // referenced only by the approval gate
-        Assert.DoesNotContain("LicenseGate(", src.Replace("ApprovalLicenseGate(", ""));
-        // approval is the only refusal
-        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.ApprovalLicenseGate(true)!.Code);
+        Assert.Equal(2, src.Split("DraftWriteLicenceGate(").Length - 1);   // exactly the definition and the single call in ValidateAsync
+        Assert.Equal(OfflineDraftCodes.LicenseReadOnly, OfflineDraftService.ApprovalLicenseGate(true)!.Code);   // approval refusal kept
         Assert.Null(OfflineDraftService.ApprovalLicenseGate(false));
     }
 

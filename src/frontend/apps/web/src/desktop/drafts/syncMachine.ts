@@ -74,7 +74,7 @@ export function transition(draft: DraftRecord, event: DraftEvent): DraftRecord {
           // the server holds another payload under this id: never auto-retry, payload stays immutable (maybeDelivered stays true)
           return { ...draft, ...at, state: "needs_review", lastCode: "idempotency_key_reused", maybeDelivered: true };
         case "license_read_only":
-          // drafts stay creatable and editable; only approval is refused, online. Stay pending, flagged, no retry loop.
+          // D-577: licence read-only accepts no new draft or edit. The draft is preserved: stay pending, flagged, no retry loop; reconnect/resume lets the server decide again.
           return { ...draft, ...at, state: "pending", lastCode: "draft_license_read_only", approvalBlocked: true, attempts: MAX_AUTOMATIC_ATTEMPTS, maybeDelivered: false };
         case "failed":
           return { ...draft, ...at, state: "pending", lastCode: o.code, attempts: draft.attempts + 1 };

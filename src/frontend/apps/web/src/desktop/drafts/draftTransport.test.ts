@@ -19,6 +19,9 @@ describe("mapPutResponse (online create/update)", () => {
     [403, { error: "entitlement_denied" }, { kind: "failed", code: "entitlement_denied" }],
     [404, { error: "not_found" }, { kind: "needs_review", code: "not_found" }],
     [409, { error: "idempotency_key_reused" }, { kind: "key_reused" }],
+    [409, { error: "draft_license_read_only", fields: [] }, { kind: "license_read_only" }],   // D-577: preserved, not needs_review
+    [403, { error: "license_read_only" }, { kind: "license_read_only" }],
+    [403, { error: "forbidden" }, { kind: "failed", code: "forbidden" }],                  // an ordinary refusal stays an ordinary refusal
     [409, { error: "document_not_draft" }, { kind: "needs_review", code: "document_not_draft" }],
     [409, { error: "x", fields: [{ field: "a", code: "b" }] }, { kind: "needs_review", code: "x" }],
     [412, { error: "revision_conflict", currentRevision: 9 }, { kind: "conflict", currentRevision: 9 }],
@@ -51,6 +54,7 @@ describe("mapValidateResponse (dry run) covers the whole server vocabulary", () 
     [400, { error: "draft_type_not_eligible", fields: [] }, { kind: "needs_review", code: "draft_type_not_eligible" }],
     [400, { error: "draft_sources_unsupported", fields: [] }, { kind: "needs_review", code: "draft_sources_unsupported" }],
     [403, { error: "forbidden" }, { kind: "failed", code: "forbidden" }],
+    [403, { error: "license_read_only" }, { kind: "license_read_only" }],
     [404, { error: "draft_not_found" }, { kind: "needs_review", code: "draft_not_found" }],
     [409, { error: "draft_conflict", fields: [], currentRevision: 7 }, { kind: "conflict", currentRevision: 7 }],
     [409, { error: "draft_needs_review", fields: [] }, { kind: "needs_review", code: "draft_needs_review" }],

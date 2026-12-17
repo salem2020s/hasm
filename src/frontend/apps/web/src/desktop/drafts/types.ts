@@ -33,7 +33,7 @@ export interface DraftRecord {
   readonly lastCode: string | null;
   /** Server revision reported with draft_conflict. */
   readonly currentRevision: number | null;
-  /** True after draft_license_read_only: the draft stays editable and creatable, only approval is refused (online). */
+  /** True after draft_license_read_only (D-577): the licence is read-only, so the server accepts no new draft or edit. The draft is PRESERVED (pending, never discarded, never needs_review) and is sent again after a reconnect or resume, when the server decides again. The field name is the persisted store schema and is kept. */
   readonly approvalBlocked: boolean;
   /**
    * True from `start` until the server gave a definite answer. While true the request may have reached the server under this id (the

@@ -1,5 +1,6 @@
 # Offline drafts: server contract (Phase 4.7 S0, LB-3)
 
+Update Q-L43 (2026-12-17): the licence rule below follows D-577 (read-only refuses new drafts and edits); the earlier reading "an expired licence never blocks a draft, only approval" is withdrawn.
 Status: DRAFT by Local (LB-3), for Cloud review (slice S0, authorization-adjacent). INERT: the endpoint class `OfflineDraftsEndpoints` exists but is NOT mapped; Cloud wires it (REQUEST-001). Nothing below is active.
 Sources: `docs/PHASE-4.7.md` (D-048 defaults), D-040, SRS 19.6. Windows desktop behaviour is NOT VERIFIED.
 
@@ -30,7 +31,7 @@ Response `200`: `{ "accepted": true, "code": "ok" | "draft_key_exists", "replayO
 | `draft_sources_unsupported` | 400 | lines carry source references; not revalidated offline (fail-closed) |
 | `draft_conflict` | 409 | the server document is at another revision than `baseRevision`; `currentRevision` returned |
 | `draft_needs_review` | 409 | the draft references something that changed (branch inactive or missing, no party role) or the document is no longer a draft |
-| `draft_license_read_only` | 409 | APPROVAL refused (licence expired or Trial limit; PHASE-4.7 conflict rule 5, SRS 19.6). Never returned for create, edit or validate: drafts stay creatable and editable offline and online after expiry. The rule exists as the pure function `ApprovalLicenseGate`; approval itself is online and enforced there; Cloud decides where the licence state is read |
+| `draft_license_read_only` | 409 | D-577 (owner decision 2026-12-11, Q-4): the licence is READ-ONLY (expired, unverified, suspended, unentitled version, unlicensed over limit), so a new draft and an edit are refused; the dry run of such a write is refused the same way (returned after the permission check, before any state is read; fail closed: any refusal or failure of the licence gate is this code). At the Trial LIMIT (not read-only) drafts stay allowed; approval is refused there online. Existing drafts are RETAINED, never discarded, and reads (eligible-types, the drafts themselves) are never refused. The client keeps the draft pending and flagged and asks again after a reconnect. The gate is an optional dependency of the service that Cloud registers (D-569: licensing is not activated, so without it no licence state exists to enforce) |
 | `draft_key_exists` | 200 | see above |
 | `draft_not_found` | 404 | `documentId` names no document (only for a caller holding the update permission company-wide; a branch-scoped caller gets `forbidden`, as the online path) |
 
