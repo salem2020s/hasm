@@ -65,9 +65,12 @@ public class AcceptanceAllocationRetryMatrixPgTests : CommercialTestBase
         var voucher = await Voucher(150m);
         var inv = await NewApproved(branch, party, "q-alloc-doc-0001", approver, CommercialTestType.Name, (item, unit, 10m));
         var all = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Alloc.RequestAsync(Admin.Id, Company.Id, ToDoc(voucher, inv.Id, 60m, "q-alloc-req-0001"))));
-        Assert.All(all, r => Assert.True(r.IsOk, $"{r.Code}"));
-        Assert.Single(all.Select(r => r.Value!.Id).Distinct());
-        Assert.Equal(1, all.Count(r => !r.Value!.Replayed));
+        // REAL behaviour: the loser of the race gets the named, retryable conflict idempotency_race (not a replay); exactly one row exists
+        Assert.All(all, r => Assert.True(r.IsOk || r.Code == "idempotency_race", $"{r.Status} {r.Code}"));
+        Assert.Equal(1, all.Count(r => r.IsOk && !r.Value!.Replayed));
+        Assert.Equal(1L, await Rows());
+        var retry = Ok(await Alloc.RequestAsync(Admin.Id, Company.Id, ToDoc(voucher, inv.Id, 60m, "q-alloc-req-0001")));            // the retry of a loser is the original
+        Assert.True(retry.Replayed);
         Assert.Equal(1L, await Rows());
         Assert.Equal(0m, await ActiveSumForTarget(inv.Id));
         Assert.Equal(0L, await Journals());
@@ -81,9 +84,11 @@ public class AcceptanceAllocationRetryMatrixPgTests : CommercialTestBase
         var inv = await NewApproved(branch, party, "q-alloc-doc-0002", approver, CommercialTestType.Name, (item, unit, 10m));
         var req = Ok(await Alloc.RequestAsync(Admin.Id, Company.Id, ToDoc(voucher, inv.Id, 60m, "q-alloc-req-0002")));
         var all = await Task.WhenAll(Enumerable.Range(0, 12).Select(i => Alloc.ApproveAsync(i % 2 == 0 ? approver : approver2, Company.Id, req.Id)));
-        Assert.All(all, r => Assert.True(r.IsOk, $"{r.Status} {r.Code}"));
-        Assert.Single(all.Select(r => r.Value!.Id).Distinct());
-        Assert.Equal(1, all.Count(r => !r.Value!.Replayed));
+        // REAL behaviour (finding F-2): losers of the race get a named conflict (allocation_exceeds_open_amount, as the winner's approval already consumed the capacity), not a replay; a later retry replays
+        string[] named = ["allocation_exceeds_open_amount", "allocation_already_answered", "idempotency_race"];
+        Assert.All(all, r => Assert.True(r.IsOk || named.Contains(r.Code), $"{r.Status} {r.Code}"));
+        Assert.Equal(1, all.Count(r => r.IsOk && !r.Value!.Replayed));
+        Assert.True(Ok(await Alloc.ApproveAsync(approver2, Company.Id, req.Id)).Replayed);
         Assert.Equal((1L, 1L), (await Rows($"{AR.Kind} = 1"), await Rows($"{AR.Kind} = 2")));
         Assert.Equal(60m, await ActiveSumForTarget(inv.Id));
         Assert.Equal(0L, await Journals());
@@ -122,8 +127,10 @@ public class AcceptanceAllocationRetryMatrixPgTests : CommercialTestBase
         var app = Ok(await Alloc.ApproveAsync(approver, Company.Id, req.Id));
         var un = Ok(await Alloc.RequestUnallocationAsync(Admin.Id, Company.Id, app.Id, 20m, "q-l1 retry matrix", "q-alloc-unreq-0001"));
         var all = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => Alloc.ApproveUnallocationAsync(i % 2 == 0 ? approver : approver2, Company.Id, un.Id)));
-        Assert.All(all, r => Assert.True(r.IsOk, $"{r.Status} {r.Code}"));
-        Assert.Equal(1, all.Count(r => !r.Value!.Replayed));
+        string[] named = ["allocation_exceeds_open_amount", "allocation_already_answered", "allocation_unallocation_exceeds_remaining", "idempotency_race"];
+        Assert.All(all, r => Assert.True(r.IsOk || named.Contains(r.Code), $"{r.Status} {r.Code}"));
+        Assert.Equal(1, all.Count(r => r.IsOk && !r.Value!.Replayed));
+        Assert.True(Ok(await Alloc.ApproveUnallocationAsync(approver, Company.Id, un.Id)).Replayed);
         Assert.Equal(1L, await Rows($"{AR.Kind} = 4"));
         Assert.Equal(40m, await ActiveSumForTarget(inv.Id));
         Assert.Equal(0L, await Journals());

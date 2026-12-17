@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Companies;
 using System.Net;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Commercial;
@@ -32,6 +33,34 @@ public class AcceptanceCrossCompanyReceivablesReadPgTests : PurchaseTestBase
 
     private sealed record World(CompanyRecord Outsider, UserRecord OutsiderAdmin, string OwnerCookie, string OutsiderCookie, Guid OwnerParty, Guid OutsiderParty, Guid Global, Guid ReceivableDoc, Guid PayableDoc, Guid OwnerBranch, decimal Gross);
 
+
+    private int outsiders;
+
+    /// <summary>A member of <paramref name="company"/> holding exactly the permissions, assigned in the system database like <c>PHolder</c> does for the fixture company (the administrator preset cannot grant these codes).</summary>
+    private async Task<UserRecord> HolderOf(CompanyRecord company, UserRecord admin, params string[] permissions)
+    {
+        var n = Interlocked.Increment(ref outsiders);
+        var user = await NewUser($"outsiderholder{n}");
+        Assert.True((await Rbac.GrantMembershipAsync(admin.Id, company.Id, user.Login)).IsOk);
+        var role = await Rbac.CreateRoleAsync(admin.Id, company.Id, $"outsiderrole{n}", [PermissionCatalog.Codes.ConfigView]);
+        Assert.True(role.IsOk, role.Code);
+        await using var conn = new Npgsql.NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        foreach (var code in permissions)
+        {
+            await using var rp = new Npgsql.NpgsqlCommand($"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Permission}) VALUES (@r, @p)", conn);
+            rp.Parameters.AddWithValue("r", role.Value!.Id); rp.Parameters.AddWithValue("p", code);
+            await rp.ExecuteNonQueryAsync();
+        }
+        var A = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Table;
+        await using var ins = new Npgsql.NpgsqlCommand(
+            $"INSERT INTO {A} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Id}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.UserId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.CompanyId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeKind}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeId}, " +
+            $"{Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeEpoch}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedAtUtc}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedBy}) VALUES (@i, @u, @c, @r, 0, NULL, NULL, now(), @g)", conn);
+        ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", user.Id); ins.Parameters.AddWithValue("c", company.Id); ins.Parameters.AddWithValue("r", role.Value!.Id); ins.Parameters.AddWithValue("g", admin.Id);
+        await ins.ExecuteNonQueryAsync();
+        return user;
+    }
+
     private async Task<World> Build()
     {
         await StartApi(configure: b => b.ConfigureServices(s =>
@@ -53,7 +82,7 @@ public class AcceptanceCrossCompanyReceivablesReadPgTests : PurchaseTestBase
         var partyB = Guid.NewGuid();
         await Sql($"INSERT INTO {LP.Table} ({LP.Id}, {LP.Code}, {LP.DisplayName}, {LP.GlobalPartyId}, {LP.IsActive}, {LP.LinkState}, {LP.Revision}, {LP.CreatedBy}, {LP.CreatedAtUtc}, {LP.UpdatedAtUtc}) VALUES ('{partyB}', 'AQC', 'p', NULL, true, 1, 1, '{Admin.Id}', now(), now())", other);
         await Sql($"UPDATE {LP.Table} SET {LP.GlobalPartyId} = '{global}', {LP.LinkState} = 2, {LP.Revision} = {LP.Revision} + 1 WHERE {LP.Id} = '{partyB}'", other);
-        var viewerB = await MemberWith(other, adminB, PermissionCatalog.Codes.ReceivablesView, PermissionCatalog.Codes.CommercialView);
+        var viewerB = await HolderOf(other, adminB, PermissionCatalog.Codes.ReceivablesView, PermissionCatalog.Codes.CommercialView);
         var viewerA = await PHolder([PermissionCatalog.Codes.ReceivablesView, PermissionCatalog.Codes.CommercialView], ScopeKind.Company, null);
         var cookieA = await SignIn(viewerA);
         var cookieB = await SignIn(viewerB, selectCompany: false);

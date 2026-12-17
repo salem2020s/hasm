@@ -88,7 +88,7 @@ public class AcceptanceCashVoucherRetryMatrixPgTests : CashVoucherPostingTestBas
         Assert.Equal((long)delays.Length, await Entries());
         foreach (var id in ids) Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {AP.Table} WHERE {AP.VoucherId} = '{id}'"));
         Assert.Equal((long)delays.Length, await Sql<long>($"SELECT count(DISTINCT {AP.OfficialNumber}) FROM {AP.Table}"));
-        Assert.Equal((long)delays.Length, await Sql<long>($"SELECT count(*) FROM {CV.Table} WHERE {CV.Status} = 4"));   // all approved, none half-done
+        Assert.Equal((long)delays.Length, await Sql<long>($"SELECT count(*) FROM {CV.Table} v JOIN {AP.Table} a ON a.{AP.VoucherId} = v.{CV.Id} WHERE v.{CV.Status} = 2"));   // approval is a row, the voucher stays Submitted (there is no Approved status); none half-done
     }
 
     [PostgresFact]
@@ -118,7 +118,7 @@ public class AcceptanceCashVoucherRetryMatrixPgTests : CashVoucherPostingTestBas
         var sub = await Act(Maker, id, "submit", Rev(created));
         Assert.Equal(HttpStatusCode.OK, sub.Status);
         var eventsAfter = await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherEvent.Table);
-        Assert.Equal((HttpStatusCode.Conflict, "cash_voucher_not_draft"), Refusal(await Act(Maker, id, "submit", Rev(created))));
+        Assert.Equal((HttpStatusCode.PreconditionFailed, "revision_conflict"), Refusal(await Act(Maker, id, "submit", Rev(created))));   // a stale revision is refused first
         Assert.Equal((HttpStatusCode.Conflict, "cash_voucher_not_draft"), Refusal(await Act(Maker, id, "submit", Rev(sub))));
         Assert.Equal(eventsAfter, await Rows(Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherEvent.Table));
         // gate still closed (not opened in this test): approving writes nothing
