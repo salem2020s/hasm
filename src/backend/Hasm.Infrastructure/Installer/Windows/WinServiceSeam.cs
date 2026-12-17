@@ -23,7 +23,7 @@ public interface IWinServices
 /// <summary>Production seam over advapi32. Opens the manager with connect rights only and the service with only the right each call needs. NOT VERIFIED except by the guarded Windows test (non-existent service name only).</summary>
 public sealed class Win32Services : IWinServices
 {
-    internal const int ErrorServiceDoesNotExist = 1060, ErrorServiceNotActive = 1062, ErrorServiceMarkedForDelete = 1072;
+    internal const int ErrorServiceDoesNotExist = 1060, ErrorServiceCannotAcceptCtrl = 1061, ErrorServiceNotActive = 1062, ErrorServiceMarkedForDelete = 1072;
     private const uint ScManagerConnect = 1, ServiceQueryStatus = 4, ServiceStop = 0x20, DeleteRight = 0x10000;
 
     public WinServiceOutcome Query(string name) => With(name, ServiceQueryStatus, h => ReadState(h));
