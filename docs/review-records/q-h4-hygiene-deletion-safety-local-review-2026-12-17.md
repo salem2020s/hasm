@@ -1,7 +1,7 @@
 # Independent review record: Q-H4 hygiene checkpoints 1 and 2 (deletion safety of the owner retirement packages)
 
 * **Pull request:** none (Local integration candidate `local/q-h4-hygiene`, target `feature/batch-1-2-cloud`, integration head 0b5307b372aaca877d233cb3603b764616593e4a)
-* **Head SHA reviewed (full 40 characters):** b48e84c3916be002bcfd1a59d541a71d3fca4193
+* **Head SHA reviewed (full 40 characters):** 1968f4c5bfbe0eeb37b77ab7156fa4ec4d9d37a3 (full-diff review at b48e84c3916be002bcfd1a59d541a71d3fca4193 above, plus the delta confirmation below)
 * **Reviewer context:** separate Local review agent, Claude Opus 5.5 (the review branch `local/review-d-2026-12-17`). I am not the author: the candidate is the hygiene agent's (its STATUS says "agent: D", which is that agent's slot label, not this reviewer), and there is no self-review. Prompt summary: an Opus review of deletion safety, docs and commands only. The scope is the full diff against the integration head. The checks asked for:
   * (1) Every command row is expected-head leased, its SHA equals the live head now, and the preflight really aborts on an open PR (head or base), a worktree, a moved head, a missing bundle or a bad sha256. Prove this on a FAKE local bare remote, never the real origin.
   * (2) `int` heads are ancestors of integration now; bundle-mode heads are present in the named bundle, and the bundle sha256 matches.
@@ -82,9 +82,46 @@
     * 45 N1/N2 rows are SHA-quoted and 3 name-quoted in COORDINATION and review records.
     * The commits remain in integration, the lease refuses a moved head, and the owner directive targets exactly these merged branches, so this is not a content risk. Say so in the request, and consider deferring the branches of items with open corrections.
   * **L4 Low, `chk`.** `git bundle verify` does not check pack integrity. A truncated copy with a matching sha256 passes it on the fake. The pinned sha256 is the real integrity guard and is correct for all six bundles. The request should not present `verify OK` as an integrity check.
-* **Blocker or High findings open:** H1 (extra-231 READY set: branch-name quotes in owner, migration and licensing documents not checked)
+* **Blocker or High findings open:** at 1968f4c5: D-H1 (package 1 exclusion list misses `docs/review-pr678`, bundle-only and named in `review-records/PR-678-review.md`) and the H1 residual (2 extra READY rows quoted by 8-hex SHA: `validation/merge-gate-green`, `claude/lw-m13-continuation`); see the delta section
 * **NOT VERIFIED:** Hosted CI. The live open-PR list (the scripts query it at run time; "only #826" is the author's claim and was not re-queried here). The archive completeness of each name-quoted extra row (whether every cited path is in `docs/evidence/archive/`). Package 1 beyond the live-head, ancestry and HYG5 membership checks above (it was reviewed and authorized earlier). Any run on the real origin: by design, none was made.
 * **Verdict:** request changes
+
+## Delta confirmation: b48e84c3..1968f4c5 (via d6ea0bc1, 4dd2d808; author: the hygiene agent; confirmed independently by this reviewer)
+* Diff read: 10 files under `queue/hyg/h4/` plus `Q-H4-STATUS.md`, including the new `PACKAGE1-QUOTE-EXCLUSION-PROPOSAL.md` and `PACKAGE1-NAME-QUOTE-CHECK.tsv`; `hyg/OWNER-RETIREMENT-COMMANDS.md` (package 1) is unchanged.
+* Method: my own index search over the whole candidate tree (`git archive 1968f4c5`), with hygiene evidence excluded as before.
+  * Name check: every branch-like token, plus every suffix after a `/` (so `origin/<b>`, `refs/heads/<b>`, `refs/remotes/origin/<b>` and URL paths match), plus the parts around `...`, with a trailing `.` stripped. Backticks and `:` end a token.
+  * SHA check: every 8 to 40 character hex run, compared by its 8-character prefix.
+  * Each hit is classified as authority-type (the author's own list) or other.
+  * Live heads: `git ls-remote` at 2026-12-17T19:50Z.
+* **(1) Package 1 (URGENT): one row missed, D-H1 High.**
+  * My search finds 37 hyg5 rows named outside hygiene evidence. The proposal lists 36, and all 36 are confirmed: each is an exact-token name hit in the cited document, so there are no false positives.
+  * The missed row is `docs/review-pr678` 27057a70c57c22a42822c8edb8db0aa84284e938. `docs/review-records/PR-678-review.md` line 5 ends "record on a new branch docs/review-pr678." The trailing full stop defeats the author's boundary.
+  * The row is bundle-only: it is not in integration or main, and it is present in the HYG5 bundle. It is still live on origin at 19:50Z, and all 382 package-1 rows are still unexecuted (0 moved, 0 gone). Because package 1 is already authorized, exclude this row too: 37 rows, leaving 345.
+  * No hyg5 row has an SHA quote (8-hex), which matches the author's finding.
+  * Main and int rows: all 208 main rows are ancestors of the live `main` e1da1789, and all 54 int rows of integration 0b5307b3. Every commit stays reachable, so for them only the branch name is lost.
+* **(2) H1, extra rows: largely corrected, residual open.**
+  * The new verdicts are 132 READY, 88 KEEP, 8 OWNER-CONFIRM and 3 DEFER-48H (sum 231). `claude/mig-0076-0082-final` and `docs/review-312-rev8` are KEEP, as required.
+  * I checked the whole READY set, not a sample. 130 rows are clean or quoted only inside the archive. 2 READY rows are quoted by an 8-hex SHA, which the author's 10-hex check misses:
+    * `validation/merge-gate-green` 56592af4: `CI-GATE-VALIDATION-2026-12-04.md` lines 11 and 13 and `review-records/PR-489-review.md` line 8, both authority-type. It should be KEEP; its sibling `validation/merge-gate-red` is already KEEP.
+    * `claude/lw-m13-continuation` fd72c957: `PROGRESS-AUDIT-2026-12-14.md` line 80, as "`claude/lw-m13-integration` / `-continuation`". This is non-authority, so it should be OWNER-CONFIRM.
+  * H1 stays open until these two rows move. That gives READY 130, KEEP 89, OWNER-CONFIRM 9, and 250 new command rows. Use 8-hex SHA prefixes in the check.
+  * The 132 command rows equal the live heads now and are all in the extra bundle (sha256 c8d0f015 rechecked earlier).
+* **(3) M2: CLOSED.**
+  * `claude/stage-persistence-review` and `claude/stage-persistence-delta-review` are KEEP and out of the commands. `docs/review-pr719` is KEEP (not an ancestor) and out of the commands.
+  * `claude/sp-1-3-shared` and `claude/v3-sp-audit` also moved to KEEP.
+  * Decision on `claude/stage-persistence-delta2-review` and `-delta3-review`: they may stay RELEASE. My search finds no name and no SHA (8-hex) quote outside hygiene evidence. Both are int mode (ancestors of integration) and were quiet for 48 h or more at the candidate commit.
+  * The four newly added held rows were checked: `claude/cheque-b-delta3-review`, `claude/cheque-identity-0083-options`, `claude/lb-corrections-delta-review` and `claude/lb1-corrections-delta-review`. They are quiet for 2893 to 2941 minutes at the candidate commit 19:47Z, so 48 h or more. They are ancestors of integration, their live heads are equal, and there is no quote.
+* **M1: CLOSED.** The minimum quiet time of all 200 held and extra command rows at the candidate commit is 2893 minutes. The 18 young extra rows are KEEP (quoted) or DEFER-48H (3, with eligibility at the commit time plus 48 h).
+* **(4) L1 to L4: CLOSED.** I rebuilt a FAKE bare remote, a shared clone with a branch worktree and a detached worktree, fake bundles and a fake PR API, then removed them all.
+  * Each regenerated preflight (N1, N2, HELD, EXTRA) was used verbatim. Only the two documented placeholders and the bundle name and sha were replaced (4 substitutions each).
+  * Each was run from another directory, and the script's own `cd "$SHARED"` made the worktree guard effective.
+  * All four: OK for the bundle, 2 open PRs and 4 refs parsed. Only the valid row reached the push. SKIP for: moved head, PR head, PR base, branch worktree, detached worktree, not in integration (int), not in the bundle (EXTRA), gone.
+  * EXTRA with `DRY=0` deleted exactly the one in-bundle row on the fake remote.
+  * Each of these stops with exit 1 (tested on N1 and EXTRA): a wrong sha256, a missing bundle, and the shared-clone placeholder left unreplaced ("shared clone not found").
+  * The `chk` comment now states that the pinned sha256 is the integrity guard (L4). q-l34 and q-l36 are deferred (L3).
+  * Not tested: a hyg5 row inside N1, N2 or HELD (those packages define no `HYG5`; all their rows are int).
+* **(5) Totals.** The arithmetic of the consolidated request is correct for this head: 17 + 35 + 68 + 132 = 252 new rows. OWNER-CONFIRM is 8 + 9 + 1 = 18. Held is KEEP 157 + DEFER 32 + OWNER-CONFIRM 9 + RELEASE 68 = 266. All 252 rows equal their live heads, the int rows are ancestors of integration, and the rows are disjoint. After the fixes above the totals become 250 new rows and 19 OWNER-CONFIRM, and package 1 becomes 345.
+* Delta verdict: request changes. D-H1 and the H1 residual are open; M1, M2 and L1 to L4 are closed. Nothing was run against the real origin except `ls-remote` and `fetch`.
 
 ## Design fidelity
 No UI effect: hygiene evidence, tables and owner-side shell commands only; no screen, component, token or string of the product changed.
