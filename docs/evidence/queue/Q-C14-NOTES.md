@@ -13,3 +13,7 @@ Follow-ups (not done): directory fsync after rename; scope directory name can ex
 ## Q-L10 intake (lead, 2026-12-17; review q-l10-draft-sync-review-2026-12-17, APPROVE)
 - Medium (open, Cloud, before activation): `TauriDraftStore` command names `draft_store_put/get/list/delete/wipe/wipe_others` are NOT registered in the Rust `invoke_handler` (only `get_backend_origin`, `set_backend_origin`); names, payload shapes and NotFound handling are an unverified proposal (Cloud request Q-L10-1). Needs the wiring slice with the Tauri build (NOT VERIFIED here: cargo crate).
 - Low (open): no test pins the backoff cap (mutation `maxMs*100` survives); a network failure on the dry-run validate leaves `maybeDelivered=true` (conservative); eslint config absent.
+
+## Q-L12 intake (lead, 2026-12-17; review q-l12-admin-guides-review-2026-12-17, APPROVE, documentation only)
+- Open Low (Cloud): `docs/admin-guide/cli-reference.md` contradicts the source on exit codes for `backup-retention-apply` and the closed commands and on `identity-tag` (exit 0, `--operator` required); the new guides follow the source (Cloud requests Q-L12-1, Q-L12-2); correct `cli-reference.md` against source.
+- Open: independent Arabic editorial review (Q-L12-3) not done; no human sign-off is claimed. Arabic administrative terms mostly outside the glossary.
