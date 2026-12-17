@@ -1,0 +1,4 @@
+branch	exact_head	head_matches_ls_remote	covered_by_main_integration_or_bundle	hyg8_change	hyg8_condition
+feature/tooling-linux-pg-test-harness	8b87ea3147d7f8bcbb873c5bdac0bc616039640a	YES	NONE	RETAIN until local/q-h1-recover-rp11 merged, then deletion PROPOSAL	script rejected by PG policy; review record recovered
+claude/v20-fix2	50660175c4fbc288ee5e6d3689985167c47612ad	YES	NONE	RETAIN until recovery merged, then deletion PROPOSAL	content recovered on local/q-h1-recover-rp05; docs/review-v20-fix2 follows it
+docs/review-v20-fix2	0f68f816e84bbfc8e85f484589fe1163a8714224	YES	NONE	RETAIN until RP-05 merged, then deletion PROPOSAL	review record cited by RP-05

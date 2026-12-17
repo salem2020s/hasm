@@ -1,0 +1,128 @@
+diff --git a/tools/verify/tests/verify-head.test.js b/tools/verify/tests/verify-head.test.js
+index f40c11ae..dfe52408 100644
+--- a/tools/verify/tests/verify-head.test.js
++++ b/tools/verify/tests/verify-head.test.js
+@@ -424,3 +424,59 @@ test("P3-4 N1: a CANCELLED run of a required check is reported even when the liv
+   const g = gate([bad]); assert.strictEqual(g.code, 1); assert.strictEqual(g.polls, 1); refused(g.problems, /e2e-smoke: conclusion cancelled/);
+   const g2 = gate([feData([...rest, hosted, canc], { workflowRuns: [...done, wfr("frontend-selfhosted", "queued", 700)] })], { waitSeconds: 100 }); assert.strictEqual(g2.code, 1); assert.strictEqual(g2.timedOut, true);
+ });
++
++// ---- C7: merge-gate mode ends green with a notice when the LIVE pull request state is closed (or merged); everything else stays as before ----
++test("C7 gateLiveState: only the exact live state closed gives a notice, open is verified in full, everything else fails closed (mutations)", () => {
++  assert.deepStrictEqual(head.gateLiveState({ state: "open" }), { action: "verify" });
++  assert.strictEqual(head.gateLiveState({ state: "closed" }).action, "notice");
++  assert.match(head.gateLiveState({ state: "closed", merged: true }).msg, /is merged/);
++  assert.match(head.gateLiveState({ state: "closed", merged: false }).msg, /is closed/);
++  for (const bad of [{}, { state: undefined }, { state: null }, { state: "" }, { state: "CLOSED" }, { state: "Open" }, { state: "closed " }, { state: "merged" }, { state: "all" }, { state: true }, { merged: true }, { state: ["closed"] }, null, undefined, "closed", 1])
++    assert.strictEqual(head.gateLiveState(bad).action, "fail", JSON.stringify(bad));
++});
++test("C7 command line (fake gh): closed or merged exits 0 with a notice, open is verified as before, unknown, missing state and API errors fail; without the gate flag nothing changes", () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-c7-"));
++  try {
++    fs.writeFileSync(path.join(dir, "gh"), '#!/bin/sh\ncase "$*" in\n  *pulls/7*) [ -n "$FAKE_FAIL" ] && { echo boom >&2; exit 1; }; if [ -n "$FAKE_PR2" ] && [ -e "$FAKE_DIR/seen" ]; then printf %s "$FAKE_PR2"; else : > "$FAKE_DIR/seen"; printf %s "$FAKE_PR"; fi ;;\n  *commits/*/pulls*) [ -n \"$FAKE_PULLS_FAIL\" ] && { echo boom >&2; exit 1; }; printf %s \"$FAKE_PULLS\" ;;\n  *repos/o/r) printf %s \'{"default_branch":"main"}\' ;;\n  *) echo unexpected >&2; exit 1 ;;\nesac\n', { mode: 0o755 });
++    const run = (pr, extra = [], env = {}) => spawnSync(process.execPath, [path.join(ROOT, "tools/verify/verify-head.js"), "--pr", "7", "--expect-sha", H, ...extra], { encoding: "utf8", env: { PATH: dir + ":" + process.env.PATH, GITHUB_REPOSITORY: "o/r", FAKE_DIR: dir, FAKE_PR: JSON.stringify(pr), ...env } });
++    const G = ["--require-trusted-checkout"];
++    const closedPr = { state: "closed", merged: false, number: 7, base: { ref: "main" }, head: { sha: H } };
++    const pulls = (...l) => JSON.stringify([l]);   // --paginate --slurp: an array of pages
++    const sib = (state, o = {}) => ({ number: 8, state, base: { ref: "main" }, head: { sha: H }, ...o });
++    const other = { base: { ref: "other" }, head: { sha: H } };   // an open PR runs into the unchanged trusted-checkout refusal (not the default branch)
++    for (const pr of [{ ...closedPr }, { ...closedPr, merged: true }]) { const r = run(pr, G, { FAKE_PULLS: pulls(pr) }); assert.strictEqual(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /NOTICE: pull request is (closed|merged)/); }
++    let r = run({ state: "open", ...other }, G); assert.strictEqual(r.status, 1); assert.match(r.stderr, /not the default branch/); assert.doesNotMatch(r.stdout, /NOTICE/);
++    for (const pr of [{ ...other }, { state: "weird", ...other }, { state: null, ...other }]) { r = run(pr, G); assert.strictEqual(r.status, 1, JSON.stringify(pr)); assert.match(r.stderr, /expected "open" or "closed"/); assert.doesNotMatch(r.stdout, /NOTICE/); }
++    r = run(closedPr, G, { FAKE_PULLS: pulls(closedPr, sib("open")) }); assert.strictEqual(r.status, 1, "closed A + open B with the same head"); assert.match(r.stderr, /open pull request #8 shares this head/); assert.doesNotMatch(r.stdout, /NOTICE/);
++    r = run(closedPr, G, { FAKE_PULLS: pulls(closedPr, sib("closed"), sib("open", { head: { sha: "f".repeat(40) } })) }); assert.strictEqual(r.status, 0, "other closed and other-head PRs do not block the notice");
++    for (const env of [{ FAKE_PULLS_FAIL: "1", FAKE_PULLS: "" }, { FAKE_PULLS: "not json" }, { FAKE_PULLS: "{}" }, { FAKE_PULLS: pulls({ number: 9 }) }, { FAKE_PULLS: pulls(sib("open", { head: {} })) }]) { r = run(closedPr, G, env); assert.strictEqual(r.status, 1, JSON.stringify(env)); assert.doesNotMatch(r.stdout, /NOTICE/); }
++    // C7 hardening: ANY open PR with this head blocks the notice (any base), unknown states and fork-like entries fail closed, API/pagination failures fail closed
++    r = run(closedPr, G, { FAKE_PULLS: pulls(closedPr, sib("open", { base: { ref: "dev" } })) }); assert.strictEqual(r.status, 1, "same head, open, different base"); assert.doesNotMatch(r.stdout, /NOTICE/);
++    r = run(closedPr, G, { FAKE_PULLS: JSON.stringify([[closedPr], [sib("open")]]) }); assert.strictEqual(r.status, 1, "an open PR on page 2");
++    r = run(closedPr, G, { FAKE_PULLS: pulls(closedPr, sib("closed"), sib("closed", { number: 9 })) }); assert.strictEqual(r.status, 0, "only closed siblings");
++    for (const bad of [sib("OPEN"), sib("draft"), sib("merged"), sib(null), { number: 8, base: { ref: "main" }, head: { sha: H } }, { number: 8, state: "open", head: { sha: H } }, { number: 8, state: "open", base: { ref: "main" } }, { number: 8, state: "open", base: null, head: null }]) { r = run(closedPr, G, { FAKE_PULLS: pulls(closedPr, bad) }); assert.strictEqual(r.status, 1, JSON.stringify(bad)); assert.doesNotMatch(r.stdout, /NOTICE/); }
++    for (const env of [{ FAKE_PULLS: '{"message":"API rate limit exceeded"}' }, { FAKE_PULLS: '[[{"number":8,"state":"cl' }, { FAKE_PULLS: '[]x' }, { FAKE_PULLS: '[{"message":"rate"}]' }, { FAKE_PULLS: "[[[]]]" }]) { r = run(closedPr, G, env); assert.strictEqual(r.status, 1, env.FAKE_PULLS); assert.doesNotMatch(r.stdout, /NOTICE/); }
++    // concurrent state changes: closed at the PR read but the listing shows the same PR (or a sibling) open => 1; open at the first read and closed at the second => never an unverified green
++    r = run(closedPr, G, { FAKE_PULLS: pulls({ ...closedPr, state: "open" }) }); assert.strictEqual(r.status, 1, "closed at the PR read, open in the listing");
++    fs.rmSync(path.join(dir, "seen"), { force: true });
++    r = run({ state: "open", ...other }, G, { FAKE_PR2: JSON.stringify(closedPr), FAKE_PULLS: pulls(closedPr) }); assert.notStrictEqual(r.status, 0, "open at the first read, closed later: never a green"); assert.doesNotMatch(r.stdout, /NOTICE/);
++    r = run({ state: "open", ...other }, G, { FAKE_PULLS: pulls(closedPr) }); assert.strictEqual(r.status, 1); assert.match(r.stderr, /not the default branch/, "open at the PR read: the listing is never consulted, full path unchanged");
++    r = run({ state: "closed" }, G, { FAKE_FAIL: "1" }); assert.strictEqual(r.status, 1); assert.match(r.stderr, /could not verify the checkout/); assert.doesNotMatch(r.stdout, /NOTICE/);
++    r = run({ state: "closed" }, []); assert.doesNotMatch(r.stdout, /NOTICE/, "without the gate flag a closed PR is still refused, never a notice"); assert.notStrictEqual(r.status, 0);
++  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
++});
++
++test("C7 sharedHeadProblem: an open pull request of the same base with this head, a malformed or incomplete listing all refuse the notice (mutants)", () => {
++  const B = "main", S = H, mk = (o = {}) => ({ number: 8, state: "open", base: { ref: B }, head: { sha: S }, ...o });
++  assert.strictEqual(head.sharedHeadProblem([], S, B), null);
++  assert.strictEqual(head.sharedHeadProblem([mk({ state: "closed" }), mk({ head: { sha: "e".repeat(40) } })], S, B), null);
++  assert.match(head.sharedHeadProblem([mk()], S, B), /#8 shares/);
++  assert.match(head.sharedHeadProblem([mk({ state: "closed" }), mk()], S, B), /#8 shares/);
++  for (const bad of [null, undefined, {}, "x", [null], [{}], [mk({ state: undefined })], [mk({ base: null })], [mk({ head: {} })], [mk({ head: { sha: 1 } })]]) assert.match(head.sharedHeadProblem(bad, S, B), /fail closed/, JSON.stringify(bad));
++  assert.match(head.sharedHeadProblem([], S, B, false), /completely/);
++  // hardening: any base blocks, only exactly open/closed are readable
++  assert.match(head.sharedHeadProblem([mk({ base: { ref: "dev" } })], S, B), /#8 shares/);
++  for (const st of ["OPEN", "Closed", "draft", "merged", null, undefined, "", true]) assert.match(head.sharedHeadProblem([mk({ state: st })], S, B), /unknown state/, String(st));
++  for (const o of [{ base: undefined }, { head: undefined }, { base: {} }, { head: { sha: null } }]) assert.match(head.sharedHeadProblem([mk(o)], S, B), /fail closed/);
++  assert.strictEqual(head.sharedHeadProblem([mk({ state: "closed" }), mk({ state: "closed", head: { sha: "e".repeat(40) } })], S, B), null);
++});
+diff --git a/tools/verify/verify-head.js b/tools/verify/verify-head.js
+index 6d52330b..5e1d907e 100644
+--- a/tools/verify/verify-head.js
++++ b/tools/verify/verify-head.js
+@@ -302,6 +302,33 @@ function evaluateMainPush(runs, sha, expected) {
+   return { problems, pending, warnings, workflows: by.size };
+ }
+ 
++/**
++ * Merge-gate mode only (--require-trusted-checkout): classify the LIVE pull request object read from the REST API at run time (never the event payload). A late labeled/unlabeled/edited event on a pull request that is
++ * already closed or merged has nothing left to gate (it cannot be merged), so the job ends green with a notice instead of a misleading failure. Only the exact string "closed" gives "notice"; "open" gives "verify"
++ * (the unchanged full verification); anything else, a missing or non-object value is "fail" (fail closed). A reopened pull request reads "open" and is verified in full.
++ */
++function gateLiveState(prObj) {
++  const st = prObj && typeof prObj === "object" ? prObj.state : undefined;
++  if (st === "open") return { action: "verify" };
++  if (st === "closed") return { action: "notice", msg: `pull request is ${prObj.merged === true ? "merged" : "closed"} (live state from the API): nothing to gate, it cannot be merged (a reopened pull request is verified in full)` };
++  return { action: "fail", msg: `the live state of the pull request is ${JSON.stringify(st)}, expected "open" or "closed" (fail closed)` };
++}
++
++/**
++ * A NOTICE exit 0 attaches a green status to the head SHA, and a closed pull request and an open one can share a head. So the notice is refused (problem string) when ANY open pull request (any base) has this head,
++ * when the listing is malformed or incomplete, or when it cannot be read. pulls = the flattened REST list of repos/<repo>/commits/<head>/pulls (all pages). Returns a problem string or null (null = safe to give the notice).
++ */
++function sharedHeadProblem(pulls, headSha, baseRef, listedAll = true) {
++  if (!Array.isArray(pulls) || !listedAll) return "the pull requests of the head commit could not be listed completely (fail closed)";
++  for (const q of pulls) {
++    // any state other than exactly "open" or "closed" (unknown, other case, null, missing) and any entry without base or head fields (fork-like or malformed) is unreadable: fail closed
++    if (!q || typeof q !== "object" || (q.state !== "open" && q.state !== "closed") || !q.base || typeof q.base.ref !== "string" || !q.head || typeof q.head.sha !== "string") return "a pull request of the head commit listing is malformed or has an unknown state (fail closed)";
++    // ANY open pull request with this head blocks the notice, whatever base it targets (baseRef is kept for the signature only)
++    if (q.state === "open" && q.head.sha === headSha) return `the open pull request #${q.number} shares this head commit: a notice here could mark its head green (fail closed)`;
++  }
++  return null;
++}
++
+ function usage(msg) { console.error(`verify-head: ${msg}\nusage: node tools/verify/verify-head.js --pr <n> --expect-sha <40 hex> [--wait <s>] [--interval <s>] [--grace <s>] [--strict-attempts] [--require-trusted-checkout] [--manifest <file>] [--input <json>]`); process.exit(2); }
+ 
+ function main() {
+@@ -342,7 +369,17 @@ function main() {
+     if (has("--require-trusted-checkout")) {
+       let checkoutSha = ""; try { checkoutSha = execFileSync("git", ["-C", __dirname, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch { /* reported below */ }
+       let bad;
+-      try { const prObj = api(`repos/${repo}/pulls/${pr}`); bad = trustedCheckoutProblem({ api, repo, baseRef: prObj.base.ref, checkoutSha, headSha: prObj.head.sha }); } catch (e) { bad = "could not verify the checkout of the verification tool: " + String(e.message).split("\n")[0]; }
++      try {
++        const prObj = api(`repos/${repo}/pulls/${pr}`);
++        const live = gateLiveState(prObj);
++        if (live.action === "notice") {
++          let shared; try { shared = sharedHeadProblem(ghPages(`repos/${repo}/commits/${prObj.head.sha}/pulls?per_page=100`, p => p), prObj.head.sha, prObj.base.ref); } catch (e) { shared = "could not list the pull requests of the head commit: " + String(e.message).split("\n")[0] + " (fail closed)"; }
++          if (shared) { console.error("HEAD VERIFICATION FAILED:\n - " + shared); process.exit(1); }
++          console.log("NOTICE: " + live.msg); process.exit(0);
++        }
++        if (live.action === "fail") bad = live.msg;
++        else bad = trustedCheckoutProblem({ api, repo, baseRef: prObj.base.ref, checkoutSha, headSha: prObj.head.sha });
++      } catch (e) { bad = "could not verify the checkout of the verification tool: " + String(e.message).split("\n")[0]; }
+       if (bad) { console.error("HEAD VERIFICATION FAILED:\n - " + bad); process.exit(1); }
+       console.log(`trusted checkout: ${checkoutSha.slice(0, 7)} is on the base branch`);
+     }
+@@ -353,5 +390,5 @@ function main() {
+   if (result.code !== 0) { console.error("HEAD VERIFICATION FAILED:\n - " + result.problems.join("\n - ")); process.exit(1); }
+   console.log(`All required checks are green on ${expectSha.slice(0, 7)} (${result.polls} evaluation${result.polls === 1 ? "" : "s"})`);
+ }
+-module.exports = { expectedPushWorkflows, pushWorkflowsOf, evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
++module.exports = { gateLiveState, sharedHeadProblem, expectedPushWorkflows, pushWorkflowsOf, evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
+ if (require.main === module) main();

@@ -1,0 +1,221 @@
+diff --git a/src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs b/src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs
+index e573f6833..b7f9f19b2 100644
+--- a/src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs
++++ b/src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs
+@@ -28,16 +28,13 @@ public sealed class MasterReportPortableService(ReportDesignService designs)
+         return pkg.Text is null ? Refuse<string>(pkg.Code ?? ReportDesignPackage.TooLarge) : ConfigResult<string>.Ok(pkg.Text);
+     }
+ 
+-    /// <summary>Imports a package as a NEW design (private, disabled). The package is refused with its stable code before any write when it is tampered, oversized, unknown or unsupported.</summary>
++    /// <summary>Imports a package as a NEW design (private, created disabled atomically). The package is refused with its stable code before any write when it is tampered, oversized, unknown or unsupported.</summary>
+     public async Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> ImportAsync(Guid user, Guid company, string? package, CancellationToken ct)
+     {
+         var imp = ReportDesignPackage.Import(package);
+         if (imp.Body is null) return Refuse<(ReportDesignHeader, ReportDesignVersion)>(imp.Code ?? ReportDesignPackage.InvalidJson);
+-        var saved = await designs.SaveAsync(user, company, ReportDesignCodec.Canonical(imp.Body), ct);
+-        if (!saved.IsOk) return saved;
+-        var off = await designs.SetDisabledAsync(user, company, saved.Value.Header.Id, saved.Value.Header.Revision, true, ct);
+-        // the design exists and is private; if it could not be disabled the owner is told so (it is never reported as a clean import)
+-        return off.IsOk ? ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Ok((off.Value!, saved.Value.Version)) : ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Fail(off.Status, off.Code ?? "import_disable_failed");
++        // F6: created DISABLED in one atomic store call (previously create-enabled then disable in a second transaction, which could leave an enabled orphan)
++        return await designs.SaveDisabledAsync(user, company, ReportDesignCodec.Canonical(imp.Body), ct);
+     }
+ 
+     /// <summary>Imports a package as the next version of an existing design the user owns (the service enforces owner, revision fence and the immutable base report).</summary>
+diff --git a/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs b/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs
+index 9808168ba..991150145 100644
+--- a/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs
++++ b/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs
+@@ -60,6 +60,19 @@ public sealed class ReportDesignService(IReportDesignStore store, IDesignerAcces
+         return ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Ok(created);
+     }
+ 
++    /// <summary>F6: like <see cref="SaveAsync"/> but the design is created DISABLED atomically (never committed enabled). Audit: Saved then Disabled, as the former create-then-disable pair recorded.</summary>
++    public async Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> SaveDisabledAsync(Guid user, Guid company, string? bodyJson, CancellationToken ct)
++    {
++        if (!await Holds(user, company, ReportDesignerPermissions.Design, ct)) return Denied<(ReportDesignHeader, ReportDesignVersion)>();
++        var c = Check(bodyJson);
++        if (!c.IsOk) return new(c.Status, c.Code, default, c.Fields, c.CurrentRevision);
++        var (body, json, hash, _) = c.Value;
++        var created = await store.CreateDisabledAsync(company, user, body, json, hash, clock.GetUtcNow(), ct);
++        await audit.AppendAsync(company, user, DesignAuditKind.Saved, created.Header.Id, 1, ct);
++        await audit.AppendAsync(company, user, DesignAuditKind.Disabled, created.Header.Id, created.Header.CurrentVersion, ct);
++        return ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Ok(created);
++    }
++
+     private async Task<ReportDesignHeader?> Visible(Guid user, Guid company, Guid id, CancellationToken ct)
+     {
+         var h = await store.GetAsync(company, id, ct);
+diff --git a/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs b/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs
+index ae26bc87a..b410063c7 100644
+--- a/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs
++++ b/src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs
+@@ -15,6 +15,8 @@ public sealed record ReportDesignVersion(Guid DesignId, int Number, int SchemaVe
+ public interface IReportDesignStore
+ {
+     Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct);
++    /// <summary>F6: creates the design already DISABLED in ONE atomic unit (header, version 1, then disabled; the stored header is revision 2, exactly the state of create followed by disable). Never visible enabled, so a failure leaves no enabled orphan.</summary>
++    Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateDisabledAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct);
+     Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> AddVersionAsync(Guid companyId, Guid designId, int expectedRevision, ReportDesignBody body, string canonicalJson, string sha256, Guid author, DateTimeOffset now, CancellationToken ct);
+     Task<ConfigResult<ReportDesignHeader>> SetVisibilityAsync(Guid companyId, Guid designId, int expectedRevision, ReportDesignVisibility visibility, CancellationToken ct);
+     Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid companyId, Guid designId, int expectedRevision, bool disabled, CancellationToken ct);
+@@ -97,6 +99,19 @@ public sealed class InMemoryReportDesignStore : IReportDesignStore
+         }
+     }
+ 
++    public Task<(ReportDesignHeader, ReportDesignVersion)> CreateDisabledAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct)
++    {
++        lock (gate)
++        {
++            GuardVersion(body, canonicalJson, sha256);   // every rule is checked BEFORE anything is stored: a refusal leaves nothing behind
++            var id = Guid.NewGuid();
++            var h = new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, true, 1, 2);
++            var v = new ReportDesignVersion(id, 1, body.SchemaVersion, canonicalJson, sha256, owner, now);
++            headers[id] = h; versions[id] = [v];
++            return Task.FromResult((h, v));
++        }
++    }
++
+     public Task<ConfigResult<(ReportDesignHeader, ReportDesignVersion)>> AddVersionAsync(Guid companyId, Guid designId, int expectedRevision, ReportDesignBody body, string canonicalJson, string sha256, Guid author, DateTimeOffset now, CancellationToken ct)
+     {
+         lock (gate)
+diff --git a/src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs b/src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs
+index d7e3ef3a1..8b40a0a81 100644
+--- a/src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs
++++ b/src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs
+@@ -41,7 +41,14 @@ public sealed class SqlReportDesignStore(CompanyDatabaseResolver resolver) : IRe
+         await ins.ExecuteNonQueryAsync(ct);
+     }
+ 
+-    public async Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct)
++    public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct) =>
++        CreateCoreAsync(companyId, owner, body, canonicalJson, sha256, now, disabled: false, ct);
++
++    /// <summary>F6: the 0077 trigger refuses a version for a disabled header, so the header is inserted enabled (revision 1), version 1 is inserted, and the header is then disabled (revision 2) in the SAME transaction: the design is never committed enabled. NOT VERIFIED against PostgreSQL (needs the wrapper run).</summary>
++    public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateDisabledAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct) =>
++        CreateCoreAsync(companyId, owner, body, canonicalJson, sha256, now, disabled: true, ct);
++
++    private async Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateCoreAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, bool disabled, CancellationToken ct)
+     {
+         await using var conn = await resolver.OpenAsync(companyId, ct);
+         await using var tx = await conn.BeginTransactionAsync(ct);
+@@ -52,10 +59,15 @@ public sealed class SqlReportDesignStore(CompanyDatabaseResolver resolver) : IRe
+                 ("id", id), ("o", owner), ("na", body.NameAr), ("ne", body.NameEn), ("base", body.BaseDefinitionId), ("now", now)))
+                 await ins.ExecuteNonQueryAsync(ct);
+             await InsertVersionAsync(conn, tx, id, 1, body, canonicalJson, sha256, owner, now, ct);
++            if (disabled)
++            {
++                await using var off = Cmd($"UPDATE {D.Table} SET {D.IsDisabled} = true, {D.Revision} = {D.Revision} + 1, {D.UpdatedAtUtc} = now() WHERE {D.Id} = @id", conn, tx, ("id", id));
++                await off.ExecuteNonQueryAsync(ct);
++            }
+             await tx.CommitAsync(ct);   // the deferred consistency triggers run here
+         }
+         catch (PostgresException ex) when (IsRule(ex)) { throw Rule(ex); }
+-        return (new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, false, 1, 1),
++        return (new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, disabled, 1, disabled ? 2 : 1),
+                 new ReportDesignVersion(id, 1, body.SchemaVersion, canonicalJson, sha256, owner, now));
+     }
+ 
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportImportAtomicTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportImportAtomicTests.cs
+new file mode 100644
+index 000000000..687c01d92
+--- /dev/null
++++ b/tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportImportAtomicTests.cs
+@@ -0,0 +1,97 @@
++using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.Reporting;
++using Hasm.Infrastructure.Reporting.Designer;
++
++namespace Hasm.Infrastructure.Tests.Reporting;
++
++/// <summary>
++/// F6 (MASTER-01 review): an imported design is created DISABLED in one atomic store call, never enabled-then-disabled across two transactions.
++/// Mutations: the import goes back to SaveAsync + SetDisabledAsync (the guarded store throws on SetDisabledAsync, tests 1 and 2 fail); CreateDisabledAsync stores enabled (test 3 fails); CreateDisabledAsync stores before validating (test 4 fails).
++/// The SQL store follows the same contract; its PostgreSQL proof is NOT VERIFIED here (needs a wrapper run of the report designer integration tests).
++/// </summary>
++public class MasterReportImportAtomicTests
++{
++    private static readonly Guid Co = Guid.NewGuid(), Owner = Guid.NewGuid(), Nobody = Guid.NewGuid();
++    private const string Gl = ReportDefinitions.GeneralLedger;
++
++    private sealed class Access : IDesignerAccess { public Task<bool> HoldsAsync(Guid u, Guid c, string code, CancellationToken ct) => Task.FromResult(u == Owner); }
++    private sealed class Audit : IReportDesignAudit { public List<DesignAuditKind> Kinds = []; public Task AppendAsync(Guid c, Guid u, DesignAuditKind k, Guid d, int v, CancellationToken ct) { Kinds.Add(k); return Task.CompletedTask; } }
++    private sealed class Producer : IReportProducer
++    {
++        public string DefinitionId => Gl;
++        public Task<ConfigResult<ReportDocument>> ProduceAsync(Guid u, Guid c, DesignFilterValues f, CancellationToken ct) => throw new InvalidOperationException("no run");
++    }
++
++    /// <summary>The in-memory store that REFUSES the second transaction of the old create-then-disable import.</summary>
++    private sealed class NoSecondStepStore : IReportDesignStore
++    {
++        public readonly InMemoryReportDesignStore Inner = new();
++        public int DisableCalls, CreateEnabledCalls;
++        public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid c, Guid o, ReportDesignBody b, string j, string h, DateTimeOffset n, CancellationToken ct) { CreateEnabledCalls++; return Inner.CreateAsync(c, o, b, j, h, n, ct); }
++        public Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateDisabledAsync(Guid c, Guid o, ReportDesignBody b, string j, string h, DateTimeOffset n, CancellationToken ct) => Inner.CreateDisabledAsync(c, o, b, j, h, n, ct);
++        public Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> AddVersionAsync(Guid c, Guid d, int r, ReportDesignBody b, string j, string h, Guid a, DateTimeOffset n, CancellationToken ct) => Inner.AddVersionAsync(c, d, r, b, j, h, a, n, ct);
++        public Task<ConfigResult<ReportDesignHeader>> SetVisibilityAsync(Guid c, Guid d, int r, ReportDesignVisibility v, CancellationToken ct) => Inner.SetVisibilityAsync(c, d, r, v, ct);
++        public Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid c, Guid d, int r, bool x, CancellationToken ct) { DisableCalls++; throw new InvalidOperationException("a second transaction would run here"); }
++        public Task<ReportDesignHeader?> GetAsync(Guid c, Guid d, CancellationToken ct) => Inner.GetAsync(c, d, ct);
++        public Task<ReportDesignVersion?> GetVersionAsync(Guid c, Guid d, int? n, CancellationToken ct) => Inner.GetVersionAsync(c, d, n, ct);
++        public Task<IReadOnlyList<ReportDesignHeader>> ListAsync(Guid c, CancellationToken ct) => Inner.ListAsync(c, ct);
++        public Task<IReadOnlyList<ReportDesignVersion>> ListVersionsAsync(Guid c, Guid d, CancellationToken ct) => Inner.ListVersionsAsync(c, d, ct);
++    }
++
++    private readonly NoSecondStepStore _store = new(); private readonly Audit _audit = new();
++    private readonly ReportDesignService _svc; private readonly MasterReportPortableService _portable;
++    public MasterReportImportAtomicTests()
++    {
++        _svc = new ReportDesignService(_store, new Access(), new ReportProducerRegistry([new Producer()]), _audit, TimeProvider.System);
++        _portable = new MasterReportPortableService(_svc);
++    }
++
++    private static string Body(string nameEn = "Mine") =>
++        $"{{\"schemaVersion\":1,\"baseDefinitionId\":\"{Gl}\",\"nameAr\":\"تصميمي\",\"nameEn\":\"{nameEn}\",\"filters\":{{\"accountId\":\"{Guid.Parse("11111111-1111-1111-1111-111111111111")}\",\"from\":\"2026-01-01\",\"to\":\"2026-12-31\"}},\"columns\":[{{\"key\":\"number\"}},{{\"key\":\"debit\"}}]}}";
++
++    private async Task<string> Package()
++    {
++        var s = await _svc.SaveAsync(Owner, Co, Body("src"), default); Assert.True(s.IsOk, s.Code);
++        var p = await _portable.ExportAsync(Owner, Co, s.Value.Header.Id, null, default); Assert.True(p.IsOk, p.Code); return p.Value!;
++    }
++
++    [Fact]
++    public async Task Import_uses_one_atomic_creation_and_never_a_second_disable_transaction()
++    {
++        var pkg = await Package(); var before = _audit.Kinds.Count;
++        var r = await _portable.ImportAsync(Owner, Co, pkg, default);
++        Assert.True(r.IsOk, r.Code);
++        Assert.Equal(0, _store.DisableCalls);
++        Assert.Equal(1, _store.CreateEnabledCalls);   // only the source design of Package() was ever created enabled
++        Assert.Equal([DesignAuditKind.Saved, DesignAuditKind.Disabled], _audit.Kinds.Skip(before));
++    }
++
++    [Fact]
++    public async Task The_imported_design_is_disabled_private_owned_and_revision_two_in_the_store_and_in_the_answer()
++    {
++        var pkg = await Package();
++        var r = await _portable.ImportAsync(Owner, Co, pkg, default);
++        var h = r.Value.Header; var stored = (await _store.GetAsync(Co, h.Id, default))!;
++        Assert.Equal(h, stored);
++        Assert.True(stored.Disabled); Assert.Equal(ReportDesignVisibility.Private, stored.Visibility); Assert.Equal(Owner, stored.OwnerUserId);
++        Assert.Equal((1, 2), (stored.CurrentVersion, stored.Revision));
++        Assert.Equal("design_disabled", (await _svc.NewVersionAsync(Owner, Co, h.Id, h.Revision, Body("again"), default)).Code);   // the owner enables it explicitly first
++    }
++
++    [Fact]
++    public async Task A_store_rule_violation_stores_nothing_not_even_a_disabled_row()
++    {
++        var b = ReportDesignCodec.TryParse(Body(), out _)!; var j = ReportDesignCodec.Canonical(b);
++        await Assert.ThrowsAsync<ReportDesignStoreRuleViolationException>(() => _store.CreateDisabledAsync(Co, Owner, b, j, new string('0', 64), DateTimeOffset.UtcNow, default));
++        Assert.Empty(await _store.ListAsync(Co, default));
++    }
++
++    [Fact]
++    public async Task A_refused_import_writes_nothing_and_audits_nothing()
++    {
++        var pkg = await Package(); var listed = (await _store.ListAsync(Co, default)).Count; var audited = _audit.Kinds.Count;
++        Assert.Equal(ConfigStatus.Forbidden, (await _portable.ImportAsync(Nobody, Co, pkg, default)).Status);
++        Assert.Equal(ConfigStatus.Invalid, (await _portable.ImportAsync(Owner, Co, pkg.Replace("src", "zzz"), default)).Status);
++        Assert.Equal(listed, (await _store.ListAsync(Co, default)).Count); Assert.Equal(audited, _audit.Kinds.Count);
++    }
++}

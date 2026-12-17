@@ -1,0 +1,15 @@
+branch	exact_head	backup_cover
+claude/audit-tree-1	afe9af07ccd889fd20e193f8802995b9c222d22e	NONE
+claude/design-review-1	f7026f2d2058a4d9cca3607071bd5fc6336e469e	NONE
+claude/design-review-2	6016dba5397df51479c199d78d9b254fd2919ea2	NONE
+claude/lb-master-03-base	4bc400410da4477ef0576ba29763aedf2a046eab	NONE
+claude/lb-master-03-recon	4c8eadc1aa4dc221b033c7fc272a11214dc65499	NONE
+claude/lb-master-04-analysis	d8630315f1e89817ee3800cd7096a8cf0e80f330	NONE
+claude/lbm-04-delivery-review	53a2125c476e6ed264b7d54511eca75d15bd1715	NONE
+claude/q-l12-review	871e9147736a0f58908287d686f7ed8e12418690	NONE
+claude/q-l356-review	95296dd5fa6b53c37d056d80a7d62074066fad4c	NONE
+claude/q-l7-review	5f4e3ed6e7f51b70d5428b336a2215e09b5b829c	NONE
+claude/queue-replenish	2da9001a572a1e8925d63b4bfb3c6dbcca428608	NONE
+docs/local-sdk-operating-model	2ad02c388430c3cf20888afae9b3b7a4d31d85b8	NONE
+docs/roadmap-backlog-2026-12-08	9977bb44a781afa8ef6a71e2f4a831905cf58be4	NONE
+validation/s6d8-emerg-fix	9308d774889c0731c898c1c8c40d375710c4e27e	NONE

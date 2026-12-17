@@ -1,0 +1,10 @@
+# Console review and release verification
+
+ChatGPT technical management, 2026-12-15. Evidence pinned to integration f46ca8c6964dd7623cb369aa81359445fd9ee4ff, Local delivery 19d63e7c5711bd21f139f4db2b0feba40883044e. PREPARATION only: not a launch, path reservation, permission grant or exact-hash authorization. Source paths refer to the pinned integration tree. No claim of independent executed tests.
+
+Read pinned scripts/ops/local-sdk/console/hasm_console_v07.py lines 1148–1262 and 775–845. Source implements supervised auto_on initialized from args, successful result branch queues continuation only when auto_on, !error, !fault, !pending, !paused; no-progress/runtime may remove automatic queue; two idle turns and accepted marker stop; max-turn recovery separately handled. Completion_check currently accepts missing STATE, and BLOCKED rows only check NEEDS existence, so it is advisory, not proof of full V3 completion. Result 18 legitimate V2 exhaustion; Results 9–17 unexplained. Actual installed bytes and console stdout/STOP_REASON not available; cannot certify deployed fix or infer root cause.
+## Required owner-side evidence
+One-line PowerShell commands (read only):
+    wsl.exe -d HASM-Worker -u <user> -- bash -lc 'sha256sum ~/hasm-local/kit/hasm_console_v07.py; if test -f ~/hasm-local/LW-BATCH1/.local-worker/STOP_REASON; then cat ~/hasm-local/LW-BATCH1/.local-worker/STOP_REASON; fi'
+    wsl.exe -d HASM-Worker -u <user> -- bash -lc 'fc-match "Segoe UI"; fc-match system-ui; ~/.cache/ms-playwright/chromium-1194/chrome-linux/chrome --version'
+Compare exact deployed hash against reviewed repository bytes, capture invocation and stop lines without API keys. For a test run use a disposable authorized workspace, not real V2 delivery; prove two productive turns auto-continue without owner message, owner messages and deferred /run retain priority, max-turn recovery and explicit stop, error/budget/no-progress safeguards, and valid/false completion markers. A blocked ledger must identify actual missing dependency, not simply contain NEEDS.md. Do not patch live console or weaken guards without review/owner install.
