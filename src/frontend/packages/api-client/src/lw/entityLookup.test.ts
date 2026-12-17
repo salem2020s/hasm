@@ -97,3 +97,13 @@ describe("createEntityLookup.labels", () => {
     expect(c.lookupEntityLabels).not.toHaveBeenCalled();
   });
 });
+
+describe("CLEARANCE-C3 R-6: the lookup scope is the company scope only (review L1)", () => {
+  it("refuses a scope with a /b: branch part, with the right shape otherwise", () => {
+    for (const scope of [`${SCOPE}/b:0a1b2c3d00004000800000000000abcd`, `${SCOPE}/b:`, `${SCOPE}/`, `${SCOPE}/x`, "c:", "b:0a1b2c3d00004000800000000000abcd", `${SCOPE}0`, SCOPE.toUpperCase()]) {
+      expect(() => createEntityLookup({ client: client(), scope, lang: "en" }), scope).toThrow(expect.objectContaining({ reason: "invalid_scope" }));
+    }
+    expect(() => createEntityLookup({ client: client(), scope: SCOPE, lang: "en" })).not.toThrow();
+  });
+});
+

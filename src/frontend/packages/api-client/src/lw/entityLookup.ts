@@ -57,7 +57,7 @@ export interface EntityLookup {
 
 export function createEntityLookup(opts: { client: EntityLookupClient; scope: string; lang: "en" | "ar" }): EntityLookup {
   const { client, scope, lang } = opts;
-  if (!/^c:[0-9a-f]{32}(\/b:[0-9a-f]{32})?$/.test(scope)) throw new EntityLookupUnavailableError("invalid_scope");
+  if (!/^c:[0-9a-f]{32}$/.test(scope)) throw new EntityLookupUnavailableError("invalid_scope");
   return {
     async search(kind, text) {
       if (!isEntityKind(kind)) throw new EntityLookupUnavailableError("unsupported_kind");

@@ -115,9 +115,9 @@ describe("runMatches (F2, F2c, F10)", () => {
   it("an empty batch is done with nothing posted", async () => {
     expect(await runMatches([], vi.fn())).toMatchObject({ kind: "done", posted: [], remaining: [] });
   });
-  it("refuses a malformed id by blocking nothing silently: the builder throws before any send", async () => {
+  it("a malformed id is reported as blocked (no throw), before any send", async () => {
     const send = vi.fn(async (_b: string, _s?: AbortSignal) => ({}));
-    await expect(runMatches([{ ...pair(1, "1"), statementLineId: "x" }], send)).rejects.toThrow();
+    await expect(runMatches([{ ...pair(1, "1"), statementLineId: "x" }], send)).resolves.toEqual({ kind: "blocked", invalid: [0] });
     expect(send).not.toHaveBeenCalled();
   });
 });
@@ -149,5 +149,17 @@ describe("mapMatchRefusal (section 12.5, every row)", () => {
   });
   it("keeps the code and uses the shipped error.<code> key", () => {
     expect(mapMatchRefusal(new ApiError(409, "direction_mismatch"))).toEqual({ status: 409, code: "direction_mismatch", placement: "staging_row", messageKey: "error.direction_mismatch" });
+  });
+});
+
+describe("runMatches: a malformed id blocks instead of throwing (review L2)", () => {
+  it("returns blocked with the pair index and sends nothing, for either id", async () => {
+    const send = vi.fn(async () => undefined);
+    const ok = { statementLineId: g(1), journalLineId: g(2), amountText: "5", statementText: "5", ledgerText: "5" } as unknown as StagedPair;
+    for (const bad of [{ statementLineId: "not-a-guid" }, { journalLineId: "../x" }, { statementLineId: "" }, { journalLineId: `${g(2)}"` }]) {
+      const r = await runMatches([ok, { ...ok, ...bad } as StagedPair], send);
+      expect(r).toEqual({ kind: "blocked", invalid: [1] });
+    }
+    expect(send).not.toHaveBeenCalled();
   });
 });

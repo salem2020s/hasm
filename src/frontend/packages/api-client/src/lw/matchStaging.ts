@@ -83,10 +83,12 @@ export function removePair(s: StagingState, index: number): StagingState {
   return { ...s, pairs: s.pairs.filter((_, i) => i !== index) };
 }
 
-/** Indexes of the pairs whose amount text would not pass the grammar guard (empty included). */
+const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** Indexes of the pairs the request builder would refuse: an amount text that does not pass the grammar guard (empty included) or a statement/journal line id that is not a GUID (review L2: `runMatches` returns `blocked`, never throws, nothing is sent). */
 export function invalidPairs(pairs: readonly StagedPair[]): number[] {
   const bad: number[] = [];
-  pairs.forEach((p, i) => { if (!isMatchAmountText(p.amountText)) bad.push(i); });
+  pairs.forEach((p, i) => { if (!isMatchAmountText(p.amountText) || !GUID.test(p.statementLineId) || !GUID.test(p.journalLineId)) bad.push(i); });
   return bad;
 }
 
@@ -141,7 +143,7 @@ export function mapMatchRefusal(error: ApiError): MatchRefusal {
 export type MatchSender = (rawBody: string, signal?: AbortSignal) => Promise<unknown>;
 
 export type MatchRunOutcome =
-  /** At least one staged amount fails the grammar: NOTHING was sent. */
+  /** At least one staged amount fails the grammar or one id is not a GUID: NOTHING was sent, `runMatches` never throws for it. */
   | { readonly kind: "blocked"; readonly invalid: readonly number[] }
   | {
       readonly kind: "done" | "stopped";
