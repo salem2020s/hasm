@@ -102,6 +102,25 @@ public sealed class WindowsInstallOsPortsWindowsTests
     }
 
     [WindowsOnlyFact]
+    public void Hash_checked_removal_on_real_ntfs_deletes_only_the_exact_content_and_never_through_a_junction()
+    {
+        var root = NewTemp();
+        try
+        {
+            var sut = new WindowsInstallFileSystem(new Win32Fs());
+            var f = Path.Combine(root, "a.dll"); File.WriteAllText(f, "ours");
+            string Sha(string t) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(t)));
+            Assert.False(sut.RemoveFileIfSha256(f, Sha("other"))); Assert.True(File.Exists(f));
+            Assert.True(sut.RemoveFileIfSha256(f, Sha("ours"))); Assert.False(File.Exists(f));
+            var t = Path.Combine(root, "t"); Directory.CreateDirectory(t); File.WriteAllText(Path.Combine(t, "keep.dll"), "ours"); var lk = Path.Combine(root, "lk"); Junction(lk, t);
+            Assert.False(sut.RemoveFileIfSha256(Path.Combine(lk, "keep.dll"), Sha("ours"))); Assert.True(File.Exists(Path.Combine(t, "keep.dll")));
+            Assert.False(sut.RemoveFileIfSha256(Path.Combine(root, "gone.dll"), Sha("ours")));
+            Assert.False(sut.RemoveFileIfSha256(t, Sha("ours"))); Assert.True(Directory.Exists(t));
+        }
+        finally { Cleanup(root); }
+    }
+
+    [WindowsOnlyFact]
     public void Acl_port_on_real_ntfs_applies_a_protected_dacl_for_the_current_user_and_reads_it_back()
     {
         var root = NewTemp();

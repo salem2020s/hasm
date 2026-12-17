@@ -114,7 +114,7 @@ public sealed class InstallTransaction(InstallPorts ports)
             var (files, dirs) = ValidateFiles();
             var gate = new Dictionary<LayoutArea, string>();
             var journal = p.Journal.Entries() ?? throw new StepFailure("journal_unreadable");
-            if (journal.Count > 0 && journal[^1].PayloadSha256 == InstallTransaction.IntentPayloadSha(r)) throw new StepFailure("interrupted_intent_pending");      // an earlier run of THIS request stopped after its intent and before its closing entry: Recover first
+            if (r.Operation == InstallOperation.FreshInstall && journal.Count > 0 && journal[^1].PayloadSha256 == InstallTransaction.IntentPayloadSha(r)) throw new StepFailure("interrupted_intent_pending");      // an earlier run of THIS request stopped after its intent and before its closing entry: Recover first
             foreach (var area in new[] { LayoutArea.DataRoot, LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data, LayoutArea.Logs })
             {
                 var verdict = ExistingFolderGate.Check(area, _l, p.Files, p.Acls, EvidenceFor(area, journal));
@@ -306,6 +306,25 @@ public sealed class InstallTransaction(InstallPorts ports)
             if (!AclPolicy.EvaluateAll(_l, acls, ancestors).Compliant) throw new StepFailure("post_check_acl_noncompliant");
         }
 
+        // A crash between the temporary file and the rename of an atomic overwrite leaves a `.hasm-new-<32 hex>` file in the program tree (Q-L30 review L6): the next upgrade or repair removes exactly such files, only plain files
+        // (never a link or a folder) directly in the program root or in a folder the package lists, each through the preservation decision and by handle in the port.
+        private static readonly System.Text.RegularExpressions.Regex StaleTemp = new(@"^\.hasm-new-[0-9a-f]{32}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        private void RemoveStaleTemporaryFiles(Plan plan)
+        {
+            foreach (var dir in new[] { _l.ProgramRoot }.Concat(plan.Dirs).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (p.Files.Probe(dir) is not { Exists: true, IsDirectory: true, IsReparsePoint: false }) continue;
+                var entries = p.Files.ListEntries(dir) ?? throw new StepFailure("facts_unknown");
+                foreach (var e in entries.Where(e => !e.IsDirectory && !e.IsReparsePoint && StaleTemp.IsMatch(e.Name)))
+                {
+                    var path = dir + "\\" + e.Name;
+                    Allow(r.Operation, PathAction.Remove, path, Facts(path, false, false, false));
+                    if (!p.Files.RemoveFile(path)) throw new StepFailure("stale_temp_remove_failed");
+                }
+            }
+        }
+
         // ---------- upgrade and repair: program files only ----------
         private InstallResult Replace(Plan plan)
         {
@@ -317,6 +336,8 @@ public sealed class InstallTransaction(InstallPorts ports)
                 _stoppedByThisRun = true;                    // set before the call: a stop that failed half way is still undone by a Start in the rollback
                 if (!p.Services.Stop(_l.ServiceName)) throw new StepFailure("service_stop_failed");
             }
+            _step = "stale_temp_files";
+            RemoveStaleTemporaryFiles(plan);
             _step = "program_files";
             foreach (var d in plan.Dirs) if (p.Files.Probe(d) is { Exists: false }) MakeDirectory(d);
             foreach (var f in plan.Files)
@@ -362,9 +383,10 @@ public sealed class InstallTransaction(InstallPorts ports)
                     var facts = p.Files.Probe(f.Path) ?? throw new StepFailure("facts_unknown");
                     if (!facts.Exists) continue;
                     if (facts.IsDirectory || facts.IsReparsePoint) { _problems.Add("left_in_place:" + f.Rel); continue; }
-                    var current = p.Files.ReadAllBytes(f.Path, MaxProgramFileBytes);
-                    if (current is null || Sha(current) != Sha(f.Content)) { _problems.Add("left_in_place_modified:" + f.Rel); continue; }
-                    RemoveRecovered(f.Path, false);
+                    // hash check and removal on ONE handle in the port (review L2: no swap window between "is it ours" and "delete it")
+                    var d = PreservationRules.Decide(_l, InstallOperation.FailedInstallRollback, PathAction.Remove, f.Path, Facts(f.Path, false, true, false));
+                    if (!d.Allowed) { _problems.Add("remove_refused:" + d.Code); continue; }
+                    if (!p.Files.RemoveFileIfSha256(f.Path, Sha(f.Content))) _problems.Add("left_in_place_modified:" + f.Rel);
                 }
                 foreach (var d in dirs.OrderByDescending(d => d.Length)) { if (p.Files.Probe(d) is { Exists: true }) RemoveRecovered(d, true); }
                 if (p.Files.Probe(_l.ProgramRoot) is { Exists: true, IsDirectory: true, IsReparsePoint: false }) RemoveRecovered(_l.ProgramRoot, true);
@@ -375,14 +397,23 @@ public sealed class InstallTransaction(InstallPorts ports)
                     if (cur is null || cur != Spec()) _problems.Add("service_left_in_place_different_registration");
                     else
                     {
-                        if (p.Services.IsRunning(_l.ServiceName) == true && !p.Services.Stop(_l.ServiceName)) _problems.Add("service_stop_failed");
+                        // a running OR unknown state is stopped first (bounded by the port); the service is unregistered only after a stop that worked (review L4)
+                        var running = p.Services.IsRunning(_l.ServiceName);
+                        if (running != false && !p.Services.Stop(_l.ServiceName)) _problems.Add("service_stop_failed");
                         else if (!p.Services.Unregister(_l.ServiceName)) _problems.Add("service_unregister_failed");
                     }
                 }
-                foreach (var area in AreaDirs) if (p.Files.Probe(_l.PathOf(area)) is { Exists: true }) _problems.Add("area_left_in_place:" + area.ToString().ToLowerInvariant());
+                var leftover = new List<string>();
+                foreach (var area in AreaDirs)
+                {
+                    var probe = p.Files.Probe(_l.PathOf(area));
+                    if (probe is { Exists: true }) { _problems.Add("area_left_in_place:" + area.ToString().ToLowerInvariant()); if (probe.IsEmptyDirectory != true) leftover.Add(area.ToString().ToLowerInvariant()); }
+                }
                 var closing = InstallJournalChain.Next(entries[^1], Sha($"kind=recovered;op={r.Operation};set={r.SetId:D}"));
                 if (!p.Journal.Append(closing)) _problems.Add("journal_append_failed");
                 var hard = _problems.Any(x => !x.StartsWith("area_left_in_place:", StringComparison.Ordinal));
+                // review L5: an area folder that is not empty (the settings file or licence folder this run wrote) stays and blocks the next fresh install (existing gate): never reported as a full success. EMPTY area folders are adopted by the gate (existing_empty_reuse).
+                if (!hard && leftover.Count > 0) { _problems.Add("manual_cleanup_needed:" + string.Join(",", leftover)); return new InstallResult(false, "recovered_manual_cleanup_needed", _step, true, _problems, closing); }
                 return new InstallResult(!hard, hard ? "recovered_with_problems" : "recovered", _step, true, _problems, closing);
             }
             catch (StepFailure f) { return new InstallResult(false, f.Code, _step, false, _problems, null); }

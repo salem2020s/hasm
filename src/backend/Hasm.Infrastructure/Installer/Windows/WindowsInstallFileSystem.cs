@@ -102,6 +102,25 @@ public sealed class WindowsInstallFileSystem(IWinFs fs) : IInstallFileSystem
         }
     }
 
+    /// <summary>Q-L30 review L2: hash and delete through ONE handle (open no-follow, plain file at its own location, read within the cap, compare, mark delete on the same handle).</summary>
+    public bool RemoveFileIfSha256(string path, string sha256Hex)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null || sha256Hex is null || sha256Hex.Length != 64 || !AncestorsPlain(n)) return false;
+        var (st, h) = _fs.Open(n, WinAccess.Read | WinAccess.Delete, WinOpenMode.OpenExistingNoFollow);
+        if (h is null) return false;
+        using (h)
+        {
+            if (h.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return false;
+            if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, n)) return false;
+            var bytes = h.ReadAll(MaxReadBytes);
+            if (bytes is null || !string.Equals(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), sha256Hex, StringComparison.Ordinal)) return false;
+            return h.MarkDelete() == WinStatus.Ok;
+        }
+    }
+
+    private const int MaxReadBytes = 64 * 1024 * 1024;
+
     public bool RemoveFile(string path) => Remove(path, WinDelete.Kind.File);
 
     public bool RemoveEmptyDirectory(string path) => Remove(path, WinDelete.Kind.EmptyDirectory);

@@ -230,6 +230,39 @@ public sealed class WindowsInstallFileSystemTests
         Assert.Empty(fs.Deleted);                                                                  // nothing was even created and removed again: the refusal came before any temporary file
     }
 
+    private static string Sha(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+
+    [Fact]
+    public void Hash_checked_removal_deletes_only_a_plain_file_with_exactly_that_content_through_one_handle()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\f", "ours"); fs.File(Root + @"\g", "theirs");
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\g", Sha("ours"))); Assert.True(fs.Has(Root + @"\g"));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\f", Sha("ours").ToUpperInvariant())); Assert.True(fs.Has(Root + @"\f"));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\f", "short"));
+        var opensBefore = fs.TotalOpens;
+        Assert.True(sut.RemoveFileIfSha256(Root + @"\f", Sha("ours"))); Assert.False(fs.Has(Root + @"\f"));
+        Assert.Equal(1, fs.TotalOpens - opensBefore - AncestorOpens(Root + @"\f"));                // hash and delete on ONE open of the file itself
+        Assert.Equal(0, fs.OpenHandles);
+    }
+
+    private static int AncestorOpens(string path) => path.Count(c => c == '\\') - 1;              // one probe open per ancestor below the drive root
+
+    [Fact]
+    public void Hash_checked_removal_refuses_a_link_a_folder_a_missing_file_a_path_below_a_link_and_a_failing_delete()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\t", "same"); fs.Link(Root + @"\fl", Root + @"\t", dirLink: false); fs.Dir(Root + @"\d");
+        fs.Dir(Root + @"\td"); fs.File(Root + @"\td\x", "same"); fs.Link(Root + @"\lk", Root + @"\td");
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\fl", Sha("same")));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\d", Sha("same")));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\none", Sha("same")));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\lk\x", Sha("same")));
+        fs.FailMarkDelete = true; Assert.False(sut.RemoveFileIfSha256(Root + @"\t", Sha("same"))); fs.FailMarkDelete = false;
+        Assert.True(fs.Has(Root + @"\t")); Assert.True(fs.Has(Root + @"\td\x"));
+        fs.NullFinalPath = true; Assert.False(sut.RemoveFileIfSha256(Root + @"\t", Sha("same")));
+    }
+
     // ---- Remove ----
     [Fact]
     public void Remove_deletes_a_plain_file_and_an_empty_directory_and_reports_false_for_anything_else()

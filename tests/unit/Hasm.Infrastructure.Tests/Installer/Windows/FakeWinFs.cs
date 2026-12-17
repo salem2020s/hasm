@@ -91,6 +91,7 @@ internal sealed class FakeWinFs : IWinFs
 
     private sealed class H(FakeWinFs fs, string key, bool exclusive = false) : IWinFileHandle
     {
+        public string Key => key;
         private bool _disposed;
         private Node N => fs.Nodes[key];
         public WinHandleFacts? Facts() => !fs.Nodes.TryGetValue(key, out var n) ? null : n.Kind switch { NodeKind.File => new(false, false), NodeKind.Dir => new(true, false), _ => new(n.IsDirLink, true) };
