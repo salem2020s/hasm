@@ -19,6 +19,8 @@ public interface IInstallFileSystem : IExistingAreaProbe
     bool WriteFileExclusive(string path, byte[] content);
     /// <summary>Replaces the content of an existing plain file (program tree only; the transaction decides first).</summary>
     bool OverwriteFile(string path, byte[] content);
+    /// <summary>Removes the plain file at <paramref name="path"/> only when its content hash equals <paramref name="sha256Hex"/> (lower-case hex), deciding and deleting through the SAME open handle (no window between the check and the delete). False when anything differs, is a link or a folder, or cannot be established.</summary>
+    bool RemoveFileIfSha256(string path, string sha256Hex);
     bool RemoveFile(string path);
     bool RemoveEmptyDirectory(string path);
     /// <summary>All bytes of a plain file up to <paramref name="maxBytes"/>, or null when unreadable or larger.</summary>

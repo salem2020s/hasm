@@ -28,6 +28,8 @@ public sealed class FakeFs(FaultPlan fault) : IInstallFileSystem
     public sealed class Node { public string Name = ""; public bool IsDir; public byte[] Bytes = []; public bool Reparse; }
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public bool UnknownFacts { get; set; }
+    /// <summary>Test-only: the port does NOT repeat the link/ancestor safety checks, so a test can pin the transaction's own checks (the real port refuses these too: defense in depth).</summary>
+    public bool PortSkipsSafetyChecks { get; set; }
     public List<string> Removed { get; } = [];
 
     private static string Parent(string p) => p[..p.LastIndexOf('\\')];
@@ -57,6 +59,13 @@ public sealed class FakeFs(FaultPlan fault) : IInstallFileSystem
     public bool OverwriteFile(string path, byte[] content) { if (!fault.Tick("overwrite " + path)) return false; if (!Nodes.TryGetValue(path, out var n) || n.IsDir) return false; n.Bytes = content; return true; }
     public bool RemoveFile(string path) { if (!fault.Tick("rmfile " + path)) return false; if (!Nodes.TryGetValue(path, out var n) || n.IsDir) return false; Nodes.Remove(path); Removed.Add(path); return true; }
     public bool RemoveEmptyDirectory(string path) { if (!fault.Tick("rmdir " + path)) return false; if (!Nodes.TryGetValue(path, out var n) || !n.IsDir || Children(path).Any()) return false; Nodes.Remove(path); Removed.Add(path); return true; }
+    public bool RemoveFileIfSha256(string path, string sha256Hex)
+    {
+        if (!fault.Tick("rmfile " + path)) return false;
+        if (!Nodes.TryGetValue(path, out var n) || n.IsDir || (!PortSkipsSafetyChecks && (n.Reparse || AncestorReparsePoint(path) != false))) return false;
+        if (Convert.ToHexStringLower(SHA256.HashData(n.Bytes)) != sha256Hex) return false;
+        Nodes.Remove(path); Removed.Add(path); return true;
+    }
     public byte[]? ReadAllBytes(string path, int maxBytes) => Nodes.TryGetValue(path, out var n) && !n.IsDir && n.Bytes.Length <= maxBytes ? n.Bytes : null;
 
     // IExistingAreaProbe
@@ -86,12 +95,15 @@ public sealed class FakeServices(FaultPlan fault) : IServiceController
     public List<ServiceSpec> Specs { get; } = [];
     public bool Unknown { get; set; }
     public bool? Exists(string name) => Unknown ? null : Registered.Contains(name);
-    public bool? IsRunning(string name) => Unknown ? null : Running.Contains(name);
+    public bool FailStop { get; set; }
+    public bool UnknownRunning { get; set; }
+    public List<string> StopCalls { get; } = [];
+    public bool? IsRunning(string name) => Unknown || UnknownRunning ? null : Running.Contains(name);
     public ServiceSpec? Current(string name) => Unknown ? null : Current_.GetValueOrDefault(name);
     public bool Register(ServiceSpec spec) { if (!fault.Tick("svc-register")) return false; if (!Registered.Add(spec.Name)) return false; Specs.Add(spec); Current_[spec.Name] = spec; return true; }
     public bool Configure(ServiceSpec spec) { if (!fault.Tick("svc-configure")) return false; if (!Registered.Contains(spec.Name)) return false; Specs.Add(spec); Current_[spec.Name] = spec; return true; }
     public bool Start(string name) { if (!fault.Tick("svc-start")) return false; if (!Registered.Contains(name)) return false; Running.Add(name); return true; }
-    public bool Stop(string name) { if (!fault.Tick("svc-stop")) return false; Running.Remove(name); return true; }
+    public bool Stop(string name) { StopCalls.Add(name); if (FailStop || !fault.Tick("svc-stop")) return false; Running.Remove(name); return true; }
     public bool Unregister(string name) { if (!fault.Tick("svc-unregister")) return false; Running.Remove(name); Current_.Remove(name); return Registered.Remove(name); }
     public string Snapshot() => string.Join(",", Registered.OrderBy(x => x)) + "|run:" + string.Join(",", Running.OrderBy(x => x)) + "|cfg:" + string.Join(",", Current_.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value.BinaryPath + ";" + kv.Value.Account + ";" + kv.Value.LogDirectory));
 }
