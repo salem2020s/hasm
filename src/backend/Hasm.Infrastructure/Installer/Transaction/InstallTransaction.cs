@@ -23,6 +23,30 @@ public sealed class InstallTransaction(InstallPorts ports)
         return new Steps(ports, request).Go();
     }
 
+    internal static string Sha(byte[] b) => Convert.ToHexStringLower(SHA256.HashData(b));
+
+    /// <summary>The hash of the intent record of a request: what the journal holds BEFORE the first mutation (the chain stores payload hashes only, so a recovery proves the pending intent by recomputing it from the same request).</summary>
+    internal static string IntentPayloadSha(InstallRequest r) => Sha(Encoding.UTF8.GetBytes(Manifest("intent", r)));
+
+    internal static string Manifest(string kind, InstallRequest r)
+        {
+        var manifest = new StringBuilder().Append("kind=").Append(kind).Append(";op=").Append(r.Operation).Append(";version=").Append(r.ProgramVersion).Append(";set=").Append(r.SetId.ToString("D")).Append(";files=");
+        foreach (var f in r.ProgramFiles.OrderBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)) manifest.Append(f.RelativePath.ToLowerInvariant()).Append(':').Append(Sha(f.Content)).Append(',');
+        return manifest.ToString();
+    }
+
+    /// <summary>
+    /// Q-L30 (review M1 of Q-C5, write-ahead): recovers a FRESH install that stopped after its intent entry and before its closing entry (a crash or power loss; a clean failure closes itself with a rollback entry). The pending intent
+    /// is proven by recomputing it from the SAME request (the chain stores payload hashes). Only what the request proves is removed: program files whose content hash equals the request's file, the listed empty program folders,
+    /// the program root when empty, and the service when its registration equals this layout's. The preserved areas are NEVER touched (they stay in place and are named). Then a closing entry is appended. Upgrade and repair
+    /// are not recovered here: they are rolled forward by repeating the operation (previous content is not stored, so a rollback is impossible after a crash; see the Q-L30 status note).
+    /// </summary>
+    public InstallResult Recover(InstallRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new Steps(ports, request).Recover();
+    }
+
     private sealed class StepFailure(string code) : Exception(code) { public string Code { get; } = code; }
 
     private sealed class Steps(InstallPorts p, InstallRequest r)
@@ -37,6 +61,7 @@ public sealed class InstallTransaction(InstallPorts ports)
         private ServiceSpec? _previousSpec;        // the registration before Configure: restored on rollback (review M2)
         private string _step = "validate";
         private InstallJournalEntry? _head;
+        private bool _intentAppended;               // write-ahead (Q-L30, review M1 of Q-C5): from here on every outcome appends a closing journal entry
 
         private static readonly LayoutArea[] MarkerAreas = [LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data];
         private static readonly LayoutArea[] AreaDirs = [LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data, LayoutArea.Logs];
@@ -47,6 +72,7 @@ public sealed class InstallTransaction(InstallPorts ports)
             {
                 var plan = Preflight();
                 if (plan.AlreadyInstalled) return Done("already_installed");
+                AppendIntent();
                 return r.Operation == InstallOperation.FreshInstall ? Fresh(plan) : Replace(plan);
             }
             catch (StepFailure f) { return Rollback(f.Code); }
@@ -57,7 +83,7 @@ public sealed class InstallTransaction(InstallPorts ports)
 
         private sealed record Plan(Dictionary<LayoutArea, string> Gate, bool DataRootExists, bool AlreadyInstalled, IReadOnlyList<(string Rel, string Path, byte[] Content)> Files, IReadOnlyList<string> Dirs);
 
-        private static string Sha(byte[] b) => Convert.ToHexStringLower(SHA256.HashData(b));
+        private static string Sha(byte[] b) => InstallTransaction.Sha(b);
         private static string Sha(string s) => Sha(Encoding.UTF8.GetBytes(s));
 
         // ---------- preflight (read-only) ----------
@@ -78,6 +104,7 @@ public sealed class InstallTransaction(InstallPorts ports)
             var (files, dirs) = ValidateFiles();
             var gate = new Dictionary<LayoutArea, string>();
             var journal = p.Journal.Entries() ?? throw new StepFailure("journal_unreadable");
+            if (journal.Count > 0 && journal[^1].PayloadSha256 == InstallTransaction.IntentPayloadSha(r)) throw new StepFailure("interrupted_intent_pending");      // an earlier run of THIS request stopped after its intent and before its closing entry: Recover first
             foreach (var area in new[] { LayoutArea.DataRoot, LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data, LayoutArea.Logs })
             {
                 var verdict = ExistingFolderGate.Check(area, _l, p.Files, p.Acls, EvidenceFor(area, journal));
@@ -176,12 +203,19 @@ public sealed class InstallTransaction(InstallPorts ports)
             if (!AclPolicy.Evaluate(area, read, _l).Compliant) throw new StepFailure("acl_readback_mismatch");
         }
 
+        private void AppendIntent()
+        {
+            _step = "intent";
+            var entries = p.Journal.Entries() ?? throw new StepFailure("journal_unreadable");
+            var entry = InstallJournalChain.Next(entries.Count == 0 ? null : entries[^1], InstallTransaction.IntentPayloadSha(r));
+            if (!p.Journal.Append(entry)) throw new StepFailure("journal_append_failed");
+            _intentAppended = true;
+        }
+
         private InstallJournalEntry AppendJournal(string kind)
         {
             var entries = p.Journal.Entries() ?? throw new StepFailure("journal_unreadable");
-            var manifest = new StringBuilder().Append("kind=").Append(kind).Append(";op=").Append(r.Operation).Append(";version=").Append(r.ProgramVersion).Append(";set=").Append(r.SetId.ToString("D")).Append(";files=");
-            foreach (var f in r.ProgramFiles.OrderBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)) manifest.Append(f.RelativePath.ToLowerInvariant()).Append(':').Append(Sha(f.Content)).Append(',');
-            var entry = InstallJournalChain.Next(entries.Count == 0 ? null : entries[^1], Sha(manifest.ToString()));
+            var entry = InstallJournalChain.Next(entries.Count == 0 ? null : entries[^1], Sha(InstallTransaction.Manifest(kind, r)));
             if (!p.Journal.Append(entry)) throw new StepFailure("journal_append_failed");
             return entry;
         }
@@ -301,11 +335,66 @@ public sealed class InstallTransaction(InstallPorts ports)
             return Done(r.Operation == InstallOperation.Upgrade ? "upgraded" : "repaired");
         }
 
+        // ---------- recovery of a fresh install that stopped after its intent (Q-L30) ----------
+        public InstallResult Recover()
+        {
+            try
+            {
+                _step = "recover";
+                if (r.Operation != InstallOperation.FreshInstall) throw new StepFailure("recover_not_supported_repeat_the_operation");
+                if (r.SetId == Guid.Empty) throw new StepFailure("set_id_invalid");
+                var entries = p.Journal.Entries() ?? throw new StepFailure("journal_unreadable");
+                if (entries.Count == 0 || entries[^1].PayloadSha256 != InstallTransaction.IntentPayloadSha(r)) throw new StepFailure("no_pending_intent");
+                var (files, dirs) = ValidateFiles();
+                for (var i = files.Count - 1; i >= 0; i--)
+                {
+                    var f = files[i];
+                    var facts = p.Files.Probe(f.Path) ?? throw new StepFailure("facts_unknown");
+                    if (!facts.Exists) continue;
+                    if (facts.IsDirectory || facts.IsReparsePoint) { _problems.Add("left_in_place:" + f.Rel); continue; }
+                    var current = p.Files.ReadAllBytes(f.Path, MaxProgramFileBytes);
+                    if (current is null || Sha(current) != Sha(f.Content)) { _problems.Add("left_in_place_modified:" + f.Rel); continue; }
+                    RemoveRecovered(f.Path, false);
+                }
+                foreach (var d in dirs.OrderByDescending(d => d.Length)) { if (p.Files.Probe(d) is { Exists: true }) RemoveRecovered(d, true); }
+                if (p.Files.Probe(_l.ProgramRoot) is { Exists: true, IsDirectory: true, IsReparsePoint: false }) RemoveRecovered(_l.ProgramRoot, true);
+                var registered = p.Services.Exists(_l.ServiceName) ?? throw new StepFailure("service_state_unknown");
+                if (registered)
+                {
+                    var cur = p.Services.Current(_l.ServiceName);
+                    if (cur is null || cur != Spec()) _problems.Add("service_left_in_place_different_registration");
+                    else
+                    {
+                        if (p.Services.IsRunning(_l.ServiceName) == true && !p.Services.Stop(_l.ServiceName)) _problems.Add("service_stop_failed");
+                        else if (!p.Services.Unregister(_l.ServiceName)) _problems.Add("service_unregister_failed");
+                    }
+                }
+                foreach (var area in AreaDirs) if (p.Files.Probe(_l.PathOf(area)) is { Exists: true }) _problems.Add("area_left_in_place:" + area.ToString().ToLowerInvariant());
+                var closing = InstallJournalChain.Next(entries[^1], Sha($"kind=recovered;op={r.Operation};set={r.SetId:D}"));
+                if (!p.Journal.Append(closing)) _problems.Add("journal_append_failed");
+                var hard = _problems.Any(x => !x.StartsWith("area_left_in_place:", StringComparison.Ordinal));
+                return new InstallResult(!hard, hard ? "recovered_with_problems" : "recovered", _step, true, _problems, closing);
+            }
+            catch (StepFailure f) { return new InstallResult(false, f.Code, _step, false, _problems, null); }
+            catch (Exception) { return new InstallResult(false, "port_exception", _step, false, _problems, null); }
+        }
+
+        private void RemoveRecovered(string path, bool isDir)
+        {
+            try
+            {
+                var d = PreservationRules.Decide(_l, InstallOperation.FailedInstallRollback, PathAction.Remove, path, Facts(path, isDir, true, false));
+                if (!d.Allowed) { _problems.Add("remove_refused:" + d.Code); return; }
+                if (!(isDir ? p.Files.RemoveEmptyDirectory(path) : p.Files.RemoveFile(path))) _problems.Add("remove_failed:" + (isDir ? "directory" : "file"));
+            }
+            catch (Exception) { _problems.Add("remove_failed:port_exception"); }
+        }
+
         // ---------- rollback ----------
         private InstallResult Rollback(string code)
         {
             var failedStep = _step;
-            var acted = _created.Count > 0 || _overwritten.Count > 0 || _serviceRegistered || _configureAttempted || _stoppedByThisRun;
+            var acted = _intentAppended || _created.Count > 0 || _overwritten.Count > 0 || _serviceRegistered || _configureAttempted || _stoppedByThisRun;
             for (var i = _overwritten.Count - 1; i >= 0; i--)
             {
                 var (path, previous) = _overwritten[i];

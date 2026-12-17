@@ -25,6 +25,12 @@ public sealed class WindowsInstallOsPortsWindowsTests
         using var p = Process.Start(psi)!; p.WaitForExit(); Assert.Equal(0, p.ExitCode);
     }
 
+    private static void HardLink(string link, string existing)
+    {
+        var psi = new ProcessStartInfo("cmd.exe", $"/c mklink /H \"{link}\" \"{existing}\"") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        using var p = Process.Start(psi)!; p.WaitForExit(); Assert.Equal(0, p.ExitCode);
+    }
+
     /// <summary>Removes the junction itself first (rmdir removes the link, never its target), then the temporary tree; cleanup problems never mask an assertion.</summary>
     private static void Cleanup(string root)
     {
@@ -82,6 +88,10 @@ public sealed class WindowsInstallOsPortsWindowsTests
                 Assert.False(sut.OverwriteFile(f, [9])); Assert.Equal(big.Length, blocker.Length);
             }
             Assert.Equal(big, File.ReadAllBytes(f)); Assert.Equal([f], Directory.GetFileSystemEntries(root));
+            // hard links: the replace breaks the name away from the other link (which keeps the old content), so a hard link is never written through
+            var hl = Path.Combine(root, "hardlink.dll"); HardLink(hl, f);
+            Assert.True(sut.OverwriteFile(f, [5, 5])); Assert.Equal(new byte[] { 5, 5 }, File.ReadAllBytes(f)); Assert.Equal(big, File.ReadAllBytes(hl));
+            Assert.True(sut.RemoveFile(hl)); File.WriteAllBytes(f, big);
             var d = Path.Combine(root, "dir"); Directory.CreateDirectory(d);
             Assert.False(sut.OverwriteFile(d, [1])); Assert.True(Directory.Exists(d)); Assert.Equal(2, Directory.GetFileSystemEntries(root).Length);
             Assert.False(sut.OverwriteFile(Path.Combine(root, "absent"), [1])); Assert.Equal(2, Directory.GetFileSystemEntries(root).Length);

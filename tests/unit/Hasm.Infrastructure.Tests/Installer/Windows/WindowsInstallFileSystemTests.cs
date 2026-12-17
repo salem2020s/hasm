@@ -219,6 +219,16 @@ public sealed class WindowsInstallFileSystemTests
         Assert.Equal("old", fs.Text(Root + @"\p")); Assert.Equal("squatter", fs.Text(fs.Nodes.Keys.Single(k => k.Contains(".hasm-new-"))));    // someone else's file is neither used nor deleted
     }
 
+    [Fact]
+    public void The_ancestor_check_alone_refuses_an_overwrite_below_a_link_even_when_the_leaf_reports_the_requested_location()
+    {
+        var (sut, fs) = Make();
+        fs.Dir(Root + @"\t"); fs.File(Root + @"\t\x", "keep"); fs.Link(Root + @"\lk", Root + @"\t");
+        fs.FinalPathOverride[Root + @"\t\x"] = Root + @"\lk\x";                                    // every per-handle location check would pass: only the top-down ancestor check can refuse
+        Assert.False(sut.OverwriteFile(Root + @"\lk\x", [1]));
+        Assert.Equal("keep", fs.Text(Root + @"\t\x")); Assert.Empty(fs.Renames);
+    }
+
     // ---- Remove ----
     [Fact]
     public void Remove_deletes_a_plain_file_and_an_empty_directory_and_reports_false_for_anything_else()

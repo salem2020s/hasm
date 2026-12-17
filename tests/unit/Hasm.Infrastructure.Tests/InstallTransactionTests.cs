@@ -31,7 +31,8 @@ public sealed class InstallTransactionTests
         var firstWrite = log.FindIndex(x => x.StartsWith("write "));
         var lastAcl = log.FindLastIndex(x => x.StartsWith("acl "));
         Assert.True(lastAcl < firstWrite, "every ACL is applied (and read back) before the first file is written");
-        var journalAt = log.IndexOf("journal");
+        Assert.Equal("journal", log[0]);                                                  // the write-ahead intent precedes every mutation (Q-L30)
+        var journalAt = log.LastIndexOf("journal");                                        // the install entry
         var markers = log.Select((x, i) => (x, i)).Where(t => t.x.EndsWith(PreservedSetMarker.FileName)).Select(t => t.i).ToList();
         Assert.Equal(3, markers.Count);
         Assert.All(markers, i => Assert.True(i > journalAt, "markers come after the journal entry"));
@@ -44,13 +45,14 @@ public sealed class InstallTransactionTests
     {
         var w = new InstallWorld();
         Assert.True(Run(w).Success);
-        Assert.Single(w.Journal.List);
+        Assert.Equal(2, w.Journal.List.Count);                                                                          // the write-ahead intent, then the install entry (Q-L30)
+        Assert.Equal(InstallTransaction.IntentPayloadSha(w.Request()), w.Journal.List[0].PayloadSha256);
         Assert.True(InstallWorld.ChainValid(w.Journal.List));
         foreach (var area in new[] { LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data })
         {
             var parsed = PreservedSetMarker.Parse(w.Fs.Nodes[w.Layout.PathOf(area) + "\\" + PreservedSetMarker.FileName].Bytes);
             Assert.True(parsed.Ok, parsed.Code);
-            Assert.True(InstallJournalChain.Verify(parsed.Marker!, new InstallJournalEvidence(parsed.Marker!.SetId, w.Journal.List)));
+            Assert.True(InstallJournalChain.Verify(parsed.Marker!, new InstallJournalEvidence(parsed.Marker!.SetId, w.Journal.List.Where(e => e.Sequence >= parsed.Marker!.JournalSequence).ToList())));   // evidence starts at the marker (the intent entry before it is not part of it)
         }
     }
 
@@ -240,7 +242,7 @@ public sealed class InstallTransactionTests
         Assert.Equal(preserved, w.PreservedBytes());
         var during = w.Fault.Log.Skip(mark).ToList();
         Assert.DoesNotContain(during, x => new[] { w.Layout.ConfigDir, w.Layout.SecretsDir, w.Layout.DataDir, w.Layout.LogsDir }.Any(a => x.Contains(a, StringComparison.OrdinalIgnoreCase)));
-        Assert.Equal(2, w.Journal.List.Count); Assert.True(InstallWorld.ChainValid(w.Journal.List));
+        Assert.Equal(4, w.Journal.List.Count); Assert.True(InstallWorld.ChainValid(w.Journal.List));            // intent + install, intent + upgrade
     }
 
     [Fact]
