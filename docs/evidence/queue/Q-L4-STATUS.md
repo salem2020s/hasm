@@ -44,3 +44,6 @@ Status: ACTIVE. Trigger: Q-C9 INTEGRATED @ a20b32979, src-tauri reservation rele
 | F2 effective at runtime / generated permission identifiers | needs a crate build | NOT VERIFIED (no cargo registry; Q-L4-2) |
 
 Status: BLOCKED (2026-12-17T00:55:17Z): cargo test, `tauri build --debug --no-bundle` and the launch smoke still need owner act Q-L4-2 (`cargo fetch` in src\desktop\src-tauri and `npm ci` in src\desktop on Windows). Everything runnable is done.
+
+## Owner-authorized Windows dependency setup and full validation (claim 2026-12-17T01:54:14Z)
+Status: ACTIVE. Owner authorization 2026-12-17: `cargo fetch --locked`, `npm.cmd ci` in a dedicated Windows checkout, then cargo test, debug build without bundling, isolated launch smoke. Candidate: integration head 3d65f6bfafc2 (Q-L5 not integrated; its delivered head is compiled separately as read-only extra evidence). Evidence only, no source edits. Note: this claim was pushed after the run had started (no implementation edit was made at any time).
