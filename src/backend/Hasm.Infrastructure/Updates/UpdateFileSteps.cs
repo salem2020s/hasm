@@ -105,7 +105,7 @@ public static class UpdateFileSteps
         (c, intent, _) =>
         {
             // delete the version folder only when it did NOT exist before this step (intent "existed=0;version=V", read from the journal so a resumed process needs no memory): a pre-existing folder is never ours to remove
-            var m = System.Text.RegularExpressions.Regex.Match(intent, @"^existed=0;version=(\d{1,9}\.\d{1,9}\.\d{1,9})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            var m = System.Text.RegularExpressions.Regex.Match(intent, @"^existed=0;version=(\d{1,9}\.\d{1,9}\.\d{1,9})(;build=[0-9a-f]{64})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
             if (m.Success)
             {
                 var target = TargetOf(c, m.Groups[1].Value);
@@ -120,7 +120,7 @@ public static class UpdateFileSteps
     private static string ExistsText(UpdateRunContext c)
     {
         var v = (c.Staging ?? throw new UpdateApplyException("staging_missing")).Manifest.Version;
-        return $"existed={(Directory.Exists(TargetOf(c, v)) ? "1" : "0")};version={v}";
+        return $"existed={(Directory.Exists(TargetOf(c, v)) ? "1" : "0")};version={v};{UpdateCommitWiring.BuildKey}={UpdateCommitWiring.BuildDigest(c.Staging!.Manifest.BuildId)}";      // R1 N2: the intent also binds the manifest's build id (as a digest, so no manifest text reaches the journal)
     }
 
     /// <summary>The atomic switch of the active-version pointer. Intent records the previous value; compensation restores it (or clears the pointer when there was none).</summary>
