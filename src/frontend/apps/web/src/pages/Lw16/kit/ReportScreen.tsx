@@ -142,7 +142,7 @@ function FilterField<Resp, Row>({ spec, def, value, error, onChange }: { spec: R
     {(aria) => {
       if (def.kind === "select") return <select {...aria} value={value} onChange={(e) => onChange(e.target.value)}>{!def.required && <option value="">{t("lwb1.all")}</option>}{def.options?.map((o) => <option key={o} value={o}>{t(`${def.optionKeyPrefix ?? `lwb1.opt.${def.key}.`}${o}`)}</option>)}</select>;
       if (def.kind === "checkbox") return <input {...aria} type="checkbox" checked={value === "true"} onChange={(e) => onChange(e.target.checked ? "true" : "")} />;
-      if (def.kind === "date") return <DateInput {...aria} value={value} onChange={onChange} placeholder={t("lwb1.date.placeholder")} />;
+      if (def.kind === "date") return <DateInput {...aria} value={value} onChange={onChange} />   /* the placeholder is the locale-neutral pattern "yyyy-mm-dd" of DateInput (identical in both languages, so it is not a catalogue text; languageQa forbids an untranslated duplicate) */;
       return <input {...aria} type="text" dir="ltr" maxLength={def.maxLength} inputMode={def.kind === "number" ? "numeric" : undefined} value={value} onChange={(e) => onChange(e.target.value)} />;
     }}
   </Field>;
