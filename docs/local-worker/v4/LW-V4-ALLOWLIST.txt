@@ -1,0 +1,8 @@
+src/frontend/packages/api-client/src/lw/*
+src/frontend/apps/web/src/pages/Lw16/aggregation/*
+src/frontend/apps/web/src/messages.lwb1.aggregation.ts
+src/frontend/apps/web/src/messages.lwb1.bankimport.ts
+src/frontend/apps/web/src/pages/Lw26/bank-workbench/StatementImportPage.tsx
+src/frontend/apps/web/src/pages/Lw26/bank-workbench/statementImport.test.tsx
+src/frontend/e2e-fullstack/specs/e2e-lwv3-*.spec.ts
+docs/evidence/lw-v4/*
