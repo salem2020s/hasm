@@ -22,7 +22,10 @@ export const OPS_ROUTE_PREFIXES = [
 const allowed = (path: string): boolean => {
   if (/[\s\\#]/.test(path)) return false;
   const bare = path.split("?")[0]!;
-  if (bare.split("/").some((seg) => seg === "." || seg === ".." || /^%2e(%2e)?$/i.test(seg))) return false;
+  // Encoded separators are never legitimate in these routes; a segment that DECODES to "." or ".." (any mix of "." and "%2e", e.g. ".%2e" or "%2e.")
+  // is a dot-segment for the URL parser, so it is refused as well (Q-L14 review Medium).
+  if (/%2f|%5c/i.test(bare)) return false;
+  if (bare.split("/").some((seg) => { const dec = seg.replace(/%2e/gi, "."); return dec === "." || dec === ".."; })) return false;
   return OPS_ROUTE_PREFIXES.some((p) => bare === p || bare.startsWith(`${p}/`));
 };
 
