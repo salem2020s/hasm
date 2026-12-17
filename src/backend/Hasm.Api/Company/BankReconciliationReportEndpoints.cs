@@ -56,11 +56,20 @@ public static class BankReconciliationReportEndpoints
             {
                 currency = d.Currency, unmatchedStatementNet = Lw14Http.Dec(d.UnmatchedStatementNet), unmatchedLedgerNet = Lw14Http.Dec(d.UnmatchedLedgerNet), difference = Lw14Http.Dec(d.Difference),
                 unmatchedStatementLines = d.UnmatchedStatementLines, unmatchedLedgerLines = d.UnmatchedLedgerLines, isFullyMatched = d.IsFullyMatched,
-                statementLines = v.UnmatchedStatementLines.Where(l => l.Currency == d.Currency).Select(l => new { id = l.Id, date = l.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), amount = Lw14Http.Dec(l.Amount), reference = l.Reference }).ToList(),
+                statementLines = v.UnmatchedStatementLines.Where(l => l.Currency == d.Currency).Select(l => new { id = l.Id, date = l.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), amount = Lw14Http.Dec(l.Amount), remainingAmount = Lw14Http.Dec(l.Amount), reference = l.Reference }).ToList(),
                 ledgerLines = v.UnmatchedLedgerLines.Where(l => l.Currency == d.Currency).Select(l => new { id = l.Id, date = l.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), remainingAmount = Lw14Http.Dec(l.RemainingAmount), reference = l.Reference }).ToList(),
             }).ToList(),
             openFlags = v.OpenFlags.Select(ReconciliationApiBodies.Flag).ToList(),
-            matches = v.Matches?.Select(m => new { id = m.Id, statementLineId = m.StatementLineId, journalLineId = m.JournalLineId, matchedAmount = Lw14Http.Dec(m.MatchedAmount), matchedAtUtc = m.MatchedAtUtc }).ToList(),
+            matches = v.Matches?.Select(m =>
+            {
+                var info = v.MatchLines?.FirstOrDefault(x => x.MatchId == m.Id);   // R-2: date and reference of both lines from the persisted rows (null when the read found none)
+                return new
+                {
+                    id = m.Id, statementLineId = m.StatementLineId, journalLineId = m.JournalLineId, matchedAmount = Lw14Http.Dec(m.MatchedAmount), matchedAtUtc = m.MatchedAtUtc,
+                    statementLineDate = info?.StatementLineDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), statementLineReference = info?.StatementLineReference,
+                    journalLineDate = info?.JournalLineDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), journalLineReference = info?.JournalLineReference,
+                };
+            }).ToList(),
         });
     }
 }
