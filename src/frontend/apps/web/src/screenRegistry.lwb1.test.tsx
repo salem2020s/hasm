@@ -16,7 +16,7 @@ const PATHS = [
   "/accounting/bank-reconciliation-report", "/commercial/reconciliation", "/commercial/daily-transactions", "/commercial/document-movement", "/commercial/document-flow", "/inventory/stock-valuation",
   "/inventory/tracking-reports", "/company/numbering-register", "/accounting/bank-statement-import", "/commercial/recurring-runs", "/company/print-templates", "/company/print-standard-templates",
 ];
-const codesOf = (a: { permission?: string; anyOf?: string[]; anyScope?: string }) => [a.permission, ...(a.anyOf ?? []), a.anyScope].filter((x): x is string => !!x);
+const codesOf = (a: { permission?: string; anyOf?: readonly string[]; anyScope?: string }) => [a.permission, ...(a.anyOf ?? []), a.anyScope].filter((x): x is string => !!x);
 const ALL_CODES = [...new Set(REGISTERED_SCREENS.flatMap((s) => codesOf(s.access)))];
 const probe = (perms: string[]) => ({ can: (p: string) => perms.includes(p), canAny: (p: string) => perms.includes(p), user: { isIdentityAdministrator: false } });
 const items = (auth: ReturnType<typeof probe>, g: MenuGroup) => registeredMenuItems(g, auth, (k) => catalog.en[k] ?? k);
