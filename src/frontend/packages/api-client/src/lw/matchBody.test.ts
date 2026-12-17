@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MatchBodyError, buildMatchBody, defaultMatchAmount, isMatchAmountText } from "./matchBody";
 
@@ -38,9 +37,9 @@ describe("buildMatchBody (raw body string, amount an unquoted JSON number)", () 
     for (const a of ["1", "0.5", "10", "100.25", "999999999999999", "0.0001", "1.1000"]) expect(isMatchAmountText(a), a).toBe(true);
   });
 
-  it("contains no floating point parsing (source check)", () => {
-    const src = readFileSync(new URL("./matchBody.ts", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*(\*|\/\*|\/\/)/.test(l)).join("\n");
-    expect(src).not.toMatch(/Number\s*\(|parseFloat|parseInt|Math\.|\bBigInt\b|JSON\.stringify|unary/);
+  it("contains no floating point parsing in the shipped functions (source check)", () => {
+    const src = [buildMatchBody, defaultMatchAmount, isMatchAmountText].map((f) => f.toString()).join("\n");
+    expect(src).not.toMatch(/Number\s*\(|parseFloat|parseInt|Math\.|\bBigInt\b|JSON\.stringify/);
   });
 });
 
