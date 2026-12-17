@@ -11,7 +11,7 @@ export const dailyAr: Record<string, string> = {
   "lwb1.daily.net": "الصافي",
   "lwb1.daily.tax": "الضريبة",
   "lwb1.daily.gross": "الإجمالي",
-  "lwb1.daily.warehouseId": "المخازن (مفصولة بفواصل)",
+  "lwb1.daily.warehouseId": "المستودعات (مفصولة بفواصل)",
   "lwb1.daily.provisionalDocuments": "مستندات مؤقتة (بلا إجماليات)",
   "lwb1.daily.total": "عدد المستندات",
   "lwb1.daily.summary": "ملخص الفترة (المعتمد فقط)",
