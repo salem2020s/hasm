@@ -6,7 +6,20 @@
 - Working branch: local/q-l5-offline-drafts
 - Starting commit: 9251c12a212f1858dffc96963adb0c34e17c9a7a
 - Start time UTC: 2026-12-17 (implementation commit 04c379f2 pushed ~00:10Z; this file added ~00:14Z)
-- Status: ACTIVE
+- Status: DELIVERED
 - Functional scope: TS `DraftStore` interface + in-memory fake + pure sync state machine (`src/frontend/apps/web/src/desktop/drafts/**`); Rust `draft_store.rs` (std only, `Sealer` key-provider trait, `TestSealer` test provider, scope isolation, wipe on user switch).
 - Shared-file reservations: `src/desktop/src-tauri/src/lib.rs`: one `mod draft_store;` line only (after `mod backend_origin;`); all other lib.rs changes belong to Q-L4. No command registration, no Cargo change, no UI, no strings.
 - Existing work built on: server contract `docs/api-contracts/offline-drafts.md` and inert `OfflineDraftsEndpoints.cs` (S0-S2); no client code existed.
+
+## Executed (LOCAL EVIDENCE)
+- `npm --prefix src/frontend/apps/web run test -- src/desktop/drafts`: 1 file, 15 tests passed (node_modules symlinked from the main checkout; package-lock byte-identical via cmp).
+- `npm --prefix src/frontend run typecheck`: exit 0.
+- Rust, standalone (NOT a cargo/Tauri build): copied `draft_store.rs` to `C:\Users\Salem\AppData\Local\Temp\hasm-q5`, `rustc.exe --edition 2021 --test draft_store.rs -o draft_store_tests.exe && ./draft_store_tests.exe`: 8 passed, 0 failed.
+
+## NOT RUN / NOT VERIFIED
+- `cargo test --offline` in src-tauri: no Windows cargo registry (tauri crates never fetched); needs an owner `cargo fetch`. Compilation of `mod draft_store;` inside the crate is NOT VERIFIED (module is std-only, `#![allow(dead_code)]`).
+- No OS key provider (DPAPI) and no Tauri command registration: `TestSealer` is test-only obfuscation with no confidentiality; production store must not be constructed until a Cloud-chosen OS Sealer exists. Tauri/TS adapter wiring (Tauri `DraftStore` implementation) not done (needs the commands).
+- No new dependencies, no Cargo change, no UI/strings.
+
+## Decisions to review
+- `forbidden`/unknown failures map to pending with attempts (no invented states); `draft_license_read_only` keeps the draft pending, `approvalBlocked`, parked from auto retry.
