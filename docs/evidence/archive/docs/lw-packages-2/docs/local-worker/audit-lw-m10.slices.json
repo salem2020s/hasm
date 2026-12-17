@@ -1,0 +1,7 @@
+{"package":"LW-M10","slices":[
+{"id":"P1","title":"5.1 stage 1/2 harness (plan, seed, run, perf, soak)","paths":["tools/loadtest/lib/soak.js","tools/loadtest/lib/perf.js","tools/loadtest/lib/seed.js"],"tests":["soak.test.js"]},
+{"id":"P2","title":"5.1 stage 3 write-mix scenarios W2-W5 and mixed runner","symbols":["mixed","writeMix","W2","stockReceiptScenario"],"paths":["tools/loadtest/lib/mixed*.js","tools/loadtest/lib/writes*.js","tools/loadtest/mixed.js"]},
+{"id":"P3","title":"5.1 stage 3 contention C1/C2/C4 and invariant checks","symbols":["contention","numberingBurst","hotAccount"],"paths":["tools/loadtest/lib/contention*.js","tools/loadtest/contention.js"]},
+{"id":"P4","title":"5.1 stage 3 step-load capacity E1 and volume measurement","symbols":["stepLoad","measureVolumes"],"paths":["tools/loadtest/lib/step*.js","tools/loadtest/step.js"]},
+{"id":"P5","title":"5.1 stage 3 bulk seeding through the API and overlays O3","symbols":["bulkSeed","auditVerifyOverlay"],"paths":["tools/loadtest/lib/bulk*.js","tools/loadtest/lib/overlay*.js"]}
+]}
