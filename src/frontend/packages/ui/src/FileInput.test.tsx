@@ -22,11 +22,15 @@ describe("FileInput (catalogue-labelled file control)", () => {
     expect(screen.getByText("jan.csv")).toBeInTheDocument();
     expect(screen.queryByText("No file chosen")).toBeNull();
   });
-  it("a changed resetKey re-creates the control: nothing chosen again", () => {
+  it("a changed resetKey clears the selection in place: same element, focus kept, nothing chosen again", () => {
     const { rerender } = render(<FileInput id="f" aria-label="f" chooseLabel="Choose file" noFileLabel="No file chosen" resetKey={0} onFile={() => {}} />);
     fireEvent.change(screen.getByLabelText("f"), { target: { files: [file("a.txt")] } });
     expect(screen.getByText("a.txt")).toBeInTheDocument();
+    const input = screen.getByLabelText("f") as HTMLInputElement;
+    input.focus();
     rerender(<FileInput id="f" aria-label="f" chooseLabel="Choose file" noFileLabel="No file chosen" resetKey={1} onFile={() => {}} />);
+    expect(screen.getByLabelText("f")).toBe(input);
+    expect(document.activeElement).toBe(input);
     expect(screen.queryByText("a.txt")).toBeNull();
     expect(screen.getByText("No file chosen")).toBeInTheDocument();
   });

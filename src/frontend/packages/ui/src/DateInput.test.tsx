@@ -8,14 +8,18 @@ describe("DateInput (locale-independent date entry)", () => {
     const el = screen.getByLabelText("d");
     expect(el).toHaveAttribute("type", "text");
     expect(el).toHaveAttribute("dir", "ltr");
-    expect(el).toHaveAttribute("inputmode", "numeric");
+    expect(el).not.toHaveAttribute("inputmode");            // a numeric pad often has no hyphen
     expect(el).toHaveAttribute("maxlength", "10");
-    expect(el).toHaveAttribute("placeholder", "2026-03-31");
+    expect(el).toHaveAttribute("placeholder", "yyyy-mm-dd");
   });
   it("normalises Arabic-Indic and extended digits and unicode minus signs to the ISO text", () => {
     expect(normalizeDateDigits("٢٠٢٦-٠٣-٣١")).toBe("2026-03-31");
     expect(normalizeDateDigits("۲۰۲۶−۰۳‐۳۱")).toBe("2026-03-31");
     expect(normalizeDateDigits("2026-03-31")).toBe("2026-03-31");
+  });
+  it("every digit 0-9 of both Arabic digit sets maps to Latin (U+0660..0669 and U+06F0..06F9)", () => {
+    expect(normalizeDateDigits("٠١٢٣٤٥٦٧٨٩")).toBe("0123456789");
+    expect(normalizeDateDigits("۰۱۲۳۴۵۶۷۸۹")).toBe("0123456789");
   });
   it("reports the normalised text and passes aria attributes through", () => {
     const onChange = vi.fn();

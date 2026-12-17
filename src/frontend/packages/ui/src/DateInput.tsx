@@ -9,15 +9,15 @@ export interface DateInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   /** The ISO date text `yyyy-MM-dd` (or "" / a partial entry). */
   value: string;
   onChange: (value: string) => void;
-  /** An example of the format in the user's language and digits are NOT used: the placeholder is the locale-independent ISO example. */
+  /** A neutral pattern (never a real-looking date); pass catalogue text. */
   placeholder?: string;
 }
 
 /**
  * Locale-independent date entry (Q-L39, QL34-M3). The native `type="date"` control draws its text from the browser's locale (`mm/dd/yyyy` on an Arabic screen), which contradicts the app's own date
  * handling (D-278: one date helper). This control is a plain left-to-right text field for the ISO form `yyyy-MM-dd` that the API reads; Arabic-Indic digits and unicode minus signs are
- * normalised on input. The server stays the validator (a malformed value comes back as a field error). API-additive; nothing else in the design system changes.
+ * normalised on input. No `inputMode`: a digit-only pad often has no hyphen. The native calendar picker is not offered (a recorded trade-off). The server stays the validator (a malformed value comes back as a field error). API-additive; nothing else in the design system changes.
  */
-export function DateInput({ value, onChange, placeholder = "2026-03-31", maxLength = 10, ...rest }: DateInputProps) {
-  return <input {...rest} type="text" inputMode="numeric" dir="ltr" autoComplete="off" spellCheck={false} placeholder={placeholder} maxLength={maxLength} value={value} onChange={(e) => onChange(normalizeDateDigits(e.target.value))} />;
+export function DateInput({ value, onChange, placeholder = "yyyy-mm-dd", maxLength = 10, ...rest }: DateInputProps) {
+  return <input {...rest} type="text" dir="ltr" autoComplete="off" spellCheck={false} placeholder={placeholder} maxLength={maxLength} value={value} onChange={(e) => onChange(normalizeDateDigits(e.target.value))} />;
 }
