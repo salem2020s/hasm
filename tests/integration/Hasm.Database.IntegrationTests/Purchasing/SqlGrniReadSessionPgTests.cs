@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.Purchasing;
@@ -150,5 +151,41 @@ public class SqlGrniReadSessionPgTests : MasterSupplierClearingFixtureBase
         await using var d = new NpgsqlCommand($"DELETE FROM {SIC.Table} WHERE false", plain);
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => d.ExecuteNonQueryAsync())).SqlState);
         Assert.Equal(1L, await Rows());
+    }
+    /// <summary>Q-C17 (review record grni-receipt-line-breadth-review-2026-12-17): an APPROVED goods receipt of the given document mode with NO stock posting, NO physical event and NO valuation row (the fixture disarms the 0067 completeness triggers, as for Receipt()).</summary>
+    private async Task<Guid> ReceiptWithoutValuation(int mode, params decimal[] quantities)
+    {
+        var input = new CommercialDocumentInput(PurchaseDocumentTypes.GoodsReceipt, Branch, Supplier, "jod", Day, mode, null, "gr-" + Guid.NewGuid().ToString("N")[..12], [.. quantities.Select(q => new CommercialLineInput(Item, Unit, q, null, null))]);
+        var doc = Ok(await PDocs.CreateAsync(Admin.Id, Company.Id, input));
+        var header = Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 0, new PurchaseHeaderInput(null, null, "sk")));
+        Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, header.Header!.Revision, Prices([.. quantities.Select((_, i) => (i + 1, 10m, 0m))])));
+        var s = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id)));
+        return Ok(await PDocs.ApproveAsync(Approver, Company.Id, s.Id, s.Revision)).Id;
+    }
+
+    [PostgresRoleFact]
+    public async Task S07_an_approved_direct_mode_receipt_without_stock_effect_is_not_listed_and_does_not_refuse_the_read()
+    {
+        await Setup(); var f = await Std();
+        Assert.True((await AppendTx(f, [Row(f)], [Snap(f)])).Appended);
+        var skeleton = await ReceiptWithoutValuation(1, 3m, 4m);   // mode 1, no physical event, no valuation row: valid by the approved design (0067 line 173)
+        await using (var session = (SqlGrniReadSession)await Factory().BeginAsync(Company.Id, default))
+            Assert.DoesNotContain(await session.ReceiptLineKeysAsync(default), k => k.Item1 == skeleton);
+        var (facts, code) = await Adapter(Grni).TryReadAsync(Company.Id);
+        Assert.True(facts is not null, code);
+        Assert.DoesNotContain(facts!.Lines, l => l.ReceiptDocumentId == skeleton);
+        Assert.Contains(facts.Lines, l => l.ReceiptDocumentId == f.R.Doc);
+    }
+
+    [PostgresRoleFact]
+    public async Task S08_an_approved_separate_mode_receipt_with_a_missing_valuation_row_is_listed_and_still_refuses_the_whole_read()
+    {
+        await Setup(); await Std();
+        var missing = await ReceiptWithoutValuation(2, 5m);   // separate mode (2) always needs valuation rows: the predicate keeps it, the adapter refuses
+        await using (var session = (SqlGrniReadSession)await Factory().BeginAsync(Company.Id, default))
+            Assert.Contains((missing, 1), await session.ReceiptLineKeysAsync(default));
+        var (facts, code) = await Adapter(Grni).TryReadAsync(Company.Id);
+        Assert.Null(facts);
+        Assert.Equal("grni_receipt_fact_missing", code);
     }
 }
