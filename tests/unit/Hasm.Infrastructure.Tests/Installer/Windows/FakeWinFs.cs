@@ -21,6 +21,8 @@ internal sealed class FakeWinFs : IWinFs
     public readonly Dictionary<string, string> FinalPathOverride = new(StringComparer.OrdinalIgnoreCase);
     public int OpenHandles, TotalOpens;
     private readonly Dictionary<string, int> _opens = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _writers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _denyWrite = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _exclusive = new(StringComparer.OrdinalIgnoreCase);
     public readonly List<string> Deleted = [];
 
@@ -63,11 +65,16 @@ internal sealed class FakeWinFs : IWinFs
         else if (!Nodes.ContainsKey(key)) return (WinStatus.NotFound, null);
         if (_exclusive.Contains(key)) return (WinStatus.SharingViolation, null);
         if (mode == WinOpenMode.OpenExistingExclusive && _opens.GetValueOrDefault(key) > 0) return (WinStatus.SharingViolation, null);
-        var excl = mode != WinOpenMode.OpenExistingNoFollow;                                   // create-new and the exclusive open share nothing (as on Windows)
+        var wantsWrite = (access & WinAccess.Write) != 0;
+        if (mode == WinOpenMode.OpenExistingNoFollowDenyWrite && _writers.GetValueOrDefault(key) > 0) return (WinStatus.SharingViolation, null);   // an open writer refuses read-only sharing
+        if (wantsWrite && _denyWrite.Contains(key)) return (WinStatus.SharingViolation, null);
+        var excl = mode != WinOpenMode.OpenExistingNoFollow && mode != WinOpenMode.OpenExistingNoFollowDenyWrite;                                   // create-new and the exclusive open share nothing (as on Windows)
         if (excl) _exclusive.Add(key);
         _opens[key] = _opens.GetValueOrDefault(key) + 1;
+        if (wantsWrite) _writers[key] = _writers.GetValueOrDefault(key) + 1;
+        if (mode == WinOpenMode.OpenExistingNoFollowDenyWrite) _denyWrite.Add(key);
         OpenHandles++;
-        return (WinStatus.Ok, new H(this, key, excl));
+        return (WinStatus.Ok, new H(this, key, excl, wantsWrite, mode == WinOpenMode.OpenExistingNoFollowDenyWrite));
     }
 
     public WinStatus CreateDirectory(string path)
@@ -89,7 +96,7 @@ internal sealed class FakeWinFs : IWinFs
             .Select(kv => new WinDirEntry(kv.Key[(key.Length + 1)..], kv.Value.Kind == NodeKind.Dir || (kv.Value.Kind == NodeKind.Link && kv.Value.IsDirLink), kv.Value.Kind == NodeKind.Link))];
     }
 
-    private sealed class H(FakeWinFs fs, string key, bool exclusive = false) : IWinFileHandle
+    private sealed class H(FakeWinFs fs, string key, bool exclusive = false, bool writer = false, bool denyWrite = false) : IWinFileHandle
     {
         public string Key => key;
         private bool _disposed;
@@ -141,7 +148,7 @@ internal sealed class FakeWinFs : IWinFs
             fs.Nodes.Remove(key); fs.Deleted.Add(key);       // a link node is removed alone: its target node is untouched
             return WinStatus.Ok;
         }
-        public void Dispose() { if (_disposed) return; _disposed = true; fs.OpenHandles--; fs._opens[key] = fs._opens.GetValueOrDefault(key) - 1; if (exclusive) fs._exclusive.Remove(key); }
+        public void Dispose() { if (_disposed) return; _disposed = true; fs.OpenHandles--; fs._opens[key] = fs._opens.GetValueOrDefault(key) - 1; if (exclusive) fs._exclusive.Remove(key); if (writer) fs._writers[key] = fs._writers.GetValueOrDefault(key) - 1; if (denyWrite) fs._denyWrite.Remove(key); }
     }
 }
 

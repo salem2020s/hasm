@@ -121,6 +121,27 @@ public sealed class WindowsInstallOsPortsWindowsTests
     }
 
     [WindowsOnlyFact]
+    public void Hash_checked_removal_on_real_ntfs_refuses_while_another_handle_is_open_for_write_and_deletes_after_it_closes()
+    {
+        var root = NewTemp();
+        try
+        {
+            var sut = new WindowsInstallFileSystem(new Win32Fs());
+            var f = Path.Combine(root, "a.dll"); File.WriteAllText(f, "ours");
+            var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("ours")));
+            using (var writer = new FileStream(f, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+            {
+                Assert.False(sut.RemoveFileIfSha256(f, sha));                 // a concurrent writer: refused, nothing deleted
+                Assert.True(File.Exists(f));
+            }
+            using (var reader = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                Assert.True(sut.RemoveFileIfSha256(f, sha));                  // a plain reader does not block it
+            Assert.False(File.Exists(f));
+        }
+        finally { Cleanup(root); }
+    }
+
+    [WindowsOnlyFact]
     public void Acl_port_on_real_ntfs_applies_a_protected_dacl_for_the_current_user_and_reads_it_back()
     {
         var root = NewTemp();

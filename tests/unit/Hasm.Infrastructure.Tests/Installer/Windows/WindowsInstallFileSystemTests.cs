@@ -263,6 +263,31 @@ public sealed class WindowsInstallFileSystemTests
         fs.NullFinalPath = true; Assert.False(sut.RemoveFileIfSha256(Root + @"\t", Sha("same")));
     }
 
+    [Fact]
+    public void Hash_checked_removal_refuses_a_link_or_folder_whose_own_bytes_match_and_a_file_at_another_location()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\t", "same"); fs.Link(Root + @"\fl", Root + @"\t", dirLink: false); fs.Nodes[Root + @"\fl"].Content = System.Text.Encoding.UTF8.GetBytes("same");   // the link's OWN bytes equal the expected content
+        fs.Dir(Root + @"\d"); fs.Nodes[Root + @"\d"].Content = System.Text.Encoding.UTF8.GetBytes("same");
+        fs.File(Root + @"\moved", "same"); fs.FinalPathOverride[Root + @"\moved"] = Root + @"\elsewhere";                                                                             // plain file, matching bytes, but the OS says it lives elsewhere
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\fl", Sha("same"))); Assert.True(fs.Has(Root + @"\fl"));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\d", Sha("same"))); Assert.True(fs.Has(Root + @"\d"));
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\moved", Sha("same"))); Assert.True(fs.Has(Root + @"\moved"));
+        Assert.Empty(fs.Deleted);
+    }
+
+    [Fact]
+    public void Hash_checked_removal_opens_with_read_sharing_only_and_refuses_when_a_writer_is_open()
+    {
+        var (sut, fs) = Make();
+        fs.File(Root + @"\f", "ours");
+        var (_, writer) = fs.Open(Root + @"\f", WinAccess.Write, WinOpenMode.OpenExistingNoFollow);
+        Assert.NotNull(writer);
+        Assert.False(sut.RemoveFileIfSha256(Root + @"\f", Sha("ours"))); Assert.True(fs.Has(Root + @"\f")); Assert.Empty(fs.Deleted);        // a clear refusal, nothing deleted
+        writer!.Dispose();
+        Assert.True(sut.RemoveFileIfSha256(Root + @"\f", Sha("ours")));                                                                      // the same call succeeds once the writer is gone
+    }
+
     // ---- Remove ----
     [Fact]
     public void Remove_deletes_a_plain_file_and_an_empty_directory_and_reports_false_for_anything_else()
