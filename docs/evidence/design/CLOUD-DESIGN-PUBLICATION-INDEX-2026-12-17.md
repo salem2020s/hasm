@@ -52,3 +52,19 @@ R-C3-1..4, R-C4-1, R-C5-1..7, R-C6-1..7, R-C9a-1..3 (see each clearance). Stale 
 ## 5. Registration needed in COORDINATION (Local writes)
 
 C3-CLEARED, C3-R1/R2, C4-CLEARED, C4-R1, C4-GATE, C5-W1 (before WP-C5-1; two exact paths per the delta review), CT-2-UI relation for C9a, C6 rows. Stale rows to correct: UI-MOD-BATCH-1 and Wave 3 (merged), RM-8-READY and backlog C10 (`codex/ui-f1-f6` is merged), REMEDIATION-ROADMAP.md:296 DF-06, known-gaps.json DF-03/DF-06 text.
+
+## 6. Update (later 2026-12-17): clearances C7, C8, C9b, C9c, C11, C35 and the full design queue
+
+Full remaining design queue: `claude/design-gap-analysis` @ 7ae47006cd60 (`DESIGN-QUEUE-FULL-ROADMAP.md`, C11-C35 ranked, 12 fidelity audits A1-A12). Copy files only; never merge review branches.
+
+| Item | Latest revision (branch @ head) | Latest review (branch @ head) | Verdict | Releasable now (new files only; each after its `<id>-W1` row is registered where the clearance says so) |
+|---|---|---|---|---|
+| C7 purchasing and sales | `claude/design-clearance-c7c` @ 7339f0af1c41 (rev 3) | `claude/c7-confirm-review` @ fce8cdff61b9 (earlier: c7-review 6dfcb1cd1623, c7-delta-review 872ad4f66420) | APPROVE (1 Low N-7: reword grni_identity_broken banner before WP-C7-3) | WP-C7-1, WP-C7-2a, WP-C7-2b (saveSequence, refusal map) | WP-C7-3 (G-C + N-7), 4, 5, 6, 7 |
+| C8 exchange rates / FX | `claude/design-clearance-c8c` @ e127d75a7aa1 (rev 3) | `claude/c8-confirm-review` @ 32129fc3d (earlier: c8-review 7c9ddc0441ca, c8-delta-review 674d155364fa) | APPROVE | WP-C8-1 (brief binds A2, A6, A8, N-1 formatDateOnly), WP-C8-2, WP-C8-3 (unwired), WP-C8-4 | WP-C8-5 (G-A..G-J), WP-C8-6 (HELD-1/2, D-214, Q-C8-7) |
+| C9b security notices + C9c migration wizard template step | `claude/design-clearance-c9bcb` @ 1fbd8f764db3 (rev 2) | `claude/c9bc-delta-review` @ 29dc59350871 (earlier: c9bc-review ca4c0e6a9) | APPROVE both (5 Low) | WP-C9b-1/2, WP-C9c-1/2; WP-C9b-3 and WP-C9c-3 (unregistered catalog files) may start | WP-C9b-4..8, WP-C9c-4..6 |
+| C11 tracking reassignment, expiry correction, minimum stock | `claude/design-clearance-c11b` @ 715dd3f0c71e (rev 2) | `claude/c11-delta-review` @ c90fe58f76a9 (earlier: c11-review ec7b8f19d6d7) | APPROVE (4 Low go into the WP-C11-3 addendum) | WP-C11-1 (14 functions), WP-C11-2 (incl. quantityGuard, no offsetPager) | WP-C11-3 (Cloud addendum + row C11-SCREENS), 4 (G-4), 5 (G-2..G-7) |
+| C35 shared gated-panel catalogue | `claude/design-clearance-c35` @ aef0b89935f0 (rev 1; rev 2 in progress) | `claude/c35-review` @ e65aa64c800d | REQUEST-CHANGES (1 High, 6 Medium) | only `messages.gate.ts` creation for undisputed states G1, G2, G3, G5, G6 (held file) | WP-C35-1 until rev 2 passes delta review; WP-C35-3..5 |
+| C16 recurring schedules, C34 report center + C14 open-items export | authors in progress | not yet reviewed | n/a | none | all |
+
+Updates to section 3 (owner questions): C11 adds OQ-C11-1 (grants for the eight tracking codes; two approvers suffice), OQ-C11-3 (screen 1 inert until the tracked-posting gate is activated); C8 Q-C8-1..7 (Q-C8-6: D-637 vs D-646 FX-2/D-649, narrowed to accounts no contractual fact covers); C7 OQ-C7-1 (D-214 and type registration), OQ-C7-2 (permission holders), OQ-C7-3 (lot read for sales users), OQ-C7-4 (sales-return expiry), OQ-C7-6 (trigger wording); C9b OQ-C9b-1 (mark-read and badge together once V-40); C9c OQ-C9c-1 (financial opening-data templates before R5-OD3..OD5: recommended no; permission long term). OQ-C6-3 and the Q-FX-001/Q-FX-008 questions are NOT open (already decided).
+Design gate G1 remains OPEN for every item: no implementation or screenshots exist.
