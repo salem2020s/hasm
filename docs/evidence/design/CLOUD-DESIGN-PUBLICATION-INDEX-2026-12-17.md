@@ -1,0 +1,44 @@
+# Cloud design publication index (2026-12-17)
+
+Docs only. Cloud writes nothing to `feature/batch-1-2-cloud`; Local copies files from the branches below (copy files only, never merge review branches). Every statement is source-level; no implementation, screenshot, geometry or native evidence exists, so design gate G1 stays OPEN for all items.
+
+## 1. Clearances: latest revision, reviews, release status
+
+| Item | Latest revision (branch @ head) | Reviews (branch @ head) | Verdict | Releasable to Local now (new files only) | Held |
+|---|---|---|---|---|---|
+| C3 entity pickers | `claude/design-clearance-4b` @ 813992b0222f (rev 3) | `claude/c34-review` @ 950d491635ca; `claude/c34-delta-review` @ 09752741bb3e | APPROVE (rev 2 delta; rev 3 fixes 3 Lows, not re-reviewed) | WP-C3-1 | WP-C3-2..5 |
+| C4 allocation panel host | same branch | same | APPROVE | WP-C4-1 (export line held), WP-C4-2 | WP-C4-3..5 (gate G-A..G-F) |
+| C5 cheques | `claude/design-clearance-c5b` @ 72a0fde24692 (rev 2) | `claude/c5-review` @ 388a000b492c; `claude/c5-delta-review` @ b21a7f9e44bb | APPROVE (2 Medium N-1/N-2 go into WP-C5-5 addendum) | WP-C5-1 (after C5-W1 registered, plus endorsed fixture), WP-C5-2, WP-C5-4 file creation | WP-C5-3 (after R-C5-5 and N-1/N-2/L-9/L-10 criteria), WP-C5-5 (G-A..G-K) |
+| C6 report/print designers | `claude/design-clearance-c6b` @ b816aa374a4a (rev 2) | `claude/c6-review` @ 97267bfa22f5; `claude/c6-delta-review` @ 997200648439 | APPROVE for WP-C6-1..3 only (2 Low: L-N1, L-N2 open) | WP-C6-1, WP-C6-2, WP-C6-3 | WP-C6-4..7 (WP-C6-6 blocked on R-C6-7) |
+| C9-a roles and access | `claude/design-clearance-c9ab` @ 39414199a771 (rev 2) | `claude/c9a-review` @ 6a9a4d54f8db; `claude/c9a-delta-review` @ 73d73dbb3e37 | APPROVE (1 Medium D-M1, 6 Low open) | WP-C9a-1 (path guard must check GUID ids and approvalRequestId, refuse %2e%2e and `?`, one negative test each), WP-C9a-2, WP-C9a-3 as unmounted page once CT-2-UI relation is recorded in COORDINATION | WP-C9a-4..6 |
+| C1/C2 | merged earlier (rev 3, fc05fa42d13a) | docs/review-records/design-clearance-c1-c2-* | APPROVE | see earlier register | `messages.ts`/`screenRegistry.tsx` rows held by UI-MOD-BATCH-1 |
+
+Open Lows/Mediums for the authors to fold into the next revision (non-blocking): C6 L-N1 ("preview" wording in 1B/DS-10), L-N2 (confirm on reprint); C9a D-M1, L-D2..L-D7; C5 N-1, N-2, L-9..L-12.
+
+## 2. Analyses
+
+| Document | Branch @ head |
+|---|---|
+| Codex reconciliation and ownership-transfer proposal | `claude/codex-reconciliation` @ f3e0b1339e49 |
+| C5-C9 backend reconciliation | `claude/design-c5-c9-recon` @ 73526880ba55 |
+| C10 design-fidelity assessment (11 defects, 0 Critical/High) | `claude/design-c10-fidelity` @ 658ff1b1e8f9 |
+| Q-H2 archive/RP-11/RP-12 review (APPROVE) | `claude/qh2-review-a` @ 684ea8b6127f |
+| HYG9 deletion register review (REQUEST-CHANGES, 3 High) | `claude/qh2-review-b` @ ed1e04c4e912 |
+
+## 3. Consolidated owner questions (one package; recommendation first; none is decided by Cloud)
+
+1. **UI-MOD-BATCH-1 reservation (blocks C1-C6, C9a visual work).** Evidence: Codex has no commits after 2026-12-14, no open PR, out of usage until 2026-12-19; `codex/ui-modernization` and `codex/ui-mod-wave3` no longer exist on origin; all Codex implementation is merged (#744, #756, #775, #808). Recommended: release the reservation to Local as sole implementer; Cloud stays design authority and fidelity reviewer. Fallback: release only `messages*.ts`, `screenRegistry.tsx`, `kit/**` and `lw/index.ts`, keep shell/`packages/ui`/`app.css` reserved. Detail: `CODEX-RECONCILIATION-AND-TRANSFER-PROPOSAL.md`.
+2. **C10 OQ-C10-1:** F-4 list placement and the "Reference" column differ from the reference (accept deviation or correct).
+3. **C5:** OQ-C5-1 who holds `cheques.view`/`register`/`transition` and `receivables.view` (no preset today); OQ-C5-2 wording of the outgoing "collected" state; OQ-C5-3 0083/0084 state set; OQ-C5-4 approval step for transitions (Q-CASH-007).
+4. **C6:** OQ-C6-1 preset grants for report designer and print codes (print API is enabled but no preset grants it); OQ-C6-2 Q-C6 (`company.printtemplates.design` is a write permission, harness allowlist); OQ-C6-4 audit event-id allocation. (OQ-C6-3 withdrawn: 0075 and 0077 are already authorized; only production activation stays reserved.)
+5. **C9a OQ-1:** keep presets unchanged (recommended; no UI change either way).
+6. **C4 OQ-1:** which document types are allocatable (accounting/approval decision; panel stays data-less until then).
+7. Carried over, unchanged: HYG6/HYG9 deletion groups (see review B; none authorized), Q-C4 protected package, vite lockfile PR, Q-L2 tick-driver activation, PostgreSQL template-database revival.
+
+## 4. Backend/contract requests raised (for Local; none blocks the released packages)
+
+R-C3-1..4, R-C4-1, R-C5-1..7, R-C6-1..7, R-C9a-1..3 (see each clearance). Stale contract headers: print-templates already WIRED; allocation and inter-branch status lines (R-C4-4/C34-DOC); `docs/api-reference/company/access.md` citations are correct (R-C9a-4 withdrawn).
+
+## 5. Registration needed in COORDINATION (Local writes)
+
+C3-CLEARED, C3-R1/R2, C4-CLEARED, C4-R1, C4-GATE, C5-W1 (before WP-C5-1; two exact paths per the delta review), CT-2-UI relation for C9a, C6 rows. Stale rows to correct: UI-MOD-BATCH-1 and Wave 3 (merged), RM-8-READY and backlog C10 (`codex/ui-f1-f6` is merged), REMEDIATION-ROADMAP.md:296 DF-06, known-gaps.json DF-03/DF-06 text.
