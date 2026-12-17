@@ -1,19 +1,24 @@
 # Q-H4 owner deletion package N2: further merged `local/*` branches (preparation only)
 
-Prepared by Local agent D (Q-H4). NOT AUTHORIZED until the owner decides; agents never execute any deletion. Evidence: `LOCAL-BRANCH-REVIEW-2.tsv` (all 71 `local/*` branches re-reviewed after the lead removed 36 stale worktrees; integration 0b5307b372aaca877d233cb3603b764616593e4a). Excluded (KEEP): `local/q-l37-*`, `local/q-l39-*`, `local/q-l40-*`, `local/q-h4-*`, branches checked out in a worktree, branches not in integration, and every `local/review-*` branch that is not an ancestor of integration or is still checked out (a review branch is retirable only when every record on it is in integration; its head being an ancestor proves that). Rows already in N1 are not repeated. Run like N1: save the preflight and the group blocks into one file, run with `bash retire.sh`, `DRY=1` first, then `DRY=0`.
+Status: NOT AUTHORIZED until the owner decides; agents never execute any deletion. Mode `int`.
 
-## 1. Backup (created and verified 2026-12-17; placeholder paths)
-Integration bundle `<backups>/hasm-integration-20261217T1908Z.bundle` (`refs/remotes/origin/feature/batch-1-2-cloud` at 0b5307b372aaca877d233cb3603b764616593e4a), sha256 `d46914c0f658b76eacaf77e38c22f9fd3994951025a11ba350c77a36784120e8`, `git bundle verify` OK. Every head below is an ancestor of that commit, so each is recoverable from the bundle or from the integration branch. Use `INTB=$BK/hasm-integration-20261217T1908Z.bundle`, the sha above, and drop the FULL and HYG5 `chk` lines (not needed by mode `int`). Several rows are only hours old: the expected-head lease refuses any row whose branch moved after this list.
+Evidence: `LOCAL-BRANCH-REVIEW-2.tsv` (integration 0b5307b372aaca877d233cb3603b764616593e4a). Excluded: `local/q-l37-*`, `local/q-l39-*`, `local/q-l40-*`, `local/q-h4-*`, worktree branches, non-integration branches, review branches not fully integrated, and (deferred, open follow-ups) `local/q-l34-c1-shell` and `local/q-l36-ready-packages`. Integration bundle `hasm-integration-20261217T1908Z.bundle`, sha256 `d46914c0f658b76eacaf77e38c22f9fd3994951025a11ba350c77a36784120e8`. Same quote statement as N1 (52 of 52 N1/N2 rows quoted, all fully contained in integration). Several rows are only hours old: the expected-head lease refuses any branch that moves after this list.
 
-## 2. Preflight (stops on any failure)
+## What the owner replaces (nothing else may be edited)
+* `<backups>`: the folder that holds the bundle file `hasm-integration-20261217T1908Z.bundle`. The file name and the pinned sha256 below are already correct for this package.
+* `<shared-clone>`: the path of the shared Local clone that contains the agent worktrees. The script must run there: the worktree guard (`git worktree list`) sees only the worktrees of the clone where it runs, and any other clone would not see them.
+* Save the preflight and the group block as ONE file and run `bash retire.sh` (never paste into an interactive shell: it uses `exit`). Run `DRY=1` (default) first, then `DRY=0`.
+* The pinned sha256 is the integrity guard of the bundle: `git bundle verify` checks the bundle structure and prerequisites but does not check the pack contents against a trusted hash. Never replace the sha256 value.
+
+## Preflight (stops on any failure)
 ```bash
 set -u
-BK="<backups>"; DL="<downloads>"                                # placeholders: the owner's folders
-FULL=$BK/hasm-full-20261217T1327Z.bundle; INTB=$BK/hasm-integration-20261217T1327Z.bundle; HYG5=$DL/hyg5-unreachable-heads.bundle
+BK="<backups>"                                                   # REPLACE: the folder that holds the bundle files
+SHARED="<shared-clone>"                                          # REPLACE: path of the shared Local clone (the one with the agent worktrees)
+cd "$SHARED" || { echo "shared clone not found"; exit 1; }     # the worktree guard sees only worktrees of THIS clone
+INTB=$BK/hasm-integration-20261217T1908Z.bundle
 chk() { [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ] && git bundle verify "$1" >/dev/null 2>&1 && echo "OK $1" || { echo "BUNDLE NOT VERIFIED: $1"; exit 1; }; }
-chk "$FULL" acc09fd41e15cd006561c94209dea7e5ded50f70828fe2b8be6b737f6e974c42
-chk "$INTB" fc92eef35b04c16e351c50f9d6b9fe64cd5f5a71f323b28152f137de06df951b
-chk "$HYG5" 281bb55475a3ef137d01f709eac7f596f5f5dc795afa2edf091d1d6d6057b40f
+chk "$INTB" d46914c0f658b76eacaf77e38c22f9fd3994951025a11ba350c77a36784120e8   # the pinned sha256 is the integrity guard; `git bundle verify` alone does not check the pack
 git fetch origin '+refs/heads/*:refs/remotes/origin/*' || { echo "git fetch FAILED"; exit 1; }   # needed for the ancestry checks
 # --- open pull requests: head AND base refs of ALL open PRs; any API or parsing problem stops the script
 API="${API:-https://api.github.com}"
@@ -50,8 +55,7 @@ retire() {   # retire <branch> <expected-head> <main|int|hyg5>
 }
 ```
 
-
-## 3.1 Group N2-1 (37 rows; mode int)
+## Group N2-1 (35 rows; mode int)
 ```bash
 retire local/q-h1-recover-rp05 1c2ad5e005f9682150bbd8c3b1f01b1ae5dab54d int
 retire local/q-h1-recover-rp11 6c2f41502b37385072871483b3d50922fd93ae4b int
@@ -81,9 +85,7 @@ retire local/q-l28-c2-client 7afc7c3cb284080ff50faf279d73694f794c683d int
 retire local/q-l29-review-lows 2c130664cfb4f881a24a2cd1cefbbe3f1c14b094 int
 retire local/q-l3-linux-validation ef249e1c3c7b9d26032f2d3b76d1cfe0fc4fbbf7 int
 retire local/q-l31-c2-lows 478756b5343195beddc0b8c5608cafe6decb1118 int
-retire local/q-l34-c1-shell c1b462cb3d107380878c04ab7f38bb0f3edd0423 int
 retire local/q-l35-package-reconciliation e1480e6f54fa210066987589e1ae24e990bdbbd8 int
-retire local/q-l36-ready-packages 17f301686eb27d0c2581c90be54cf3633c260672 int
 retire local/q-l38-web-baseline efd8f68f7e29d5e7d4eab9315b63aec397603dc5 int
 retire local/q-l4-windows-tauri f8f89990788cbae9486cb0320b1dcd9dcc6de591 int
 retire local/q-l5-offline-drafts 6900fdb5d57cc6f80f65837a84685a7abcf0e828 int

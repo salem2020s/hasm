@@ -11,3 +11,6 @@
 
 ## Checkpoint 2
 Integration 0b5307b372aa merged in. N2 (37 rows) re-analysed after the 36 worktree removals (`h4/LOCAL-BRANCH-REVIEW-2.tsv`, `h4/OWNER-RETIREMENT-COMMANDS-N2.md`); q-l5 and q-l8 are INTEGRATED in the tree audit and no longer named ACTIVE/READY in a table row, so they are retire candidates (in N2); `h4/OWNER-REQUEST-CONSOLIDATED.md` lists every package. `local/q-l10-draft-sync` worktree untracked content: only `src/frontend/apps/web/.vitest/json/output.json` (52 KB vitest JSON report, a test-run artifact, not ignored by git; no source). NOT RUN: any deletion. NOT VERIFIED: hosted CI.
+
+## Checkpoint 3 (review H1/M1/M2/L1-L4 fixes)
+Package 1 name quote check (`h4/PACKAGE1-NAME-QUOTE-CHECK.tsv`, `PACKAGE1-QUOTE-EXCLUSION-PROPOSAL.md`: 36 hyg5 rows proposed for exclusion; package 1 itself unchanged). Name check now matches `origin/<branch>`. Extra set: 132 READY, 88 KEEP, 8 OWNER-CONFIRM, 3 DEFER-48H. Held: stage-persistence rows KEEP. N1 17, N2 35 (q-l34, q-l36 deferred). Every package self-contained. NOT RUN: any deletion. NOT VERIFIED: hosted CI.
