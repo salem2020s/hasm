@@ -35,6 +35,12 @@ export interface DraftRecord {
   readonly currentRevision: number | null;
   /** True after draft_license_read_only: the draft stays editable and creatable, only approval is refused (online). */
   readonly approvalBlocked: boolean;
+  /**
+   * True from `start` until the server gave a definite answer. While true the request may have reached the server under this id (the
+   * idempotency key), so the payload is immutable: an edit would resend the same key with another payload (`idempotency_key_reused`).
+   * Use `forkAsNew` to continue from a copy under a new key.
+   */
+  readonly maybeDelivered: boolean;
 }
 
 /** Secure draft store (the Tauri adapter implements it over the native store; the fake is for Web and tests). */

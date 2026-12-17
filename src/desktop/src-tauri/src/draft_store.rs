@@ -50,8 +50,9 @@ impl Scope {
     fn dir_name(&self) -> String {
         format!("{}_{}_{}", hex(&self.server), hex(&self.company), hex(&self.user))
     }
-    fn context(&self) -> Vec<u8> {
-        self.dir_name().into_bytes()
+    /// Sealing context for one record: scope and draft id, so a file renamed or copied to another id or scope is refused on open.
+    fn context(&self, id: &str) -> Vec<u8> {
+        format!("{}/{}", self.dir_name(), id).into_bytes()
     }
 }
 
@@ -87,8 +88,12 @@ impl<S: Sealer> DraftStore<S> {
     /// Atomic write (temp file, fsync, rename): a crash leaves the old record or the new one, never a partial one.
     pub fn put(&self, scope: &Scope, id: &str, data: &[u8]) -> Result<(), DraftError> {
         let path = self.file(scope, id)?;
-        let sealed = self.sealer.seal(&scope.context(), data)?;
+        let sealed = self.sealer.seal(&scope.context(id), data)?;
         fs::create_dir_all(path.parent().ok_or(DraftError::Storage)?).map_err(|_| DraftError::Storage)?;
+        // ids that differ only by case would collide on case-insensitive file systems (NTFS): refuse the second one on every platform
+        if self.list(scope)?.iter().any(|existing| existing != id && existing.eq_ignore_ascii_case(id)) {
+            return Err(DraftError::Id);
+        }
         let tmp = path.with_extension("tmp");
         let mut f = fs::File::create(&tmp).map_err(|_| DraftError::Storage)?;
         f.write_all(&sealed).and_then(|_| f.sync_all()).map_err(|_| DraftError::Storage)?;
@@ -99,7 +104,7 @@ impl<S: Sealer> DraftStore<S> {
     pub fn get(&self, scope: &Scope, id: &str) -> Result<Vec<u8>, DraftError> {
         let path = self.file(scope, id)?;
         let sealed = fs::read(&path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { DraftError::NotFound } else { DraftError::Storage })?;
-        self.sealer.open(&scope.context(), &sealed)
+        self.sealer.open(&scope.context(id), &sealed)
     }
 
     /// Ids of this scope, sorted. Other scopes are never visible.
@@ -113,6 +118,11 @@ impl<S: Sealer> DraftStore<S> {
         };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
+            // leftover temp file of a crashed put: never a valid record, remove it (best effort)
+            if name.ends_with(".tmp") {
+                let _ = fs::remove_file(entry.path());
+                continue;
+            }
             if let Some(id) = name.strip_suffix(".draft") {
                 if valid_id(id) {
                     ids.push(id.to_owned());
@@ -161,11 +171,14 @@ impl<S: Sealer> DraftStore<S> {
     }
 }
 
-/// TEST ONLY: keyed XOR stream plus a checksum. Gives tamper and context detection for tests, no confidentiality. Never use in production.
+/// TEST ONLY (compiled only under `cfg(test)`, so production code cannot construct a store with it): keyed XOR stream plus a checksum.
+/// Gives tamper and context detection for tests, no confidentiality.
+#[cfg(test)]
 pub struct TestSealer {
     pub key: Vec<u8>,
 }
 
+#[cfg(test)]
 impl TestSealer {
     fn stream(&self, context: &[u8], data: &[u8]) -> Vec<u8> {
         data.iter().enumerate().map(|(i, b)| b ^ self.key[i % self.key.len()] ^ context[i % context.len()]).collect()
@@ -179,6 +192,7 @@ impl TestSealer {
     }
 }
 
+#[cfg(test)]
 impl Sealer for TestSealer {
     fn seal(&self, context: &[u8], plain: &[u8]) -> Result<Vec<u8>, DraftError> {
         if self.key.is_empty() || context.is_empty() {
@@ -319,6 +333,40 @@ mod tests {
         assert_ne!(a.dir_name(), b.dir_name());
         s.put(&a, "d1", b"x").unwrap();
         assert!(s.list(&b).unwrap().is_empty());
+        let _ = fs::remove_dir_all(s.root());
+    }
+
+    #[test]
+    fn file_renamed_to_another_id_is_refused() {
+        let s = store("rename", b"k1");
+        let a = scope("u1");
+        s.put(&a, "d1", b"x").unwrap();
+        let dir = s.root().join(a.dir_name());
+        fs::rename(dir.join("d1.draft"), dir.join("d2.draft")).unwrap();
+        assert_eq!(s.get(&a, "d2"), Err(DraftError::Seal));
+        let _ = fs::remove_dir_all(s.root());
+    }
+
+    #[test]
+    fn ids_differing_only_by_case_are_refused() {
+        let s = store("case", b"k1");
+        let a = scope("u1");
+        s.put(&a, "Ab-1", b"x").unwrap();
+        assert_eq!(s.put(&a, "ab-1", b"y"), Err(DraftError::Id));
+        s.put(&a, "Ab-1", b"z").unwrap();
+        assert_eq!(s.get(&a, "Ab-1").unwrap(), b"z");
+        let _ = fs::remove_dir_all(s.root());
+    }
+
+    #[test]
+    fn stale_tmp_files_are_cleaned_by_list() {
+        let s = store("tmp", b"k1");
+        let a = scope("u1");
+        s.put(&a, "d1", b"x").unwrap();
+        let stale = s.root().join(a.dir_name()).join("d9.tmp");
+        fs::write(&stale, b"partial").unwrap();
+        assert_eq!(s.list(&a).unwrap(), vec!["d1"]);
+        assert!(!stale.exists());
         let _ = fs::remove_dir_all(s.root());
     }
 }
