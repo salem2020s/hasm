@@ -17,3 +17,6 @@ Package 1 name quote check (`h4/PACKAGE1-NAME-QUOTE-CHECK.tsv`, `PACKAGE1-QUOTE-
 
 ## Checkpoint 4 (delta review D-H1, H1)
 Name matcher ends a name at `.`, `,`, `;`, `:`, `)` or a quote; SHA match uses 8-hex prefixes; re-run on all packages. Package 1: 37 hyg5 rows to exclude (`docs/review-pr678` added), 345 remain, exact lines in `h4/PACKAGE1-QUOTE-EXCLUSION-PROPOSAL.md`. Extra: 130 READY, 89 KEEP, 9 OWNER-CONFIRM, 3 DEFER-48H. Held RELEASE 69. N1/N2 unchanged (17 / 35). NOT RUN: any deletion. NOT VERIFIED: hosted CI.
+
+## Checkpoint 5 (final package for the 251 rows)
+`h4/OWNER-CLEANUP-PACKAGE-FINAL.md`: N1 17, N2 35, held 69, extra 130 = 251 rows, one table with files, counts, bundles and sha256, run order, each part with its reviewed self-contained preflight. `quiet_hours` columns of `HELD-RECHECK.tsv` and `DRYRUN-EXTRA-231.tsv` refreshed (L-D1). Metrics: remote branches 1,220; +2 since the previous ls-remote (1,218), +85 since the H3 inventory (1,135); deleted (observed gone) 0; net change versus the H3 inventory +85; retirement candidates 251 here plus 345 in package 1 (separate); blockers: owner execution, 160 held KEEP, 20 OWNER-CONFIRM, 30 DEFER-48H rows (27 held plus 3 extra). Inventory-only work (classifying the ~190 new branches, proliferation note) dropped by the lead. NOT RUN: any deletion. NOT VERIFIED: hosted CI.
