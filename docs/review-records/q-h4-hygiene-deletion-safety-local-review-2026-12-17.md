@@ -1,7 +1,7 @@
 # Independent review record: Q-H4 hygiene checkpoints 1 and 2 (deletion safety of the owner retirement packages)
 
 * **Pull request:** none (Local integration candidate `local/q-h4-hygiene`, target `feature/batch-1-2-cloud`, integration head 0b5307b372aaca877d233cb3603b764616593e4a)
-* **Head SHA reviewed (full 40 characters):** 1968f4c5bfbe0eeb37b77ab7156fa4ec4d9d37a3 (full-diff review at b48e84c3916be002bcfd1a59d541a71d3fca4193 above, plus the delta confirmation below)
+* **Head SHA reviewed (full 40 characters):** 4950fe86b4179e2af8cf6dd6c077d6af2d0ace45 (full-diff review at b48e84c3916be002bcfd1a59d541a71d3fca4193 above, plus delta confirmations at 1968f4c5bfbe0eeb37b77ab7156fa4ec4d9d37a3 and 4950fe86 below)
 * **Reviewer context:** separate Local review agent, Claude Opus 5.5 (the review branch `local/review-d-2026-12-17`). I am not the author: the candidate is the hygiene agent's (its STATUS says "agent: D", which is that agent's slot label, not this reviewer), and there is no self-review. Prompt summary: an Opus review of deletion safety, docs and commands only. The scope is the full diff against the integration head. The checks asked for:
   * (1) Every command row is expected-head leased, its SHA equals the live head now, and the preflight really aborts on an open PR (head or base), a worktree, a moved head, a missing bundle or a bad sha256. Prove this on a FAKE local bare remote, never the real origin.
   * (2) `int` heads are ancestors of integration now; bundle-mode heads are present in the named bundle, and the bundle sha256 matches.
@@ -82,9 +82,9 @@
     * 45 N1/N2 rows are SHA-quoted and 3 name-quoted in COORDINATION and review records.
     * The commits remain in integration, the lease refuses a moved head, and the owner directive targets exactly these merged branches, so this is not a content risk. Say so in the request, and consider deferring the branches of items with open corrections.
   * **L4 Low, `chk`.** `git bundle verify` does not check pack integrity. A truncated copy with a matching sha256 passes it on the fake. The pinned sha256 is the real integrity guard and is correct for all six bundles. The request should not present `verify OK` as an integrity check.
-* **Blocker or High findings open:** at 1968f4c5: D-H1 (package 1 exclusion list misses `docs/review-pr678`, bundle-only and named in `review-records/PR-678-review.md`) and the H1 residual (2 extra READY rows quoted by 8-hex SHA: `validation/merge-gate-green`, `claude/lw-m13-continuation`); see the delta section
+* **Blocker or High findings open:** none at 4950fe86 (first round H1 and, at 1968f4c5, D-H1 and the H1 residual are closed by delta confirmation 2 below)
 * **NOT VERIFIED:** Hosted CI. The live open-PR list (the scripts query it at run time; "only #826" is the author's claim and was not re-queried here). The archive completeness of each name-quoted extra row (whether every cited path is in `docs/evidence/archive/`). Package 1 beyond the live-head, ancestry and HYG5 membership checks above (it was reviewed and authorized earlier). Any run on the real origin: by design, none was made.
-* **Verdict:** request changes
+* **Verdict:** approve
 
 ## Delta confirmation: b48e84c3..1968f4c5 (via d6ea0bc1, 4dd2d808; author: the hygiene agent; confirmed independently by this reviewer)
 * Diff read: 10 files under `queue/hyg/h4/` plus `Q-H4-STATUS.md`, including the new `PACKAGE1-QUOTE-EXCLUSION-PROPOSAL.md` and `PACKAGE1-NAME-QUOTE-CHECK.tsv`; `hyg/OWNER-RETIREMENT-COMMANDS.md` (package 1) is unchanged.
@@ -122,6 +122,26 @@
   * Not tested: a hyg5 row inside N1, N2 or HELD (those packages define no `HYG5`; all their rows are int).
 * **(5) Totals.** The arithmetic of the consolidated request is correct for this head: 17 + 35 + 68 + 132 = 252 new rows. OWNER-CONFIRM is 8 + 9 + 1 = 18. Held is KEEP 157 + DEFER 32 + OWNER-CONFIRM 9 + RELEASE 68 = 266. All 252 rows equal their live heads, the int rows are ancestors of integration, and the rows are disjoint. After the fixes above the totals become 250 new rows and 19 OWNER-CONFIRM, and package 1 becomes 345.
 * Delta verdict: request changes. D-H1 and the H1 residual are open; M1, M2 and L1 to L4 are closed. Nothing was run against the real origin except `ls-remote` and `fetch`.
+
+## Delta confirmation 2: 1968f4c5..4950fe86 (commit 4950fe86b, plus merge a25877d53 of the integration head ffef0c80; confirmed independently by this reviewer)
+* **Scope.** The delta touches only hygiene evidence under `docs/evidence/queue/hyg/` (DRYRUN-EXTRA-231.tsv, EXTRA-231-OWNER-REQUEST.md, HELD-OWNER-REQUEST.md, HELD-RECHECK.tsv, OWNER-REQUEST-CONSOLIDATED.md, PACKAGE1-NAME-QUOTE-CHECK.tsv, PACKAGE1-QUOTE-EXCLUSION-PROPOSAL.md, the Q-H4 status file). The merge a25877d53 brings in the already integrated Q-L40 files, so the effective diff against `origin/feature/batch-1-2-cloud` ffef0c80 is hygiene evidence only. No protected file. The four preflights (N1, N2, HELD, EXTRA) are byte-identical to 1968f4c5, so the fake-remote guard proof above still applies and was not rerun.
+* **(1) D-H1: CLOSED.** I extracted the 37 `retire` lines of the exclusion proposal and the fenced script of `hyg/OWNER-RETIREMENT-COMMANDS.md` at 4950fe86 into scratch copies, then ran the author's recipe `grep -vxFf exclude.txt retire.sh`.
+  * 382 rows went in and 345 `retire [a-z]` rows came out. The diff removes exactly 37 lines, all mode hyg5. No exclusion line is missing from the script, and none is duplicated.
+  * The 37 names are exactly the set my own name and 8-hex search flagged at 1968f4c5, including `docs/review-pr678` 27057a70.
+  * Main (208) and int (54) rows are untouched. The remaining hyg5 rows are 83. My indexed search (names with trailing punctuation, suffixes after `/`, `origin/<branch>`, 8-hex prefixes) over the archived 4950fe86 tree gives 24 clean and 59 quoted only in the archive; none is quoted in an authority-type or other document.
+* **(2) H1 residual: CLOSED.** DRYRUN-EXTRA-231 now has 130 READY-WHEN-AUTHORIZED, 89 KEEP, 9 OWNER-CONFIRM and 3 DEFER-48H (sum 231).
+  * `validation/merge-gate-green` 56592af4 is KEEP (authority quote, PR-489-review line 8). `claude/lw-m13-continuation` fd72c957 is OWNER-CONFIRM (PROGRESS-AUDIT line 80).
+  * The 130 command rows of EXTRA-231-OWNER-REQUEST equal the 130 READY rows exactly. My search gives 73 clean and 57 archive-only; none is quoted elsewhere.
+* **(3) Held: CONFIRMED.** HELD-RECHECK has 69 RELEASE-AFTER-BACKUP rows, and they equal the 69 command rows of HELD-OWNER-REQUEST exactly.
+  * `claude/dev-base-lb-master-01` (INTEGRATION-STATUS line 705, SHA), `claude/final-cand-lb-master-01` (LB-MASTER-02-ASSIGNMENT line 243, SHA) and `claude/roadmap-generator-request` (lbm-03-wiring-review line 3, SHA) are KEEP. `claude/pg-fixes-1` is OWNER-CONFIRM (REMAINING-WORK-RECONCILIATION line 73, SHA).
+  * `claude/lb1-corrections-delta2-review` 1d3ce534: the committer date is 2026-12-15T19:53:37Z, so its 48 quiet hours ended at 2026-12-17T19:53:37Z, before the candidate commit (19:59:56Z). It is an ancestor of integration ffef0c80, its live head is equal, and my search finds no quote outside hygiene evidence.
+  * All 69 RELEASE rows were recomputed from the git committer dates: the minimum is 48 h at review time.
+* **(4) Totals: CONFIRMED.** 17 + 35 + 69 + 130 = 251 new command rows. OWNER-CONFIRM is 9 (extra) + 10 (held) + 1 (local) = 20. Package 1 after exclusion is 345 rows.
+  * `git ls-remote --heads origin` at 2026-12-17T20:0xZ returned 1220 heads. All 596 rows (345 + 251) equal their live heads: 0 moved, 0 gone. There are no duplicate branch names across packages.
+  * Every int row is an ancestor of integration ffef0c80, and every main row is an ancestor of `main` e1da1789. Every hyg5 row (83 package 1, 130 extra) is listed as `refs/remotes/origin/<branch>` with its head in the HYG5 or extra bundle (sha256 rechecked earlier).
+* **L-D1 Low (new, no safety effect).** The `quiet_hours` column of HELD-RECHECK.tsv is a snapshot. Five RELEASE rows still show 46 or 47 hours (for example `claude/lb1-corrections-delta2-review` 46), although by the git dates all of them were quiet for 48 h or more at the candidate commit. The verdicts are correct, and `retire()` rechecks the live head anyway. Refreshing the column, or stating the time it was computed, would avoid confusion.
+* Open from the first round and unchanged: L3 (q-l34/q-l36 recency, deferred by the author) is an owner note, not a blocker.
+* Delta verdict: approve at 4950fe86b4179e2af8cf6dd6c077d6af2d0ace45. Every Critical, High and Medium finding is closed. Nothing was run against the real origin except `ls-remote` and `fetch`, and this review authorizes no deletion: the owner decides.
 
 ## Design fidelity
 No UI effect: hygiene evidence, tables and owner-side shell commands only; no screen, component, token or string of the product changed.
