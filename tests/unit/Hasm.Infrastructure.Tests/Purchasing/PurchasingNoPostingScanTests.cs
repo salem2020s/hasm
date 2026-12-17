@@ -21,6 +21,8 @@ public class PurchasingNoPostingScanTests
         ["SqlSupplierInvoiceClearingReader.cs"] = "N-6: read-only adapter of the 0076 clearing register facts (Npgsql SELECT only; see NarrowAdapters)",
         ["SqlSupplierInvoiceClearingWriter.cs"] = "N-6: append adapter of the 0076 register inside the CALLER's audited work (Npgsql; INSERT only into the clearing register table; posting stays the caller's job; see NarrowAdapters)",
         ["PurchaseReturnPlanner.cs"] = "return plan: builds journal LINES as plan values, performs no write",
+        ["SqlGrniReadSession.cs"] = "S-2 (Q-L7): read-only GRNI read session: Npgsql SELECT on one REPEATABLE READ, READ ONLY transaction it never commits; pinned by Grni_read_session_files_are_read_only below",
+        ["SqlGrniReadSessionFactory.cs"] = "S-2 (Q-L7): opens that session (connection, REPEATABLE READ, SET TRANSACTION READ ONLY); no write; pinned by Grni_read_session_files_are_read_only below",
     };
 
     /// <summary>
@@ -108,6 +110,20 @@ public class PurchasingNoPostingScanTests
     private static IEnumerable<(string, string)> Sources() => Directory.EnumerateFiles(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Purchasing"), "*.cs", SearchOption.AllDirectories).Select(p => (Path.GetFileName(p), File.ReadAllText(p)));
 
     [Fact] public void Purchasing_sources_outside_allow_list_reference_no_write_api() { Assert.Empty(Violations(Sources())); }
+
+    /// <summary>S-2: the two allow-listed GRNI session files stay read only: no write form, no commit, no posting or journal API, no INSERT, and the READ ONLY statement stays in the factory.</summary>
+    [Fact]
+    public void Grni_read_session_files_are_read_only()
+    {
+        foreach (var name in new[] { "SqlGrniReadSession.cs", "SqlGrniReadSessionFactory.cs" })
+        {
+            var text = Sources().First(s => s.Item1 == name).Item2;
+            Assert.False(SqlWriteForm(text), name);
+            foreach (var bad in new[] { "INSERT INTO", "JournalService", "JournalManagementService", "InventoryCostingService", "CompanyAuditedTransactions", "IReservationReversalPoster", "PostAsync(", ".Commit(", ".CommitAsync(" })
+                Assert.DoesNotContain(bad, GuardScan.CodeOnly(text), StringComparison.Ordinal);
+        }
+        Assert.Contains("SET TRANSACTION READ ONLY", Sources().First(s => s.Item1 == "SqlGrniReadSessionFactory.cs").Item2, StringComparison.Ordinal);
+    }
 
     [Fact] public void Allow_list_entries_exist_and_carry_a_reason() { foreach (var (k, v) in AllowList) { Assert.False(string.IsNullOrWhiteSpace(v)); Assert.Contains(Sources(), s => s.Item1 == k); } }
 

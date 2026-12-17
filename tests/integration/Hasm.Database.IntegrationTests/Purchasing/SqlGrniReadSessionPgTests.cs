@@ -59,12 +59,14 @@ public class SqlGrniReadSessionPgTests : MasterSupplierClearingFixtureBase
     [PostgresRoleFact]
     public async Task S03_a_posting_committed_after_the_first_read_is_invisible_inside_the_session_and_visible_to_a_new_one()
     {
-        await Setup(); var f = await Std();
+        await Setup(); await Std();
+        var r2 = await Receipt((4m, 40m));
+        var second = await Invoice(2, (4m, 10m, [(r2.Doc, 1, 4m)]));   // a second, unposted invoice: its journal is posted AFTER the first read
         await using var session = await Factory().BeginAsync(Company.Id, default);
         var ledgerSession = (IGrniLedgerReadSession)session;
         await ledgerSession.ReceiptLineKeysAsync(default);   // the first query takes the snapshot
         var before = Closing(await ledgerSession.TrialBalanceAsync(Company.Id, Scope(), true, default), Grni);
-        await Je(f.Inv, 40m);   // committed on another connection
+        await Je(second, 40m);   // a new posted journal entry, committed on another connection
         Assert.Equal(before, Closing(await ledgerSession.TrialBalanceAsync(Company.Id, Scope(), true, default), Grni));
         await using var fresh = (IGrniLedgerReadSession)await Factory().BeginAsync(Company.Id, default);
         Assert.Equal(before + 40m, Closing(await fresh.TrialBalanceAsync(Company.Id, Scope(), true, default), Grni));   // debit 40 on a debit-nature GRNI line moves the closing balance by 40
