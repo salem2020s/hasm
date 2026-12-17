@@ -22,7 +22,7 @@
   * (d) Bundles. These are the owner's files outside the repository, read only: `sha256sum` and `git bundle list-heads`.
     * All six sha256 values equal the documents: full acc09fd4, integration 1327Z fc92eef3, 1839Z 558f8f22, 1908Z d46914c0, HYG5 281bb554, extra c8d0f015.
     * The 1839Z and 1908Z bundles point at 29362729 and 0b5307b3 respectively, as claimed.
-    * All 221 extra rows are present as `<sha> refs/remotes/origin/<b>` in the extra bundle, and all 120 package-1 hyg5 rows are in the HYG5 bundle (0 missing each).
+    * All 221 extra rows are present as `<head-commit> refs/remotes/origin/<branch>` in the extra bundle, and all 120 package-1 hyg5 rows are in the HYG5 bundle (0 missing each).
   * (e) Guard proof on a FAKE remote. In scratch (since removed), I built a bare repository with branches covering an int ok row, a moved head, an open-PR head, an open-PR base, a branch checked out in a worktree, one detached in a worktree, a non-ancestor, a hyg5 row in a bundle, a non-bundle hyg5 row and a gone branch. I also wrote a local fake GitHub API.
     * The preflight of N1 was used verbatim, with only the owner's adjustments: folders, bundle names and their sha256.
     * The fake PR JSON put `"ref": "local/a"` in a title and `"merge_commit_sha"` in a body.
