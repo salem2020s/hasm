@@ -1,0 +1,149 @@
+namespace Hasm.Infrastructure.Installer.Windows;
+
+using Hasm.Infrastructure.Installer.Transaction;
+
+/// <summary>
+/// Q-L22: OS slice of <see cref="IInstallFileSystem"/> over the Q-L8 file seam (<see cref="IWinFs"/>, <see cref="Win32Fs"/> in production). Semantics (each pinned by a test over the fake seam and, where the OS matters, by the guarded Windows test):
+/// every operation works on an open handle without reparse traversal on the LEAF and refuses when the handle's resolved location differs from the requested path (an ANCESTOR junction or link was crossed);
+/// <see cref="Probe"/> and every other fact answer null when the truth could not be established (fail closed; a path that resolved elsewhere, an unreadable listing, an unusual error);
+/// <see cref="AncestorReparsePoint"/> inspects every directory from just below the drive root; creates are create-NEW (the OS decides the race) and a creation that turns out to be below a link or of the wrong kind is removed again;
+/// <see cref="OverwriteFile"/> only replaces a plain file; <see cref="RemoveFile"/> and <see cref="RemoveEmptyDirectory"/> remove a link as the link itself, never its target; reads are size-capped.
+/// The same-volume no-replace directory rename of the Q-C5 review is NOT part of this port: the only uninstall is <c>UninstallRunner</c> over <c>IUninstallOps</c> (Q-L20 decision), so nothing here moves a directory.
+/// An overwrite is not atomic (a power loss can leave a mix of old and new bytes in one program file): recovery of that case is the M1 follow-up (write-ahead journal), not claimed here. Not verified on a real host except by the guarded test.
+/// </summary>
+public sealed class WindowsInstallFileSystem(IWinFs fs) : IInstallFileSystem
+{
+    private readonly IWinFs _fs = fs ?? throw new ArgumentNullException(nameof(fs));
+
+    public FsFacts? Probe(string path)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null) return null;
+        var i = WinInspect.Leaf(_fs, n);
+        if (i.Status is WinStatus.NotFound or WinStatus.PathNotFound) return new FsFacts(false, false, false, false);
+        if (i.Status != WinStatus.Ok || i.Facts is not { } f || i.SameLocation != true) return null;
+        if (!f.IsDirectory || f.IsReparsePoint) return new FsFacts(true, f.IsDirectory, f.IsReparsePoint, false);
+        var list = _fs.List(n);
+        return list is null ? null : new FsFacts(true, true, false, list.Count == 0);
+    }
+
+    public bool? AncestorReparsePoint(string path)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null) return null;
+        foreach (var anc in WinPaths.Ancestors(n))
+        {
+            var a = WinInspect.Leaf(_fs, anc);
+            if (a.Status is WinStatus.NotFound or WinStatus.PathNotFound) return false;             // nothing there yet: nothing below it can be reached through a link
+            if (a.Status != WinStatus.Ok || a.Facts is not { } f) return null;
+            if (f.IsReparsePoint) return true;
+            if (a.SameLocation != true || !f.IsDirectory) return null;                              // resolved elsewhere without a provable link, or not a directory: unknown
+        }
+        return false;
+    }
+
+    public bool CreateDirectoryExclusive(string path)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null || !AncestorsPlain(n)) return false;
+        if (_fs.CreateDirectory(n) != WinStatus.Ok) return false;
+        // what was created must be a plain directory at exactly this location; otherwise it is removed again (it was created just now by this call)
+        var i = WinInspect.Leaf(_fs, n);
+        if (i.Status == WinStatus.Ok && i.Facts is { IsDirectory: true, IsReparsePoint: false } && i.SameLocation == true) return true;
+        TryRemove(n);
+        return false;
+    }
+
+    public bool WriteFileExclusive(string path, byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var n = WinPaths.Normalize(path);
+        if (n is null || !AncestorsPlain(n)) return false;
+        var (st, h) = _fs.Open(n, WinAccess.Write | WinAccess.Delete, WinOpenMode.CreateNew);
+        if (h is null) return false;                                   // AlreadyExists or any refusal: nothing was created by this call
+        using (h)
+        {
+            if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, n)) { h.MarkDelete(); return false; }      // created below a link: removed again
+            if (h.Write(content) == WinStatus.Ok && h.Flush() == WinStatus.Ok) return true;
+            h.MarkDelete();                                            // created by this call and incomplete: removed, the caller then sees "did not happen"
+            return false;
+        }
+    }
+
+    public bool OverwriteFile(string path, byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var n = WinPaths.Normalize(path);
+        if (n is null) return false;
+        var (st, h) = _fs.Open(n, WinAccess.Write, WinOpenMode.OpenExistingNoFollow);
+        if (h is null) return false;
+        using (h)
+        {
+            if (h.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return false;          // a link or a directory is never overwritten
+            if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, n)) return false;
+            return h.WriteAt(0, content) == WinStatus.Ok && h.SetLength(content.Length) == WinStatus.Ok && h.Flush() == WinStatus.Ok;
+        }
+    }
+
+    public bool RemoveFile(string path) => Remove(path, WinDelete.Kind.File);
+
+    public bool RemoveEmptyDirectory(string path) => Remove(path, WinDelete.Kind.EmptyDirectory);
+
+    public byte[]? ReadAllBytes(string path, int maxBytes) => ReadPlain(path, maxBytes);
+
+    // ---- IExistingAreaProbe ----
+    public bool? DirectoryExists(string path)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null) return null;
+        var i = WinInspect.Leaf(_fs, n);
+        if (i.Status is WinStatus.NotFound or WinStatus.PathNotFound) return false;
+        if (i.Status != WinStatus.Ok || i.Facts is not { } f || i.SameLocation != true) return null;
+        return f.IsReparsePoint ? null : f.IsDirectory;                 // a reparse point is never reported as a directory (unknown)
+    }
+
+    public IReadOnlyList<DirEntry>? ListEntries(string path)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null || DirectoryExists(n) != true) return null;
+        return _fs.List(n) is { } l ? [.. l.Select(e => new DirEntry(e.Name, e.IsDirectory, e.IsReparsePoint))] : null;
+    }
+
+    public byte[]? ReadFile(string path, int maxBytes) => maxBytes < 0 || maxBytes == int.MaxValue ? null : ReadPlain(path, maxBytes + 1);
+
+    // ---- helpers ----
+    private byte[]? ReadPlain(string path, int cap)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null || cap < 0) return null;
+        var (st, h) = _fs.Open(n, WinAccess.Read, WinOpenMode.OpenExistingNoFollow);
+        if (h is null) return null;
+        using (h)
+        {
+            if (h.Facts() is not { IsReparsePoint: false, IsDirectory: false }) return null;
+            if (h.FinalPath() is not { } fp || !WinPaths.SameLocation(fp, n)) return null;
+            return h.ReadAll(cap);
+        }
+    }
+
+    private bool Remove(string path, WinDelete.Kind kind)
+    {
+        var n = WinPaths.Normalize(path);
+        if (n is null) return false;
+        try { WinDelete.Run(_fs, n, kind, missingIsSuccess: false); return true; }
+        catch (IOException) { return false; }
+    }
+
+    /// <summary>Every directory above the leaf exists, is a plain directory (no link) and resolved at its own location.</summary>
+    private bool AncestorsPlain(string normalized)
+    {
+        foreach (var anc in WinPaths.Ancestors(normalized))
+        {
+            var a = WinInspect.Leaf(_fs, anc);
+            if (a.Status != WinStatus.Ok || a.Facts is not { IsReparsePoint: false, IsDirectory: true } || a.SameLocation != true) return false;
+        }
+        return true;
+    }
+
+    private void TryRemove(string normalized) { try { WinDelete.Run(_fs, normalized, WinDelete.Kind.EmptyDirectory, missingIsSuccess: true); } catch (IOException) { } }
+}

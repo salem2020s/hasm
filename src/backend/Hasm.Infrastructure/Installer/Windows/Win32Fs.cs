@@ -9,6 +9,7 @@ namespace Hasm.Infrastructure.Installer.Windows;
 /// </summary>
 public sealed class Win32Fs : IWinFs
 {
+    private const uint ReadControl = 0x00020000, WriteDac = 0x00040000, WriteOwner = 0x00080000;
     private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, Delete = 0x00010000, ReadAttributes = 0x80;
     private const uint FileFlagBackupSemantics = 0x02000000, FileFlagOpenReparsePoint = 0x00200000;
     private const uint ShareAll = 7, CreateNewDisposition = 1, OpenExistingDisposition = 3;
@@ -21,12 +22,32 @@ public sealed class Win32Fs : IWinFs
         if ((access & WinAccess.Read) != 0) a |= GenericRead;
         if ((access & WinAccess.Write) != 0) a |= GenericWrite;
         if ((access & WinAccess.Delete) != 0) a |= Delete;
+        if ((access & WinAccess.ReadSecurity) != 0) a |= ReadControl;
+        if ((access & WinAccess.WriteSecurity) != 0) a |= WriteDac | WriteOwner;
         var create = mode == WinOpenMode.CreateNew;
         // a new file is created without sharing (nobody reads half a file); BACKUP_SEMANTICS is not set for create-new so that a directory name can never be "opened" instead
         var h = Native.CreateFileW(path, a, create ? 0u : ShareAll, IntPtr.Zero, create ? CreateNewDisposition : OpenExistingDisposition,
             FileFlagOpenReparsePoint | (create ? 0u : FileFlagBackupSemantics), IntPtr.Zero);
         if (h.IsInvalid) { var err = Marshal.GetLastWin32Error(); h.Dispose(); return (Map(err), null); }
         return (WinStatus.Ok, new Handle(h));
+    }
+
+    public WinStatus CreateDirectory(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return WinStatus.Other;
+        if (Native.CreateDirectoryW(path, IntPtr.Zero)) return WinStatus.Ok;
+        return Map(Marshal.GetLastWin32Error());
+    }
+
+    public IReadOnlyList<WinDirEntry>? List(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            var o = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false, ReturnSpecialDirectories = false };
+            return [.. new DirectoryInfo(path).EnumerateFileSystemInfos("*", o).Select(e => new WinDirEntry(e.Name, (e.Attributes & FileAttributes.Directory) != 0, (e.Attributes & FileAttributes.ReparsePoint) != 0))];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
     }
 
     internal static WinStatus Map(int err) => err switch
@@ -64,6 +85,44 @@ public sealed class Win32Fs : IWinFs
             try { RandomAccess.Write(h, bytes, 0); return WinStatus.Ok; }
             catch (UnauthorizedAccessException) { return WinStatus.AccessDenied; }
             catch (IOException) { return WinStatus.Other; }
+        }
+
+        public WinStatus WriteAt(long offset, byte[] bytes)
+        {
+            try { RandomAccess.Write(h, bytes, offset); return WinStatus.Ok; }
+            catch (UnauthorizedAccessException) { return WinStatus.AccessDenied; }
+            catch (IOException) { return WinStatus.Other; }
+        }
+
+        public WinStatus SetLength(long length)
+        {
+            try { RandomAccess.SetLength(h, length); return WinStatus.Ok; }
+            catch (UnauthorizedAccessException) { return WinStatus.AccessDenied; }
+            catch (IOException) { return WinStatus.Other; }
+        }
+
+        public byte[]? ReadSecurity()
+        {
+            var r = Native.GetSecurityInfo(h, 1 /* SE_FILE_OBJECT */, 1 | 4 /* OWNER | DACL */, out _, out _, out _, out _, out var sd);
+            if (r != 0 || sd == IntPtr.Zero) return null;
+            try
+            {
+                var len = (int)Native.GetSecurityDescriptorLength(sd);
+                if (len <= 0 || len > 1 << 20) return null;
+                var bytes = new byte[len]; Marshal.Copy(sd, bytes, 0, len); return bytes;
+            }
+            finally { Native.LocalFree(sd); }
+        }
+
+        public WinStatus WriteSecurity(byte[] ownerSid, byte[] dacl)
+        {
+            var o = GCHandle.Alloc(ownerSid, GCHandleType.Pinned); var d = GCHandle.Alloc(dacl, GCHandleType.Pinned);
+            try
+            {
+                var r = Native.SetSecurityInfo(h, 1 /* SE_FILE_OBJECT */, 1 | 4 | 0x80000000 /* OWNER | DACL | PROTECTED_DACL */, o.AddrOfPinnedObject(), IntPtr.Zero, d.AddrOfPinnedObject(), IntPtr.Zero);
+                return r == 0 ? WinStatus.Ok : Map((int)r);
+            }
+            finally { o.Free(); d.Free(); }
         }
 
         public WinStatus Flush()
@@ -116,6 +175,22 @@ public sealed class Win32Fs : IWinFs
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         internal static extern uint GetFinalPathNameByHandleW(SafeFileHandle handle, System.Text.StringBuilder path, uint size, uint flags);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool CreateDirectoryW(string path, IntPtr security);
+
+        [DllImport("advapi32.dll")]
+        internal static extern uint GetSecurityInfo(SafeFileHandle handle, int objectType, uint info, out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr descriptor);
+
+        [DllImport("advapi32.dll")]
+        internal static extern uint SetSecurityInfo(SafeFileHandle handle, int objectType, uint info, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
+
+        [DllImport("advapi32.dll")]
+        internal static extern uint GetSecurityDescriptorLength(IntPtr descriptor);
+
+        [DllImport("kernel32.dll")]
+        internal static extern IntPtr LocalFree(IntPtr mem);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
