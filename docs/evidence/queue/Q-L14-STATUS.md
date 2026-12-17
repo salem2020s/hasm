@@ -32,3 +32,11 @@ Status: DELIVERED (head: this commit; see `git log origin/local/q-l14-frontend-c
 - Q-L18 (queued, Local): D-310 translations of the untranslated service codes (`errorCodes.test.ts`), after Q-L17 lands (its wiring changes which areas Hasm.Api references).
 - Cloud request: `app.css` rules outside a media query (`mobileFormsCss.test.ts`): Codex-owned file.
 - Arabic editorial review of the corrected lwb1 terms (Cloud language QA).
+
+## Correction (2026-12-17T09:48:14Z): reservation conflict, held parts split out
+The register row `UI-MOD-BATCH-1` (COORDINATION.md section (k)) reserves `messages*.ts` and the shared frontend hot files for the Codex batch. Cloud's clearance note of 2026-12-17 explicitly HOLDS the `messages.ts` merge and the api-client `index.ts` edits until that conflict is resolved (one consolidated owner question, by Cloud). TRANSITION-2026-12-17 section 2 item 2 said Local "may now make that one-line registration". The two records conflict, and the stricter one applies. So:
+- **Released and kept on this branch:** the lwb1 wording correction (`messages.lwb1.*.ts`, Local-owned, WP-C1-1 wording part); `lw/ops/clientTransport.ts` (`createOpsTransport` with the route guard), the re-exports in `lw/index.ts` and `lw/ops/index.ts`, the unused-import typecheck fix in `lw/ops/recurring.test.ts` (all Local-owned Q-L11 files); `cli-reference.md`.
+- **HELD (removed from this branch):** the four registration lines in `apps/web/src/messages.ts` and the `ops` method in `packages/api-client/src/index.ts`, together with their web/desktop client tests. They are preserved complete on `local/q-l14-held-ui-mod` @ 6e08d8c45293 (= the earlier delivered head). They become one integration once the reservation is resolved.
+- Consequence: the Q-L11 adapters still have no production source (WIRED: no), and `messages.test` ("defines every literal translation key") keeps failing, as on the integration head.
+- Tests after the split: api-client 177/177; workspace typecheck exit 0; `messages.test` 1 failure, identical to the integration head.
+Status: DELIVERED (released part); HELD part waits for the owner/Cloud resolution of UI-MOD-BATCH-1.

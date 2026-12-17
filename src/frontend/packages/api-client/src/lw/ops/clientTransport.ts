@@ -3,7 +3,8 @@ import type { OpsRequest, OpsTransport } from "./transport";
 
 /**
  * Q-L11 production `OpsTransport` (Q-L14 wiring): every call goes through the AUTHENTICATED shared client (`createApiClient(...).ops`), which adds the cookie or
- * bearer, the 401/step-up/enrolment handling, the `If-Match` header and the `ApiError` mapping. There is no second fetch path and no way to pass headers.
+ * bearer, the 401/step-up/enrolment handling, the `If-Match` header and the `ApiError` mapping (that source, `createApiClient(...).ops`, is HELD on branch
+ * local/q-l14-held-ui-mod: api-client index.ts is reserved by UI-MOD-BATCH-1). There is no second fetch path and no way to pass headers.
  * In addition the path must start with one of the three operate route families the adapters build (bank reconciliation, print templates, recurring); anything
  * else is refused with `ApiError 400 path_not_allowed` (the code the shared client uses) BEFORE the client is called. Nothing here decides a permission: a 403,
  * 409 or 501 from the server reaches the caller unchanged.

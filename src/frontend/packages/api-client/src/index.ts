@@ -1151,11 +1151,6 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     getJson: async <T>(path: string): Promise<T> => get<T>(guardPath(path)),
     /** Authenticated file download for an injected report transport (same path restriction as getJson). */
     download: async (path: string, accept?: string): Promise<Blob> => download(guardPath(path), accept),
-    /** Authenticated operate request for the injected Q-L11 `OpsTransport` (lw/ops): company and /me routes only (same guard as getJson), GET/POST/PUT only, If-Match from `ifMatch`. */
-    ops: async <T>(req: { method: "GET" | "POST" | "PUT"; path: string; body?: unknown; ifMatch?: number; signal?: AbortSignal }): Promise<T> => {
-      if (!["GET", "POST", "PUT"].includes(req.method)) throw new ApiError(400, "path_not_allowed");
-      return request<T>(req.method, guardPath(req.path), { body: req.body, ifMatch: req.ifMatch, signal: req.signal });
-    },
     /**
      * Statement import upload (docs/api-contracts/bank-reconciliation.md): POSTs the RAW canonical CSV (`Content-Type: text/csv`, never multipart) to the bank account's `statements` route through the shared request path
      * (cookie on web, in-memory bearer on desktop, `X-Hasm-Request`, 401/403 hooks and ApiError mapping identical to every other call). The 10 MiB limit is checked before anything is sent. Keeps the HTTP status: 201 (lines created) and 200 (all duplicates) differ.
