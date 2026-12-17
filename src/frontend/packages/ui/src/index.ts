@@ -26,6 +26,8 @@ export * from "./TableViewport";
 export * from "./fieldSizing";
 export * from "./widthPolicy";
 export * from "./Field";
+export * from "./DateInput";
+export * from "./FileInput";
 export * from "./ListToolbar";
 export * from "./useMenuPopup";
 export * from "./MenuBar";

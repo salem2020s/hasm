@@ -1,6 +1,7 @@
 import { Tabs, useI18n } from "@hasm/ui";
 import { useState } from "react";
 import { localized, ltr } from "../kit/cells";
+import { PageHeader } from "../../../components";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, FilterDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -66,9 +67,9 @@ type View = "branch" | "costcenter" | "tax";
 export function OperationalReportsPage({ transport, can }: { transport: ReportTransport; can?: (permission: string) => boolean }) {
   const { t } = useI18n();
   const [view, setView] = useState<View>("branch");
-  return <Tabs label={t("lwb1.op.title")} value={view} onChange={(v) => setView(v as View)} tabs={[
-    { id: "branch", label: t("lwb1.op.branch"), content: view === "branch" ? <ReportScreen spec={branchSpec} transport={transport} can={can} /> : null },
-    { id: "costcenter", label: t("lwb1.op.costCenter"), content: view === "costcenter" ? <ReportScreen spec={costCenterSpec} transport={transport} can={can} /> : null },
-    { id: "tax", label: t("lwb1.op.tax"), content: view === "tax" ? <ReportScreen spec={taxSpec} transport={transport} can={can} /> : null },
-  ]} />;
+  return <><PageHeader title={t("lwb1.op.title")} /><Tabs label={t("lwb1.op.title")} value={view} onChange={(v) => setView(v as View)} tabs={[
+    { id: "branch", label: t("lwb1.op.branch"), content: view === "branch" ? <ReportScreen embedded spec={branchSpec} transport={transport} can={can} /> : null },
+    { id: "costcenter", label: t("lwb1.op.costCenter"), content: view === "costcenter" ? <ReportScreen embedded spec={costCenterSpec} transport={transport} can={can} /> : null },
+    { id: "tax", label: t("lwb1.op.tax"), content: view === "tax" ? <ReportScreen embedded spec={taxSpec} transport={transport} can={can} /> : null },
+  ]} /></>;
 }

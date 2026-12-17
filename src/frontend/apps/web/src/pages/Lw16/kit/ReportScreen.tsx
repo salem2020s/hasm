@@ -1,5 +1,5 @@
 import { ApiError } from "@hasm/api-client";
-import { DataTable, Field, Pagination, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
+import { DataTable, DateInput, Field, Pagination, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
 import { buildQuery, classify, emptyValues, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
@@ -18,11 +18,13 @@ export interface ReportScreenProps<Resp, Row> {
   save?: (blob: Blob, name: string) => void;
   /** Initial filter values (a deep link or a test). */
   initial?: FilterValues;
+  /** The screen sits inside a page that already owns the H1 (a tabbed page: page title first, then the shared Tabs): this screen's title is then an H2 of the tab panel (Q-L39, QL34-M2). */
+  embedded?: boolean;
 }
 
 type Phase<Resp> = { state: "idle" } | { state: "loading" } | { state: "ready"; data: Resp } | { state: "failed"; error: unknown };
 
-export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob, initial }: ReportScreenProps<Resp, Row>) {
+export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob, initial, embedded = false }: ReportScreenProps<Resp, Row>) {
   const { t, locale } = useI18n();
   const [draft, setDraft] = useState<FilterValues>(() => ({ ...emptyValues(spec.filters), ...initial }));
   const [applied, setApplied] = useState<FilterValues | null>(() => (spec.autoRun === false || missingRequired(spec.filters, { ...emptyValues(spec.filters), ...initial }).length > 0 ? null : { ...emptyValues(spec.filters), ...initial }));
@@ -85,10 +87,13 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     }
   }
 
-  if (forbiddenUpfront || failure?.kind === "forbidden") return <section aria-labelledby="page-title" data-testid={`${spec.id}-forbidden`}><PageHeader title={title} /><Banner kind="error"><p>{t("lwb1.state.forbidden")}</p></Banner></section>;
-  if (failure?.kind === "gated") return <section aria-labelledby="page-title" data-testid={`${spec.id}-gated`}><PageHeader title={title} description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
+  const Head = ({ description }: { description?: string }) => embedded
+    ? <div className="report-subhead"><h2 className="card-title">{title}</h2>{description && <p className="page-description">{description}</p>}</div>
+    : <PageHeader title={title} description={description} />;
+  if (forbiddenUpfront || failure?.kind === "forbidden") return <section aria-label={title} data-testid={`${spec.id}-forbidden`}><Head /><Banner kind="error"><p>{t("lwb1.state.forbidden")}</p></Banner></section>;
+  if (failure?.kind === "gated") return <section aria-label={title} data-testid={`${spec.id}-gated`}><Head description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     <Banner kind="warning" testId={`${spec.id}-gated-state`}><p><strong>{t("lwb1.state.gated")}</strong></p><p>{gatedText(t, failure.code)}</p></Banner></section>;
-  if (phase.state === "failed" && failure && (failure.kind === "other")) return <ErrorState title={title} message={otherText(t, phase.error)} onRetry={retry} testId={`${spec.id}-error`} />;
+  if (phase.state === "failed" && failure && (failure.kind === "other")) return <ErrorState title={title} message={otherText(t, phase.error)} onRetry={retry} testId={`${spec.id}-error`} embedded={embedded} />;
 
   const data = phase.state === "ready" ? phase.data : undefined;
   const rows = data ? spec.rowsOf(data) : [];
@@ -98,8 +103,8 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
   const notices = data && spec.noticesOf ? spec.noticesOf(data) : [];
   const extra = data && spec.extraTablesOf ? spec.extraTablesOf(data, { t, locale }) : [];
 
-  return <section aria-labelledby="page-title" data-testid={spec.id}>
-    <PageHeader title={title} description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
+  return <section aria-label={embedded ? title : undefined} aria-labelledby={embedded ? undefined : "page-title"} data-testid={spec.id}>
+    <Head description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     {spec.preludeKey && <p className="hint" role="note" data-testid={`${spec.id}-prelude`}>{t(spec.preludeKey)}</p>}
     <form className="report-filters" aria-label={`${title} · ${t("lwb1.filters")}`} onSubmit={(event) => { event.preventDefault(); apply(); }} noValidate>
       <div className="field-row">{spec.filters.map((f) => <FilterField key={f.key} spec={spec} def={f} value={draft[f.key] ?? ""} error={clientErrors.includes(f.key) ? t("lwb1.field.required") : fieldErr[f.key]} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />)}</div>
@@ -133,11 +138,12 @@ function FilterField<Resp, Row>({ spec, def, value, error, onChange }: { spec: R
   const { t } = useI18n();
   const id = `${spec.id}-${def.key}`;
   const label = t(def.labelKey);
-  return <Field id={id} size={def.kind === "date" ? "S" : def.kind === "checkbox" ? "XS" : "M"} label={def.required ? `${label} *` : label} error={error}>
+  return <Field id={id} size={def.kind === "date" ? "S" : "M"} label={def.required ? `${label} *` : label} error={error} hint={def.kind === "date" ? t("lwb1.date.hint") : undefined}>
     {(aria) => {
       if (def.kind === "select") return <select {...aria} value={value} onChange={(e) => onChange(e.target.value)}>{!def.required && <option value="">{t("lwb1.all")}</option>}{def.options?.map((o) => <option key={o} value={o}>{t(`${def.optionKeyPrefix ?? `lwb1.opt.${def.key}.`}${o}`)}</option>)}</select>;
       if (def.kind === "checkbox") return <input {...aria} type="checkbox" checked={value === "true"} onChange={(e) => onChange(e.target.checked ? "true" : "")} />;
-      return <input {...aria} type={def.kind === "date" ? "date" : "text"} dir="ltr" maxLength={def.maxLength} inputMode={def.kind === "number" ? "numeric" : undefined} value={value} onChange={(e) => onChange(e.target.value)} />;
+      if (def.kind === "date") return <DateInput {...aria} value={value} onChange={onChange} />;
+      return <input {...aria} type="text" dir="ltr" maxLength={def.maxLength} inputMode={def.kind === "number" ? "numeric" : undefined} value={value} onChange={(e) => onChange(e.target.value)} />;
     }}
   </Field>;
 }

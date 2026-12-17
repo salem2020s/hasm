@@ -1,6 +1,7 @@
 import { Tabs, useI18n } from "@hasm/ui";
 import { useState } from "react";
 import { ltr, txt, vocab, yesNo } from "../kit/cells";
+import { PageHeader } from "../../../components";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, FilterDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -80,8 +81,8 @@ export const continuitySpec: ReportSpec<ContinuityResponse, ContinuityGroup> = {
 export function NumberingRegisterPage({ transport, can }: { transport: ReportTransport; can?: (permission: string) => boolean }) {
   const { t } = useI18n();
   const [view, setView] = useState<"register" | "continuity">("register");
-  return <Tabs label={t("lwb1.numreg.title")} value={view} onChange={(v) => setView(v as "register" | "continuity")} tabs={[
-    { id: "register", label: t("lwb1.numreg.register"), content: view === "register" ? <ReportScreen spec={registerSpec} transport={transport} can={can} /> : null },
-    { id: "continuity", label: t("lwb1.numreg.continuity"), content: view === "continuity" ? <ReportScreen spec={continuitySpec} transport={transport} can={can} /> : null },
-  ]} />;
+  return <><PageHeader title={t("lwb1.numreg.title")} /><Tabs label={t("lwb1.numreg.title")} value={view} onChange={(v) => setView(v as "register" | "continuity")} tabs={[
+    { id: "register", label: t("lwb1.numreg.register"), content: view === "register" ? <ReportScreen embedded spec={registerSpec} transport={transport} can={can} /> : null },
+    { id: "continuity", label: t("lwb1.numreg.continuity"), content: view === "continuity" ? <ReportScreen embedded spec={continuitySpec} transport={transport} can={can} /> : null },
+  ]} /></>;
 }

@@ -10,3 +10,5 @@
 - typecheck: 1 error `src/lw/ops/recurring.test.ts(4,19) TS6133 'opsGate' unused`, in a file identical to the integration head (pre-existing, not mine, not touched).
 ## NOT RUN
 - Hosted CI; e2e/Playwright; screen wiring.
+
+> Update (Q-L39): the catalogue keys named above as existing (`session.alreadyOpen`) and the two retired column and notice keys were replaced by the C2 addendum 1 keys; see `Q-L39-STATUS.md`.
