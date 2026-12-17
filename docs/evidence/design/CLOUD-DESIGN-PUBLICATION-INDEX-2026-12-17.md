@@ -2,6 +2,16 @@
 
 Docs only. Cloud writes nothing to `feature/batch-1-2-cloud`; Local copies files from the branches below (copy files only, never merge review branches). Every statement is source-level; no implementation, screenshot, geometry or native evidence exists, so design gate G1 stays OPEN for all items.
 
+## 0. OWNER DECISION 2026-12-17 (frontend implementation ownership transfer; supersedes section 3 item 1)
+
+The owner approved `CODEX-RECONCILIATION-AND-TRANSFER-PROPOSAL.md` at `claude/codex-reconciliation` @ f3e0b1339e49a03f1deb741feb49a29999588f58, within its defined scope and restrictions.
+
+- Claude Local is the SOLE implementation owner of the former UI-MOD-BATCH-1 reserved frontend files. The obsolete Codex implementation reservations are released (UI-MOD-BATCH-1 row, Wave 3 row; the branches `codex/ui-modernization` and `codex/ui-mod-wave3` no longer exist on origin and their work is merged).
+- Unchanged: all approved Codex design standards, design-fidelity requirements (DOD, G1..G8, geometry/visual tests, RTL/LTR), protected-file restrictions, owner-reserved decisions and the D-214/D-254/D-569 gates.
+- Cloud: UI/UX design, design specifications, independent visual-fidelity audits. Local: all programming, implementation reviews, corrections, integration. Cloud does not write to the integration branch; Local records this decision and the released reservations in `docs/COORDINATION.md`.
+
+Effect on the held work packages: the reservation is no longer a blocker for C1-C6 and C9a. Each package stays subject to its OTHER gates (ship gates, independent design-fidelity review of the visual component, backend requests, owner decisions in section 3 items 2-7) and to the merge order and preconditions of the transfer proposal (`messages*.ts` catalog merge before any `screenRegistry.tsx` row; reserved shell/`packages/ui` edits only with the fidelity guardrails and a Cloud fidelity audit with screenshots). Gate G1 stays open until screenshots and implementation exist.
+
 ## 1. Clearances: latest revision, reviews, release status
 
 | Item | Latest revision (branch @ head) | Reviews (branch @ head) | Verdict | Releasable to Local now (new files only) | Held |
@@ -27,7 +37,7 @@ Open Lows/Mediums for the authors to fold into the next revision (non-blocking):
 
 ## 3. Consolidated owner questions (one package; recommendation first; none is decided by Cloud)
 
-1. **UI-MOD-BATCH-1 reservation (blocks C1-C6, C9a visual work).** Evidence: Codex has no commits after 2026-12-14, no open PR, out of usage until 2026-12-19; `codex/ui-modernization` and `codex/ui-mod-wave3` no longer exist on origin; all Codex implementation is merged (#744, #756, #775, #808). Recommended: release the reservation to Local as sole implementer; Cloud stays design authority and fidelity reviewer. Fallback: release only `messages*.ts`, `screenRegistry.tsx`, `kit/**` and `lw/index.ts`, keep shell/`packages/ui`/`app.css` reserved. Detail: `CODEX-RECONCILIATION-AND-TRANSFER-PROPOSAL.md`.
+1. **[DECIDED, see section 0] UI-MOD-BATCH-1 reservation.** Evidence: Codex has no commits after 2026-12-14, no open PR, out of usage until 2026-12-19; `codex/ui-modernization` and `codex/ui-mod-wave3` no longer exist on origin; all Codex implementation is merged (#744, #756, #775, #808). Recommended: release the reservation to Local as sole implementer; Cloud stays design authority and fidelity reviewer. Fallback: release only `messages*.ts`, `screenRegistry.tsx`, `kit/**` and `lw/index.ts`, keep shell/`packages/ui`/`app.css` reserved. Detail: `CODEX-RECONCILIATION-AND-TRANSFER-PROPOSAL.md`.
 2. **C10 OQ-C10-1:** F-4 list placement and the "Reference" column differ from the reference (accept deviation or correct).
 3. **C5:** OQ-C5-1 who holds `cheques.view`/`register`/`transition` and `receivables.view` (no preset today); OQ-C5-2 wording of the outgoing "collected" state; OQ-C5-3 0083/0084 state set; OQ-C5-4 approval step for transitions (Q-CASH-007).
 4. **C6:** OQ-C6-1 preset grants for report designer and print codes (print API is enabled but no preset grants it); OQ-C6-2 Q-C6 (`company.printtemplates.design` is a write permission, harness allowlist); OQ-C6-4 audit event-id allocation. (OQ-C6-3 withdrawn: 0075 and 0077 are already authorized; only production activation stays reserved.)

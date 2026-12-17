@@ -398,7 +398,7 @@ When Q-C7 or Q-C4 items clear, Cloud adds them to the Local table as READY with 
 - `docs/evidence/design/DESIGN-C5-C9-RECONCILIATION.md` from `claude/design-c5-c9-recon` @ 73526880ba55
 - `docs/evidence/design/C10-DESIGN-FIDELITY-ASSESSMENT.md` from `claude/design-c10-fidelity` @ 658ff1b1e8f9
 - `docs/evidence/design/CODEX-RECONCILIATION-AND-TRANSFER-PROPOSAL.md` from `claude/codex-reconciliation` @ f3e0b1339e49
-- `docs/evidence/design/CLOUD-DESIGN-PUBLICATION-INDEX-2026-12-17.md` from `claude/cloud-audit-2026-12-17` @ a410d47f8ca8
+- `docs/evidence/design/CLOUD-DESIGN-PUBLICATION-INDEX-2026-12-17.md` from `claude/cloud-audit-2026-12-17` @ c5a8cc245674 (adds section 0, the owner decision; replaces the copy from a410d47f8)
 - `docs/review-records/design-clearance-c3-c4-review-2026-12-17.md` from `claude/c34-review` @ 950d491635ca
 - `docs/review-records/design-clearance-c3-c4-delta-review-2026-12-17.md` from `claude/c34-delta-review` @ 09752741bb3e
 - `docs/review-records/design-clearance-c5-review-2026-12-17.md` from `claude/c5-review` @ 388a000b492c
