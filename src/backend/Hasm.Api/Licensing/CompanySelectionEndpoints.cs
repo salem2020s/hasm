@@ -55,10 +55,10 @@ public static class CompanySelectionEndpoints
         }
         var status = r.Outcome switch
         {
-            CompanySelectionOutcome.Unavailable => 503,
-            CompanySelectionOutcome.Forbidden => 403,
-            CompanySelectionOutcome.ConfirmationRequired or CompanySelectionOutcome.KeyInvalid or CompanySelectionOutcome.SelectionInvalid => 400,
-            CompanySelectionOutcome.PreconditionRequired => 428,
+            WritableSelectionOutcome.Unavailable => 503,
+            WritableSelectionOutcome.Forbidden => 403,
+            WritableSelectionOutcome.ConfirmationRequired or WritableSelectionOutcome.KeyInvalid or WritableSelectionOutcome.SelectionInvalid => 400,
+            WritableSelectionOutcome.PreconditionRequired => 428,
             _ => 409,   // not required, revision conflict, key reused
         };
         if (r.View is { } cur) http.Response.Headers.ETag = $"\"{cur.Revision}\"";

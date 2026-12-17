@@ -79,8 +79,8 @@ public sealed class CompanySelectionTests
     {
         var (svc, facts, store, _) = Make();
         facts.Value = null;
-        var g = await svc.GetAsync(default); Assert.Equal(CompanySelectionOutcome.Unavailable, g.Outcome); Assert.Equal("company_selection_unavailable", g.Code);
-        var s = await svc.SetAsync(Admin, Req(), default); Assert.Equal(CompanySelectionOutcome.Unavailable, s.Outcome);
+        var g = await svc.GetAsync(default); Assert.Equal(WritableSelectionOutcome.Unavailable, g.Outcome); Assert.Equal("company_selection_unavailable", g.Code);
+        var s = await svc.SetAsync(Admin, Req(), default); Assert.Equal(WritableSelectionOutcome.Unavailable, s.Outcome);
         Assert.Equal(0, store.Writes);
     }
 
@@ -93,7 +93,7 @@ public sealed class CompanySelectionTests
         var r = await svc.SetAsync(Admin, Req([B, A]), default);
         Assert.True(r.Ok);
         Assert.Equal("selection_active", r.View!.State); Assert.Equal(1, r.View.Revision); Assert.Equal(Admin, r.View.SelectedBy); Assert.Equal(Now, r.View.SelectedAtUtc);
-        Assert.Equal([A, B], r.View.Companies.Where(c => c.Writable).Select(c => c.Id).OrderBy(g => g));
+        Assert.Equal(new[] { A, B }.OrderBy(g => g), r.View.Companies.Where(c => c.Writable).Select(c => c.Id).OrderBy(g => g));
         Assert.False(r.View.Companies.Single(c => c.Id == C).Writable);
         Assert.Equal(3, r.View.Companies.Count);                          // nothing is hidden or removed
         var audit = Assert.Single(store.Audit);
@@ -106,13 +106,13 @@ public sealed class CompanySelectionTests
     public async Task Confirmation_the_idempotency_key_and_the_revision_precondition_are_mandatory_and_nothing_is_stored_without_them()
     {
         var (svc, _, store, _) = Make();
-        Assert.Equal(CompanySelectionOutcome.ConfirmationRequired, (await svc.SetAsync(Admin, Req(confirmed: false), default)).Outcome);
+        Assert.Equal(WritableSelectionOutcome.ConfirmationRequired, (await svc.SetAsync(Admin, Req(confirmed: false), default)).Outcome);
         Assert.Equal("selection_confirmation_required", (await svc.SetAsync(Admin, Req(confirmed: false), default)).Code);
         foreach (var bad in new[] { null, "", "short", "has space in it", new string('k', 65) })
             Assert.Equal("idempotency_key_invalid", (await svc.SetAsync(Admin, Req(key: bad), default)).Code);
-        var pre = await svc.SetAsync(Admin, Req(rev: null), default); Assert.Equal(CompanySelectionOutcome.PreconditionRequired, pre.Outcome); Assert.Equal("precondition_required", pre.Code);
-        Assert.Equal(CompanySelectionOutcome.PreconditionRequired, (await svc.SetAsync(Admin, Req(rev: -1), default)).Outcome);
-        Assert.Equal(CompanySelectionOutcome.Forbidden, (await svc.SetAsync(Guid.Empty, Req(), default)).Outcome);
+        var pre = await svc.SetAsync(Admin, Req(rev: null), default); Assert.Equal(WritableSelectionOutcome.PreconditionRequired, pre.Outcome); Assert.Equal("precondition_required", pre.Code);
+        Assert.Equal(WritableSelectionOutcome.PreconditionRequired, (await svc.SetAsync(Admin, Req(rev: -1), default)).Outcome);
+        Assert.Equal(WritableSelectionOutcome.Forbidden, (await svc.SetAsync(Guid.Empty, Req(), default)).Outcome);
         Assert.Equal(0, store.Writes);
     }
 
@@ -123,7 +123,7 @@ public sealed class CompanySelectionTests
         foreach (var ids in new IReadOnlyList<Guid>[] { [], [A, B, C], [A, A], [A, Guid.NewGuid()] })
         {
             var r = await svc.SetAsync(Admin, Req(ids), default);
-            Assert.Equal(CompanySelectionOutcome.SelectionInvalid, r.Outcome); Assert.Equal(OverLimitSelection.SelectionInvalid, r.Code);
+            Assert.Equal(WritableSelectionOutcome.SelectionInvalid, r.Outcome); Assert.Equal(OverLimitSelection.SelectionInvalid, r.Code);
         }
         Assert.Equal((await svc.SetAsync(Admin, new SetCompanySelectionRequest(null, true, "key-00000001", 0), default)).Code, "over_limit_selection_invalid");
         Assert.Equal(0, store.Writes);
@@ -136,7 +136,7 @@ public sealed class CompanySelectionTests
         {
             var (svc, _, store, _) = Make(licensed, max);
             var r = await svc.SetAsync(Admin, Req(), default);
-            Assert.Equal(CompanySelectionOutcome.NotRequired, r.Outcome); Assert.Equal("company_selection_not_required", r.Code);
+            Assert.Equal(WritableSelectionOutcome.NotRequired, r.Outcome); Assert.Equal("company_selection_not_required", r.Code);
             Assert.Equal(0, store.Writes);
         }
     }
@@ -150,9 +150,9 @@ public sealed class CompanySelectionTests
         Assert.True(replay.Ok); Assert.Equal(1, replay.View!.Revision);
         Assert.Equal(1, store.Writes); Assert.Single(store.Audit);
         var reused = await svc.SetAsync(Admin, Req([A, C], key: "key-00000001", rev: 0), default);
-        Assert.Equal(CompanySelectionOutcome.KeyReused, reused.Outcome); Assert.Equal("idempotency_key_reused", reused.Code);
+        Assert.Equal(WritableSelectionOutcome.KeyReused, reused.Outcome); Assert.Equal("idempotency_key_reused", reused.Code);
         var stale = await svc.SetAsync(Admin, Req([A, C], key: "key-00000002", rev: 0), default);
-        Assert.Equal(CompanySelectionOutcome.RevisionConflict, stale.Outcome); Assert.Equal("revision_conflict", stale.Code); Assert.Equal(1, stale.View!.Revision);
+        Assert.Equal(WritableSelectionOutcome.RevisionConflict, stale.Outcome); Assert.Equal("revision_conflict", stale.Code); Assert.Equal(1, stale.View!.Revision);
         var ok = await svc.SetAsync(Admin, Req([A, C], key: "key-00000002", rev: 1), default);
         Assert.True(ok.Ok); Assert.Equal(2, ok.View!.Revision);
         var second = store.Audit[1]; Assert.Equal(1, second.FromRevision); Assert.Equal(2, second.Before.Count);   // the before-set is audited
@@ -166,6 +166,9 @@ public sealed class CompanySelectionTests
         facts.Value = new CompanySelectionFacts(true, 2, [A, C, Guid.NewGuid()]);                       // B was dropped, a new company appeared
         var v = (await svc.GetAsync(default)).View!;
         Assert.Equal("selection_active", v.State); Assert.Equal([A], v.Companies.Where(c => c.Writable).Select(c => c.Id));
+        facts.Value = new CompanySelectionFacts(true, 1, [A, C]);                                       // lowered to 1 and B is gone: only A still counts, so the cleaned selection (A) fits
+        var cleaned = (await svc.GetAsync(default)).View!;
+        Assert.Equal("selection_active", cleaned.State); Assert.Equal([A], cleaned.Companies.Where(c => c.Writable).Select(c => c.Id));
         facts.Value = new CompanySelectionFacts(true, 1, [A, B, C]);                                    // the licence was lowered below the stored selection
         var w = (await svc.GetAsync(default)).View!;
         Assert.Equal("selection_invalid", w.State); Assert.True(w.SelectionRequired); Assert.All(w.Companies, c => Assert.False(c.Writable));

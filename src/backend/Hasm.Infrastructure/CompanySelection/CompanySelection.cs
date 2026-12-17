@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.CompanySelection;
 
 // Q-L42 (L-5, D-595 / ODR-2026-12-13-D-1 option A, D-677): the company-selection contract. When a LICENSED installation holds more companies than the licence allows (maxCompanies), the CUSTOMER explicitly selects which
-// companies stay writable. No automatic selection, no default: until the customer confirms a selection nothing is writable (the fail-closed rule of `OverLimitSelection`). Every company stays readable, reportable, exportable and
+// companies stay writable. No automatic selection, no default: until the customer confirms a selection nothing is writable (the fail-closed rule of the D-595 over-limit rules in the licensing folder). Every company stays readable, reportable, exportable and
 // backupable; nothing is deleted or hidden. INERT: nothing here is registered by a host (D-569 activation stays closed); the persistence port is implemented only by a test double until the system table
 // `licence_writable_selection` (docs/evidence/lw-m2/phase-4.2/MIGRATION-REQUEST-1.md item 2, extended by docs/evidence/queue/Q-L42-MIGRATION-REQUEST.md) is authorized.
 // This namespace deliberately does NOT reference the licensing namespace: the licence facts arrive through ICompanySelectionFacts as plain values, so the licensing wiring pins stay untouched.
@@ -45,7 +45,7 @@ public interface ICompanySelectionStore
     Task<StoreWriteResult> WriteAsync(CompanySelectionWrite write, Func<long, long, CompanySelectionAudit> audit, CancellationToken ct);
 }
 
-public enum CompanySelectionOutcome { Ok, Unavailable, Forbidden, ConfirmationRequired, KeyInvalid, PreconditionRequired, NotRequired, SelectionInvalid, RevisionConflict, KeyReused }
+public enum WritableSelectionOutcome { Ok, Unavailable, Forbidden, ConfirmationRequired, KeyInvalid, PreconditionRequired, NotRequired, SelectionInvalid, RevisionConflict, KeyReused }
 
 public sealed record CompanySelectionCompany(Guid Id, bool Writable);
 
@@ -53,9 +53,9 @@ public sealed record CompanySelectionCompany(Guid Id, bool Writable);
 /// <c>selection_active</c> (a valid selection holds), <c>selection_invalid</c> (the stored selection names more than the limit: nothing is writable until the customer corrects it).</param>
 public sealed record CompanySelectionView(string State, bool SelectionRequired, int? Limit, int Existing, long Revision, Guid? SelectedBy, DateTimeOffset? SelectedAtUtc, IReadOnlyList<CompanySelectionCompany> Companies);
 
-public sealed record CompanySelectionResult(CompanySelectionOutcome Outcome, string? Code, CompanySelectionView? View)
+public sealed record CompanySelectionResult(WritableSelectionOutcome Outcome, string? Code, CompanySelectionView? View)
 {
-    public bool Ok => Outcome == CompanySelectionOutcome.Ok;
+    public bool Ok => Outcome == WritableSelectionOutcome.Ok;
 }
 
 public sealed record SetCompanySelectionRequest(IReadOnlyList<Guid>? CompanyIds, bool Confirmed, string? IdempotencyKey, long? ExpectedRevision);
@@ -81,7 +81,7 @@ public sealed partial class CompanySelectionService(ICompanySelectionFacts facts
     public const string Unavailable = "company_selection_unavailable";
     public const string NotRequired = "company_selection_not_required";
     public const string ConfirmationRequired = "selection_confirmation_required";
-    public const string SelectionInvalid = "over_limit_selection_invalid";   // the existing D-595 code (OverLimitSelection.SelectionInvalid)
+    public const string SelectionInvalid = "over_limit_selection_invalid";   // the existing D-595 code (the licensing over-limit rules use the same literal)
     public const string AuditAction = "company_selection_set";
 
     [GeneratedRegex("^[A-Za-z0-9._:-]{8,64}$")] private static partial Regex KeyPattern();
@@ -89,27 +89,27 @@ public sealed partial class CompanySelectionService(ICompanySelectionFacts facts
     public async Task<CompanySelectionResult> GetAsync(CancellationToken ct)
     {
         var f = await facts.ReadAsync(ct);
-        if (f is null) return Fail(CompanySelectionOutcome.Unavailable, Unavailable);
+        if (f is null) return Fail(WritableSelectionOutcome.Unavailable, Unavailable);
         var stored = await store.ReadAsync(ct);
-        return new(CompanySelectionOutcome.Ok, null, Build(f, stored));
+        return new(WritableSelectionOutcome.Ok, null, Build(f, stored));
     }
 
     public async Task<CompanySelectionResult> SetAsync(Guid actorUserId, SetCompanySelectionRequest request, CancellationToken ct)
     {
-        if (actorUserId == Guid.Empty) return Fail(CompanySelectionOutcome.Forbidden, "forbidden");
-        if (request is null || request.CompanyIds is null) return Fail(CompanySelectionOutcome.SelectionInvalid, SelectionInvalid);
-        if (!request.Confirmed) return Fail(CompanySelectionOutcome.ConfirmationRequired, ConfirmationRequired);
+        if (actorUserId == Guid.Empty) return Fail(WritableSelectionOutcome.Forbidden, "forbidden");
+        if (request is null || request.CompanyIds is null) return Fail(WritableSelectionOutcome.SelectionInvalid, SelectionInvalid);
+        if (!request.Confirmed) return Fail(WritableSelectionOutcome.ConfirmationRequired, ConfirmationRequired);
         var key = request.IdempotencyKey?.Trim() ?? "";
-        if (!KeyPattern().IsMatch(key)) return Fail(CompanySelectionOutcome.KeyInvalid, "idempotency_key_invalid");
-        if (request.ExpectedRevision is not { } expected || expected < 0) return Fail(CompanySelectionOutcome.PreconditionRequired, "precondition_required");
+        if (!KeyPattern().IsMatch(key)) return Fail(WritableSelectionOutcome.KeyInvalid, "idempotency_key_invalid");
+        if (request.ExpectedRevision is not { } expected || expected < 0) return Fail(WritableSelectionOutcome.PreconditionRequired, "precondition_required");
 
         var f = await facts.ReadAsync(ct);
-        if (f is null) return Fail(CompanySelectionOutcome.Unavailable, Unavailable);
+        if (f is null) return Fail(WritableSelectionOutcome.Unavailable, Unavailable);
         var before = await store.ReadAsync(ct);
-        if (!IsRequired(f)) return new(CompanySelectionOutcome.NotRequired, NotRequired, Build(f, before));
+        if (!IsRequired(f)) return new(WritableSelectionOutcome.NotRequired, NotRequired, Build(f, before));
         var limit = f.MaxCompanies!.Value;
         // at least one company must stay writable (an empty choice is not a selection), at most the limit, no duplicates, only existing companies
-        if (request.CompanyIds.Count == 0 || !OverLimitRules.IsAcceptable(limit, f.ExistingCompanies, request.CompanyIds)) return new(CompanySelectionOutcome.SelectionInvalid, SelectionInvalid, Build(f, before));
+        if (request.CompanyIds.Count == 0 || !OverLimitRules.IsAcceptable(limit, f.ExistingCompanies, request.CompanyIds)) return new(WritableSelectionOutcome.SelectionInvalid, SelectionInvalid, Build(f, before));
 
         var ordered = request.CompanyIds.OrderBy(g => g).ToList();
         var write = new CompanySelectionWrite(expected, ordered, actorUserId, key, Hash(expected, ordered), clock.GetUtcNow());
@@ -117,9 +117,9 @@ public sealed partial class CompanySelectionService(ICompanySelectionFacts facts
         var view = Build(f, result.Current);
         return result.Status switch
         {
-            StoreWriteStatus.Written or StoreWriteStatus.Replayed => new(CompanySelectionOutcome.Ok, null, view),
-            StoreWriteStatus.RevisionConflict => new(CompanySelectionOutcome.RevisionConflict, "revision_conflict", view),
-            _ => new(CompanySelectionOutcome.KeyReused, "idempotency_key_reused", view),
+            StoreWriteStatus.Written or StoreWriteStatus.Replayed => new(WritableSelectionOutcome.Ok, null, view),
+            StoreWriteStatus.RevisionConflict => new(WritableSelectionOutcome.RevisionConflict, "revision_conflict", view),
+            _ => new(WritableSelectionOutcome.KeyReused, "idempotency_key_reused", view),
         };
     }
 
@@ -146,10 +146,10 @@ public sealed partial class CompanySelectionService(ICompanySelectionFacts facts
     private static string Hash(long expected, IReadOnlyList<Guid> ordered) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(expected.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + string.Join(",", ordered.Select(g => g.ToString("D")))))).ToLowerInvariant();
 
-    private static CompanySelectionResult Fail(CompanySelectionOutcome o, string code) => new(o, code, null);
+    private static CompanySelectionResult Fail(WritableSelectionOutcome o, string code) => new(o, code, null);
 }
 
-/// <summary>The acceptance rule of a proposed selection (mirrors <c>OverLimitSelection.IsAcceptableSelection</c>, which lives in the licensing folder that this namespace must not reference; a test pins the two together).</summary>
+/// <summary>The acceptance rule of a proposed selection (mirrors the licensing over-limit acceptance rule, which lives in the licensing folder that this namespace must not reference; a test pins the two together).</summary>
 public static class OverLimitRules
 {
     public static bool IsAcceptable(int limit, IReadOnlyCollection<Guid>? existing, IReadOnlyCollection<Guid>? proposed)
