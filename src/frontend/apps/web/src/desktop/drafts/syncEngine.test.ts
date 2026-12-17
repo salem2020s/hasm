@@ -459,3 +459,36 @@ describe("Q-C14 follow-ups L-4 and L-5", () => {
     await expect(make().fork("c", "c2")).rejects.toThrow("draft_id_exists");
   });
 });
+
+describe("Q-L25 pins (Q-L10 Lows, Q-C14 L-5)", () => {
+  it("the backoff cap binds: with a 3000 ms cap the delays are 1000, 2000, 3000, 3000 (a mutant that widens the cap fails)", async () => {
+    ft.script("d1", fail500, fail500, fail500, fail500, fail500);
+    await store.put(A, draftIn("d1"));
+    await make({ backoff: { baseMs: 1000, maxMs: 3000 } }).drain();
+    expect(ft.puts("d1")).toBe(1);
+    for (const [wait, total] of [[999, 1], [1, 2], [1999, 2], [1, 3], [2999, 3], [1, 4], [2999, 4], [1, 5]] as const) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(ft.puts("d1")).toBe(total);
+    }
+  });
+  it("a network failure of the DRY RUN counts an attempt, sends no put and conservatively keeps maybeDelivered=true (pinned decision)", async () => {
+    ft.scriptValidate("d1", { kind: "stop", outcome: { kind: "failed", code: "network" } });
+    await store.put(A, draftIn("d1"));
+    const e = make();
+    await e.drain();
+    expect(ft.puts("d1")).toBe(0);
+    expect(await state("d1")).toMatchObject({ state: "pending", attempts: 1, lastCode: "network", maybeDelivered: true });
+    // the payload is frozen under its key although nothing was sent: only fork continues with other content
+    await expect(e.edit("d1", { note: "x" })).rejects.toThrow("draft_transition_invalid");
+    expect((await e.fork("d1", "d1b")).draft).toMatchObject({ id: "d1b", maybeDelivered: false, state: "pending" });
+  });
+  it("a failed result after start keeps maybeDelivered (fork only): the edit is refused, the retry replays under the same key", async () => {
+    ft.script("d1", fail500);
+    await store.put(A, draftIn("d1"));
+    const e = make();
+    await e.drain();
+    expect(await state("d1")).toMatchObject({ state: "pending", attempts: 1, maybeDelivered: true });
+    await expect(e.edit("d1", { note: "changed" })).rejects.toThrow("draft_transition_invalid");
+    expect((await state("d1")).input).toEqual({ note: "d1" });
+  });
+});

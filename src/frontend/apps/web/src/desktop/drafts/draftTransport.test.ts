@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMMERCIAL_DOCUMENTS_PATH, CONTRACT_MAPPING, createDraftTransport, ELIGIBLE_TYPES_PATH, type HttpRequest, mapEligibleResponse, mapPutResponse, mapValidateResponse, VALIDATE_PATH } from "./draftTransport";
 import { newDraft } from "./syncMachine";
@@ -137,5 +139,19 @@ describe("createDraftTransport requests", () => {
   it("a draft whose input is not an object is refused locally", async () => {
     const { transport } = record();
     await expect(transport.put({ ...newD, input: "text" })).rejects.toThrow("draft_input_invalid");
+  });
+});
+
+describe("Q-L25 server-code pins (the mapped codes exist in the server source; none is invented)", () => {
+  const repoRoot = (() => { let d = resolve(process.cwd()); while (!existsSync(join(d, "src", "backend", "Hasm.Infrastructure"))) { const up = resolve(d, ".."); if (up === d) throw new Error("repo root not found"); d = up; } return d; })();
+  const read = (p: string) => readFileSync(join(repoRoot, p), "utf8");
+  it("the dry-run codes are the OfflineDraftCodes constants", () => {
+    const model = read("src/backend/Hasm.Infrastructure/OfflineDrafts/OfflineDraftModel.cs");
+    for (const code of ["draft_conflict", "draft_needs_review", "draft_license_read_only", "draft_key_exists", "draft_not_found", "draft_type_not_eligible", "draft_sources_unsupported"]) expect(model).toContain(`"${code}"`);
+  });
+  it("idempotency_key_reused and revision_conflict are emitted by the commercial create/update", () => {
+    const src = [read("src/backend/Hasm.Infrastructure/Commercial/CommercialDocumentService.cs")].join("\n");
+    expect(src).toContain('"idempotency_key_reused"');
+    expect(src).toContain('"revision_conflict"');
   });
 });
