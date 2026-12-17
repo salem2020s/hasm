@@ -6,12 +6,14 @@ namespace Hasm.Infrastructure.Tests.Installer.Windows;
 internal sealed class FakeWinFs : IWinFs
 {
     internal enum NodeKind { File, Dir, Link }
-    internal sealed class Node { public NodeKind Kind; public byte[] Content = []; public string Target = ""; public bool IsDirLink = true; }
+    internal sealed class Node { public NodeKind Kind; public byte[] Content = []; public byte[]? Sd; public string Target = ""; public bool IsDirLink = true; }
 
     public readonly Dictionary<string, Node> Nodes = new(StringComparer.OrdinalIgnoreCase);
     public readonly Dictionary<string, WinStatus> OpenError = new(StringComparer.OrdinalIgnoreCase);
     public Action<string, WinOpenMode>? BeforeOpen;
-    public bool FailWrite, FailFlush, FailMarkDelete, NullFinalPath;
+    public bool FailWrite, FailFlush, FailMarkDelete, NullFinalPath, FailWriteAt, FailSetLength, FailList, FailReadSecurity, FailWriteSecurity;
+    public Action<string>? AfterCreateDirectory;
+    public int Flushes;
     /// <summary>Final path a handle of that node reports instead of its own key: a location that differs WITHOUT a reparse flag (e.g. a mount point or a rename seen by the OS).</summary>
     public readonly Dictionary<string, string> FinalPathOverride = new(StringComparer.OrdinalIgnoreCase);
     public int OpenHandles, TotalOpens;
@@ -58,6 +60,25 @@ internal sealed class FakeWinFs : IWinFs
         return (WinStatus.Ok, new H(this, key));
     }
 
+    public WinStatus CreateDirectory(string path)
+    {
+        var (rs, key) = Resolve(path);
+        if (rs != WinStatus.Ok) return rs;
+        if (Nodes.ContainsKey(key)) return WinStatus.AlreadyExists;
+        Nodes[key] = new() { Kind = NodeKind.Dir };
+        AfterCreateDirectory?.Invoke(key);
+        return WinStatus.Ok;
+    }
+
+    public IReadOnlyList<WinDirEntry>? List(string path)
+    {
+        if (FailList) return null;
+        var (rs, key) = Resolve(path);
+        if (rs != WinStatus.Ok || !Nodes.TryGetValue(key, out var n) || n.Kind != NodeKind.Dir) return null;
+        return [.. Nodes.Where(kv => kv.Key.Length > key.Length && kv.Key.StartsWith(key + "\\", StringComparison.OrdinalIgnoreCase) && kv.Key.IndexOf('\\', key.Length + 1) < 0)
+            .Select(kv => new WinDirEntry(kv.Key[(key.Length + 1)..], kv.Value.Kind == NodeKind.Dir || (kv.Value.Kind == NodeKind.Link && kv.Value.IsDirLink), kv.Value.Kind == NodeKind.Link))];
+    }
+
     private sealed class H(FakeWinFs fs, string key) : IWinFileHandle
     {
         private bool _disposed;
@@ -66,7 +87,26 @@ internal sealed class FakeWinFs : IWinFs
         public string? FinalPath() => fs.NullFinalPath ? null : fs.FinalPathOverride.TryGetValue(key, out var o) ? @"\\?\" + o : @"\\?\" + key;
         public long? Length() => N.Content.Length;
         public WinStatus Write(byte[] bytes) { if (fs.FailWrite) return WinStatus.Other; N.Content = [.. bytes]; return WinStatus.Ok; }
-        public WinStatus Flush() => fs.FailFlush ? WinStatus.Other : WinStatus.Ok;
+        public WinStatus WriteAt(long offset, byte[] bytes)
+        {
+            if (fs.FailWriteAt) return WinStatus.Other;
+            var c = N.Content.ToList(); while (c.Count < offset) c.Add(0);
+            for (var i = 0; i < bytes.Length; i++) { if (offset + i < c.Count) c[(int)offset + i] = bytes[i]; else c.Add(bytes[i]); }
+            N.Content = [.. c]; return WinStatus.Ok;
+        }
+        public WinStatus SetLength(long length)
+        {
+            if (fs.FailSetLength) return WinStatus.Other;
+            var c = N.Content.ToList(); if (c.Count > length) c.RemoveRange((int)length, c.Count - (int)length); else while (c.Count < length) c.Add(0);
+            N.Content = [.. c]; return WinStatus.Ok;
+        }
+        public WinStatus Flush() { fs.Flushes++; return fs.FailFlush ? WinStatus.Other : WinStatus.Ok; }
+        public byte[]? ReadSecurity() => fs.FailReadSecurity ? null : N.Sd;
+        public WinStatus WriteSecurity(byte[] ownerSid, byte[] dacl)
+        {
+            if (fs.FailWriteSecurity) return WinStatus.AccessDenied;
+            N.Sd = WinAclCodec.BuildDescriptor(ownerSid, dacl, daclProtected: true); return WinStatus.Ok;
+        }
         public byte[]? ReadAll(int maxBytes) => N.Content.Length > maxBytes ? null : [.. N.Content];
         public WinStatus MarkDelete()
         {
@@ -93,6 +133,16 @@ internal sealed class FakeWinServices : IWinServices
     public readonly List<int> StopAtQuery = [];
     public WinServiceOutcome RequestStop(string name) { StopAtQuery.Add(QueryCalls); var r = StopSequence is { Length: > 0 } q ? q[Math.Min(StopCalls, q.Length - 1)] : StopResult; StopCalls++; return r; }
     public WinServiceOutcome Delete(string name) { DeleteCalls++; return DeleteResult; }
+
+    // Q-L22: registration, configuration and start (all in memory; no real service is ever touched)
+    public WinServiceOutcome CreateResult = new(WinServiceState.Stopped, 0), ChangeResult = new(WinServiceState.Other, 0), StartResult = new(WinServiceState.StartPending, 0);
+    public WinServiceConfig ConfigResult = new(null, null, 1060);
+    public readonly List<(string Name, string Binary, string Account)> Created = [], Changed = [];
+    public int StartCalls;
+    public WinServiceOutcome Create(string name, string quotedBinaryPath, string account) { Created.Add((name, quotedBinaryPath, account)); return CreateResult; }
+    public WinServiceOutcome ChangeConfig(string name, string quotedBinaryPath, string account) { Changed.Add((name, quotedBinaryPath, account)); return ChangeResult; }
+    public WinServiceConfig QueryConfig(string name) => ConfigResult;
+    public WinServiceOutcome RequestStart(string name) { StartCalls++; return StartResult; }
 }
 
 /// <summary>A test that runs only on a real Windows host; elsewhere it is reported as skipped with this reason (never as passed).</summary>
