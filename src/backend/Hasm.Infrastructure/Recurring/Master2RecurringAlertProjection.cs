@@ -18,6 +18,9 @@ public sealed class Master2RecurringAlertProjection(IRecurringRunStore runs, Rec
 {
     public const int MaxTemplatesPerRequest = 200;
     public const int MaxPageSize = 200;
+    /// <summary>L-04 (full review): the alerts derived for ONE template are bounded, so the derived set is at most templates x this cap; a template above the cap is refused, never truncated.</summary>
+    public const int MaxAlertsPerTemplate = 1000;
+    public const string TooManyAlertsForTemplate = "recurring_alert_projection_too_many_alerts_for_template";
     public const string TooManyTemplates = "recurring_alert_projection_too_many_templates";
     public const string PageTooLarge = "recurring_alert_projection_page_too_large";
     public const string RequestInvalid = "recurring_alert_projection_request_invalid";
@@ -42,10 +45,13 @@ public sealed class Master2RecurringAlertProjection(IRecurringRunStore runs, Rec
         foreach (var templateId in templateIds.Distinct())
         {
             var rows = await runs.ListAsync(companyId, templateId, ct);
+            var forTemplate = 0;
             foreach (var row in rows)
             {
                 if (row.TemplateId != templateId || row.CycleIndex < 0) return Refuse(RunFactInvalid);   // a row of another template is never trusted
-                if (KindOf(row, now) is { } kind) derived.Add(RecurringAlertBuilder.Build(templateId, row.CycleIndex, kind));
+                if (KindOf(row, now) is not { } kind) continue;
+                if (++forTemplate > MaxAlertsPerTemplate) return Refuse(TooManyAlertsForTemplate);
+                derived.Add(RecurringAlertBuilder.Build(templateId, row.CycleIndex, kind));
             }
         }
         var ordered = derived.GroupBy(a => a.DedupKey).Select(g => g.First())
