@@ -1,0 +1,7 @@
+# Q-H4 STATUS (continuous repository hygiene and historical consolidation)
+- Item: Q-H4; implementation owner: Local; agent: D
+- Status: ACTIVE
+- Branch: `local/q-h4-hygiene`; starting commit: 29362729ca51 (`feature/batch-1-2-cloud`)
+- Scope: (1) merged local/* and local/review-* branches, next owner deletion group; (2) Codex branch classification; (3) 231 extra rows dry runs and owner request text (UNAUTHORIZED until the owner decides); (4) 266 held rows re-check; (5) recovery candidate notes.
+- Reservations: `docs/evidence/queue/Q-H4-STATUS.md`, `docs/evidence/queue/hyg/h4/**` only; no protected files.
+- Rules: agents never delete or force-update remote branches; owner-side commands only.
