@@ -7,8 +7,8 @@ Local lead (Agent 1) prepared this; a01d (Agent 2) verified each step independen
 | | Branches |
 |---|---|
 | Start (owner count, before deletions) | 1,223 |
-| Now (checked `ls-remote`, exit 0) | **607** |
-| Retired under D-678 | 617: Package 1 345, Package 2 249 of 251, Package 3a 16, Package 3c 7 of 8 |
+| Now (checked `ls-remote`, exit 0) | **605** (607 at the CONS-6 review, then the 2 leftover Package 2 rows) |
+| Retired under D-678 | 619: Package 1 345, Package 2 251, Package 3a 16, Package 3c 7 of 8 |
 | Created during the consolidation | 1 (`local/consolidation`) |
 | Unintended removals | 0 (every vanished name is a package row; `main` and `feature/batch-1-2-cloud` untouched) |
 
@@ -32,7 +32,7 @@ Targets: below 900 reached, toward 650 reached. The roughly 7-10 operational bra
 | DEFER-48H | 48 | 31 integrated ancestors still under 48 h quiet: eligible under the standing authority after verification. 15 non-ancestors (9 with content identical in integration, 6 differing): need owner approval. Plus `launch/lb-master-01` (owner machine) and `claude/tail1-review` (possible worktree outside the shared clone) |
 | OWNER-CONFIRM | 20 | Earlier hygiene rows that need the owner |
 | REVIEW-NEXT, DEFER | 6 + 2 | `codex/*` (Codex track) and active worktree rows |
-| Not in the residual table | 6 | Operational and frozen: `local/consolidation`, `local/q-i1-desktop-gate-e2e`, `local/q-l42-company-selection`, `local/q-l43-sync-readonly`; plus 2 Package 2 rows left on connection failures (`docs/review-3.20-0074-rev2`, `docs/review-tooling-batch-2`), to be rerun |
+| Not in the residual table | 6 | Operational and frozen: `local/consolidation`, `local/q-i1-desktop-gate-e2e`, `local/q-l42-company-selection`, `local/q-l43-sync-readonly` (the 2 leftover Package 2 rows have since been retired) |
 
 ## Backups (owner folder, verified)
 
@@ -81,7 +81,6 @@ A main merge needs the batch PR procedure (exact-head hosted CI, independent ful
 
 ## Continuation
 
-1. Rerun the 2 leftover Package 2 rows with the same script rows.
-2. After 2026-12-19T18:35Z, verify and retire the 31 integrated DEFER-48H rows under the standing authority (a new int-mode package, independent verification first).
-3. Execute Package 3b only after the owner approves; its script skips rows still under 48 h.
-4. After the owner's decisions, build a new package (Package 4) from the decision rows.
+1. After 2026-12-19T18:35Z, verify and retire the 31 integrated DEFER-48H rows under the standing authority (a new int-mode package, independent verification first).
+2. Execute Package 3b only after the owner approves; its script skips rows still under 48 h.
+3. After the owner's decisions, build a new package (Package 4) from the decision rows.

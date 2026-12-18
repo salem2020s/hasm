@@ -28,3 +28,7 @@ The scripts are byte-identical to the independently reviewed packages, apart fro
 ## Consolidation regression on the integration tree
 
 The full Playwright smoke suite ran on `ad29070a`: 344 of 344 passed, in 4.2 min.
+
+## Leftover Package 2 rows completed (2026-12-18)
+
+`docs/review-3.20-0074-rev2` and `docs/review-tooling-batch-2` were retired on a rerun of their part 4 script rows (dry run, then real run: 2 deleted, 0 SKIP). The checked listing went 607 -> 605; only those two names disappeared. Package 2 is now complete: 251 of 251.
