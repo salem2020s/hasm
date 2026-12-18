@@ -34,7 +34,7 @@ public static class PurchaseDocumentEndpoints
         var g = app.MapGroup(Root).RequireAuthorization();
         g.AddEndpointFilter(StrictJson.CanonicalIdFilter);
         g.MapGet("/{id:guid}", Get);
-        g.MapPut("/{id:guid}/header", SaveHeader).WithMetadata(new StrictJson.BodyLimit());
+        g.MapPut("/{id:guid}/header", SaveHeader).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
         g.MapPut("/{id:guid}/prices", SetPrices).WithMetadata(new StrictJson.BodyLimit());
     }
 

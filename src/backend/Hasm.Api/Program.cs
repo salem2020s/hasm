@@ -115,6 +115,9 @@ builder.Services.AddHasmOfflineDrafts();   // Q-L17: offline-draft dry run (LB-3
 // LW-M13 read-only reports and static templates (reviewed wiring; purchase and sales document endpoints and the purchase mapping drafts stay unwired, guarded by the foundation pins)
 builder.Services.AddHasmCommercialReconciliation();
 builder.Services.AddHasmInterBranch();
+builder.Services.AddHasmPurchaseDocuments();   // LW-M13 M-D: purchase header and entered prices (company.purchasing.*; no preset holds them yet)
+builder.Services.AddHasmPurchaseAccounting();   // LW-M13 M-E: purchase accounting mapping drafts and approval (INERT: posts nothing; company.purchasemappings.*)
+builder.Services.AddHasmSalesDocuments();   // LW-M13 M-F: INERT (production registers no sales document type, every id answers 404)
 builder.Services.AddHasmReportEndpoints();
 // Decimal amounts and rates may be sent as exact JSON strings ("100.1250"): the shared frontend never routes money through floating point.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString);
@@ -208,6 +211,9 @@ app.MapHasmOfflineDrafts();   // Q-L17: GET drafts/eligible-types, POST drafts/v
 app.MapCommercialReconciliationEndpoints();
 app.MapMigrationTemplateEndpoints();
 app.MapInterBranchEndpoints();
+app.MapPurchaseDocumentEndpoints();   // LW-M13 M-D
+app.MapPurchaseAccountingEndpoints();   // LW-M13 M-E
+app.MapSalesDocumentEndpoints();   // LW-M13 M-F
 app.MapHasmReportEndpoints();
 // LW-M14 read-only route groups (T-ADM-003 step 2; permissions per D-638, catalogue-only, in no preset)
 app.MapDocumentMovementEndpoints();

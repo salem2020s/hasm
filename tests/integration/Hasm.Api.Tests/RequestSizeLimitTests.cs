@@ -86,6 +86,10 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
     {
         ["POST /api/v1/company/attachment-retention/holds"] = "legal-hold create (scope, reason, reference fields): keeps the 64 KiB limit of its class; not a state transition",
         ["POST /api/v1/company/inventory/groups"] = MasterData,
+        // LW-M13 wiring (2026-12-18): these bodies are read by a bounded raw JSON reader, so the binding-shape test cannot see their collection; they keep the 64 KiB StrictJson limit they were written with.
+        ["PUT /api/v1/company/purchase-documents/{id:guid}/prices"] = "purchase entered prices: up to 500 price lines read by PurchaseDocumentEndpoints.ParsePrices (bounded raw JSON reader); keeps the 64 KiB StrictJson limit",
+        ["POST /api/v1/company/purchase-accounting/drafts"] = "purchase accounting mapping draft: clearing accounts plus up to PurchaseAccountingService.MaxTaxes (200) tax declarations (bounded raw JSON reader); keeps the 64 KiB StrictJson limit",
+        ["PUT /api/v1/company/purchase-accounting/drafts/{id:guid}"] = "purchase accounting mapping draft update: same body as the create (up to 200 tax declarations); keeps the 64 KiB StrictJson limit",
         ["POST /api/v1/company/inventory/units"] = MasterData,
         ["POST /api/v1/company/inventory/items/{id:guid}/barcodes"] = "sub-record create of the inventory master data: keeps the 64 KiB limit of its class",
         ["POST /api/v1/company/parties/"] = MasterData,
