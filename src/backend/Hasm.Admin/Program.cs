@@ -27,6 +27,8 @@ using Npgsql;
 //   Hasm.Admin approval-request <login> <company-id> --role <key> --operator <administrator-login>  (Phase 4.1 S4a, D-099: files a role.grant.sensitive request as the NAMED identity administrator, whose TOTP the operator supplies in HASM_OPERATOR_MFA_CODE or a hidden prompt; prints the request id)
 //   Hasm.Admin approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade|mfa-coverage-removal|mfa-coverage-membership-removal|mfa-coverage-offline-removal|user-reactivation> <company-id> --executor <login> [kind options] --operator <administrator-login>  (audit 5.2 SA-01/SA-03, D-574, D-596; user-reactivation takes the USER login instead of a company id and --companies <id,id,...>: files a request for a PRIVILEGED API access change; the named executor then performs exactly that change through the API with approvalRequestId; options: AccessApprovalRequestSpec)
 //   Hasm.Admin approval-show <request-id>  (read-only: prints the request in readable form with its payload hash; changes nothing)
+//   Hasm.Admin grant-preset|revoke-preset <login> <company-id> --preset <key> [--branch <id> | --warehouse <id>] [--approval <request-id>]  (Preview 18, D-677 L-1: offline SCOPED assignment of an operational preset at its own scope kind; privileged presets need an Approved approval-request-preset request)
+//   Hasm.Admin approval-request-preset <login> <company-id> --preset <key> [--branch <id> | --warehouse <id>] --operator <administrator-login>  (files the role-grant request bound to company, role, user and scope)
 //   Hasm.Admin approval-approve <request-id> --operator <administrator-login> [--confirm-hash <payload hash or prefix of 16+ hex characters>]  (shows the request first and requires the approver to re-type its payload hash, review H-1; approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
 //   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
 //   Hasm.Admin emergency-approval-request create <login> --operator <administrator-login> | emergency-approval-request rotate --operator <administrator-login>  (Phase 4.1 S6b: files the emergency.create / emergency.rotate request as the NAMED MFA-verified administrator; a DIFFERENT administrator approves it with approval-approve)
@@ -105,6 +107,7 @@ Guid? approvalRequestId = null;
 string? approvalConfirmHash = null;
 byte[]? confirmedHashBytes = null;
 AccessApprovalRequestSpec? accessRequest = null;
+PresetGrantSpec? presetSpec = null;   // Preview 18: grant-preset, revoke-preset, approval-request-preset
 int emergencyMinutes = 0; string? emergencyReason = null, emergencyTokenFile = null, emergencyKind = null, emergencyOperator = null; var emergencyExpiredOnly = false;
 var keepTrial = false;
 string? tagReportHash = null, tagDispositionsFile = null, identityOperator = null;
@@ -141,9 +144,13 @@ var validUsage = command switch
     "bootstrap-admin" => args.Length is 2 or 3,
     "bootstrap-second-admin" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[3]),
     // D-099 named-administrator commands of the approval framework: the operator names an identity administrator and proves that person's TOTP (HASM_OPERATOR_MFA_CODE or a hidden prompt, never an argument)
-    "approval-request" => args.Length == 7 && args[3] == "--role" && ApprovalRouting.RoutedCommands.Contains("grant-" + args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[6])
+    "approval-request" => args.Length == 7 && args[3] == "--role" && ApprovalRouting.RoutedCommands.Contains("grant-" + args[4]) && ApprovalRouting.GrantedPreset.ContainsKey("grant-" + args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[6])
         && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "approval-request-access" => (accessRequest = AccessApprovalRequestSpec.TryParse(args)) is not null,
+    // Preview 18 (D-677 L-1): the generic SCOPED preset commands; the preset's own scope kind only, the approval is bound to the scope (PresetGrantSpec)
+    "approval-request-preset" => (presetSpec = PresetGrantSpec.TryParse(args)) is not null && (companyId = presetSpec.CompanyId) != Guid.Empty,
+    "grant-preset" or "revoke-preset"
+        => (presetSpec = PresetGrantSpec.TryParse(args)) is not null && (companyId = presetSpec.CompanyId) != Guid.Empty && ((approvalRequestId = presetSpec.ApprovalId) is null || approvalRequestId is not null),
     // audit 5.2 review H-1: the approver sees the request and confirms its payload hash (typed at the prompt or --confirm-hash <hash or prefix of at least 16 hex characters>)
     "approval-approve" => (args.Length == 4 || (args.Length == 6 && args[4] == "--confirm-hash" && !string.IsNullOrWhiteSpace(args[5]) && (approvalConfirmHash = args[5]) is not null)) && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out var approveGuid) && approveGuid != Guid.Empty && (approvalRequestId = approveGuid) is not null,
     "approval-show" => args.Length == 2 && Guid.TryParse(args[1], out var showGuid) && showGuid != Guid.Empty && (approvalRequestId = showGuid) is not null,
@@ -649,6 +656,7 @@ try
         case "approval-approve":
         case "approval-show":
         case "approval-request-access":
+        case "approval-request-preset":
         {
             // D-099: the operator is a NAMED identity administrator whose second factor is proven here; the framework then applies its own rules (eligibility, separation of duties, freshness) exactly as for any actor.
             if (command is "approval-show" or "approval-approve")
@@ -676,7 +684,7 @@ try
                 }
                 catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
             }
-            var operatorLogin = command == "approval-request" ? args[6] : command == AccessApprovalRequestSpec.Command ? accessRequest!.OperatorLogin : args[3];
+            var operatorLogin = command == "approval-request" ? args[6] : command == AccessApprovalRequestSpec.Command ? accessRequest!.OperatorLogin : command == PresetGrantSpec.Request ? presetSpec!.OperatorLogin! : args[3];
             var code = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
             if (string.IsNullOrWhiteSpace(code))
             {
@@ -713,6 +721,19 @@ try
                     if (!filedAccess.IsOk) { Console.Error.WriteLine($"Refused ({filedAccess.Code}); nothing was changed."); return ApprovalRequired; }
                     Console.WriteLine($"Approval request {filedAccess.Value!.Id} filed ({spec.Kind}); a DIFFERENT enrolled identity administrator must approve it (approval-approve), then {(offlineKind ? $"run the revoke-*-approver command with --approval {filedAccess.Value.Id}" : $"the named executor performs exactly this change through the API with approvalRequestId {filedAccess.Value.Id}")}.");
                     Console.WriteLine($"Payload: {payload.Json}");
+                    return Ok;
+                }
+                if (command == PresetGrantSpec.Request)
+                {
+                    var spec = presetSpec!;
+                    var targetUser = LoginName.TryNormalize(spec.Login, out var normalizedPresetTarget) ? await UserIdOfAsync(options, normalizedPresetTarget) : Guid.Empty;
+                    if (targetUser == Guid.Empty) { Console.Error.WriteLine("No user with that login; nothing was changed."); return Failed; }
+                    if (!PrivilegedAccess.IsPrivilegedRole(spec.RoleId, PresetRoles.Definitions[spec.RoleId].Permissions)) { Console.Error.WriteLine($"The preset {spec.PresetKey} is not privileged and is granted without an approval; nothing was filed."); return Usage; }
+                    var presetPayload = spec.Scope == ScopeKind.Company ? ApprovalPayload.RoleGrant(spec.CompanyId, spec.RoleId, targetUser) : ApprovalPayload.ScopedRoleGrant(spec.CompanyId, spec.RoleId, targetUser, spec.Scope, spec.ScopeId!.Value);
+                    var filedPreset = await approvals.RequestAsync(actor, ApprovalOperation.RoleGrantSensitive, presetPayload);
+                    if (!filedPreset.IsOk) { Console.Error.WriteLine($"Refused ({filedPreset.Code}); nothing was changed."); return ApprovalRequired; }
+                    Console.WriteLine($"Approval request {filedPreset.Value!.Id} filed (preset {spec.PresetKey}, {(spec.Scope == ScopeKind.Company ? "company-wide" : $"{spec.Scope.ToString().ToLowerInvariant()} {spec.ScopeId}")}); a DIFFERENT enrolled identity administrator must approve it, then run grant-preset with the same arguments and --approval {filedPreset.Value.Id}.");
+                    Console.WriteLine($"Payload: {presetPayload.Json}");
                     return Ok;
                 }
                 if (command == "approval-request")
@@ -946,6 +967,43 @@ try
                 return Ok;
             }
             catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
+        case "grant-preset":
+        case "revoke-preset":
+        {
+            // Preview 18 (D-677 L-1): offline, scoped assignment of an assignable preset (OfflinePresetGrants). A PRIVILEGED preset needs --approval of an Approved request
+            // filed with approval-request-preset (bound to company, role, user and scope) and approved by a DIFFERENT identity administrator; the request is consumed in the grant's own transaction.
+            var spec = presetSpec!;
+            var granting = command == "grant-preset";
+            var privileged = PrivilegedAccess.IsPrivilegedRole(spec.RoleId, PresetRoles.Definitions[spec.RoleId].Permissions);
+            if (granting && privileged && spec.ApprovalId is null) { Console.Error.WriteLine($"grant-preset {spec.PresetKey} grants a privileged role and needs --approval <request id> of an Approved approval-request-preset request; nothing was changed."); return ApprovalRequired; }
+            if (granting && !privileged && spec.ApprovalId is not null) { Console.Error.WriteLine($"The preset {spec.PresetKey} is not privileged; it is granted without --approval. Nothing was changed."); return Usage; }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            await using var approvals = spec.ApprovalId is not null ? BuildApprovals(options, configuration, auditOptions, trail) : null;
+            var claim = approvals is null ? null : new ApprovalClaim(approvals, spec.ApprovalId!.Value, ApprovalClaim.AdminToolExecutor());
+            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, trail, new AdminCompanyScopeValidator(options)) { OfflineOperator = OfflineOperator.Current() };
+            var where = spec.Scope == ScopeKind.Company ? "company-wide" : $"at {spec.Scope.ToString().ToLowerInvariant()} {spec.ScopeId}";
+            AccessService.FiscalApproverStatus status;
+            try
+            {
+                status = granting ? await access.GrantPresetScopedOfflineAsync(spec.Login, spec.CompanyId, spec.RoleId, spec.Scope, spec.ScopeId, default, claim)
+                    : await access.RevokePresetScopedOfflineAsync(spec.Login, spec.CompanyId, spec.RoleId, spec.Scope, spec.ScopeId, default, claim);
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId): the approval cannot be verified. Nothing was changed."); return BadConfig; }
+            switch (status)
+            {
+                case AccessService.FiscalApproverStatus.Granted: Console.WriteLine($"The {spec.PresetKey} role was granted {where}."); return Ok;
+                case AccessService.FiscalApproverStatus.AlreadyApprover: Console.WriteLine($"The user already holds {spec.PresetKey} {where}; nothing changed."); return Ok;
+                case AccessService.FiscalApproverStatus.Revoked: Console.WriteLine($"The {spec.PresetKey} role was removed {where}."); return Ok;
+                case AccessService.FiscalApproverStatus.NotApprover: Console.WriteLine($"The user does not hold {spec.PresetKey} {where}; nothing changed."); return Ok;
+                case AccessService.FiscalApproverStatus.ScopeInvalid: Console.Error.WriteLine("The branch or warehouse is not an ACTIVE one of this company (or cannot be verified); nothing was changed."); return Failed;
+                case AccessService.FiscalApproverStatus.PresetNotAssignable: Console.Error.WriteLine("This preset is not assignable with grant-preset; nothing was changed."); return Usage;
+                case AccessService.FiscalApproverStatus.CompanyUnavailable: Console.Error.WriteLine("The company does not exist or is not Ready; nothing was changed."); return Failed;
+                case AccessService.FiscalApproverStatus.ApprovalRefused: Console.Error.WriteLine($"The approval was refused ({claim?.RefusalCode}); nothing was changed."); return ApprovalRequired;
+                case AccessService.FiscalApproverStatus.ApprovalRequired: Console.Error.WriteLine("This revocation would remove the user's coverage by the company MFA policy and needs --approval <request id> of an Approved mfa-coverage-offline-removal request; nothing was changed."); return ApprovalRequired;
+                case AccessService.FiscalApproverStatus.NotMember: Console.Error.WriteLine("The user is not an active member of this company (membership is never created by this command); nothing was changed."); return Failed;
+                default: Console.Error.WriteLine("No active user with that login; nothing was changed."); return Failed;
+            }
         }
         case "grant-fiscal-approver":
         case "revoke-fiscal-approver":

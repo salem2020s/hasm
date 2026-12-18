@@ -49,6 +49,7 @@ public static class UpdateOpenMarkerGuard
         "grant-fiscal-approver", "revoke-fiscal-approver", "grant-journal-approver", "revoke-journal-approver", "grant-import-approver", "revoke-import-approver",
         "grant-cash-account-manager", "revoke-cash-account-manager", "grant-cash-account-sensitive-viewer", "revoke-cash-account-sensitive-viewer",
         "grant-commercial-document-closer", "revoke-commercial-document-closer",
+        "grant-preset", "revoke-preset", "approval-request-preset",
         "audit-anchor", "backup-company", "trial-restore-company", "drop-trial-restore", "backup-run", "backup-replicate", "backup-replica-verify", "backup-recovery-test",
         "backup-keys", "restore-cutover-request", "restore-cutover-execute", "restore-cutover-resume",
         "backup-destination-retire-request", "backup-destination-retire-approve", "backup-destination-attest", "backup-destination-attest-revoke", "backup-destination-confirm-independence",

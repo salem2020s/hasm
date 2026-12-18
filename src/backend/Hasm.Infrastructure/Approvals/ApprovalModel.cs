@@ -54,6 +54,12 @@ public sealed record ApprovalPayload(string Json, byte[] Hash, string? TargetRef
     public static ApprovalPayload RoleGrant(Guid companyId, Guid roleId, Guid userId) =>
         Of($"{{\"company\":\"{companyId:D}\",\"kind\":\"role-grant\",\"role\":\"{roleId:D}\",\"user\":\"{userId:D}\"}}", userId.ToString("D"));
 
+    /// <summary>Preview 18: the grant of a privileged preset to a user at ONE branch or warehouse (offline <c>grant-preset</c>); the scope is part of the bound parameters, so an approval for one branch can never be used for another or company-wide.</summary>
+    public static ApprovalPayload ScopedRoleGrant(Guid companyId, Guid roleId, Guid userId, Hasm.Infrastructure.Access.ScopeKind scope, Guid scopeId) =>
+        scope is Hasm.Infrastructure.Access.ScopeKind.Branch or Hasm.Infrastructure.Access.ScopeKind.Warehouse && scopeId != Guid.Empty
+            ? Of($"{{\"company\":\"{companyId:D}\",\"kind\":\"role-grant-scoped\",\"role\":\"{roleId:D}\",\"scope\":\"{(scope == Hasm.Infrastructure.Access.ScopeKind.Branch ? "branch" : "warehouse")}\",\"scope-id\":\"{scopeId:D}\",\"user\":\"{userId:D}\"}}", userId.ToString("D"))
+            : throw new ArgumentException("A scoped role grant names a branch or a warehouse.", nameof(scope));
+
     /// <summary>Re-activation of an identity administrator (it restores central privilege, so it is a role grant, plan section 7).</summary>
     public static ApprovalPayload AdministratorReactivation(Guid userId) =>
         Of($"{{\"kind\":\"administrator-reactivation\",\"state\":\"active\",\"user\":\"{userId:D}\"}}", userId.ToString("D"));

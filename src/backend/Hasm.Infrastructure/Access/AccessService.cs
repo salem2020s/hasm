@@ -1057,7 +1057,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
 
     // ------------------------------------------------------------------ fiscal approver delegation (offline only)
 
-    public enum FiscalApproverStatus { Granted, AlreadyApprover, Revoked, NotApprover, UserNotFound, NotMember, CompanyUnavailable, ApprovalRefused, ApprovalRequired }
+    public enum FiscalApproverStatus { Granted, AlreadyApprover, Revoked, NotApprover, UserNotFound, NotMember, CompanyUnavailable, ApprovalRefused, ApprovalRequired, PresetNotAssignable, ScopeInvalid }
 
     /// <summary>
     /// Offline delegation of the preset Fiscal Approver role (company-wide). It is the ONLY way to create the first approver of a company and the recovery
@@ -1094,7 +1094,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// executor, so no executor member) consumed in this transaction before the audit event. Without a claim the result is <see cref="FiscalApproverStatus.ApprovalRequired"/>, a refused claim <see cref="FiscalApproverStatus.ApprovalRefused"/>;
     /// both leave nothing written (the transaction is never committed). A revocation that keeps or never had coverage stays direct.
     /// </summary>
-    private async Task<FiscalApproverStatus> RevokePresetApproverOfflineAsync(string login, Guid companyId, Guid roleId, string label, CancellationToken ct, ApprovalClaim? approval = null)
+    private async Task<FiscalApproverStatus> RevokePresetApproverOfflineAsync(string login, Guid companyId, Guid roleId, string label, CancellationToken ct, ApprovalClaim? approval = null, ScopeKind? onlyScope = null, Guid? onlyScopeId = null)
     {
         if (!LoginName.TryNormalize(login, out var normalized)) return FiscalApproverStatus.UserNotFound;
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
@@ -1110,8 +1110,14 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         await MfaPolicyService.LockCompanyPolicyAsync(conn, tx, companyId, exclusive: false, ct);
         var coveredBefore = await MfaPolicyService.RequiresAsync(conn, tx, userId.Value, companyId, ct);
         await using var rev = new NpgsqlCommand(
-            $"UPDATE {A.Table} SET {A.RevokedAtUtc} = @t WHERE {A.UserId} = @u AND {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.RevokedAtUtc} IS NULL", conn, tx);
+            $"UPDATE {A.Table} SET {A.RevokedAtUtc} = @t WHERE {A.UserId} = @u AND {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.RevokedAtUtc} IS NULL" +
+            (onlyScope is null ? "" : $" AND {A.ScopeKind} = @k AND {A.ScopeId} IS NOT DISTINCT FROM @s"), conn, tx);
         rev.Parameters.AddWithValue("t", clock.GetUtcNow()); rev.Parameters.AddWithValue("u", userId.Value);
+        if (onlyScope is { } k)
+        {
+            rev.Parameters.AddWithValue("k", (short)k);
+            rev.Parameters.Add(new NpgsqlParameter("s", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)onlyScopeId ?? DBNull.Value });
+        }
         rev.Parameters.AddWithValue("c", companyId); rev.Parameters.AddWithValue("r", roleId);
         var revoked = await rev.ExecuteNonQueryAsync(ct) > 0;
         if (revoked && coveredBefore && !await MfaPolicyService.RequiresAsync(conn, tx, userId.Value, companyId, ct))
@@ -1119,9 +1125,76 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             if (approval is null) return FiscalApproverStatus.ApprovalRequired;   // nothing committed: the revocation rolls back
             if (!await ClaimApprovalAsync(conn, tx, approval, AccessChangeApprovals.MfaCoverageOfflineRemoval(companyId, userId.Value, roleId), ct)) return FiscalApproverStatus.ApprovalRefused;
         }
-        if (revoked) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssignmentRevoked, Security.OfflineOperator.Append($"scope: company; offline {label} removal", OfflineOperator), ct);
+        if (revoked) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssignmentRevoked, Security.OfflineOperator.Append($"{(onlyScope is { } sk ? ScopeText(new ScopeTarget(sk, onlyScopeId)) : "scope: company")}; offline {label} removal", OfflineOperator), ct);
         await CommitAuditedAsync(tx, ct);
         return revoked ? FiscalApproverStatus.Revoked : FiscalApproverStatus.NotApprover;
+    }
+
+    /// <summary>
+    /// Preview 18 (D-677 L-1): offline, SCOPED assignment of an assignable preset (<see cref="OfflinePresetGrants"/>) to an active member of a Ready company.
+    /// The scope kind must be the preset's own kind (Company: no id; Branch or Warehouse: an id the company's own data confirms ACTIVE, whose activation epoch is
+    /// recorded exactly as the API does). A privileged preset needs an Approved request bound to company, role, user AND scope (<see cref="ApprovalPayload.ScopedRoleGrant"/>;
+    /// a company-scope grant keeps the established <see cref="ApprovalPayload.RoleGrant"/>), consumed in this transaction. Membership is never created; Company
+    /// Administrator is not reachable here; audited with no actor user. An assignment recorded under an older activation epoch of the same target is retired first.
+    /// </summary>
+    public async Task<FiscalApproverStatus> GrantPresetScopedOfflineAsync(string login, Guid companyId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct = default, ApprovalClaim? approval = null)
+    {
+        if (!OfflinePresetGrants.IsAssignable(roleId, out var presetScope)) return FiscalApproverStatus.PresetNotAssignable;
+        if (scopeKind != presetScope || !new ScopeTarget(scopeKind, scopeId).IsWellFormed) return FiscalApproverStatus.ScopeInvalid;
+        var preset = PresetRoles.Definitions[roleId];
+        if (approval is null && PrivilegedAccess.IsPrivilegedRole(roleId, preset.Permissions)) return FiscalApproverStatus.ApprovalRefused;
+        if (!LoginName.TryNormalize(login, out var normalized)) return FiscalApproverStatus.UserNotFound;
+        long? epoch = null;
+        if (scopeKind != ScopeKind.Company)
+        {
+            var state = await ScopeStateAsync(companyId, new ScopeTarget(scopeKind, scopeId), ct);
+            if (state is null || !state.Active) return FiscalApproverStatus.ScopeInvalid;
+            epoch = state.Epoch;
+        }
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await AdministratorContinuity.LockCompanyAsync(conn, tx, companyId, ct);
+        var (userId, status) = await FindMemberForDelegationAsync(conn, tx, normalized, companyId, ct);
+        if (userId is null) return status;
+        var now = clock.GetUtcNow();
+        var scopeText = ScopeText(new ScopeTarget(scopeKind, scopeId));
+        if (scopeKind != ScopeKind.Company)
+        {
+            await using var stale = new NpgsqlCommand(
+                $"UPDATE {A.Table} SET {A.RevokedAtUtc} = @t WHERE {A.UserId} = @u AND {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.ScopeKind} = @k AND {A.ScopeId} = @s " +
+                $"AND {A.RevokedAtUtc} IS NULL AND COALESCE({A.ScopeEpoch}, {A.WarehouseScopeEpoch}) IS DISTINCT FROM @e", conn, tx);
+            stale.Parameters.AddWithValue("t", now); stale.Parameters.AddWithValue("u", userId.Value); stale.Parameters.AddWithValue("c", companyId); stale.Parameters.AddWithValue("r", roleId);
+            stale.Parameters.AddWithValue("k", (short)scopeKind); stale.Parameters.AddWithValue("s", scopeId!.Value); stale.Parameters.AddWithValue("e", epoch!.Value);
+            if (await stale.ExecuteNonQueryAsync(ct) > 0)
+                await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssignmentRevoked, Security.OfflineOperator.Append($"{scopeText} (stale activation epoch); offline {preset.Key} delegation", OfflineOperator), ct);
+        }
+        await using var ins = new NpgsqlCommand(
+            $"INSERT INTO {A.Table} ({A.Id}, {A.UserId}, {A.CompanyId}, {A.RoleId}, {A.ScopeKind}, {A.ScopeId}, {A.ScopeEpoch}, {A.WarehouseScopeEpoch}, {A.GrantedAtUtc}, {A.GrantedBy}) " +
+            "VALUES (@i, @u, @c, @r, @k, @s, @eb, @ew, @t, NULL) ON CONFLICT DO NOTHING", conn, tx);
+        ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", userId.Value); ins.Parameters.AddWithValue("c", companyId); ins.Parameters.AddWithValue("r", roleId);
+        ins.Parameters.AddWithValue("k", (short)scopeKind);
+        ins.Parameters.Add(new NpgsqlParameter("s", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)scopeId ?? DBNull.Value });
+        ins.Parameters.Add(new NpgsqlParameter("eb", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = scopeKind == ScopeKind.Branch ? epoch!.Value : DBNull.Value });
+        ins.Parameters.Add(new NpgsqlParameter("ew", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = scopeKind == ScopeKind.Warehouse ? epoch!.Value : DBNull.Value });
+        ins.Parameters.AddWithValue("t", now);
+        var inserted = await ins.ExecuteNonQueryAsync(ct) == 1;
+        var payload = scopeKind == ScopeKind.Company ? ApprovalPayload.RoleGrant(companyId, roleId, userId.Value) : ApprovalPayload.ScopedRoleGrant(companyId, roleId, userId.Value, scopeKind, scopeId!.Value);
+        if (inserted && approval is not null && !await ClaimApprovalAsync(conn, tx, approval, payload, ct)) return FiscalApproverStatus.ApprovalRefused;   // consumed in THIS transaction; a refusal rolls the grant back
+        if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssigned, Security.OfflineOperator.Append($"{scopeText}; offline {preset.Key} delegation", OfflineOperator), ct);
+        await CommitAuditedAsync(tx, ct);
+        return inserted ? FiscalApproverStatus.Granted : FiscalApproverStatus.AlreadyApprover;
+    }
+
+    /// <summary>
+    /// Offline removal of ONE scoped assignment of an assignable preset (revoked, never deleted; audited with no actor user; safe to repeat). The MFA-coverage
+    /// rule of the offline path (D-596 M-3) applies unchanged: a revocation that removes the user's coverage by the company MFA policy needs an Approved
+    /// <c>mfa-coverage-offline-removal</c> request consumed in this transaction.
+    /// </summary>
+    public async Task<FiscalApproverStatus> RevokePresetScopedOfflineAsync(string login, Guid companyId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct = default, ApprovalClaim? approval = null)
+    {
+        if (!OfflinePresetGrants.IsAssignable(roleId, out var presetScope)) return FiscalApproverStatus.PresetNotAssignable;
+        if (scopeKind != presetScope || !new ScopeTarget(scopeKind, scopeId).IsWellFormed) return FiscalApproverStatus.ScopeInvalid;
+        return await RevokePresetApproverOfflineAsync(login, companyId, roleId, PresetRoles.Definitions[roleId].Key, ct, approval, scopeKind, scopeId);
     }
 
     public Task<FiscalApproverStatus> GrantFiscalApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.FiscalApproverId, "fiscal approver", ct, approval);

@@ -60,10 +60,11 @@ public class PrivilegeRoutingTests
         // every grant-* command of the tool is either in the preset table (tied to PrivilegedAccess) or one of the two special paths
         var grants = ToolCommands().Where(c => c.StartsWith("grant-", StringComparison.Ordinal) && !c.StartsWith("grant-system-", StringComparison.Ordinal) && !c.StartsWith("grant-company-runtime", StringComparison.Ordinal))
             .Except(ApprovalRouting.GrantedPreset.Keys).Order().ToList();
-        Assert.Equal(["grant-first-approver"], grants);
+        Assert.Equal(["grant-first-approver", "grant-preset"], grants);   // grant-preset: the generic scoped path, Routed (its approval is enforced per preset, see OfflinePresetGrantTests)
+        Assert.Equal(RouteClass.Routed, ApprovalRouting.AdminCommands["grant-preset"].Class);
         Assert.Equal(RouteClass.FirstGrantFailClosed, ApprovalRouting.AdminCommands["grant-first-approver"].Class);
         Assert.Equal(RouteClass.Bootstrap, ApprovalRouting.AdminCommands["bootstrap-admin"].Class);
-        Assert.Equal(["grant-cash-account-manager", "grant-cash-account-sensitive-viewer", "grant-company-admin", "grant-fiscal-approver", "grant-import-approver", "grant-journal-approver"], ApprovalRouting.RoutedCommands);
+        Assert.Equal(["grant-cash-account-manager", "grant-cash-account-sensitive-viewer", "grant-company-admin", "grant-fiscal-approver", "grant-import-approver", "grant-journal-approver", "grant-preset"], ApprovalRouting.RoutedCommands);
     }
 
     [Fact]
@@ -74,8 +75,10 @@ public class PrivilegeRoutingTests
         // the usage table accepts --approval only for the routed commands (and the token for the first grant)
         var start = source.IndexOf("\"grant-company-admin\" or \"grant-fiscal-approver\"", StringComparison.Ordinal);
         var labels = source[start..source.IndexOf("=>", start, StringComparison.Ordinal)];
-        foreach (var command in ApprovalRouting.RoutedCommands) Assert.Contains($"\"{command}\"", labels);
-        Assert.Equal(ApprovalRouting.RoutedCommands.Count, Regex.Matches(labels, @"""grant-[a-z-]+""").Count);
+        var dedicated = ApprovalRouting.RoutedCommands.Where(c => c != "grant-preset").ToList();   // grant-preset has its own label and parser (PresetGrantSpec), checked below
+        foreach (var command in dedicated) Assert.Contains($"\"{command}\"", labels);
+        Assert.Equal(dedicated.Count, Regex.Matches(labels, @"""grant-[a-z-]+""").Count);
+        Assert.Contains("if (granting && privileged && spec.ApprovalId is null)", source);   // grant-preset refuses a privileged preset without --approval before any database work
         // each routed branch refuses when no request id was given, before any database work
         Assert.Contains("BootstrapInitialCompanyAdministratorAsync(args[1], companyId", source);   // D-536: the one unapproved company-administrator path
         Assert.Contains("if (granting && !closer && approvalRequestId is null)", source);

@@ -92,6 +92,8 @@ public static class ApprovalDescriber
             lines.Add("Effect:            revokes the membership of the user above and EVERY role assignment of the user in the company; the user is covered by the company MFA policy now and will NOT be covered afterwards (downgrade)");
         if (kind == AccessChangeApprovals.KindMfaCoverageOfflineRemoval)
             lines.Add("Effect:            the administrative tool revokes the preset role below from the user above; the user is covered by the company MFA policy now and will NOT be covered afterwards (offline downgrade)");
+        if (kind == "role-grant-scoped")
+            lines.Add($"Effect:            the administrative tool assigns the preset role below to the user above at ONE {S("scope") ?? "(unreadable scope)"} only: {S("scope-id") ?? "(unreadable id)"} (not company-wide; the approval cannot be used for another scope)");
         if (S("name") is { } roleName) lines.Add($"New role name:     {roleName}");
         if (G("role") is { } roleId && G("company") is { } roleCompany)
         {
