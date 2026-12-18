@@ -148,7 +148,7 @@ One row per permission code of the catalog. Columns:
 | `company.accounts.configure` | no | company-administrator | ledger/accounts.md (1) |
 | `company.numbering.view` | no | company-administrator | ledger/rates-and-numbering.md (1) |
 | `company.numbering.configure` | no | company-administrator | ledger/rates-and-numbering.md (1) |
-| `company.numbering.export` | no | report-designer | none documented |
+| `company.numbering.export` | no | numbering-exporter | none documented |
 | `company.exchangerates.view` | no | company-administrator | ledger/rates-and-numbering.md (3) |
 | `company.exchangerates.create` | no | company-administrator | ledger/rates-and-numbering.md (1) |
 | `company.costcenters.view` | no | company-administrator | company/cost-centers.md (2) |
@@ -219,8 +219,8 @@ One row per permission code of the catalog. Columns:
 | `company.stockdocs.reverse` | no | company-administrator | inventory/stock-posting-and-adjustments.md (2) |
 | `company.stockdocs.negativeexception` | yes | company-administrator | inventory/negative-stock.md (1) |
 | `company.stockbalance.view` | no | company-administrator | inventory/stock-balances.md (6), inventory/warehouses-and-min-stock.md (4) |
-| `company.stockbalance.export` | no | storekeeper | inventory/stock-balances.md (1) |
-| `company.stockexpiry.correct` | yes | inventory-controller | none documented |
+| `company.stockbalance.export` | no | stock-balance-exporter | inventory/stock-balances.md (1) |
+| `company.stockexpiry.correct` | yes | none | none documented |
 | `company.stocktracking.view` | yes | inventory-controller | inventory/stock-tracking.md (5) |
 | `company.stocktracking.configure` | yes | inventory-controller | inventory/stock-tracking.md (1) |
 | `company.stocktracking.export` | yes | inventory-controller | none documented |
@@ -297,9 +297,9 @@ One row per permission code of the catalog. Columns:
 | `company.purchasemappings.view` | yes | purchase-mapping-configurer, purchase-mapping-approver | none documented |
 | `company.purchasemappings.configure` | yes | purchase-mapping-configurer | none documented |
 | `company.purchasemappings.approve` | yes | purchase-mapping-approver | none documented |
-| `company.cheques.view` | no | cheque-clerk, cheque-controller | none documented |
+| `company.cheques.view` | no | cheque-clerk | none documented |
 | `company.cheques.register` | no | cheque-clerk | none documented |
-| `company.cheques.transition` | yes | cheque-controller | none documented |
+| `company.cheques.transition` | yes | none | none documented |
 | `company.receivables.view` | no | receivables-clerk | none documented |
 | `company.documentreports.export` | no | receivables-clerk | none documented |
 | `company.allocations.view` | no | receivables-clerk, allocation-approver | none documented |
@@ -320,7 +320,7 @@ One row per permission code of the catalog. Columns:
 | `company.migration.profile.approve` | yes | migration-approver | none documented |
 | `company.fxrevaluation.request` | no | fx-accountant | none documented |
 | `company.fxrevaluation.approve` | yes | fx-approver | none documented |
-| `company.fxclassification.configure` | yes | fx-accountant | none documented |
+| `company.fxclassification.configure` | yes | none | none documented |
 | `company.reportdesigner.design` | yes | report-designer | none documented |
 | `company.reportdesigner.run` | yes | report-designer | none documented |
 | `company.reportdesigner.share` | yes | report-designer | none documented |
@@ -345,7 +345,7 @@ One row per permission code of the catalog. Columns:
 | `company.commercialaccounting.view` | yes | commercial-accounting-configurer, commercial-accounting-approver | commercial/commercial-accounting.md (4) |
 | `company.commercialaccounting.configure` | yes | commercial-accounting-configurer | commercial/commercial-accounting.md (4) |
 | `company.commercialaccounting.approve` | yes | commercial-accounting-approver | commercial/commercial-accounting.md (2) |
-| `company.commercialaccounting.recreate` | yes | commercial-accounting-configurer | commercial/commercial-accounting.md (1) |
+| `company.commercialaccounting.recreate` | yes | none | commercial/commercial-accounting.md (1) |
 
 ## Sources
 - `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs:1-227`

@@ -17,31 +17,32 @@ public class OperationalPresetTests
     [
         ("cashier", ScopeKind.Branch, true, ["cashvouchers.create", "cashvouchers.update", "cashvouchers.submit", "cashvouchers.cancel", "cashtransfers.create", "cashtransfers.update", "cashtransfers.submit", "cashtransfers.cancel"]),
         ("cheque-clerk", ScopeKind.Branch, false, ["cheques.view", "cheques.register"]),
-        ("cheque-controller", ScopeKind.Branch, true, ["cheques.view", "cheques.transition"]),
         ("sales-clerk", ScopeKind.Branch, true, ["sales.view", "sales.update", "commercialdocs.flow"]),
         ("purchasing-clerk", ScopeKind.Branch, true, ["purchasing.view", "purchasing.update"]),
         ("purchase-pricing-manager", ScopeKind.Branch, true, ["purchasing.pricing.update"]),
         ("receivables-clerk", ScopeKind.Branch, false, ["receivables.view", "allocations.view", "allocations.allocate", "allocations.unallocate.request", "documentreports.export"]),
         ("allocation-approver", ScopeKind.Branch, true, ["allocations.view", "allocations.unallocate.approve"]),
-        ("storekeeper", ScopeKind.Warehouse, false, ["reservations.view", "reservations.create", "reservations.release", "stockbalance.export"]),
+        ("stock-balance-exporter", ScopeKind.Warehouse, false, ["stockbalance.export"]),
+        ("storekeeper", ScopeKind.Warehouse, false, ["reservations.view", "reservations.create", "reservations.release"]),
         ("compensation-planner", ScopeKind.Warehouse, true, ["compensationplans.create", "compensationplans.execute"]),
         ("compensation-approver", ScopeKind.Warehouse, true, ["compensationplans.approve"]),
-        ("inventory-controller", ScopeKind.Company, true, ["stocktracking.view", "stocktracking.configure", "stocktracking.export", "stockexpiry.correct", "stockreassignment.view", "stockreassignment.create", "stockreassignment.submit"]),
+        ("inventory-controller", ScopeKind.Company, true, ["stocktracking.view", "stocktracking.configure", "stocktracking.export", "stockreassignment.view", "stockreassignment.create", "stockreassignment.submit"]),
         ("stock-reassignment-approver", ScopeKind.Company, true, ["stockreassignment.view", "stockreassignment.approve"]),
         ("purchase-mapping-configurer", ScopeKind.Company, true, ["purchasemappings.view", "purchasemappings.configure"]),
         ("purchase-mapping-approver", ScopeKind.Company, true, ["purchasemappings.view", "purchasemappings.approve"]),
-        ("fx-accountant", ScopeKind.Company, true, ["fxrevaluation.request", "fxclassification.configure"]),
+        ("fx-accountant", ScopeKind.Company, false, ["fxrevaluation.request"]),
         ("fx-approver", ScopeKind.Company, true, ["fxrevaluation.approve", "exchangerates.closing.approve"]),
         ("reconciliation-preparer", ScopeKind.Company, true, ["reconciliation.view", "reconciliation.import", "reconciliation.match", "reconciliation.export"]),
         ("reconciliation-reviewer", ScopeKind.Company, true, ["reconciliation.view", "reconciliation.review", "reconciliation.acknowledge"]),
         ("print-designer", ScopeKind.Company, false, ["printtemplates.design"]),
         ("print-publisher", ScopeKind.Company, true, ["printtemplates.publish", "printtemplates.retire"]),
         ("print-operator", ScopeKind.Company, false, ["printtemplates.print"]),
-        ("report-designer", ScopeKind.Company, true, ["reportdesigner.design", "reportdesigner.run", "reportdesigner.share", "numbering.export"]),
+        ("numbering-exporter", ScopeKind.Company, false, ["numbering.export"]),
+        ("report-designer", ScopeKind.Company, true, ["reportdesigner.design", "reportdesigner.run", "reportdesigner.share"]),
         ("recurring-operator", ScopeKind.Company, true, ["recurring.view", "recurring.create", "recurring.update", "recurring.retry", "recurring.skip"]),
         ("migration-operator", ScopeKind.Company, true, ["migration.prepare", "migration.apply", "migration.profile.request"]),
         ("migration-approver", ScopeKind.Company, true, ["migration.approve", "migration.accept", "migration.profile.approve"]),
-        ("commercial-accounting-configurer", ScopeKind.Company, true, ["commercialaccounting.view", "commercialaccounting.configure", "commercialaccounting.recreate"]),
+        ("commercial-accounting-configurer", ScopeKind.Company, true, ["commercialaccounting.view", "commercialaccounting.configure"]),
         ("commercial-accounting-approver", ScopeKind.Company, true, ["commercialaccounting.view", "commercialaccounting.approve"]),
         ("flow-mode-configurer", ScopeKind.Company, true, ["flowmode.view", "flowmode.configure"]),
         ("flow-mode-approver", ScopeKind.Company, true, ["flowmode.view", "flowmode.approve"]),
@@ -51,7 +52,7 @@ public class OperationalPresetTests
     /// <summary>Duty pairs that must never be held by one preset (the matrix's separation-of-duties list; the cash approver is an existing preset).</summary>
     private static readonly (string A, string B)[] Pairs =
     [
-        ("cashier", "cash-approver"), ("cheque-clerk", "cheque-controller"), ("purchasing-clerk", "purchase-pricing-manager"), ("receivables-clerk", "allocation-approver"),
+        ("cashier", "cash-approver"), ("purchasing-clerk", "purchase-pricing-manager"), ("receivables-clerk", "allocation-approver"),
         ("compensation-planner", "compensation-approver"), ("inventory-controller", "stock-reassignment-approver"), ("purchase-mapping-configurer", "purchase-mapping-approver"),
         ("fx-accountant", "fx-approver"), ("reconciliation-preparer", "reconciliation-reviewer"), ("print-designer", "print-publisher"), ("migration-operator", "migration-approver"),
         ("commercial-accounting-configurer", "commercial-accounting-approver"), ("flow-mode-configurer", "flow-mode-approver"),
@@ -72,22 +73,25 @@ public class OperationalPresetTests
     }
 
     [Fact]
-    public void The_matrix_has_31_presets_and_78_distinct_codes()
+    public void The_matrix_has_32_presets_and_74_distinct_codes()
     {
-        Assert.Equal(31, Matrix.Length);
-        Assert.Equal(31, Matrix.Select(m => m.Key).Distinct().Count());
-        Assert.Equal(78, Matrix.SelectMany(m => m.Codes).Distinct().Count());
-        Assert.Equal(13 + 31, PresetRoles.Definitions.Count);
+        Assert.Equal(32, Matrix.Length);
+        Assert.Equal(32, Matrix.Select(m => m.Key).Distinct().Count());
+        Assert.Equal(74, Matrix.SelectMany(m => m.Codes).Distinct().Count());
+        Assert.Equal(13 + 32, PresetRoles.Definitions.Count);
     }
 
     [Fact]
-    public void Each_definition_equals_the_matrix_exactly_with_sequential_ids_0f_to_2d()
+    public void Each_definition_equals_the_matrix_exactly_with_ids_0f_to_2f_except_the_retired_11()
     {
-        for (var i = 0; i < Matrix.Length; i++)
+        // the 30 presets that existed before the review keep their ids (0f..2d without the retired 11, in the order of the pre-review package); the two added by the review take 2e and 2f
+        var next = 0x0f;
+        foreach (var m in Matrix)
         {
-            var m = Matrix[i];
             var (id, perms) = ByKey(m.Key);
-            Assert.Equal($"5c1b0f6e-0000-4a00-8000-0000000000{0x0f + i:x2}", id.ToString());
+            int expected;
+            if (m.Key == "stock-balance-exporter") expected = 0x2e; else if (m.Key == "numbering-exporter") expected = 0x2f; else { if (next == 0x11) next++; expected = next++; }
+            Assert.Equal($"5c1b0f6e-0000-4a00-8000-0000000000{expected:x2}", id.ToString());
             Assert.Equal(m.Codes.Select(Full).Order(StringComparer.Ordinal), perms.Order(StringComparer.Ordinal));
         }
     }
@@ -127,6 +131,20 @@ public class OperationalPresetTests
     }
 
     [Fact]
+    public void The_five_codes_without_an_independent_approval_stay_in_no_preset_and_the_pre_review_cheque_controller_is_gone()
+    {
+        // reviewed matrix @ 06ff735b (P18-T2 M1/M2, D-677 (s2) and (s4)): fail closed until the prerequisite approval exists
+        foreach (var code in new[] { "company.backdatedposting.override", "company.fxclassification.configure", "company.cheques.transition", "company.stockexpiry.correct", "company.commercialaccounting.recreate" })
+        {
+            Assert.True(PermissionCatalog.Default.TryGet(code, out _), code);
+            Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
+        }
+        Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Key == "cheque-controller");
+        Assert.DoesNotContain(PresetRoles.Definitions.Keys, id => id.ToString() == "5c1b0f6e-0000-4a00-8000-000000000011");   // retired id, never reused
+        Assert.Equal(["numbering.export", "stockbalance.export"], Matrix.Where(m => m.Key.EndsWith("-exporter")).SelectMany(m => m.Codes).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void No_preset_holds_the_backdated_posting_override_and_company_administrator_is_unchanged()
     {
         Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains("company.backdatedposting.override"));
@@ -156,10 +174,10 @@ public class OperationalPresetTests
         var expected = Matrix.Select(m => ByKey(m.Key)).ToDictionary(x => x.Id, x => x.Perms.Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(expected.Keys.Order(), seeded.Keys.Order());
         foreach (var (id, perms) in expected) Assert.Equal(perms, seeded[id]);
-        Assert.Equal(78 + 0, Matrix.SelectMany(m => m.Codes).Distinct().Count());
+        Assert.Equal(74, Matrix.SelectMany(m => m.Codes).Distinct().Count());
         Assert.Equal(Matrix.Sum(m => m.Codes.Length), Regex.Matches(sql, @"'company\.[a-z.]+'\)").Count);
         var roleRows = Regex.Matches(sql, @"\('(?<id>5c1b0f6e-[0-9a-f-]{27})', NULL, '(?<key>[a-z-]+)', '(?<name>[A-Za-z ]+)', true, now\(\), NULL, now\(\)\)");
-        Assert.Equal(31, roleRows.Count);
+        Assert.Equal(32, roleRows.Count);
         Assert.Equal(Matrix.Select(m => m.Key).Order(StringComparer.Ordinal), roleRows.Select(m => m.Groups["key"].Value).Order(StringComparer.Ordinal));
         Assert.Equal(2, Regex.Matches(sql, @"\bINSERT\s+INTO\b").Count);
         Assert.DoesNotMatch(@"\b(UPDATE|DELETE|DROP|GRANT|CREATE|TRUNCATE|SELECT)\b", sql);
