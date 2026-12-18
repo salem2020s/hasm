@@ -39,3 +39,13 @@ Hash changes are comment-only but still change the bytes the owner would authori
 
 ## 6. What is not decided here
 Whether the owner accepts retirement, the exact final numbers, and D-640's number confirmation for licence state remain owner/lead decisions. Cloud made no change to any artifact for this reconciliation.
+
+## 7. OWNER DECISION 2026-12-18: Option A approved (recorded by Cloud; register rows for `docs/INTEGRATION-STATUS.md` and `docs/DECISIONS.md` are for Local/lead to enter on the integration branch)
+1. System 0051 stays **temporarily reserved** until 0050 is independently reviewed, authorized and integrated.
+2. Once 0050 is confirmed to fully replace the intended functionality of 0051, the reservation is **retired** (stub marked `RETIRED (superseded by 0050)`, never deleted).
+3. The later system migrations are renumbered into the **final dense sequence when they are prepared for authorization** (regenerate once, with the final number, at that point).
+4. D-640's licensing migration may follow the final dense sequence and move from 0055 to **0054**.
+5. This does not change the approved licensing requirements, the D-569 activation restrictions or the exact-hash authorization requirements.
+6. All historical provenance is preserved (old numbers and hashes stay in `INDEX.md` as history); no unnecessary regeneration or repeated review.
+
+Status: decision recorded only. No artifact was changed, renumbered or regenerated. Cloud does no further work on this package unless Local reports a specific blocker.
