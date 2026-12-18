@@ -17,3 +17,14 @@ The scripts are byte-identical to the independently reviewed packages, apart fro
 **Verification.** A checked `ls-remote` listing (exit status 0) went from 885 heads before these runs to 614 after them: 271 heads gone and 0 heads created. Every vanished name is one of the package rows (0 unintended). The 2 remaining rows are present. `main` and `feature/batch-1-2-cloud` are untouched.
 
 **Checkpoint metrics.** Total remote branches: 614 (from 1,223 at the start of the cleanup; Package 1 had removed 339). Created: 0. Deleted this checkpoint: 271. Net change: -271. Open: the 2 rows above; Package 3b (191 rows) and the tooling rejection, which wait for the owner (`OWNER-REQUEST-PACKAGE-3B.md`); 55 DEFER-48H rows, which become eligible on 2026-12-18 and 2026-12-19.
+
+## Package 3c (2026-12-18, after CONS-5 approve)
+
+- Executed 7 of the 8 rows (`int` mode; dry run, then real run): 7 deleted, 0 SKIP. The checked listing went 614 -> 607.
+- **`claude/tail1-review` was NOT executed and is retained.** CONS-5 L1: the branch carries the TAIL-1 owner-authorization request and the 0083/0084 candidate artifacts, not only a review record. All 14 of its files are byte-identical in integration, but an earlier hygiene list retained it because a worktree, possibly in a clone outside the shared one, had it checked out. With doubt remaining, it is retained. This branch is NOT covered by section 2 item 2 of the Package 3b owner request; it is a separate retained row.
+- **`launch/lb-master-01` is retained** (CONS-5 L2, reason recorded here). Earlier execution records describe it as the launch branch of the owner-machine LB-MASTER-01 run (owner-machine detached rows, like `docs/lw-batch1-master` and `validation/r7-run-b`). Whether a clone on the owner machine still uses it cannot be verified from here, so it stays until the owner confirms.
+- **15 DEFER-48H non-ancestors:** 9 have every changed file identical in integration and 6 differ. All need the owner's separate approval (D-678) and are carried forward to the next owner request.
+
+## Consolidation regression on the integration tree
+
+The full Playwright smoke suite ran on `ad29070a`: 344 of 344 passed, in 4.2 min.
