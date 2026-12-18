@@ -1,0 +1,20 @@
+# Independent review record (merge-only confirmation)
+
+* **Pull request:** #760
+* **Head SHA reviewed (full 40 characters):** d9ed34f2f6a5c4d4c0192d48d11761b7d63bf66b
+* **Reviewer context:** separate Claude agent (Sonnet 5.5 family), not the author's context; prompt: merge-only confirmation that the lead's merge of origin/main into feature/local-sdk-kit left the package content unchanged. The full independent reviews (local-sdk-kit-review-4.md, APPROVE for the Linux/Cloud-verifiable part, no Critical/High/Medium open, bound to 013bf8b29fa36f28066cc6cabd9c1271be3152d1) still apply because the package content is unchanged by the merge.
+* **Scope read:** merge commit d9ed34f2 (parents), `git diff origin/main d9ed34f2 --stat`/`--name-only`, `git diff 013bf8b2 d9ed34f2` on the package paths; no re-review of package source (covered by the round-4 record).
+* **Checks run (commands and results):** (1) git log -1 --format='%H %P' d9ed34f2: parents are exactly 013bf8b29fa36f28066cc6cabd9c1271be3152d1 and 69d716232b4d8b9a82d83931b030fe759ff4cf18 (= origin/main), merge commit OK. (2) git diff origin/main d9ed34f2 --stat: 71 files changed, 9001 insertions, 0 deletions; every file is under scripts/ops/local-sdk/, scripts/ops/local-sdk-verify.js, scripts/ops/local-sdk-validate.sh, scripts/ops/tests/local-sdk-verify.test.js, docs/local-sdk/, docs/LOCAL-SDK-VERIFIER-CONTRACT.md, docs/LOCAL-SDK-INSTALL.md, plus two further docs/LOCAL-SDK-* files (docs/LOCAL-SDK-CONSOLE-CHANGES.md, docs/LOCAL-SDK-EXECUTION-DESIGN.md) that the same package already contained at round 4; `git diff 013bf8b2 d9ed34f2 -- scripts/ops docs/local-sdk 'docs/LOCAL-SDK-*'` is empty (0 bytes). (3) No file under .github/, tools/verify/, CLAUDE.md, docs/SESSION-ROTATION, docs/CLAUDE-OPERATIONS-REFERENCE, src/ or tests/integration differs from origin/main (grep empty); no policy JSON in the diff. (4) node tools/verify/check-docs.js passed; node tools/verify/scan-secrets.js passed (4727 tracked files, 2 documented allowances). (5) As root: bash scripts/ops/local-sdk-validate.sh --profile linux-ci, exit 4, OVERALL NOT_VERIFIED (not PASS: install_tests): verifier 175 pass, broker 106, kit 32, install 21 pass 0 fail 1 skipped (NOT_VERIFIED), boundary 71, admission 7, console 23, e2e_dry_run 19, mutation_spot_checks PASS (28 killed), test_process_residue PASS; Windows-only gates and activation gates NOT_VERIFIED, same statuses as round 4. Residue check afterwards: no passwd/group entries and no processes for uids 58000-59999, /var/lib listing identical before and after; no leftover process of mine.
+* **Verdict note:** merge-only confirmation for the Linux/Cloud-verifiable part; the round-4 full review stands.
+* **Findings:** none new. Note (Low, informational): the brief's file list names 71 package files but two docs/LOCAL-SDK-* files are not enumerated in it; they are within the package and unchanged by the merge.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** Windows PowerShell parts (the skipped install parser test), Windows adapter hashes/ACL, boundary self-check, WSL interop containment, kit install/policy/lock/sampler conformance, console v06 parity on Windows, and all activation gates (owner machine only); hosted CI on this head (not checked here).
+* **Verdict:** approve
+
+## Design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** no UI effect (scripts and documentation only, no screen, layout, component, token or UI string); none needed.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect.
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable.
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable.
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source only; nothing else exists or is claimed.
+* **Design verdict:** design gate closed (no UI effect)
