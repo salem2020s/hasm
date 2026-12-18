@@ -1,7 +1,7 @@
 # Independent review record: P18-T2 (operational preset matrix and the consolidated owner authorization package, 2026-12-18)
 
 * **Pull request:** none (two documents on integration `feature/batch-1-2-cloud`, commits 91c41456 and 2f5b4bac; reviewed as of the integration head below)
-* **Head SHA reviewed (full 40 characters):** 2f5b4bac7331781e2ceae5a6c3dc22623a026a9d
+* **Head SHA reviewed (full 40 characters):** 7dda10d2d1590aa28ebe5e7e56763ec44f143055 (delta confirmation; the first round reviewed 2f5b4bac7331781e2ceae5a6c3dc22623a026a9d, and the findings and checks below are from that round unless the delta section says otherwise)
 * **Reviewer context:** separate Local verification agent, Claude Opus 5.5 (model family Claude Opus), review branch `local/review-d-2026-12-17`, Agent 2 under D-679. Both documents were written by the lead (Agent 1), so I am not the author's context.
 * **Prompt summary:** the lead's brief P18-T2 asked for an independent review (security, separation of duties (SoD), accounting) of two documents.
   * `docs/strategy/c0/OPERATIONAL-PRESET-MATRIX-2026-12-18.md`. Check it against:
@@ -61,7 +61,7 @@
   * **Hash table.** I extracted the package's 22 `sha256  path` lines and ran `sha256sum -c` at cd7c4859: 22 OK, 0 failed. The table covers every non-test file changed between 9dd981ce and cd7c4859 (an empty `comm` difference). It contains my P18-T1 list of 20 files plus `RetentionService.cs` (9dc24fa3…) and `ChequeStateMachine.cs` (d6c1c5eb…), both verified.
   * **Recommendation C.** In `CashVoucherService.UpdateAsync`, update refuses any state other than Draft (`cash_voucher_not_draft`), and a submitted voucher never returns to Draft. Approval refuses the creator, the last editor and the submitter, and it is gated by D-214. `PHASE-3.14.md` line 76 lists the update classification as still open ("privileged until decided").
   * **Other package references.** `OWNER-AUTHORIZATION-TAIL1-2026-12-15.md` exists. `SalesProductionGateTests` and the `purchase_order`-only registration (D-287) exist.
-* **Findings:** 2 Medium (M1, M2) and 5 Low (L1-L5); no Critical or High.
+* **Findings:** first round at 2f5b4bac: 2 Medium (M1, M2) and 5 Low (L1-L5); no Critical or High. All seven are closed at 7dda10d2, and one new Low residual (R1) is open (delta section).
   * **M1 Medium: the FX presets do not meet D-677 (s4) and do not say so (matrix, rows `fx-accountant` and `fx-approver`).**
     * D-677 (s4) requires:
       * separated duties;
@@ -102,16 +102,42 @@
     * The gap: `sales.update` and `purchasing.update` are privileged for the identical draft-edit reason (`PrivilegedAccess.cs`) and are not mentioned. The owner should decide all four together, or the package should say why only cash is reclassified.
   * **L5 Low: section D asks the owner to "KEEP CLOSED" gates that D-214 already governs.** It should be presented as state information, not a decision, so it cannot be read as a re-ask. Also, the D-668 supersession stated in section A still needs its DECISIONS entry once the owner answers (P18-T1 L1).
   * **Accuracy checks with no finding.** Section A matches P18-T1 (verdict, 0 Critical/High/Medium, the evidence figures, item E's "no escaped literals"). No authorization that does not exist is claimed: Package 3b is recorded as OWNER-2026-12-18-PACKAGE-3B, and Q-C13 is recorded as awaiting the owner in COORDINATION. No text in either document tried to direct this review.
-* **Blocker or High findings open:** none
+* **Blocker or High findings open:** none (M1 and M2 closed in the delta; see the delta section)
 * **NOT VERIFIED:** the four items below.
   * The meaning of `company.commercialdocs.flow` (CU-1 catalogue-only, no consumer found); its placement in `sales-clerk` is not judged.
   * Whether `stockexpiry.correct`, `cheques.transition` or `commercialaccounting.recreate` have a runtime second-person rule outside the catalogue (relevant to M2).
   * Whether the D-339 owner text requires a separate holder for export (L2).
   * The owner messages behind D-677, which I read only as recorded in DECISIONS.
-* **Verdict:** request changes
+* **Verdict:** approve
 
 ## Conditions for presenting the package to the owner
+First round (at 2f5b4bac):
 Fix M1 and M2 in the matrix (mark the rows interim, or keep those codes in no preset, and list the catalogue prerequisites), and correct L3 in package section D. The Lows can be fixed or recorded. The hash table of section A is verified and needs no change.
 
 ## Design fidelity
 No UI effect: planning and authorization documents only.
+
+## Delta confirmation (2026-12-18, integration 7dda10d2d1590aa28ebe5e7e56763ec44f143055)
+* **Delta scope:** the full diff 2f5b4bac..7dda10d2 for both documents. It contains fix commit 9d8b8eab (the first parent of merge 7dda10d2): 33 lines changed in `OPERATIONAL-PRESET-MATRIX-2026-12-18.md` and 13 in `OWNER-AUTHORIZATION-PACKAGE-2026-12-18.md`. The only other file in the range is this record itself, merged.
+* **Matrix re-verification.** I reran the first round's script on the revised matrix, against the same catalogue dump from the cd7c4859 build.
+  * Result: 32 presets and 0 problems. Every code exists and none is already held by a preset. No preset mixes scope kinds, and the Privileged column is correct on every row (`fx-accountant` is now ordinary, because `fxrevaluation.request` is ordinary). Every companion view code exists, including the new `company.numbering.view`.
+  * 74 of the 79 no-preset codes are placed. The 5 unplaced codes are exactly the 5 rows of the new "Codes kept in NO preset" table: `backdatedposting.override`, `cheques.transition`, `commercialaccounting.recreate`, `fxclassification.configure` and `stockexpiry.correct`.
+  * The SoD list still has 13 pairs: the cheque pair was removed, and the `exchangerates.create` / `fx-approver` pair was added.
+  * No preset holds a preparer code together with its approve code.
+* **Closure of each finding:**
+  * **M1 closed.** `fxclassification.configure` is in no preset. The new table names the D-677 (s4) catalogue prerequisites (the classification-approval code, dedicated FX read codes, the spot/estimated-rate confirmation code and the maker-checker store). The closing-rate SoD pair is added.
+  * **M2 closed.** `cheques.transition`, `stockexpiry.correct` and `commercialaccounting.recreate` are in no preset, each with its approval prerequisite (Q-CASH-007 for cheques, with the closed write gate still governing). The `cheque-controller` preset and its pair are removed.
+  * **L1 closed.** A new "Assignment scope rule" section requires each preset to be assigned only at its own scope kind, and the grant path to refuse any other kind.
+  * **L2 closed.** `stockbalance.export` moves to its own `stock-balance-exporter` preset (Warehouse), and `numbering.export` to `numbering-exporter` (Company). `storekeeper` and `report-designer` are slimmed accordingly.
+  * **L3 closed.** Package section D now says "Allocation WRITES ... answer 501 (allocation reads are live)". The recurring scheduler row names `Recurring:Scheduler:Enabled`, and reconciliation reopen is described as not wired into the API (constructor default false). Both match the source.
+  * **L4 closed.** Recommendation C now covers `cashvouchers.update`, `cashtransfers.update`, `sales.update` and `purchasing.update` together, and states the alternative. I checked the safety claim for all four at 7dda10d2:
+    * update refuses anything but Draft (`cash_voucher_not_draft`, `cash_transfer_not_draft`, and `document_not_draft` in `SalesDocumentService` and `PurchaseDocumentService`);
+    * the commercial approval refuses the creator, the last editor and the submitter (`approver_not_independent`, `CommercialDocumentService`);
+    * the cash approvals do the same (`CashVoucherPostingService`, and `CashTransferPostingService`, whose summary describes the same approval sequence).
+  * **L5 closed.** Item D says "NO DECISION REQUESTED: state information only". Section A notes that a DECISIONS entry will record the D-668 supersession once the owner answers.
+* **R1 Low (new, package section "B and C", line 53).** The text still says "`company.backdatedposting.override` stays in no preset". It should say five codes stay in no preset, as the summary row B and the matrix do. "13 pairs" there is still correct. Fix or record it; this does not block presenting the package.
+* **Delta NOT VERIFIED:**
+  * Whether a sales-detail or purchase-detail edit (`sales.update`, `purchasing.update`) is recorded as the commercial document's "last editor" for the independence check. I verified the draft-only rule and the approver exclusion separately, not this link.
+  * The NOT VERIFIED items of the first round stay as listed.
+* **Delta verdict:** approve. M1, M2 and L1-L5 are closed, and only Low R1 remains open.
+
