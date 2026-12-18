@@ -333,7 +333,9 @@ public class MigrationGuardTests
     [InlineData("SELECT 1 FROM pg_class;")]
     [InlineData("CREATE TABLE pg_temp.x (a int);")]
     [InlineData("SELECT pg_catalog.now();")]
-    [InlineData("SELECT pg_advisory_xact_lock(1);")]
+    [InlineData("SELECT pg_advisory_lock(1);")]                                                    // session-level: never released by commit
+    [InlineData("SELECT pg_advisory_xact_lock_shared(1);")]
+    [InlineData("SELECT pg_try_advisory_xact_lock(1);")]
     [InlineData("SELECT pg_reload_conf();")]
     [InlineData("SELECT pg_read_file('/etc/passwd');")]
     [InlineData("SELECT lo_import('/etc/passwd'), pg_ls_dir('.');")]
@@ -345,6 +347,10 @@ public class MigrationGuardTests
     [InlineData("SELECT * FROM pg_has_role;")]
     [InlineData("CREATE VIEW v AS SELECT * FROM pg_current_xact_id;")]
     [InlineData("SELECT pg_current_xact_id_if_assigned();")]
+    [InlineData("SELECT \"pg_advisory_xact_lock\"(1);")]
+    [InlineData("SELECT pg_catalog.pg_advisory_xact_lock(1);")]
+    [InlineData("SELECT * FROM pg_advisory_xact_lock;")]
+    [InlineData("SELECT \"pg_advisory_xact_lock(a\"(1);")]                                            // quoted identifier that contains an opening parenthesis: only the quoted clause refuses it
     [InlineData("SELECT pg_has_role_x('a', 'b');")]
     public void Every_system_name_is_refused_except_a_plain_call_of_an_allowed_function(string sql) => Assert.Contains("system name", Refused(sql));
 
@@ -352,14 +358,80 @@ public class MigrationGuardTests
     [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.x := pg_current_xact_id(); RETURN NEW; END; $$;")]
     [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.x = PG_CURRENT_XACT_ID () THEN RETURN NEW; END IF; RETURN OLD; END; $$;")]
     [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NOT pg_has_role(current_user, 'r', 'MEMBER') THEN RAISE EXCEPTION 'no'; END IF; RETURN NEW; END; $$;")]
+    [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(-9005555585014814909); RETURN NEW; END; $$;")]
     [InlineData("-- reads pg_trigger? no: this is a comment\nSELECT 1; /* pg_catalog.pg_proc */")]
     public void The_allowed_system_functions_are_accepted_as_plain_calls_and_comments_do_not_count(string sql) => P(sql);
+
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock(9223372036854775808);")]                              // bigint max + 1
+    [InlineData("SELECT pg_advisory_xact_lock(-9223372036854775809);")]                             // bigint min - 1
+    [InlineData("SELECT pg_advisory_xact_lock(99999999999999999999);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1.0);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1e3);")]
+    [InlineData("SELECT pg_advisory_xact_lock(0x10);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1_000);")]
+    [InlineData("SELECT pg_advisory_xact_lock(+1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(- 1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(--1);")]
+    [InlineData("SELECT pg_advisory_xact_lock((1));")]
+    [InlineData("SELECT pg_advisory_xact_lock(1::bigint);")]
+    [InlineData("SELECT pg_advisory_xact_lock(CAST(1 AS bigint));")]
+    [InlineData("SELECT pg_advisory_xact_lock(1, 2);")]
+    [InlineData("SELECT pg_advisory_xact_lock();")]
+    [InlineData("SELECT pg_advisory_xact_lock(hashtextextended('x', 0));")]
+    [InlineData("SELECT pg_advisory_xact_lock(abs(1));")]
+    [InlineData("SELECT pg_advisory_xact_lock(a) FROM t;")]
+    [InlineData("SELECT pg_advisory_xact_lock($1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1 + 1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1 /* c */);")]
+    [InlineData("SELECT pg_advisory_xact_lock(/* c */ 1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1 -- c\n);")]
+    [InlineData("SELECT PG_ADVISORY_XACT_LOCK(abs(1));")]                                          // upper-case name, non-literal argument (kills the OrdinalIgnoreCase -> Ordinal mutant)
+    [InlineData("SELECT Pg_Advisory_Xact_Lock(1, 2);")]
+    [InlineData("SELECT pg_advisory_xact_lock\u00A0(1);")]                                           // NBSP between name and parenthesis
+    [InlineData("SELECT pg_advisory_xact_lock(\u00A01);")]                                           // NBSP is an identifier character for PostgreSQL, not whitespace
+    [InlineData("SELECT pg_advisory_xact_lock(1\u00A0);")]
+    [InlineData("SELECT pg_advisory_xact_lock(\u30001);")]                                           // ideographic space
+    [InlineData("SELECT pg_advisory_xact_lock(\u20281);")]                                           // line separator
+    [InlineData("SELECT pg_advisory_xact_lock(\u200B1);")]                                           // zero-width space
+    [InlineData("SELECT pg_advisory_xact_lock(1\uFEFF);")]                                           // BOM / zero-width no-break space
+    [InlineData("SELECT pg_advisory_xact_lock(\uFF11);")]                                            // full-width digit
+    [InlineData("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE \u00A01 bigint := hashtext(NEW.x); BEGIN PERFORM pg_advisory_xact_lock(\u00A01); RETURN NEW; END; $$;")]
+    [InlineData("SELECT 1; -- pg_advisory_xact_lock(9)\nSELECT pg_advisory_xact_lock(/*c*/1);")]     // a valid call text in a comment must not compensate a comment inside a real call
+    [InlineData("SELECT 1; /* pg_advisory_xact_lock(9) */ SELECT pg_advisory_xact_lock(1/*c*/);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1); SELECT pg_advisory_xact_lock(/* x */ 2);")]        // the first call is plain, the second is not: call by call
+    [InlineData("SELECT pg_advisory_xact_lock(\u0661);")]                                          // non-ASCII digit
+    public void The_advisory_transaction_lock_is_accepted_only_with_exactly_one_bigint_literal(string sql) => Assert.Contains("single bigint key", Refused(sql));
+
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock(0);")]
+    [InlineData("SELECT pg_advisory_xact_lock(-1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(1);")]
+    [InlineData("SELECT pg_advisory_xact_lock(9223372036854775807);")]
+    [InlineData("SELECT pg_advisory_xact_lock(-9223372036854775808);")]
+    [InlineData("SELECT pg_advisory_xact_lock ( -9005555585014814909 );")]
+    [InlineData("SELECT PG_ADVISORY_XACT_LOCK(0007);")]
+    [InlineData("SELECT 1; -- pg_advisory_xact_lock(1, 2) is only mentioned in a comment\nSELECT 2;")]
+    public void The_advisory_transaction_lock_with_one_bigint_literal_is_accepted(string sql) => P(sql);
+
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock\u200B(1);")]
+    [InlineData("SELECT pg_advisory_xact_lock\uFF08" + "1\uFF09;")]                                 // full-width parentheses
+    [InlineData("SELECT pg_advisory_xact_loc\u212A(abs(1));")]                                       // KELVIN SIGN would fold to k under ToLowerInvariant
+    [InlineData("CREATE FUNCTION pg_advisory_xact_loc\u212A(a bigint) RETURNS bigint LANGUAGE sql AS 'SELECT 1';")]
+    [InlineData("SELECT pg_advisory_xact_lock\u00E9(1);")]
+    public void A_pg_name_with_a_non_ascii_character_is_never_an_allowed_call(string sql) => Assert.Contains("system name", Refused(sql));
+
+    [Theory]
+    [InlineData("SELECT pg_advisory_xact_lock(\t\n1\r\n\f\v);")]
+    [InlineData("SELECT 1; -- pg_advisory_xact_lock(9)\nSELECT pg_advisory_xact_lock(1);")]
+    public void The_advisory_transaction_lock_with_ascii_whitespace_around_one_literal_is_accepted(string sql) => P(sql);
 
     [Fact]
     public void The_list_of_allowed_system_functions_is_pinned_and_no_existing_migration_mentions_a_system_name()
     {
         // Extending the list is a change of the guard (docs/MIGRATION-GUARD.md, "System names"); no catalog relation is ever on it.
-        Assert.Equal(new[] { "pg_current_xact_id", "pg_has_role" }, MigrationGuard.AllowedSystemFunctions.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "pg_advisory_xact_lock", "pg_current_xact_id", "pg_has_role" }, MigrationGuard.AllowedSystemFunctions.Order(StringComparer.Ordinal));
         // dblink and set_config are mentioned by no migration of either set. A "pg_" name is mentioned by exactly FOUR migrations (the fourth, the DRAFT system 0048, reuses the system 0035 idiom and the same plain pg_has_role call), each only by the plain call of ONE allowlisted
         // function: pg_has_role in system migration 0035 (the owner-only trigger of the TOTP secret material, PR 210) and pg_current_xact_id in company migration 0036 (the plan-execution
         // layer, PR 48) and in company migration 0043 (the per-table rechecks of the execution epoch, T2 A3 H1: the same plain call, to find the executions written by the current transaction). No other migration, in either set, may mention one, and neither may mention the other function: the rule stays exact.
@@ -371,7 +443,7 @@ public class MigrationGuardTests
             var names = System.Text.RegularExpressions.Regex.Matches(code, @"(?i)\bpg_\w+").Select(m => m.Value.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal).ToList();
             if (names.Count > 0) mentioning.Add($"{script.Set}:{script.Name}:{string.Join(",", names)}");
         }
-        Assert.Equal(["System:0035_totp_owner_only_trigger.sql:pg_has_role", "System:0048_emergency_flag.sql:pg_has_role", "Company:0036_company_plan_execution.sql:pg_current_xact_id", "Company:0043_company_replay_epoch_commit.sql:pg_current_xact_id"], mentioning);
+        Assert.Equal(["System:0035_totp_owner_only_trigger.sql:pg_has_role", "System:0048_emergency_flag.sql:pg_has_role", "Company:0036_company_plan_execution.sql:pg_current_xact_id", "Company:0043_company_replay_epoch_commit.sql:pg_current_xact_id", "Company:0083_company_migration_stage.sql:pg_advisory_xact_lock"], mentioning);
     }
 
     [Theory]
@@ -570,6 +642,7 @@ public class MigrationGuardTests
                 "0027_company_customer_groups.sql:f_4fab1a41", "0027_company_customer_groups.sql:f_86f87c19",
                 "0029_company_commercial_approval.sql:f_7d3cbe20", "0029_company_commercial_approval.sql:f_bc72c55d",
                 "0061_company_tracking_reassignment.sql:f_b19bfe10",   // owner decision D-485 (OQ-7 option (a)): the ONE entry guard function of migration 0056, replaced by 0061 (independent security and database-integrity review)
+                "0085_company_cheque_represent_outgoing_states.sql:f_35a92cd5", "0085_company_cheque_represent_outgoing_states.sql:f_a2f1151a", "0085_company_cheque_represent_outgoing_states.sql:f_de1c4b3e",
             },
             allowed.Select(a => $"{a.Migration}:{a.Function}").Order(StringComparer.Ordinal));
     }

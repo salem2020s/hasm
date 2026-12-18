@@ -132,7 +132,7 @@ public class PrivilegedAccessTests
             Assert.False(c.TryGet(code, out _), code);
         // no preset holds any of them and the Company Administrator is not widened
         foreach (var code in new[] { "company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.exchangerates.closing.approve", "company.backdatedposting.override" })
-            Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
+            Assert.DoesNotContain(PresetRoles.Definitions.Where(d => d.Key != PresetRoles.MigrationAnalystId), d => d.Value.Permissions.Contains(code));   // the Migration Analyst (system migration 0049) holds analyze only
     }
 
     [Fact]

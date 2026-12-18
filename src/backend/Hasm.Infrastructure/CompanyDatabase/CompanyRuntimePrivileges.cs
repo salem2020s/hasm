@@ -264,6 +264,18 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.FxRateKind.Table, ["SELECT"]),
         (CompanySchema.FxSourcedRate.Table, ["SELECT", "INSERT"]),
         (CompanySchema.FxAccountClassification.Table, ["SELECT", "INSERT"]),
+        // Phase 3.27 M4b (company 0083): migration stage persistence. PostgreSQL guards enforce the state machine twin, the append-only log and the apply gate (apply and accept are refused until a later authorized migration); inert: nothing writes these tables in production.
+        (CompanySchema.MigrationStage.Table, ["SELECT", "INSERT"]),   // UPDATE only through ColumnUpdates below (the 0073 to 0075 convention); never DELETE or TRUNCATE
+        (CompanySchema.MigrationStageEvent.Table, ["SELECT", "INSERT"]),   // append-only transition log (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
+        (CompanySchema.MigrationDutyProfileRequest.Table, ["SELECT", "INSERT"]),   // decided once; UPDATE only of the decision columns (ColumnUpdates below)
+        (CompanySchema.MigrationDutyProfileVersion.Table, ["SELECT", "INSERT"]),   // append-only duty profile versions
+        // Phase 3.27 M8 (company 0084): migration evidence retention. Append-only evidence items (references to encrypted attachments) and the append-only legal hold flag events; no purge path; inert until the wiring slice.
+        (CompanySchema.MigrationEvidenceItem.Table, ["SELECT", "INSERT"]),   // append-only; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
+        (CompanySchema.MigrationEvidenceHold.Table, ["SELECT", "INSERT"]),   // append-only place/release events of the legal hold flag
+        // Phase 3.19 forward fix B (company 0085): cheque re-presentation setting (versioned, empty means disabled), cycle transition log and stop mark. INERT: nothing writes these tables in production until the legal validation (RP-04) and the posting slice.
+        (CompanySchema.ChequeRepresentSetting.Table, ["SELECT"]),   // READ ONLY for the runtime role (review L-3): nothing writes a setting today; the INSERT grant (and the Q-CASH-007 maker-checker around it) belongs to the service slice that enables re-presentation; PostgreSQL also refuses UPDATE, DELETE and TRUNCATE
+        (CompanySchema.ChequeCycleTransition.Table, ["SELECT", "INSERT"]),   // append-only transitions from the first re-presentation on; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
+        (CompanySchema.ChequeStopMark.Table, ["SELECT", "INSERT"]),   // append-only stop annotation of an outgoing cancellation
     ];
 
     /// <summary>
@@ -295,6 +307,12 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.FxRateSource.Table, [CompanySchema.FxRateSource.NameAr, CompanySchema.FxRateSource.NameEn, CompanySchema.FxRateSource.Description, CompanySchema.FxRateSource.IsActive, CompanySchema.FxRateSource.Revision, CompanySchema.FxRateSource.UpdatedAtUtc]),
         // Company 0081: the decision columns of a sourced rate: needed for the proposed-to-confirmed/rejected and confirmed-to-superseded transitions only; PostgreSQL refuses any later change of decided_by, decided_at and the decision note (review M-3) and any change of the content columns
         (CompanySchema.FxSourcedRate.Table, [CompanySchema.FxSourcedRate.Status, CompanySchema.FxSourcedRate.DecidedBy, CompanySchema.FxSourcedRate.DecidedAtUtc, CompanySchema.FxSourcedRate.DecisionNote, CompanySchema.FxSourcedRate.SupersededBy, CompanySchema.FxSourcedRate.ExchangeRateId, CompanySchema.FxSourcedRate.Revision]),
+        // Company 0083: the transition columns of a migration stage (NOT Id, Kind, Profile, PreparedBy, CreatedAtUtc, and NOT the apply/accept columns AppliedBy, AcceptedBy, ApplyEvidenceDigest, BackupVerified, RecoveryRehearsed,
+        // CutoverPeriodOpenAtApply, PostApplyReconciliationPassed: they are granted by the later activation migration; the guard refuses them anyway) and the decision columns of a duty profile request
+        (CompanySchema.MigrationStage.Table, [CompanySchema.MigrationStage.State, CompanySchema.MigrationStage.Revision, CompanySchema.MigrationStage.CutoverDate, CompanySchema.MigrationStage.TimezoneId, CompanySchema.MigrationStage.PlanHash,
+            CompanySchema.MigrationStage.EvidenceDigest, CompanySchema.MigrationStage.ApprovedBy, CompanySchema.MigrationStage.UpdatedAtUtc]),
+        (CompanySchema.MigrationDutyProfileRequest.Table, [CompanySchema.MigrationDutyProfileRequest.Status, CompanySchema.MigrationDutyProfileRequest.DecidedBy, CompanySchema.MigrationDutyProfileRequest.DecidedAtUtc,
+            CompanySchema.MigrationDutyProfileRequest.DecisionNote, CompanySchema.MigrationDutyProfileRequest.EligibleUsersAtDecision]),
     ];
 
     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>

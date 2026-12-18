@@ -88,6 +88,28 @@ public static partial class MigrationGuard
     [GeneratedRegex(@"\bpg_\w+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SystemName();
 
+    // pg_advisory_xact_lock must be called with exactly ONE integer literal that is a valid PostgreSQL bigint: the text right after the name is "(", an optional "-", ASCII digits, ")"
+    // (whitespace only OUTSIDE the literal, and only the ASCII whitespace of the PostgreSQL scanner: space, tab, newline, CR, FF, VT; .NET \s would also match NBSP, U+3000, U+2028 that PostgreSQL reads as identifier characters). The digits are then parsed with long.TryParse (invariant culture) so the value must lie in -9223372036854775808..9223372036854775807; no "+",
+    // no decimal point, exponent, hex, underscore, cast, second argument, nested call, column or parameter. [0-9] (not \d: .NET \d also matches non-ASCII digits).
+    [GeneratedRegex(@"\A[ \t\n\r\f\v]*\([ \t\n\r\f\v]*(-?[0-9]+)[ \t\n\r\f\v]*\)", RegexOptions.CultureInvariant)]
+    private static partial Regex AdvisoryLockArgument();
+
+    // The same strict call text in the RAW migration text (comments included). Every strict call is blanked (each character becomes a space, line breaks are kept so comment structure is unchanged) and the blanked text is
+    // lexed again: a call of the function that is still left (a comment inside the argument list, an unusual whitespace, anything not written as one plain literal) is refused, call by call, no counting.
+    [GeneratedRegex(@"\bpg_advisory_xact_lock[ \t\n\r\f\v]*\([ \t\n\r\f\v]*-?[0-9]+[ \t\n\r\f\v]*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AdvisoryLockStrictCallRaw();
+
+    private static bool AdvisoryLockLeftoverAfterBlankingStrictCalls(string sql)
+    {
+        var blanked = AdvisoryLockStrictCallRaw().Replace(sql, m => string.Concat(m.Value.Select(c => c is '\n' or '\r' ? c : ' ')));
+        try { return SystemName().Matches(MigrationSqlLexer.Lex(blanked).Scan).Any(m => m.Value.Equals("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase)); }
+        catch (MigrationException) { return true; }
+    }
+
+    private static bool IsBigintLiteralArgument(string textAfterName) =>
+        AdvisoryLockArgument().Match(textAfterName) is { Success: true } m
+        && long.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out _);
+
     /// <summary>
     /// The ONLY "pg_" names a migration may mention, each as an unquoted, unqualified function call "name(". Read-only built-in
     /// functions that the queued migrations need; no catalog relation is ever listed, so no view or statement can be built on one.
@@ -95,6 +117,7 @@ public static partial class MigrationGuard
     /// </summary>
     internal static readonly IReadOnlySet<string> AllowedSystemFunctions = new HashSet<string>(StringComparer.Ordinal)
     {
+        "pg_advisory_xact_lock",   // transaction-scoped advisory lock (released at commit or rollback, never session-level): serialises a guard function that has no row to lock (company 0083, migration stage creation against profile version insertion); the _shared, try_ and session-level forms stay refused
         "pg_current_xact_id",   // the id of the current transaction: binds a row to the transaction that wrote it (plan execution, Phase 3.8D)
         "pg_has_role",          // role-membership test in a trigger (planned TOTP guard); reads, never changes
     };
@@ -236,9 +259,16 @@ public static partial class MigrationGuard
             var quoted = m.Index > 0 && lexed.Scan[m.Index - 1] == '"';
             var qualified = lexed.Scan.AsSpan(0, m.Index).TrimEnd().EndsWith(".");
             var called = lexed.Scan.AsSpan(m.Index + m.Length).TrimStart().StartsWith("(");
-            if (quoted || qualified || !called || !AllowedSystemFunctions.Contains(m.Value.ToLowerInvariant()))
+            if (quoted || qualified || !called || m.Value.Any(c => c > 0x7F) || !AllowedSystemFunctions.Contains(m.Value.ToLowerInvariant()))
                 return Refuse($"mentions the system name {m.Value} (every name starting with pg_ is refused, in code and in strings alike, except a plain call of: {string.Join(", ", AllowedSystemFunctions.Order(StringComparer.Ordinal))}); not allowed.");
+            if (m.Value.Equals("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsBigintLiteralArgument(lexed.Scan.Substring(m.Index + m.Length)))
+                    return Refuse($"calls {m.Value} with something other than exactly one integer literal within the bigint range (a single bigint key); not allowed.");
+            }
         }
+        if (sql.Contains("pg_advisory_xact_lock", StringComparison.OrdinalIgnoreCase) && AdvisoryLockLeftoverAfterBlankingStrictCalls(sql))
+            return Refuse("calls pg_advisory_xact_lock in a form that is not one plain ASCII integer literal (a comment or an unusual character inside the call): a single bigint key written as one plain literal is required; not allowed.");
         if (CopyOrMerge().IsMatch(lexed.Code))
             return Refuse("contains COPY or MERGE (bulk or conditional data changes, including deletion and file access, that the guard does not judge); not allowed.");
         if (ForeignLanguage().IsMatch(lexed.Code))
@@ -324,7 +354,7 @@ public static partial class MigrationGuard
 /// comments, string literals (plain, E'' with backslash escapes), quoted identifiers and dollar-quoted bodies. Dollar-quoted bodies
 /// (functions, DO blocks) are read again as SQL, because that is how the server will run them.
 /// </summary>
-internal static class MigrationSqlLexer
+internal static partial class MigrationSqlLexer
 {
     /// <param name="Scan">Comments removed; string literals and dollar-quoted bodies KEPT (bodies with their own comments removed). Used for "must not appear anywhere" rules.</param>
     /// <param name="Code">As <paramref name="Scan"/>, but the content of string literals is blanked. Used where a word inside a data string must not count.</param>
@@ -334,6 +364,134 @@ internal static class MigrationSqlLexer
     internal static Result Lex(string sql) => Lex(sql, nested: false, depth: 0);
 
     private static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$' || c >= 0x80;
+
+    /// <summary>The index of the first character after white space (the ASCII set of the server's scanner) and comments that start at <paramref name="i"/>.</summary>
+    private static int SkipTrivia(string s, int i)
+    {
+        var n = s.Length;
+        while (i < n)
+        {
+            if (s[i] is ' ' or '\t' or '\n' or '\r' or '\f' or '\v') { i++; continue; }
+            if (s[i] == '-' && i + 1 < n && s[i + 1] == '-') { while (i < n && s[i] != '\n' && s[i] != '\r') i++; continue; }
+            if (s[i] == '/' && i + 1 < n && s[i + 1] == '*')
+            {
+                var level = 1; i += 2;
+                while (i < n && level > 0)
+                {
+                    if (s[i] == '/' && i + 1 < n && s[i + 1] == '*') { level++; i += 2; }
+                    else if (s[i] == '*' && i + 1 < n && s[i + 1] == '/') { level--; i += 2; }
+                    else i++;
+                }
+                continue;
+            }
+            break;
+        }
+        return i;
+    }
+
+    [GeneratedRegex(@"(?:\bAS|\bDO(?:\s+LANGUAGE\s+[A-Za-z_][A-Za-z0-9_]*)*)\s*(?:[Ee]|[Uu]&)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BodyPositionTail();
+
+    [GeneratedRegex(@"\A\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)|DO)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BodyStatementStart();
+
+    /// <summary>
+    /// True when the literal that starts here can be the body of a function or DO block: it follows AS, or DO [LANGUAGE x], or it lies in a statement that starts with CREATE [OR REPLACE] FUNCTION|PROCEDURE or DO.
+    /// (Fail closed: a data literal that is also treated as a body is only read more strictly.)
+    /// </summary>
+    private static bool IsBodyPosition(StringBuilder code, StringBuilder statement)
+    {
+        var tailStart = Math.Max(0, code.Length - 200);
+        if (BodyPositionTail().IsMatch(code.ToString(tailStart, code.Length - tailStart))) return true;
+        var k = 0;
+        while (k < statement.Length && char.IsWhiteSpace(statement[k])) k++;
+        return BodyStatementStart().IsMatch(statement.ToString(k, Math.Min(80, statement.Length - k)));
+    }
+
+    private static int HexValue(char c) => c is >= '0' and <= '9' ? c - '0' : c is >= 'a' and <= 'f' ? c - 'a' + 10 : c is >= 'A' and <= 'F' ? c - 'A' + 10 : -1;
+
+    private static int ReadHex(string t, int from, int maxDigits, out int digits)
+    {
+        var value = 0; digits = 0;
+        while (digits < maxDigits && from + digits < t.Length && HexValue(t[from + digits]) >= 0) { value = value * 16 + HexValue(t[from + digits]); digits++; }
+        return value;
+    }
+
+    private static void AppendCodePoint(StringBuilder b, int codePoint)
+    {
+        if (codePoint <= 0 || codePoint > 0x10FFFF || codePoint is >= 0xD800 and <= 0xDFFF)
+            throw new MigrationException("a string literal has an escape for NUL, a surrogate or a value beyond U+10FFFF (not read by the guard)");
+        b.Append(char.ConvertFromUtf32(codePoint));
+    }
+
+    /// <summary>
+    /// The text a string literal stands for: "''" becomes "'"; in E'...' every backslash escape is decoded as PostgreSQL does (\b \f \n \r \t, \o \oo \ooo octal, \xh \xhh hex, \uXXXX, \UXXXXXXXX, and any other
+    /// character after the backslash stands for itself); in U&'...' the escapes \XXXX, \+XXXXXX and \\. An octal or hex byte escape above 0x7F, NUL, a surrogate or a malformed escape is refused (fail closed).
+    /// </summary>
+    internal static string DecodeLiteral(string content, bool backslashEscapes, bool unicodeEscapes)
+    {
+        var b = new StringBuilder(content.Length);
+        for (var j = 0; j < content.Length; j++)
+        {
+            var ch = content[j];
+            if (ch == '\'' && j + 1 < content.Length && content[j + 1] == '\'') { b.Append('\''); j++; continue; }
+            if (ch != '\\' || !(backslashEscapes || unicodeEscapes)) { b.Append(ch); continue; }
+            if (j + 1 >= content.Length) throw new MigrationException("a string literal ends in an incomplete escape");
+            var e = content[++j];
+            if (unicodeEscapes)
+            {
+                if (e == '\\') { b.Append('\\'); continue; }
+                int value, digits;
+                if (e == '+') { value = ReadHex(content, j + 1, 6, out digits); if (digits != 6) throw new MigrationException("a U&'...' string has a malformed \\+XXXXXX escape"); j += 6; }
+                else { value = ReadHex(content, j, 4, out digits); if (digits != 4) throw new MigrationException("a U&'...' string has a malformed \\XXXX escape"); j += 3; }
+                AppendCodePoint(b, value);
+                continue;
+            }
+            switch (e)
+            {
+                case 'b': b.Append('\b'); break;
+                case 'f': b.Append('\f'); break;
+                case 'n': b.Append('\n'); break;
+                case 'r': b.Append('\r'); break;
+                case 't': b.Append('\t'); break;
+                case >= '0' and <= '7':
+                {
+                    var value = e - '0'; var k = 1;
+                    while (k < 3 && j + 1 < content.Length && content[j + 1] is >= '0' and <= '7') { value = value * 8 + (content[++j] - '0'); k++; }
+                    if (value is 0 or > 0x7F) throw new MigrationException("a string literal has an octal byte escape that is NUL or above 0x7F (not read by the guard)");
+                    b.Append((char)value);
+                    break;
+                }
+                case 'x':
+                {
+                    var value = ReadHex(content, j + 1, 2, out var digits);
+                    if (digits == 0) { b.Append('x'); break; }
+                    j += digits;
+                    if (value is 0 or > 0x7F) throw new MigrationException("a string literal has a hex byte escape that is NUL or above 0x7F (not read by the guard)");
+                    b.Append((char)value);
+                    break;
+                }
+                case 'u':
+                case 'U':
+                {
+                    var want = e == 'u' ? 4 : 8;
+                    var value = ReadHex(content, j + 1, want, out var digits);
+                    if (digits != want) throw new MigrationException("a string literal has a malformed \\u or \\U escape");
+                    j += want;
+                    AppendCodePoint(b, value);
+                    break;
+                }
+                default:
+                    // Fail closed: a backslash before an ASCII letter that is not an escape of the list above ("\v", "\q", "\R") would be read as the letter itself by the documented rule, but what the server
+                    // makes of it is not something the guard may depend on (a vertical tab would turn "EXECUTE\vc" into two words). Any other character after the backslash stands for itself.
+                    if (e is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
+                        throw new MigrationException($"an E'...' string has the backslash escape \\{e}, which is not one of \\b \\f \\n \\r \\t \\o \\x \\u \\U; spell the character itself (without the backslash) or use \\x, \\u or \\U");
+                    b.Append(e);
+                    break;
+            }
+        }
+        return b.ToString();
+    }
 
     private static Result Lex(string s, bool nested, int depth)
     {
@@ -379,9 +537,10 @@ internal static class MigrationSqlLexer
             }
             if (c == '\'')
             {
-                // E'...' (the E being a token of its own) uses backslash escapes; every other literal does not (standard_conforming_strings
-                // is on by default, and the guard refuses any migration that mentions that setting).
+                // E'...' (the E being a token of its own) uses backslash escapes; U&'...' uses Unicode escapes; every other literal does not
+                // (standard_conforming_strings is on by default, and the guard refuses any migration that mentions that setting).
                 var escapes = i > 0 && (s[i - 1] == 'E' || s[i - 1] == 'e') && (i == 1 || !IsIdentChar(s[i - 2]));
+                var unicode = i >= 2 && s[i - 1] == '&' && (s[i - 2] == 'U' || s[i - 2] == 'u') && (i == 2 || !IsIdentChar(s[i - 3]));
                 var start = i; i++; var closed = false;
                 while (i < n)
                 {
@@ -396,7 +555,31 @@ internal static class MigrationSqlLexer
                     i++;
                 }
                 if (!closed) { Unterminated("string literal", start); break; }
-                scan.Append(s, start, i - start); code.Append("''"); statement.Append("''");
+                // Two literals separated only by white space and comments are ONE literal to the server when a line break lies between them (string continuation), and the
+                // text after U&'...' may carry UESCAPE: neither is read by this lexer, so both are refused (fail closed; no migration uses them).
+                var after = SkipTrivia(s, i);
+                if (after < n && s[after] == '\'')
+                    throw new MigrationException("a string literal is directly followed by another string literal (string continuation joins them into one literal, which the guard does not read; join them with || or write one literal; inside a data string a doubled quote pair such as ''A'' ''B'' looks like two literals: write it differently)");
+                if (unicode && after + 7 <= n && string.Compare(s, after, "UESCAPE", 0, 7, StringComparison.OrdinalIgnoreCase) == 0 && (after + 7 == n || !IsIdentChar(s[after + 7])))
+                    throw new MigrationException("a U&'...' string uses UESCAPE (another escape character is not read by the guard; use the default backslash escapes)");
+                // The literal is read as the server reads it: quotes un-doubled and every escape decoded, so a keyword spelled through an escape (E'D\ROP', U&'\0044ROP',
+                // 'DR''||''OP' in a body) is seen. The decoded text is read again as SQL (a literal can be a function or DO body in single quotes) and enters Scan
+                // (decoded forms) and Code (so EXECUTE, COPY, MERGE and LANGUAGE inside a single-quoted body count exactly as in a dollar-quoted one).
+                var rawContent = s.Substring(start + 1, i - start - 2);
+                var decoded = DecodeLiteral(rawContent, escapes, unicode);
+                Result inner;
+                try { inner = Lex(decoded, nested: true, depth + 1); }
+                catch (MigrationException e) when (!e.Message.StartsWith("the text of a string literal", StringComparison.Ordinal))
+                {
+                    // Every literal is read again as SQL (it may be a function or DO body); a data literal whose TEXT cannot be read that way is refused with the reason.
+                    throw new MigrationException($"the text of a string literal cannot be read again as SQL: {e.Message}. The guard reads every literal this way because any literal can be a function or DO body; rewrite the data literal (see docs/MIGRATION-GUARD.md, \"String literals\", false positives)");
+                }
+                scan.Append(s, start, i - start);
+                if (!string.Equals(decoded, rawContent, StringComparison.Ordinal)) scan.Append(' ').Append(decoded).Append(' ').Append(inner.Scan).Append(' ');
+                // Only a literal that can be a function or DO body is SQL text for the Code rules; other literals are data (permission codes such as 'x.execute' exist) and stay blanked.
+                if (IsBodyPosition(code, statement)) code.Append("' ").Append(inner.Code).Append(" '");
+                else code.Append("''");
+                statement.Append("''");
                 continue;
             }
             if (c == '"')
@@ -430,6 +613,9 @@ internal static class MigrationSqlLexer
                     code.Append(' ').Append(inner.Code).Append(' ');
                     statement.Append(" $$ ");
                     i = end + tag.Length;
+                    // A literal that starts directly after a dollar quote is read by the server with its own prefix rules (E'..', U&'..'), the lexer's identifier rule would read it as a plain literal: refused.
+                    if (i < n && (s[i] == '\'' || (i + 1 < n && s[i + 1] == '\'' && s[i] is 'E' or 'e') || (i + 2 < n && s[i + 1] == '&' && s[i + 2] == '\'' && s[i] is 'U' or 'u')))
+                        throw new MigrationException("a string literal starts directly after a dollar-quoted string (put white space or an operator between them; the prefix rules for E'..' and U&'..' differ there)");
                     continue;
                 }
             }
