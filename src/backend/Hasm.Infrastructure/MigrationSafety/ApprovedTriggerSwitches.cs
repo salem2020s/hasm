@@ -90,7 +90,7 @@ public static partial class MigrationGuard
             ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
         // D-677 L-1 (D-254 Option A, Q-ADM-001): the 31 operational preset roles (least privilege, one scope kind per preset, preparer and approver separated, granted to nobody, Company Administrator not widened). Checksum = sha256 of the generated file
         // (tools/schema/system-0050-operational-presets.cjs). Applies only with the owner's authorization of this exact protected change.
-        new(MigrationSet.System, 50, "0050_operational_presets.sql", "9b2ac452fbab5a31e054f3d12a8807cd27077ada665cefc60705dd30e00f53cc",
+        new(MigrationSet.System, 50, "0050_operational_presets.sql", "4628eaa84ad0528aa021ff2c5bd14e837376afc5a9025d0b8fc6098cd74b154d",
             ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
     ];
 }

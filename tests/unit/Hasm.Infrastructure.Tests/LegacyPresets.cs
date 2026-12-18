@@ -13,6 +13,6 @@ internal static class LegacyPresets
     public static bool IsOperational(Guid id)
     {
         var s = id.ToString();
-        return s.StartsWith("5c1b0f6e-0000-4a00-8000-0000000000", StringComparison.Ordinal) && Convert.ToInt32(s[^2..], 16) is >= 0x0f and <= 0x2d;
+        return s.StartsWith("5c1b0f6e-0000-4a00-8000-0000000000", StringComparison.Ordinal) && Convert.ToInt32(s[^2..], 16) is >= 0x0f and <= 0x2f;
     }
 }
