@@ -50,7 +50,7 @@ Exact files (sha256 at `cd7c4859`):
 
 ## B and C. Roles
 
-The matrix keeps one scope kind per preset, separates every preparer from its approver (13 pairs), grants nothing, does not widen Company Administrator and activates nothing. `company.backdatedposting.override` stays in no preset. Open points are listed in the matrix file. After approval: Cloud drafts PresetRoles ids/definitions, one system migration (next number after 0049) with generator and MigrationGuard entry, the offline grant/revoke commands and their approval routing, tests and AR/EN labels; the exact hashes return to the owner as an addendum to this package with an independent Opus review.
+The matrix keeps one scope kind per preset, separates every preparer from its approver (13 pairs), grants nothing, does not widen Company Administrator and activates nothing. Five codes stay in no preset (`backdatedposting.override`, `fxclassification.configure`, `cheques.transition`, `stockexpiry.correct`, `commercialaccounting.recreate`) until their independent approval or FX catalogue codes exist (matrix section "Codes kept in NO preset"). Open points are listed in the matrix file. After approval: Cloud drafts PresetRoles ids/definitions, one system migration (next number after 0049) with generator and MigrationGuard entry, the offline grant/revoke commands and their approval routing, tests and AR/EN labels; the exact hashes return to the owner as an addendum to this package with an independent Opus review.
 
 ## D. Activation gates (state today, unchanged by this package)
 
