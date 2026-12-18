@@ -296,12 +296,12 @@ public class CashPresetRolesMigrationTests : PostgresTestBase
         // preset migration 0041, the Commercial Document Closer of X4: 1 role, 2 permission rows; CommercialDocumentCloserMigrationTests owns that one)
         var rolesAfter = await Rows(Ro.Table);
         var permissionsAfter = await Rows(Rp.Table);
-        Assert.Equal(13, rolesAfter.Count);   // 13 with the Migration Analyst (system 0049: 1 role, 1 permission row) and 12 with the Cash Approver (PA-7, migration 0046: 1 role, 6 permission rows)
-        Assert.Equal(5, rolesAfter.Except(rolesBefore).Count());
+        Assert.Equal(44, rolesAfter.Count);   // 44 with the 31 operational presets (system 0050, D-677), 13 with the Migration Analyst (system 0049: 1 role, 1 permission row) and 12 with the Cash Approver (PA-7, migration 0046: 1 role, 6 permission rows)
+        Assert.Equal(36, rolesAfter.Except(rolesBefore).Count());
         Assert.Equal(2, rolesAfter.Except(rolesBefore).Count(r => r.Contains("cash-account-", StringComparison.Ordinal)));
         Assert.Empty(rolesBefore.Except(rolesAfter));
         Assert.Empty(permissionsBefore.Except(permissionsAfter));
-        Assert.Equal(permissionsBefore.Count + 15, permissionsAfter.Count);
+        Assert.Equal(permissionsBefore.Count + 15 + 85, permissionsAfter.Count);
         Assert.Equal(6, permissionsAfter.Except(permissionsBefore).Count(r => r.Contains(PresetRoles.CashAccountManagerId.ToString(), StringComparison.Ordinal) || r.Contains(PresetRoles.CashAccountSensitiveViewerId.ToString(), StringComparison.Ordinal)));
         Assert.Equal(assignmentsBefore, await Rows(Ra.Table));
         Assert.Equal(membershipsBefore, await Rows(SystemSchema.UserCompanyAccess.Table));

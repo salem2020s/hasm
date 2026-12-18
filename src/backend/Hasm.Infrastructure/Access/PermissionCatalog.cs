@@ -482,6 +482,38 @@ public static class PresetRoles
     public static readonly Guid CashApproverId = new("5c1b0f6e-0000-4a00-8000-00000000000d");
     /// <summary>M2b (Phase 3.27, Q-MIG-002 option A, D-640/D-659; system migration 0049): the read-only migration analysis role, one permission (company.migration.analyze). PRIVILEGED (the resource is privileged). Granted to nobody; Company Administrator is not widened.</summary>
     public static readonly Guid MigrationAnalystId = new("5c1b0f6e-0000-4a00-8000-00000000000e");
+    // System migration 0050 (D-677 L-1, D-254 Option A, Q-ADM-001; docs/strategy/c0/OPERATIONAL-PRESET-MATRIX-2026-12-18.md): 31 least-privilege operational presets (ids 0f..2d). Each uses ONE scope kind; none is assigned by the migration; Company Administrator is not widened; company.backdatedposting.override is in no preset.
+    public static readonly Guid CashierId = new("5c1b0f6e-0000-4a00-8000-00000000000f");
+    public static readonly Guid ChequeClerkId = new("5c1b0f6e-0000-4a00-8000-000000000010");
+    public static readonly Guid ChequeControllerId = new("5c1b0f6e-0000-4a00-8000-000000000011");
+    public static readonly Guid SalesClerkId = new("5c1b0f6e-0000-4a00-8000-000000000012");
+    public static readonly Guid PurchasingClerkId = new("5c1b0f6e-0000-4a00-8000-000000000013");
+    public static readonly Guid PurchasePricingManagerId = new("5c1b0f6e-0000-4a00-8000-000000000014");
+    public static readonly Guid ReceivablesClerkId = new("5c1b0f6e-0000-4a00-8000-000000000015");
+    public static readonly Guid AllocationApproverId = new("5c1b0f6e-0000-4a00-8000-000000000016");
+    public static readonly Guid StorekeeperId = new("5c1b0f6e-0000-4a00-8000-000000000017");
+    public static readonly Guid CompensationPlannerId = new("5c1b0f6e-0000-4a00-8000-000000000018");
+    public static readonly Guid CompensationApproverId = new("5c1b0f6e-0000-4a00-8000-000000000019");
+    public static readonly Guid InventoryControllerId = new("5c1b0f6e-0000-4a00-8000-00000000001a");
+    public static readonly Guid StockReassignmentApproverId = new("5c1b0f6e-0000-4a00-8000-00000000001b");
+    public static readonly Guid PurchaseMappingConfigurerId = new("5c1b0f6e-0000-4a00-8000-00000000001c");
+    public static readonly Guid PurchaseMappingApproverId = new("5c1b0f6e-0000-4a00-8000-00000000001d");
+    public static readonly Guid FxAccountantId = new("5c1b0f6e-0000-4a00-8000-00000000001e");
+    public static readonly Guid FxApproverId = new("5c1b0f6e-0000-4a00-8000-00000000001f");
+    public static readonly Guid ReconciliationPreparerId = new("5c1b0f6e-0000-4a00-8000-000000000020");
+    public static readonly Guid ReconciliationReviewerId = new("5c1b0f6e-0000-4a00-8000-000000000021");
+    public static readonly Guid PrintDesignerId = new("5c1b0f6e-0000-4a00-8000-000000000022");
+    public static readonly Guid PrintPublisherId = new("5c1b0f6e-0000-4a00-8000-000000000023");
+    public static readonly Guid PrintOperatorId = new("5c1b0f6e-0000-4a00-8000-000000000024");
+    public static readonly Guid ReportDesignerId = new("5c1b0f6e-0000-4a00-8000-000000000025");
+    public static readonly Guid RecurringOperatorId = new("5c1b0f6e-0000-4a00-8000-000000000026");
+    public static readonly Guid MigrationOperatorId = new("5c1b0f6e-0000-4a00-8000-000000000027");
+    public static readonly Guid MigrationApproverId = new("5c1b0f6e-0000-4a00-8000-000000000028");
+    public static readonly Guid CommercialAccountingConfigurerId = new("5c1b0f6e-0000-4a00-8000-000000000029");
+    public static readonly Guid CommercialAccountingApproverId = new("5c1b0f6e-0000-4a00-8000-00000000002a");
+    public static readonly Guid FlowModeConfigurerId = new("5c1b0f6e-0000-4a00-8000-00000000002b");
+    public static readonly Guid FlowModeApproverId = new("5c1b0f6e-0000-4a00-8000-00000000002c");
+    public static readonly Guid AttachmentQuotaAdministratorId = new("5c1b0f6e-0000-4a00-8000-00000000002d");
 
     public const string CompanyAdministratorKey = "company-administrator";
 
@@ -574,6 +606,38 @@ public static class PresetRoles
             }),
             // M2b (system migration 0049): the migration analyst. Exactly the analyze code; assigned offline only; not in Company Administrator.
             [MigrationAnalystId] = ("migration-analyst", new HashSet<string> { "company.migration.analyze" }),
+            // System migration 0050: operational presets (preparer and approver duties in separate presets; see OperationalPresetTests).
+            [CashierId] = ("cashier", new HashSet<string> { "company.cashtransfers.cancel", "company.cashtransfers.create", "company.cashtransfers.submit", "company.cashtransfers.update", "company.cashvouchers.cancel", "company.cashvouchers.create", "company.cashvouchers.submit", "company.cashvouchers.update" }),
+            [ChequeClerkId] = ("cheque-clerk", new HashSet<string> { "company.cheques.register", "company.cheques.view" }),
+            [ChequeControllerId] = ("cheque-controller", new HashSet<string> { "company.cheques.transition", "company.cheques.view" }),
+            [SalesClerkId] = ("sales-clerk", new HashSet<string> { "company.commercialdocs.flow", "company.sales.update", "company.sales.view" }),
+            [PurchasingClerkId] = ("purchasing-clerk", new HashSet<string> { "company.purchasing.update", "company.purchasing.view" }),
+            [PurchasePricingManagerId] = ("purchase-pricing-manager", new HashSet<string> { "company.purchasing.pricing.update" }),
+            [ReceivablesClerkId] = ("receivables-clerk", new HashSet<string> { "company.allocations.allocate", "company.allocations.unallocate.request", "company.allocations.view", "company.documentreports.export", "company.receivables.view" }),
+            [AllocationApproverId] = ("allocation-approver", new HashSet<string> { "company.allocations.unallocate.approve", "company.allocations.view" }),
+            [StorekeeperId] = ("storekeeper", new HashSet<string> { "company.reservations.create", "company.reservations.release", "company.reservations.view", "company.stockbalance.export" }),
+            [CompensationPlannerId] = ("compensation-planner", new HashSet<string> { "company.compensationplans.create", "company.compensationplans.execute" }),
+            [CompensationApproverId] = ("compensation-approver", new HashSet<string> { "company.compensationplans.approve" }),
+            [InventoryControllerId] = ("inventory-controller", new HashSet<string> { "company.stockexpiry.correct", "company.stockreassignment.create", "company.stockreassignment.submit", "company.stockreassignment.view", "company.stocktracking.configure", "company.stocktracking.export", "company.stocktracking.view" }),
+            [StockReassignmentApproverId] = ("stock-reassignment-approver", new HashSet<string> { "company.stockreassignment.approve", "company.stockreassignment.view" }),
+            [PurchaseMappingConfigurerId] = ("purchase-mapping-configurer", new HashSet<string> { "company.purchasemappings.configure", "company.purchasemappings.view" }),
+            [PurchaseMappingApproverId] = ("purchase-mapping-approver", new HashSet<string> { "company.purchasemappings.approve", "company.purchasemappings.view" }),
+            [FxAccountantId] = ("fx-accountant", new HashSet<string> { "company.fxclassification.configure", "company.fxrevaluation.request" }),
+            [FxApproverId] = ("fx-approver", new HashSet<string> { "company.exchangerates.closing.approve", "company.fxrevaluation.approve" }),
+            [ReconciliationPreparerId] = ("reconciliation-preparer", new HashSet<string> { "company.reconciliation.export", "company.reconciliation.import", "company.reconciliation.match", "company.reconciliation.view" }),
+            [ReconciliationReviewerId] = ("reconciliation-reviewer", new HashSet<string> { "company.reconciliation.acknowledge", "company.reconciliation.review", "company.reconciliation.view" }),
+            [PrintDesignerId] = ("print-designer", new HashSet<string> { "company.printtemplates.design" }),
+            [PrintPublisherId] = ("print-publisher", new HashSet<string> { "company.printtemplates.publish", "company.printtemplates.retire" }),
+            [PrintOperatorId] = ("print-operator", new HashSet<string> { "company.printtemplates.print" }),
+            [ReportDesignerId] = ("report-designer", new HashSet<string> { "company.numbering.export", "company.reportdesigner.design", "company.reportdesigner.run", "company.reportdesigner.share" }),
+            [RecurringOperatorId] = ("recurring-operator", new HashSet<string> { "company.recurring.create", "company.recurring.retry", "company.recurring.skip", "company.recurring.update", "company.recurring.view" }),
+            [MigrationOperatorId] = ("migration-operator", new HashSet<string> { "company.migration.apply", "company.migration.prepare", "company.migration.profile.request" }),
+            [MigrationApproverId] = ("migration-approver", new HashSet<string> { "company.migration.accept", "company.migration.approve", "company.migration.profile.approve" }),
+            [CommercialAccountingConfigurerId] = ("commercial-accounting-configurer", new HashSet<string> { "company.commercialaccounting.configure", "company.commercialaccounting.recreate", "company.commercialaccounting.view" }),
+            [CommercialAccountingApproverId] = ("commercial-accounting-approver", new HashSet<string> { "company.commercialaccounting.approve", "company.commercialaccounting.view" }),
+            [FlowModeConfigurerId] = ("flow-mode-configurer", new HashSet<string> { "company.flowmode.configure", "company.flowmode.view" }),
+            [FlowModeApproverId] = ("flow-mode-approver", new HashSet<string> { "company.flowmode.approve", "company.flowmode.view" }),
+            [AttachmentQuotaAdministratorId] = ("attachment-quota-administrator", new HashSet<string> { "company.attachmentquota.configure" }),
             [AccessAuditorId] = ("access-auditor", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.RolesView,

@@ -21,10 +21,10 @@ public class StockMovementExportPermissionTests
     [Fact]
     public void No_preset_role_holds_the_export_permission_and_the_view_permission_is_unchanged_in_the_administrator_preset()
     {
-        Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.StockBalanceExport));
+        Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.StockBalanceExport));
         Assert.Contains(PermissionCatalog.Codes.StockBalanceView, PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
         // every ".export" code of the stock resource, whatever it is named, is outside every preset
-        Assert.All(PresetRoles.Definitions.Values, d => Assert.DoesNotContain(d.Permissions, c => c.StartsWith("company.stockbalance.") && c.EndsWith(".export")));
+        Assert.All(LegacyPresets.Definitions.Select(x => x.Value), d => Assert.DoesNotContain(d.Permissions, c => c.StartsWith("company.stockbalance.") && c.EndsWith(".export")));
     }
 
     private static StockMovementAmounts A(decimal oq, decimal ov, decimal iq, decimal iv, decimal xq, decimal xv) => new(oq, ov, iq, iv, xq, xv, oq + iq - xq, ov + iv - xv);

@@ -101,7 +101,7 @@ public class PurchaseFoundationUnitTests
     {
         string[] codes = [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
         Assert.All(codes, c => { Assert.True(PermissionCatalog.Default.TryGet(c, out var p)); Assert.Equal(ScopeKind.Branch, p.Resource.Scope); });
-        Assert.All(codes, c => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(c)));
+        Assert.All(codes, c => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(c)));
         Assert.False(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.PurchasingView));
         Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.PurchasingUpdate));
         Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.PurchasingPricingUpdate));

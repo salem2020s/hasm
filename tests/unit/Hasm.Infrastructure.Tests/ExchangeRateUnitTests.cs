@@ -84,7 +84,7 @@ public class ExchangeRateUnitTests
         Assert.Equal(["company.exchangerates.closing.approve", "company.exchangerates.create", "company.exchangerates.view"], codes);
         Assert.DoesNotContain("company.exchangerates.closing.approve", PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
         Assert.Contains("company.exchangerates.create", PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
-        Assert.DoesNotContain(PresetRoles.Definitions.Where(d => d.Key != PresetRoles.CompanyAdministratorId).SelectMany(d => d.Value.Permissions), p => p.StartsWith("company.exchangerates"));
+        Assert.DoesNotContain(LegacyPresets.Definitions.Where(d => d.Key != PresetRoles.CompanyAdministratorId).SelectMany(d => d.Value.Permissions), p => p.StartsWith("company.exchangerates"));
     }
 
     [Fact]
