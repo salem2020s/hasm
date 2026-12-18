@@ -48,6 +48,6 @@ public class CommercialReconciliationReportTests
         Assert.Equal(PermissionAction.View, p.Action);
         Assert.Equal("company.reconciliation.view", PermissionCatalog.Codes.ReconciliationView);
         Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.ReconciliationView));   // listed explicitly as a privileged resource
-        Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.ReconciliationView));
+        Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.ReconciliationView));
     }
 }

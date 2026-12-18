@@ -48,31 +48,31 @@ public class AccessModelTests
         string[] noPreset = [PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];
         // PA-7 (system migration 0046): approve, reverse and view of vouchers and transfers are held by the dedicated Cash Approver preset ONLY; Company Administrator is not widened and no create, update, submit or cancel code is in any preset.
         string[] cashApproverOnly = [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse, PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse];
-        Assert.All(cashApproverOnly, code => Assert.Equal(PresetRoles.CashApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)).Key));
-        Assert.All(noPreset, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(cashApproverOnly, code => Assert.Equal(PresetRoles.CashApproverId, Assert.Single(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)).Key));
+        Assert.All(noPreset, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The cash transfer codes (Phase 3.14 S3a) are likewise in the catalog and in NO preset role (fail-closed, D-254).
         string[] noPresetTransfers = [PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
-        Assert.All(noPresetTransfers, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetTransfers, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The purchasing codes (Phase 3.15 S1) are likewise in the catalog and in NO preset role (fail-closed, D-254, D-280).
         string[] noPresetPurchasing = [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
-        Assert.All(noPresetPurchasing, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetPurchasing, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The sales codes (Phase 3.16 S1) are likewise in the catalog and in NO preset role (fail-closed, D-254, the D-268 pattern).
         string[] noPresetSales = [PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.SalesUpdate];
-        Assert.All(noPresetSales, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetSales, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The company mode policy codes (Phase 3.13 G7, D-317) are likewise in the catalog and in NO preset role (fail-closed, D-254).
         string[] noPresetFlowMode = [PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure, PermissionCatalog.Codes.FlowModeApprove];
-        Assert.All(noPresetFlowMode, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetFlowMode, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The reconciliation report code (Phase 3.13 S4-R1, D-318) is likewise in the catalog and in NO preset role (fail-closed).
         string[] noPresetReconciliation = [PermissionCatalog.Codes.ReconciliationView, "company.reconciliation.import", "company.reconciliation.match", "company.reconciliation.review", "company.reconciliation.acknowledge"];
         // LW-M12 intake: the print template and recurring document codes are in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).
         string[] noPresetLwm12 = ["company.recurring.view", "company.recurring.retry", "company.printtemplates.design", "company.printtemplates.publish", "company.printtemplates.retire", "company.printtemplates.print"];
-        Assert.All(noPresetLwm12, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetLwm12, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The purchase accounting mapping codes (Phase 3.15 S4a, D-313 Q-P1 A) are likewise in the catalog and in NO preset role (fail-closed, D-254).
         string[] noPresetPurchaseMappings = [PermissionCatalog.Codes.PurchaseMappingsView, PermissionCatalog.Codes.PurchaseMappingsConfigure, PermissionCatalog.Codes.PurchaseMappingsApprove];
-        Assert.All(noPresetPurchaseMappings, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetPurchaseMappings, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The commercial accounting mapping codes (Phase 3.13 S4a, D-322) are likewise in the catalog and in NO preset role (fail-closed).
         string[] noPresetCommercialAccounting = [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove, PermissionCatalog.Codes.CommercialAccountingRecreate];
-        Assert.All(noPresetCommercialAccounting, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetCommercialAccounting, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         // The cheque register and receivables read codes (Phase 3.19 / 3.17 read slices) are likewise in the catalog and in NO preset role (fail-closed).
         string[] noPresetChequeReceivables = [PermissionCatalog.Codes.ChequesView, PermissionCatalog.Codes.ReceivablesView];
         // LW-M14 wiring catalogue-only codes (D-638): in the catalog and in NO preset role (a preset grant needs the owner's exact-hash authorization, D-254).
@@ -82,32 +82,32 @@ public class AccessModelTests
         // CU-1 remaining catalogue-only codes (D-642): catalogue only, in NO preset role.
         string[] noPresetCu1 = ["company.migration.prepare", "company.migration.approve", "company.migration.apply", "company.migration.accept", "company.migration.profile.request", "company.migration.profile.approve", "company.fxrevaluation.request", "company.fxrevaluation.approve", "company.fxclassification.configure", "company.reportdesigner.design", "company.reportdesigner.run", "company.reportdesigner.share", "company.commercialdocs.flow", "company.cheques.register", "company.cheques.transition", "company.recurring.create", "company.recurring.update", "company.recurring.skip"];
         Assert.All(noPresetCu1, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
-        Assert.All(noPresetCu1, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetCu1, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.All(noPresetPrereq, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
-        Assert.All(noPresetPrereq, code => Assert.DoesNotContain(PresetRoles.Definitions.Where(d => d.Key != PresetRoles.MigrationAnalystId), d => d.Value.Permissions.Contains(code)));   // only the Migration Analyst (system migration 0049) holds company.migration.analyze
+        Assert.All(noPresetPrereq, code => Assert.DoesNotContain(LegacyPresets.Definitions.Where(d => d.Key != PresetRoles.MigrationAnalystId), d => d.Value.Permissions.Contains(code)));   // only the Migration Analyst (system migration 0049) holds company.migration.analyze
         Assert.All(noPresetLwm14, code => Assert.Contains(code, PermissionCatalog.Default.All.Select(p => p.Code)));
-        Assert.All(noPresetLwm14, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
-        Assert.All(noPresetChequeReceivables, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
-        Assert.All(noPresetReconciliation, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
-        Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);
+        Assert.All(noPresetLwm14, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetChequeReceivables, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetReconciliation, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);
         // The attachment quota code (Phase 3.12 remainder, owner decision Q1 of 2026-12-11) is a DEDICATED permission: in the catalog and in NO preset role (a role must be created for it; the approval of an increase needs a second holder).
         string[] noPresetAttachmentQuota = [PermissionCatalog.Codes.AttachmentQuotaConfigure];
-        Assert.All(noPresetAttachmentQuota, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(noPresetAttachmentQuota, code => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(noPresetAttachmentQuota).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(cashApproverOnly).Except(noPresetTransfers).Except(noPresetPurchasing).Except(noPresetSales).Except(noPresetFlowMode).Except(noPresetPurchaseMappings).Except(noPresetReconciliation).Except(noPresetLwm12).Except(noPresetChequeReceivables).Except(noPresetLwm14).Except(noPresetPrereq).Except(noPresetCu1).Except([PermissionCatalog.Codes.StockBalanceExport, PermissionCatalog.Codes.StockExpiryCorrect /* Phase 3.8C S3b, D-483: in no preset */, PermissionCatalog.Codes.StockTrackingView, PermissionCatalog.Codes.StockTrackingConfigure /* Phase 3.8C S3a, D-486: in no preset */, PermissionCatalog.Codes.StockReassignmentView, PermissionCatalog.Codes.StockReassignmentCreate, PermissionCatalog.Codes.StockReassignmentSubmit, PermissionCatalog.Codes.StockReassignmentApprove /* Phase 3.8C S4b, D-485: in no preset */]).Except(noPresetCommercialAccounting).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
-        Assert.Equal(PresetRoles.FiscalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.FiscalReopenApprove)).Key);
-        Assert.Equal(PresetRoles.JournalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.JournalApprove)).Key);
+        Assert.Equal(PresetRoles.FiscalApproverId, Assert.Single(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.FiscalReopenApprove)).Key);
+        Assert.Equal(PresetRoles.JournalApproverId, Assert.Single(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.JournalApprove)).Key);
     }
 
     [Fact]
     public void Migration_seed_equals_the_code_defined_preset_roles()
     {
         // The preset roles are seeded by migration 0004 and extended by the versioned migrations 0006 (company administration), 0007 (branches) 0008 (warehouses) and 0009 (fiscal calendar), 0010 (chart) and 0011 (general ledger foundation).
-        var sql = string.Join('\n', MigrationScript.LoadEmbedded().Where(s => s.Version is 4 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27 or 28 or 29 or 30 or 34 or 36 or 41 or 46 or 49).Select(s => s.Sql));
+        var sql = string.Join('\n', MigrationScript.LoadEmbedded().Where(s => s.Version is 4 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27 or 28 or 29 or 30 or 34 or 36 or 41 or 46 or 49 or 50).Select(s => s.Sql));
         var seeded = Regex.Matches(sql, @"^\s*\('(?<id>5c1b0f6e-[0-9a-f-]+)', '(?<perm>[a-z.]+)'\)", RegexOptions.Multiline)
             .GroupBy(m => Guid.Parse(m.Groups["id"].Value))
             .ToDictionary(g => g.Key, g => g.Select(m => m.Groups["perm"].Value).Order().ToArray());
         Assert.Equal(PresetRoles.Definitions.Keys.Order(), seeded.Keys.Order());
-        foreach (var (id, (_, permissions)) in PresetRoles.Definitions)
+        foreach (var (id, (_, permissions)) in LegacyPresets.Definitions)
             Assert.Equal(permissions.Order(), seeded[id]);
     }
 

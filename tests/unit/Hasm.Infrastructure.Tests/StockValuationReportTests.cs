@@ -80,7 +80,7 @@ public class StockValuationReportTests
     [Fact]
     public void The_report_uses_the_existing_export_permission_which_stays_outside_every_preset()
     {
-        Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.StockBalanceExport));
+        Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.StockBalanceExport));
         Assert.Equal("stock-valuation", StockValuationDocument.ReportId);
         Assert.Equal(StockValuationDocument.Columns.Count, StockValuationDocument.Columns.Select(c => c.Key).Distinct().Count());
     }

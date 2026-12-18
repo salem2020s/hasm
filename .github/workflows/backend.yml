@@ -129,6 +129,8 @@ jobs:
         run: node tools/schema/system-0048-emergency-flag.cjs --check
       - name: Verify the system 0049 (Migration Analyst preset, Phase 3.27 M2b) generated schema is current
         run: node tools/schema/system-0049-migration-analyst-preset.cjs --check
+      - name: Verify the system 0050 (operational presets, D-677 L-1) generated schema is current
+        run: node tools/schema/system-0050-operational-presets.cjs --check
       - name: Verify the company 0067 (receipt valuation, Phase 3.15 S5) generated schema is current
         run: node tools/schema/company-0067-receipt-valuation.cjs --check
       - name: Verify the company 0068 (sales foundation, Phase 3.16 S1) generated schema is current

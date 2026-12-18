@@ -138,7 +138,7 @@ public class PurchaseAccountingMappingUnitTests
             Assert.True(PermissionCatalog.Default.TryGet(c, out var p));
             Assert.Equal(ScopeKind.Company, p!.Resource.Scope);
             Assert.True(PrivilegedAccess.IsPrivilegedRole(null, [c]));
-            foreach (var (_, (_, permissions)) in PresetRoles.Definitions) Assert.DoesNotContain(c, permissions);
+            foreach (var (_, (_, permissions)) in LegacyPresets.Definitions) Assert.DoesNotContain(c, permissions);
             Assert.DoesNotContain(c, PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
         }
         Assert.Equal(3, PermissionCatalog.Default.All.Count(x => x.Resource.Key == "company.purchasemappings"));

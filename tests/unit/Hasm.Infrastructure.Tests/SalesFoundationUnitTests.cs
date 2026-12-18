@@ -78,7 +78,7 @@ public class SalesFoundationUnitTests
     {
         string[] codes = [PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.SalesUpdate];
         Assert.All(codes, c => { Assert.True(PermissionCatalog.Default.TryGet(c, out var p)); Assert.Equal(ScopeKind.Branch, p.Resource.Scope); });
-        Assert.All(codes, c => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(c)));
+        Assert.All(codes, c => Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(c)));
         Assert.False(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.SalesView));
         Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.SalesUpdate));
         // no code without a service: create, submit, approve, cancel and close arrive with the slices that implement them

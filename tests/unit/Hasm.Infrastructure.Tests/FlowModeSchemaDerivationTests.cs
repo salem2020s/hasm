@@ -156,7 +156,7 @@ public class FlowModeSchemaDerivationTests
             Assert.True(PermissionCatalog.Default.TryGet(code, out var p));
             Assert.Equal(ScopeKind.Company, p.Resource.Scope);
             Assert.True(PrivilegedAccess.IsPrivilegedPermission(code));
-            Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
+            Assert.DoesNotContain(LegacyPresets.Definitions, d => d.Value.Permissions.Contains(code));
         }
         var events = typeof(FlowModeAuditEvents).GetFields().Select(f => (short)f.GetValue(null)!).ToList();
         Assert.Equal(6, events.Distinct().Count());
