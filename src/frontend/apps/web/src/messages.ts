@@ -29,6 +29,7 @@ import { attachmentsAr, attachmentsEn } from "./messages.attachments";
 import { impTplAr, impTplEn } from "./messages.imptpl";
 import { partyAr, partyEn } from "./messages.party";
 import { mfaAr, mfaEn } from "./messages.mfa";
+import { rolesAr, rolesEn } from "./messages.roles";
 import { cashAr, cashEn } from "./messages.cash";
 import { cashdocsAr, cashdocsEn } from "./messages.cashdocs";
 import { learningAr, learningEn } from "./messages.learning";
@@ -52,8 +53,8 @@ import { backendAr, backendEn } from "./messages.backend";
 import { lwb1Ar, lwb1En } from "./pages/Lw16/kit/catalog";
 
 export const catalog: Catalog = {
-  ar: { ...baseAr, ...mfaAr },
-  en: { ...baseEn, ...mfaEn },
+  ar: { ...baseAr, ...rolesAr, ...mfaAr },
+  en: { ...baseEn, ...rolesEn, ...mfaEn },
 };
 
 // General Ledger screens (Phase 3.2B) live in their own module; merged here so the whole catalog stays one object.

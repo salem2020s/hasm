@@ -35,7 +35,7 @@ public class AccessModelTests
     [Fact]
     public void Preset_roles_only_reference_catalog_permissions_and_administrator_holds_everything_except_the_approval_of_fiscal_reopenings()
     {
-        foreach (var (_, (_, permissions)) in PresetRoles.Definitions)
+        foreach (var (_, (_, permissions)) in LegacyPresets.Definitions)
             Assert.All(permissions, code => Assert.True(PermissionCatalog.Default.TryGet(code, out _), code));
         // Segregation of duties: the APPROVAL of exceptional fiscal reopenings, of journal entries and of commercial documents is in the catalog but never in the Company Administrator preset; only Fiscal Approver / Journal Approver hold them.
         string[] approval = [PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove,
@@ -107,7 +107,7 @@ public class AccessModelTests
             .GroupBy(m => Guid.Parse(m.Groups["id"].Value))
             .ToDictionary(g => g.Key, g => g.Select(m => m.Groups["perm"].Value).Order().ToArray());
         Assert.Equal(PresetRoles.Definitions.Keys.Order(), seeded.Keys.Order());
-        foreach (var (id, (_, permissions)) in LegacyPresets.Definitions)
+        foreach (var (id, (_, permissions)) in PresetRoles.Definitions)
             Assert.Equal(permissions.Order(), seeded[id]);
     }
 

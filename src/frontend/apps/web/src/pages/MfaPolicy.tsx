@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isCompanyContextChanged, useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
 import { useReportUnsaved } from "../unsaved";
+import { roleDisplayName } from "../messages.roles";
 
 /**
  * The company's two-step verification policy (Phase 4.1 S3b-2b): `off`, `roles` (users holding one of the chosen roles) or `all` members. One implementation for the browser and the desktop app. The server decides everything:
@@ -163,7 +164,7 @@ export function MfaPolicyPage() {
                 {(roles ?? []).filter((r) => r.active).map((r) => (
                   <label key={r.id} className="checkbox" data-testid={`mfapolicy-role-${r.id}`}>
                     <input type="checkbox" checked={chosen.includes(r.id)} onChange={() => toggle(r.id)} />
-                    <bdi>{r.name}</bdi>
+                    <bdi>{roleDisplayName(r, t)}</bdi>
                   </label>
                 ))}
                 {roles !== null && chosen.filter((id) => !available.has(id)).map((id) => (

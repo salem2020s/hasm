@@ -19,7 +19,7 @@ public class CommercialAccountingRecreatePermissionTests
     [Fact]
     public void No_preset_role_holds_it_not_even_the_company_administrator()
     {
-        foreach (var (_, (key, permissions)) in LegacyPresets.Definitions) Assert.DoesNotContain(Code, permissions);
+        foreach (var (_, (key, permissions)) in PresetRoles.Definitions) Assert.DoesNotContain(Code, permissions);
         Assert.DoesNotContain(Code, PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions);
     }
 

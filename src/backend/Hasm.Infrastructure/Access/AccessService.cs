@@ -1137,12 +1137,19 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// a company-scope grant keeps the established <see cref="ApprovalPayload.RoleGrant"/>), consumed in this transaction. Membership is never created; Company
     /// Administrator is not reachable here; audited with no actor user. An assignment recorded under an older activation epoch of the same target is retired first.
     /// </summary>
-    public async Task<FiscalApproverStatus> GrantPresetScopedOfflineAsync(string login, Guid companyId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct = default, ApprovalClaim? approval = null)
+    public Task<FiscalApproverStatus> GrantPresetScopedOfflineAsync(string login, Guid companyId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct = default, ApprovalClaim? approval = null)
+        => GrantPresetScopedCoreAsync(login, companyId, roleId, scopeKind, scopeId, ct, approval, unapproved: false);
+
+    /// <summary>Test support only (like the other *UnapprovedAsync entry points): the scoped grant without the approval claim of a privileged preset.</summary>
+    internal Task<FiscalApproverStatus> GrantPresetScopedUnapprovedAsync(string login, Guid companyId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct = default)
+        => GrantPresetScopedCoreAsync(login, companyId, roleId, scopeKind, scopeId, ct, null, unapproved: true);
+
+    private async Task<FiscalApproverStatus> GrantPresetScopedCoreAsync(string login, Guid companyId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct, ApprovalClaim? approval, bool unapproved)
     {
         if (!OfflinePresetGrants.IsAssignable(roleId, out var presetScope)) return FiscalApproverStatus.PresetNotAssignable;
         if (scopeKind != presetScope || !new ScopeTarget(scopeKind, scopeId).IsWellFormed) return FiscalApproverStatus.ScopeInvalid;
         var preset = PresetRoles.Definitions[roleId];
-        if (approval is null && PrivilegedAccess.IsPrivilegedRole(roleId, preset.Permissions)) return FiscalApproverStatus.ApprovalRefused;
+        if (!unapproved && approval is null && PrivilegedAccess.IsPrivilegedRole(roleId, preset.Permissions)) return FiscalApproverStatus.ApprovalRefused;
         if (!LoginName.TryNormalize(login, out var normalized)) return FiscalApproverStatus.UserNotFound;
         long? epoch = null;
         if (scopeKind != ScopeKind.Company)

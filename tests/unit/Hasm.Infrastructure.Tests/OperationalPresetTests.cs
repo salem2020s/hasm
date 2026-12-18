@@ -187,4 +187,27 @@ public class OperationalPresetTests
         Assert.Equal((MigrationSet.System, script.Name, script.Checksum), (entry.Set, entry.Name, entry.Checksum));
         Assert.Equal(["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"], entry.Triggers);
     }
+
+    /// <summary>
+    /// Review P18-T3 M2/L3: the guarantees the historical tests give for the PRE-0050 presets also hold for every operational preset wherever the matrix does not move a code:
+    /// the approval-side codes below stay with their dedicated holders (or nobody), and the FX pair of the matrix holds (no operational preset holds exchange-rate creation,
+    /// and the closing approval is held only by fx-approver, never together with creation).
+    /// </summary>
+    [Fact]
+    public void No_operational_preset_takes_over_an_approval_duty_of_an_earlier_preset_and_the_fx_pair_is_separated()
+    {
+        string[] keptOut =
+        [
+            "company.cashvouchers.approve", "company.cashvouchers.reverse", "company.cashtransfers.approve", "company.cashtransfers.reverse",
+            PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, "company.commercialdocs.close",
+            "company.exchangerates.create", "company.exchangerates.view",
+        ];
+        var operational = PresetRoles.Definitions.Where(d => LegacyPresets.IsOperational(d.Key)).ToList();
+        Assert.NotEmpty(operational);
+        foreach (var (_, (key, permissions)) in operational)
+            foreach (var code in keptOut) Assert.False(permissions.Contains(code), $"{key} holds {code}");
+        var closing = PresetRoles.Definitions.Where(d => d.Value.Permissions.Contains("company.exchangerates.closing.approve")).Select(d => d.Value.Key).ToList();
+        Assert.Equal(["fx-approver"], closing);
+        Assert.DoesNotContain(PresetRoles.Definitions.Values, d => d.Permissions.Contains("company.exchangerates.closing.approve") && d.Permissions.Contains("company.exchangerates.create"));
+    }
 }
