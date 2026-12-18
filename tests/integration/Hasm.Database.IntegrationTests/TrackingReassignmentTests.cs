@@ -491,7 +491,8 @@ public class TrackingReassignmentTests : TrackingReassignmentTestBase
         string[] codes = [PermissionCatalog.Codes.StockReassignmentView, PermissionCatalog.Codes.StockReassignmentCreate, PermissionCatalog.Codes.StockReassignmentSubmit, PermissionCatalog.Codes.StockReassignmentApprove];
         Assert.All(codes, c =>
         {
-            Assert.DoesNotContain(PresetRoles.Definitions, p => p.Value.Permissions.Contains(c));
+            Assert.DoesNotContain(PresetHolders.Before0050, p => p.Value.Permissions.Contains(c));
+            PresetHolders.AssertHeldOnlyAsTheMatrixSays(c);   // system 0050: the matrix holders (preparer and approver separated)
             Assert.True(PrivilegedAccess.IsPrivilegedPermission(c));
             Assert.True(PermissionCatalog.Default.TryGet(c, out _));
         });

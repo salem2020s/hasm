@@ -230,7 +230,8 @@ public class PurchaseFoundationLifecycleTests : PurchaseTestBase
         // the Company Administrator preset holds none of the purchasing codes: nobody can reach this today
         var roleApi = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "purchasing-try", [PermissionCatalog.Codes.PurchasingView]);
         Assert.False(roleApi.IsOk);   // cannot_grant_permission: not even the administrator holds the code
-        Assert.Empty(PresetRoles.Definitions.Where(d => d.Value.Permissions.Any(p => p.StartsWith("company.purchasing"))));
+        Assert.Empty(PresetHolders.Before0050.Where(d => d.Value.Permissions.Any(p => p.StartsWith("company.purchasing"))));
+        foreach (var c in PermissionCatalog.Default.All.Select(p => p.Code).Where(p => p.StartsWith("company.purchasing"))) PresetHolders.AssertHeldOnlyAsTheMatrixSays(c);   // system 0050: purchasing-clerk, purchase-pricing-manager
     }
 }
 

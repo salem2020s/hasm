@@ -119,7 +119,8 @@ public class PrintEndpointTests : B6TestBase
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Ps.Table}"));
         Assert.True(new SessionPrintAccess(null!).Enabled);
         // LW-M12 intake: the real catalog now registers the codes (the gate is open), but NO preset role holds any of them: nobody can use the feature until a role is granted
-        Assert.All(All, c => Assert.DoesNotContain(Hasm.Infrastructure.Access.PresetRoles.Definitions, d => d.Value.Permissions.Contains(c)));
+        Assert.All(All, c => Assert.DoesNotContain(PresetHolders.Before0050, d => d.Value.Permissions.Contains(c)));
+        Assert.All(All, PresetHolders.AssertHeldOnlyAsTheMatrixSays);   // system 0050 seeds the operational holders; the routes stay 501 behind their gate
     }
 
     [PostgresFact]

@@ -149,7 +149,8 @@ public class BankReconciliationEndpointTests : B6TestBase
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Bs.Table}"));
         Assert.True(new SessionReconciliationAccess(null!).Enabled);
         // LW-M12 intake: the real catalog now registers the codes (the gate is open), but NO preset role holds any of them: nobody can use the feature until a role is granted
-        Assert.All(Hasm.Infrastructure.BankReconciliation.Api.ReconciliationApiPermissions.MustBeRegistered, c => Assert.DoesNotContain(Hasm.Infrastructure.Access.PresetRoles.Definitions, d => d.Value.Permissions.Contains(c)));
+        Assert.All(Hasm.Infrastructure.BankReconciliation.Api.ReconciliationApiPermissions.MustBeRegistered, c => Assert.DoesNotContain(PresetHolders.Before0050, d => d.Value.Permissions.Contains(c)));
+        Assert.All(Hasm.Infrastructure.BankReconciliation.Api.ReconciliationApiPermissions.MustBeRegistered, PresetHolders.AssertHeldOnlyAsTheMatrixSays);   // system 0050: reconciliation-preparer / reconciliation-reviewer, never both duties
     }
 
     [PostgresFact]

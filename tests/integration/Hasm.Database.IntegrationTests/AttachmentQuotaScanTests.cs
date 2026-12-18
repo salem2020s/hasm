@@ -379,7 +379,8 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         // the dedicated permission is held by no preset: the Company Administrator is refused, with a refusal code and an audit record
         Fails(await m.RequestQuotaAsync(Admin.Id, Company.Id, 1000, 80, 95, "need more"), ConfigStatus.Forbidden, "forbidden");
         Assert.Contains("refused code=forbidden", await LastDetail(AttachmentAuditEvents.QuotaLimitChanged));
-        Assert.DoesNotContain(PermissionCatalog.Default.All, p => p.Code == PermissionCatalog.Codes.AttachmentQuotaConfigure && PresetRoles.Definitions.Values.Any(v => v.Permissions.Contains(p.Code)));
+        Assert.DoesNotContain(PermissionCatalog.Default.All, p => p.Code == PermissionCatalog.Codes.AttachmentQuotaConfigure && PresetHolders.Before0050.Any(v => v.Value.Permissions.Contains(p.Code)));
+        PresetHolders.AssertHeldOnlyAsTheMatrixSays(PermissionCatalog.Codes.AttachmentQuotaConfigure);   // system 0050: only attachment-quota-administrator
         var requester = Guid.NewGuid(); var approver = Guid.NewGuid();
         var req = Ok(await Svc.RequestQuotaAsync(requester, Company.Id, 1000, 80, 95, "need more"));
         Fails(await Up([.. Pdf, 53]), ConfigStatus.Conflict, "quota_exceeded");                                // a pending request changes nothing

@@ -464,10 +464,12 @@ public class PlanExecutionDisabledTests : JournalTestBase
     {
         await Start();
         string[] codes = [PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute];
-        foreach (var (id, (key, permissions)) in PresetRoles.Definitions) Assert.DoesNotContain(permissions, p => codes.Contains(p));
+        foreach (var (id, (key, permissions)) in PresetHolders.Before0050) Assert.DoesNotContain(permissions, p => codes.Contains(p));
+        foreach (var c in codes) PresetHolders.AssertHeldOnlyAsTheMatrixSays(c);   // system 0050: compensation-planner (create, execute) and compensation-approver (approve), never both
         // the migrated system database: no row of any role (preset or not) names them; an approver or executor preset is the open owner question X4
-        var rows = await Scalar<long>($"SELECT count(*) FROM {SystemSchema.RolePermission.Table} WHERE {SystemSchema.RolePermission.Permission} = ANY(@codes)", ("codes", codes));
-        Assert.Equal(0L, rows);
+        var rows = await Scalar<long>($"SELECT count(*) FROM {SystemSchema.RolePermission.Table} WHERE {SystemSchema.RolePermission.Permission} = ANY(@codes) AND NOT ({SystemSchema.RolePermission.RoleId} = ANY(@operational))", ("codes", codes), ("operational", PresetHolders.OperationalIds.ToArray()));
+        Assert.Equal(0L, rows);   // no row of any other role (preset or not); the two operational presets of system 0050 are pinned above
+        Assert.Equal(3L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.RolePermission.Table} WHERE {SystemSchema.RolePermission.Permission} = ANY(@codes)", ("codes", codes)));   // exactly their three seeded rows
         // the codes exist in the catalog and are privileged (D-096), so a role that holds one can never be a non-privileged role
         Assert.All(codes, c => { Assert.True(PermissionCatalog.Default.TryGet(c, out _)); Assert.True(PrivilegedAccess.IsPrivilegedPermission(c)); });
     }

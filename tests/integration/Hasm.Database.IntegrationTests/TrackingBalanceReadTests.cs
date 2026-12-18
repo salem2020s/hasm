@@ -272,7 +272,8 @@ public class TrackingBalanceReadTests : StockPostingTestBase
         Assert.Equal(10, (await Settings.GetAsync(Company.Id)).ExpiringSoonDays);
         foreach (var code in new[] { PermissionCatalog.Codes.StockTrackingView, PermissionCatalog.Codes.StockTrackingConfigure })
         {
-            Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
+            Assert.DoesNotContain(PresetHolders.Before0050, d => d.Value.Permissions.Contains(code));
+            PresetHolders.AssertHeldOnlyAsTheMatrixSays(code);   // system 0050: inventory-controller
             Assert.True(PrivilegedAccess.IsPrivilegedPermission(code));
             Assert.True(PermissionCatalog.Default.TryGet(code, out var p));
             Assert.Equal(ScopeKind.Company, p!.Resource.Scope);
