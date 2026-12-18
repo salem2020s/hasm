@@ -16,7 +16,7 @@ Targets: below 900 reached, toward 650 reached. The roughly 7-10 operational bra
 
 ## Integrated into `feature/batch-1-2-cloud` during the consolidation
 
-- Q-L39, Q-I1 and Q-L41 (reviewed product work completed before the freeze).
+- Q-L41 (reviewed product work completed before the freeze; byte-identical to its approved head 6196c373). Q-L39 and Q-I1 were integrated just BEFORE the D-679 recording (c13b61d9), so they are outside the consolidation range.
 - CONS-2: 14 approved Cloud design clearances and the full-roadmap design queue, plus 32 review records.
 - CONS-3: 59 recovered historical evidence files, and the PURCHASING-S2-FOLLOWUPS register row.
 - The hygiene packages and their execution records.
@@ -27,8 +27,8 @@ Targets: below 900 reached, toward 650 reached. The roughly 7-10 operational bra
 | Class | Count | Reason or next action |
 |---|---|---|
 | RETAIN | 268 | Earlier reviewed KEEP verdicts: protected, owner-reserved (migrations, TAIL, MigrationGuard), Cloud lead lock, design archive, Codex track and history |
-| RETAIN-UNTIL-REVIEWED | 75 | Code branches. Package 3c candidates after an owner decision (discontinued tooling 30, TAIL 7, installer exemption 2, PostgreSQL validation provenance 9, vite bump 1, rejected template database 1, retained by rule 7, frozen UI 1; see `OWNER-DECISION-ROWS.tsv`) |
-| OWNER-APPROVAL / OWNER-APPROVAL-OR-IMPORT | 89 + 93 | Package 3b (191 rows, content entirely in integration, non-ancestors): **awaits the owner's approval**. A few of these rows are retained by rule |
+| RETAIN-UNTIL-REVIEWED | 75 | Code branches: 17 are already in Package 3b; the other 58 are owner decision rows, to be retired by a later owner-approved package (not the executed Package 3c) (discontinued tooling 30, TAIL 7, installer exemption 2, PostgreSQL validation provenance 9, vite bump 1, rejected template database 1, retained by rule 7, frozen UI 1; see `OWNER-DECISION-ROWS.tsv`) |
+| OWNER-APPROVAL / OWNER-APPROVAL-OR-IMPORT | 89 + 93 | 174 of them are in Package 3b (191 rows in total with the 17 code rows above; content entirely in integration, non-ancestors): **awaits the owner's approval**. The other 8 category-4 rows are retained (open PR #826, owner-reserved migration, protected edit, unique historical content) |
 | DEFER-48H | 48 | 31 integrated ancestors still under 48 h quiet: eligible under the standing authority after verification. 15 non-ancestors (9 with content identical in integration, 6 differing): need owner approval. Plus `launch/lb-master-01` (owner machine) and `claude/tail1-review` (possible worktree outside the shared clone) |
 | OWNER-CONFIRM | 20 | Earlier hygiene rows that need the owner |
 | REVIEW-NEXT, DEFER | 6 + 2 | `codex/*` (Codex track) and active worktree rows |
@@ -84,4 +84,4 @@ A main merge needs the batch PR procedure (exact-head hosted CI, independent ful
 1. Rerun the 2 leftover Package 2 rows with the same script rows.
 2. After 2026-12-19T18:35Z, verify and retire the 31 integrated DEFER-48H rows under the standing authority (a new int-mode package, independent verification first).
 3. Execute Package 3b only after the owner approves; its script skips rows still under 48 h.
-4. Use the decision rows for a Package 3c-owner after the owner's decisions.
+4. After the owner's decisions, build a new package (Package 4) from the decision rows.
