@@ -36,6 +36,8 @@ Classes:
 | Imports | `/company/imports`: chart of accounts, parties, inventory master data (XLSX/CSV upload, mapping, dry run, submit, apply) | CA submits; approval needs a second user with Import Approver (offline grant, privileged) | |
 | Attachments | attachment upload and view on documents, `/company/attachment-retention` | CA; approving a retention action needs Retention Approver (preset exists, but there is no `Hasm.Admin` grant command, so it is class D for approval) | |
 | Cash and bank accounts | `/company/cash-accounts`, `/accounting/cash-movement` | Cash Account Manager (offline grant, privileged); the full account number needs Cash Account Sensitive Viewer | Not in CA by owner decision (X4-PRESET-ROLE) |
+| Commercial documents screen | `/commercial/documents` | CA (visible) | Opens, but offers no document type that can be created: the only production type, `purchase_order`, needs purchasing permissions that no preset holds (class D) |
+| Low-stock widget, inbox | min-stock thresholds and the low-stock widget on the home page; document inbox (`/api/v1/company/inbox`, `/api/v1/me/inbox`) | CA for the low-stock widget; every user for their own inbox | |
 | Commercial reports | `/commercial/daily-transactions`, `/commercial/document-movement`, `/commercial/document-flow` | CA | Reachable but empty: production has no usable commercial document type (see D) |
 | Interface | Arabic RTL and English LTR on every screen; the same frontend on Web and Desktop | | |
 
@@ -49,6 +51,7 @@ Classes:
 | Audit integrity | `Hasm.Admin audit-verify`, `audit-export`, `audit-export-verify`, `audit-readiness`, `audit-anchor` | read-only |
 | Company provisioning and migrations | `register-company`, `provision-company`, `migrate-companies`, `postgres-preflight` | used by the setup script |
 | Lot, serial and expiry tracking activation | `Hasm.Admin tracking-precheck`, `acknowledge-tracking-quantity-only`, `activate-tracking` | Activation only. Tracking screens and reports are class D |
+| Migration templates, inter-branch clearing | `/api/v1/company/data-migration` template endpoints (mapped); inter-branch clearing endpoints (mapped; the screen is not registered, class C) | The migration actions themselves are class D |
 | Offline drafts (desktop) | `/api/v1/company/drafts` eligible types and validation (dry run) | No eligible production type while commercial types are inert |
 
 ## C. Implemented, awaiting wiring
@@ -68,9 +71,9 @@ Every gate below is intentionally closed. Opening any of them needs an owner-aut
 
 | Capability | Exact blocker |
 |---|---|
-| Sales and purchasing: quotations, orders, goods receipts, supplier invoices, sales invoices, returns | Production registers only the `purchase_order` type (D-287), which has no stock or ledger effect. Every other type exists only in the test composition. There are no physical effects before D-274 (7) and no accounting effects before S4d-8. `company.purchasing.*`, `company.sales.*`, `company.purchasemappings.*`, `company.commercialaccounting.*` and `company.commercialdocs.flow`: no preset |
+| Sales and purchasing: quotations, orders, goods receipts, supplier invoices, sales invoices, returns | Production registers only the `purchase_order` type (D-287), which has no stock or ledger effect. The side-table route groups `MapPurchaseDocumentEndpoints`, `MapPurchaseAccountingEndpoints` and `MapSalesDocumentEndpoints` are NOT mapped in `Program.cs` (only the test composition maps them). Every other type exists only in the test composition. There are no physical effects before D-274 (7) and no accounting effects before S4d-8. `company.purchasing.*`, `company.sales.*`, `company.purchasemappings.*`, `company.commercialaccounting.*` and `company.commercialdocs.flow`: no preset |
 | Receivables, payables, statements, ageing, allocations | `company.receivables.view` and `company.allocations.*`: no preset. The allocation write gate is closed (501 `allocation_writes_not_enabled`, FIN-02) |
-| Cash vouchers and cash transfers (creating, submitting, posting) | create, update, submit and cancel: no preset (only the Cash Approver holds view, approve and reverse). The posting gate `CashPostingGate` opens only when both the accounting review and the security review are recorded |
+| Cash vouchers and cash transfers (creating, submitting, posting) | create, update, submit and cancel: no preset. The Cash Approver preset holds view, approve and reverse, but `Hasm.Admin` has no grant command for it (like Retention Approver). The posting gate `CashPostingGate` opens only when both the accounting review and the security review are recorded |
 | Cheques | `company.cheques.*`: no preset. `ClosedChequeWriteGate` (always closed in production) |
 | Bank statement import and bank reconciliation, reconciliation reopen, commercial reconciliation | `company.reconciliation.*`: no preset. The reopen gate is OFF (`reopen_not_enabled`) |
 | Recurring runs | `company.recurring.*`: no preset. The scheduler is OFF (`Recurring:Scheduler:Enabled`) |

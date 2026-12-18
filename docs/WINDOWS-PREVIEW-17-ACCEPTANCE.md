@@ -7,13 +7,16 @@
 ## 0. Reproducible demo setup (sanctioned path, no seed tool)
 
 1. Run the setup with **two** companies, so that isolation can be tested: `.\setup-test-environment.ps1 ... -CompanyCount 2 -ConfirmDisposable -TrustCa` (see `WINDOWS-PREVIEW-17.md` section 4). Expected: `[setup]` ends with health `healthy` and prints both company ids.
-2. Create a second user `approver1` with the REST steps of `WINDOWS-TEST-GUIDE.md` section 10. Then grant it Journal Approver and Import Approver through the offline privileged flow documented in the `Hasm.Admin` usage text:
-   - `approval-request <login> <company-id> --role journal-approver --operator testadmin`;
-   - `approval-approve <request-id> --operator <administrator>`;
-   - `grant-journal-approver <login> <company-id> --approval <request-id>`;
-   - the same three steps for `import-approver`.
+2. Approver users. A privileged grant needs TWO different, MFA-enrolled identity administrators: `approval-approve` refuses the requester (`self_approval`) and the target user of the grant. The approver user must therefore be a third account, not one of the two administrators. In this order:
+   1. Create a user `admin2` (REST steps of `WINDOWS-TEST-GUIDE.md` section 10) and run `Hasm.Admin bootstrap-second-admin admin2 --operator testadmin`. This is allowed **once per installation**, and only while exactly one administrator exists. **Never bootstrap `approver1`**: that uses up the one bootstrap, and `approver1` is then refused as the target of its own grants, which blocks S-4, J-3 and A-3 on that installation.
+   2. Sign in as `admin2` with the one-time enrolment code, and enrol TOTP.
+   3. Create the user `approver1` (section 10 again), add it as a member of company 1, and have it enrol TOTP.
+   4. `Hasm.Admin approval-request approver1 <company-id> --role journal-approver --operator testadmin`. The TOTP of `testadmin` goes in `HASM_OPERATOR_MFA_CODE` or the hidden prompt. The command prints the request id.
+   5. `Hasm.Admin approval-approve <request-id> --operator admin2 --confirm-hash <payload hash shown>`.
+   6. `Hasm.Admin grant-journal-approver approver1 <company-id> --approval <request-id>`.
+   7. Repeat steps 4 to 6 with `--role import-approver` and `grant-import-approver`. Optional, for the cash account screens: repeat them with `--role cash-account-manager` and `grant-cash-account-manager`, also for `approver1`. The target must differ from both the requester and the approver, so do not try to grant it to `testadmin` or `admin2`.
 
-   The approval step may require a second identity administrator (`bootstrap-second-admin`, allowed once per installation). If the tool refuses, record the exact exit code and message: that is a valid result. Cash Account Manager (`grant-cash-account-manager`) follows the same flow. **These steps are NOT VERIFIED on Windows.**
+   If any step is refused, record the exact exit code and message: that is a valid result. **These steps are NOT VERIFIED on Windows.**
 3. In company 1, as `testadmin`, enter this data (all invented):
    - **Currencies:** base currency as offered, plus one foreign currency (for example USD) with a rate on today's date (`/company/exchange-rates`).
    - **Fiscal year:** the current calendar year with monthly periods (`/company/fiscal-years`).
@@ -71,7 +74,7 @@ Any of these appearing to a default user would be a defect: report it.
 
 | ID | Steps | Expected |
 |---|---|---|
-| A-1 | Sign in as `approver1` (only the approver roles) | Only the screens for its permissions are visible; any other URL typed into the address shows the forbidden state; the API answers 403 |
+| A-1 | Sign in as `approver1` (approver roles only, plus Cash Account Manager if granted) | Only the screens for its permissions are visible; any other URL typed into the address shows the forbidden state; the API answers 403 |
 | A-2 | Switch to company 2 | No data of company 1 is visible (accounts, journals, stock) |
 | A-3 | The submitter tries to approve their own journal or import | Refused |
 | A-4 | Sign out, then use the back button or reopen the app | The session is gone and sign-in is required |
