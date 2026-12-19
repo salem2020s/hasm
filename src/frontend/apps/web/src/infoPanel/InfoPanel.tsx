@@ -1,4 +1,5 @@
 import type { FiscalPeriod, FiscalYear } from "@hasm/api-client";
+import { journalStatusLabel } from "../journalStatusLabel";
 import { useI18n } from "@hasm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
@@ -49,7 +50,7 @@ function JournalSections({ info }: { info: JournalInfo }) {
   const money = (v: string, currency: string | null | undefined) => formatMoneyText(v, format, { code: currency, minorUnits: currency ? info.minorUnits?.[currency] : null }); // currency decimals (central number policy)
   // QA-024: the wording follows the document state; only a draft (or a new entry) is called a draft. The sums themselves are untouched.
   const state = h?.status ?? "draft";
-  const totalsTitle = state === "draft" ? t("info.journal.draft_totals") : t("u19acct.info_totals_title", { status: t(`jrn.status.${state}`) });
+  const totalsTitle = state === "draft" ? t("info.journal.draft_totals") : t("u19acct.info_totals_title", { status: journalStatusLabel(t, state) });
   const totalsHint = state === "draft" ? t("info.journal.draft_hint") : t("u19acct.info_totals_hint");
   const currencies = [...new Set(info.draftTotals.map((x) => x.currency).filter(Boolean))];
   return (

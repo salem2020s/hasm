@@ -6,7 +6,9 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["reverse_preview_title", "معاينة قيد العكس (الجانبان معكوسان)", "Reversal preview (debit and credit swapped)"],
   ["reverse_debit_after", "مدين في قيد العكس", "Debit in the reversal"],
   ["reverse_credit_after", "دائن في قيد العكس", "Credit in the reversal"],
-  ["reverse_note", "عكس القيد ينشئ قيدًا محاسبيًا مستقلًا ويُبقي القيد الأصلي كما هو دون تعديل.", "Reversing creates an independent accounting entry and preserves the original entry unchanged."],
+  ["reverse_note", "عكس القيد ينشئ قيدًا مستقلًا بحالة مسودة يحتاج إلى ترحيل بعد إنشائه، ويبقى القيد الأصلي دون تعديل. لا يمكن أن يسبق تاريخ العكس تاريخ القيد الأصلي (وقيود عكس إقفال السنة والأرصدة الافتتاحية تحتفظ بتاريخ الأصل).", "Reversing creates an independent entry as a draft that still has to be posted, and leaves the original unchanged. The reversal date cannot precede the original entry's date (year-end and opening reversals keep the original date)."],
+  ["account_unknown", "حساب غير متاح في الدليل", "Account not in the chart"],
+  ["status_unknown", "حالة غير معروفة", "Unknown status"],
   // QA-039 adjustment entry
   ["adjust_new_title", "قيد تسوية جديد", "New adjustment entry"],
   ["adjust_original", "القيد الأصلي المراد تسويته", "Original entry being adjusted"],
@@ -20,7 +22,7 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["info_totals_title", "إجماليات أسطر القيد ({status})", "Entry line totals ({status})"],
   ["info_totals_hint", "مجموع أسطر القيد كما هي محفوظة، للعرض فقط؛ إجماليات الخادم أدناه هي المرجع.", "The sum of the entry's lines as recorded: display only; the server totals below are authoritative."],
   // QA-S03 unbalanced entry explanation
-  ["unbalanced_why", "القيد غير متوازن: الفرق بين المدين والدائن {difference} {currency}. يمكن حفظه مسودة، لكن لا يُقدَّم للاعتماد ولا يُرحَّل قبل أن يتساوى الجانبان.", "The entry is not balanced: debit and credit differ by {difference} {currency}. It can be saved as a draft, but it cannot be submitted or posted until both sides are equal."],
+  ["unbalanced_why", "القيد غير متوازن: الفرق بين المدين والدائن {difference} {currency}. لا يمكن تقديمه للاعتماد ولا ترحيله قبل أن يتساوى الجانبان.", "The entry is not balanced: debit and credit differ by {difference} {currency}. It cannot be submitted or posted until both sides are equal."],
   // QA-020 user names in history displays
   ["user_unavailable", "مستخدم غير متاح", "Unavailable user"],
   // QA-040 account statement

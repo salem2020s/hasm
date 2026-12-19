@@ -1,4 +1,5 @@
 import { navigate } from "../router";
+import { journalStatusLabel } from "../journalStatusLabel";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
@@ -169,7 +170,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const [original, setOriginal] = useState<JournalEntry | "unavailable" | null>(null);
   const [descTouched, setDescTouched] = useState(false);
   useEffect(() => {
-    if (!originalId) { setOriginal(null); return; }
+    setOriginal(null);                      // a different original never shows the previous one while it loads
+    if (!originalId) return;
     let live = true;
     auth.api.getJournalEntry(originalId).then((o) => { if (live) setOriginal(o); }, () => { if (live) setOriginal("unavailable"); });
     return () => { live = false; };
@@ -377,7 +379,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
               <>
                 <p>
                   <RowAction onClick={() => guard(() => onOpen(original.entry.id))} data-testid="jrn-original-link">{t("jrn.entry")} <bdi dir="ltr">{original.entry.number ?? t("jrn.no_number")}</bdi></RowAction>
-                  {" — "}{t(`jrn.status.${original.entry.status}`)}
+                  {" — "}{journalStatusLabel(t, original.entry.status)}
                 </p>
                 <p className="hint">{t("jrn.date")}: <bdi dir="ltr">{original.entry.entryDate}</bdi> — {t("jrn.description")}: {original.entry.description || "—"} — {t("jrn.base_total")}: <bdi dir="ltr">{money(original.entry.baseTotal, original.entry.baseCurrency)}</bdi> <bdi dir="ltr">{original.entry.baseCurrency}</bdi> — {t("u19acct.adjust_source")}: {t(original.entry.source === "automatic" ? "u19acct.adjust_source_automatic" : "u19acct.adjust_source_manual")}</p>
               </>
@@ -440,7 +442,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           {entry && h && (status === "draft" || status === "pending_approval" || status === "approved") && can.create && <button type="button" className="danger" disabled={runner.busy} onClick={() => void step((e) => auth.api.cancelJournalEntry(e.entry.id, e.entry.revision), t("jrn.cancelled"))}>{t("jrn.cancel_entry")}</button>}
         </div>
       </form>
-      {prompt === "reverse" && entry && <JournalReverseDialog entry={entry} accountLabel={(id) => { const a = accountById.get(id); return a ? `${a.code} — ${localName(a, locale)}` : id; }} money={money} onCancel={() => setPrompt(null)}
+      {prompt === "reverse" && entry && <JournalReverseDialog entry={entry} accountLabel={(id) => { const a = accountById.get(id); return a ? `${a.code} — ${localName(a, locale)}` : t("u19acct.account_unknown"); }} money={money} onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void runner.run(async () => { const r = await auth.api.reverseJournalEntry(entry.entry.id, v, null, entry.entry.revision); onOpen(r.entry.id); return r; }, t("jrn.reversal_drafted")); }} />}
       {prompt === "approve" && entry && <Prompt title={t("jrn.approve")} label={t("jrn.comment_optional")} confirm={t("jrn.approve")} required={false} kind="text" onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, true, v || null, e.entry.revision), t("jrn.decision_recorded")); }} />}
