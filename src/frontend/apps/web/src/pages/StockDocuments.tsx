@@ -66,6 +66,7 @@ export function StockDocumentsPage() {
   const [status, setStatus] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [from, setFrom] = useState("");
+  const [dateReset, setDateReset] = useState(0);
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const cols = useColumnVisibility("stock.documents", DOC_COLUMNS);
@@ -126,7 +127,7 @@ export function StockDocumentsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stock.list")}>
         <ListToolbar pager={pager} testId="stockdocs-toolbar" search={{ testId: "sd-search", label: t("stock.search"), hint: t("stock.search_hint"), value: search, onChange: setSearch }}
-          dirty={!!(search || type || status || warehouse || from || to)} onClear={() => { setSearch(""); setType(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); }}
+          dirty={!!(search || type || status || warehouse || from || to)} onClear={() => { setSearch(""); setType(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); setDateReset((n) => n + 1); }}
           tools={<ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" />}
           filters={{ persistId: "stock.documents", summary: filterSummary, children: <>
           <Field id="sd-type" size="M" label={t("stock.type")}>
@@ -138,8 +139,8 @@ export function StockDocumentsPage() {
           <Field id="sd-warehouse" size="L" label={t("stock.warehouse")}>
             {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
           </Field>
-          <Field id="sd-from" size="S" label={t("stock.from")}>{(aria) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onCommit={(v) => { setFrom(v); }} />}</Field>
-          <Field id="sd-to" size="S" label={t("stock.to")}>{(aria) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onCommit={(v) => { setTo(v); }} />}</Field>
+          <Field id="sd-from" size="S" label={t("stock.from")}>{(aria) => <FilterDateInput resetKey={dateReset} pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onCommit={(v) => { setFrom(v); }} />}</Field>
+          <Field id="sd-to" size="S" label={t("stock.to")}>{(aria) => <FilterDateInput resetKey={dateReset} pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onCommit={(v) => { setTo(v); }} />}</Field>
         </> }} />
         <DataTable label={t("stock.list")} testId="stockdocs-table" density="compact" isEmpty={docs.length === 0} empty={total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")} columns={[
           { key: "number", header: t("stock.number") }, { key: "type", header: t("stock.type") }, { key: "date", header: t("stock.date") },
