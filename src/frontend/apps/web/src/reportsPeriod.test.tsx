@@ -1,4 +1,5 @@
 import type { FiscalYear, ReconciliationResponse, ReportDefinitionInfo, TrialBalanceResponse } from "@hasm/api-client";
+import { pickOption } from "./comboTestKit";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -144,7 +145,7 @@ describe("ledger reports: period, comparison, columns, exports, reconciliation a
     render();
     await go("#/accounting/reports");
     await userEvent.click(await screen.findByRole("tab", { name: A("rep.general_ledger") }));
-    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.account")), "a1");
+    await pickOption(screen.getByLabelText(lbl("rep.account")), /1101/);
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     const link = await screen.findByTestId("rep-gl-open-0");
     expect(link).toHaveAttribute("href", "#/accounting/journal");
@@ -157,7 +158,7 @@ describe("ledger reports: period, comparison, columns, exports, reconciliation a
     render({}, [...ALL_PERMISSIONS, "company.accounts.view", "company.ledgerreports.view"]);
     await go("#/accounting/reports");
     await userEvent.click(await screen.findByRole("tab", { name: A("rep.general_ledger") }));
-    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.account")), "a1");
+    await pickOption(screen.getByLabelText(lbl("rep.account")), /1101/);
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     await screen.findByTestId("rep-gl-row-0");
     expect(screen.queryByTestId("rep-gl-open-0")).not.toBeInTheDocument();
@@ -187,7 +188,7 @@ describe("compact filters and optional columns on the ledger reports (W1-S3)", (
     const client = render();
     await go("#/accounting/reports");
     await userEvent.click(await screen.findByRole("tab", { name: A("rep.general_ledger") }));
-    await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.account")), "a1");
+    await pickOption(await screen.findByLabelText(lbl("rep.account")), /1101/);
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     await screen.findByTestId("rep-gl-row-0");
     await userEvent.click(screen.getByTestId("rep-columns-toggle"));

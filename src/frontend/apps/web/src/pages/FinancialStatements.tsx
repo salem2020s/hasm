@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { Branch, CostCenter, FiscalYear, ReportComparison, ReportDefinitionInfo, ReportFormat, StatementKind, StatementMappingVersionInfo, StatementQuery, StatementResponse } from "@hasm/api-client";
-import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
+import { ColumnChooser, Combobox, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
@@ -9,6 +9,7 @@ import { useDateDefault } from "../useCompanyToday";
 import { localName } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
 import { navigate, useRouteSearch } from "../router";
+import { branchPickerOptions, costCenterPickerOptions } from "../reportPickers";
 import { BackButton } from "../navHistory";
 
 /**
@@ -81,6 +82,8 @@ function FinancialStatementsScreen() {
     })();
   }, [auth.api, canMap]);
 
+  const branchOptions = useMemo(() => branchPickerOptions(branches, locale), [branches, locale]);
+  const centerOptions = useMemo(() => costCenterPickerOptions(centers, locale), [centers, locale]);
   const formats = (defs.find((d) => d.id === kind)?.formats ?? ["csv"]) as ReportFormat[];
   const selectedYear = years.find((y) => y.id === f.fiscalYearId);
   const periodValid = f.mode === "custom" ? !!f.from && !!f.to && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
@@ -151,8 +154,8 @@ function FinancialStatementsScreen() {
             <Field id="st-comparison" size="M" label={t("rep.comparison")}>
               {(a) => <select {...a} value={f.comparison} onChange={(x) => setF({ ...f, comparison: x.target.value as ReportComparison })}><option value="none">{t("rep.cmp_none")}</option><option value="previous_period">{t("rep.cmp_previous_period")}</option><option value="previous_year">{t("rep.cmp_previous_year")}</option></select>}
             </Field>
-            <Field id="st-branch" size="M" label={t("rep.branch")}>{(a) => <select {...a} value={f.branchId} onChange={(x) => setF({ ...f, branchId: x.target.value })}><option value="">{t("common.all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {localName(b, locale)}</option>)}</select>}</Field>
-            {centers.length > 0 && <Field id="st-cc" size="M" label={t("rep.cost_center")}>{(a) => <select {...a} value={f.costCenterId} onChange={(x) => setF({ ...f, costCenterId: x.target.value })}><option value="">{t("common.all")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}</select>}</Field>}
+            <Field id="st-branch" size="M" label={t("rep.branch")}>{(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} clearable value={f.branchId} options={branchOptions} placeholder={t("common.all")} onChange={(v) => setF({ ...f, branchId: v })} />}</Field>
+            {centers.length > 0 && <Field id="st-cc" size="M" label={t("rep.cost_center")}>{(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} clearable value={f.costCenterId} options={centerOptions} placeholder={t("common.all")} onChange={(v) => setF({ ...f, costCenterId: v })} />}</Field>}
             {versions.length > 0 && (
               <Field id="st-version" size="M" label={t("st.mapping_version")}>
                 {(a) => <select {...a} value={f.mappingVersion} onChange={(x) => setF({ ...f, mappingVersion: x.target.value })}><option value="">{t("st.mapping_current")}</option>{versions.map((v) => <option key={v.id} value={v.versionNo}>{t("st.mapping_version_n", { n: String(v.versionNo) })} — {v.createdAtUtc.slice(0, 10)}</option>)}</select>}

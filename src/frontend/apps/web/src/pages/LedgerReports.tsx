@@ -1,9 +1,10 @@
 import { ApiError } from "@hasm/api-client";
 import type { Account, Branch, CostCenter, FiscalYear, GeneralLedgerResponse, ReconciliationResponse, ReportComparison, ReportDefinitionInfo, ReportFormat, ReportQuery, TrialBalanceResponse } from "@hasm/api-client";
-import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
+import { ColumnChooser, Combobox, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useRouteSearch } from "../router";
 import { BackButton } from "../navHistory";
+import { accountPickerOptions, branchPickerOptions, costCenterPickerOptions } from "../reportPickers";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { formatDateOnly, formatRateText, isoMinorUnits } from "../format";
@@ -102,6 +103,9 @@ function LedgerReportsScreen() {
     })();
   }, [auth.api]);
 
+  const accountOptions = useMemo(() => accountPickerOptions(accounts, locale), [accounts, locale]);
+  const branchOptions = useMemo(() => branchPickerOptions(branches, locale), [branches, locale]);
+  const centerOptions = useMemo(() => costCenterPickerOptions(centers, locale), [centers, locale]);
   const def = defs.find((d) => d.id === (tab === "tb" ? "trial-balance" : "general-ledger"));
   const formats = (def?.formats ?? ["csv"]) as ReportFormat[];
   const selectedYear = years.find((y) => y.id === f.fiscalYearId);
@@ -181,7 +185,7 @@ function LedgerReportsScreen() {
             <CollapsibleFilters summary={filterSummary} actions={actions} persistId="ledger">
             {tab === "gl" && (
               <Field id="rep-account" size="L" label={t("rep.account")} required>
-                {(a) => <select {...a} value={f.accountId} onChange={(x) => setF({ ...f, accountId: x.target.value })}><option value="">{t("jrn.choose_account")}</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)}</option>)}</select>}
+                {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} required value={f.accountId} options={accountOptions} placeholder={t("jrn.choose_account")} onChange={(v) => setF({ ...f, accountId: v })} />}
               </Field>
             )}
             {years.length > 0 && (
@@ -223,8 +227,8 @@ function LedgerReportsScreen() {
                 {(a) => <select {...a} value={f.grouping} onChange={(x) => setF({ ...f, grouping: x.target.value as "none" | "month" })}><option value="none">{t("rep.group_none")}</option><option value="month">{t("rep.group_month")}</option></select>}
               </Field>
             )}
-            <Field id="rep-branch" size="M" label={t("rep.branch")}>{(a) => <select {...a} value={f.branchId} onChange={(x) => setF({ ...f, branchId: x.target.value })}><option value="">{t("common.all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {localName(b, locale)}</option>)}</select>}</Field>
-            {centers.length > 0 && <Field id="rep-cc" size="M" label={t("rep.cost_center")}>{(a) => <select {...a} value={f.costCenterId} onChange={(x) => setF({ ...f, costCenterId: x.target.value })}><option value="">{t("common.all")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}</select>}</Field>}
+            <Field id="rep-branch" size="M" label={t("rep.branch")}>{(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} clearable value={f.branchId} options={branchOptions} placeholder={t("common.all")} onChange={(v) => setF({ ...f, branchId: v })} />}</Field>
+            {centers.length > 0 && <Field id="rep-cc" size="M" label={t("rep.cost_center")}>{(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} clearable value={f.costCenterId} options={centerOptions} placeholder={t("common.all")} onChange={(v) => setF({ ...f, costCenterId: v })} />}</Field>}
             <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
             {tab === "tb" && <div className="field"><label><input type="checkbox" checked={f.includeZero} onChange={(x) => setF({ ...f, includeZero: x.target.checked })} /> {t("rep.include_zero")}</label></div>}
             </CollapsibleFilters>

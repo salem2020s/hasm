@@ -1,3 +1,4 @@
+import { pickOption } from "./comboTestKit";
 import type {
   Account, ApprovalPoliciesResponse, CostCenter, CostCentersResponse, ExchangeRatesOverview, JournalEntry, JournalHeader, JournalListResponse, NumberingResponse,
 } from "@hasm/api-client";
@@ -700,7 +701,7 @@ describe("ledger reports screen", () => {
     await go("#/accounting/reports");
     await userEvent.click(await screen.findByRole("tab", { name: A("rep.general_ledger") }));
     expect(screen.getByRole("button", { name: A("rep.show") })).toBeDisabled();                       // an account is required
-    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.account")), "a1");
+    await pickOption(screen.getByLabelText(lbl("rep.account")), /1101/);
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     const row = await screen.findByTestId("rep-gl-row-0");
     expect(row).toHaveTextContent("USD");
