@@ -1,6 +1,6 @@
 # QA-006 Arabic font comparison: candidate sheet (UI-19, 2026-12-19)
 
-Status: IMPLEMENTED — NOT; the font decision is OPEN and waits for a Windows baseline. Evidence level: Chromium 158 on the Linux sandbox, static sample page (not the app, not Windows).
+Status: PARTIALLY IMPLEMENTED. Size scale done on the shell branch, candidate sheet produced; the font decision is OPEN and waits for a Windows baseline. Evidence level: Chromium 158 on the Linux sandbox, static sample page (not the app, not Windows).
 
 **Current stack** (`packages/ui/src/tokens.css`): Arabic `"Segoe UI Variable Text", Tahoma, "Segoe UI", system-ui, Arial`; English `"Segoe UI Variable Text", "Segoe UI", system-ui, ...`. No Arabic web font is bundled in the UI. (The PDF/XLSX export fonts, Noto Naskh Arabic and Noto Sans, are a separate, vendored decision: D-277.)
 
