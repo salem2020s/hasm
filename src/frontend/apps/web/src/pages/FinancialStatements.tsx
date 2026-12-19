@@ -27,6 +27,9 @@ const kindOf = (s: URLSearchParams): StatementKind | null => { const k = s.get("
 const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change", dependsOn: "comparative" }];
 // A7-M1 (D-278): the default range is the company business year to date (useDateDefault), never the browser's or UTC's day.
 
+/** QA-032: a statement line key without a catalogue title is never shown as a raw snake_case id; words are split and capitalised (the server owns the real title: recorded dependency). */
+const humanKey = (key: string) => { const w = key.replace(/^total_/, "").replace(/[_-]+/g, " ").trim(); return (key.startsWith("total_") ? "Total " : "") + w.charAt(0).toUpperCase() + w.slice(1); };
+
 function statementError(t: (k: string) => string, e: unknown): string {
   if (e instanceof ApiError) {
     const code = e.details.fields?.[0]?.code;
@@ -109,8 +112,8 @@ function FinancialStatementsScreen() {
   const lineTitle = (key: string) => {
     const k = `st.line.${key}`;
     if (t(k) !== k) return t(k);
-    if (key.startsWith("total_")) { const base = `st.line.${key.slice(6)}`; return t(base) !== base ? `${t("st.total")} ${t(base)}` : key; }
-    return key;
+    if (key.startsWith("total_")) { const base = `st.line.${key.slice(6)}`; return t(base) !== base ? `${t("st.total")} ${t(base)}` : humanKey(key); }
+    return humanKey(key);
   };
   const statusText = (s: string) => t(`st.status.${s}`);
   const mappingLabel = data?.mapping ? t("st.mapping_version_n", { n: String(data.mapping.versionNo) }) : t("st.mapping_none");

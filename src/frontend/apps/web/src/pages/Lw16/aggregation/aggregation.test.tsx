@@ -152,6 +152,15 @@ describe("LW-V4 aggregation trial balance screen", () => {
     expect(screen.getByTestId("error-retry")).toBeInTheDocument();
   });
 
+  it("QA-026: a failed aggregate run keeps the filter form and the typed dates, shows the reason in the report area and retries", async () => {
+    renderAgg(<AggregationTrialBalancePage transport={fakeTransport(() => apiError(409, "mixed_base_currency"))} />);
+    await run();
+    expect(await screen.findByText(aggEn["lwb1.error.mixed_base_currency"]!)).toBeInTheDocument();
+    expect(byLbl(aggEn["lwb1.agg.from"]!)).toHaveValue("2026-01-01");
+    expect(screen.getByRole("button", { name: "Run report" })).toBeEnabled();
+    expect(screen.queryByTestId("aggregation-trial-balance-table")).toBeNull();
+  });
+
   it("401 mfa_step_up_required (selected company's MFA policy) is explained as a step-up, not as an ended session", async () => {
     renderAgg(<AggregationTrialBalancePage transport={fakeTransport(() => apiError(401, "mfa_step_up_required"))} />);
     await run();

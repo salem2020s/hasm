@@ -2,7 +2,7 @@ import { ApiError } from "@hasm/api-client";
 import { DataTable, DateInput, Field, Pagination, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BackButton } from "../../../navHistory";
-import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
+import { Banner, PageHeader, saveBlob } from "../../../components";
 import { EntityPicker, hasLookup, useEntityLookups } from "./EntityPicker";
 import { buildQuery, classify, emptyValues, invalidDates, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
 
@@ -100,7 +100,6 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
   if (forbiddenUpfront || failure?.kind === "forbidden") return <section aria-label={title} data-testid={`${spec.id}-forbidden`}><Head /><Banner kind="error"><p>{t("lwb1.state.forbidden")}</p></Banner></section>;
   if (failure?.kind === "gated") return <section aria-label={title} data-testid={`${spec.id}-gated`}><Head description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     <Banner kind="warning" testId={`${spec.id}-gated-state`}><p><strong>{t("lwb1.state.gated")}</strong></p><p>{gatedText(t, failure.code)}</p></Banner></section>;
-  if (phase.state === "failed" && failure && (failure.kind === "other")) return <ErrorState title={title} message={otherText(t, phase.error)} onRetry={retry} testId={`${spec.id}-error`} embedded={embedded} />;
 
   const data = phase.state === "ready" ? phase.data : undefined;
   const rows = data ? spec.rowsOf(data) : [];
@@ -124,11 +123,14 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     {exportState?.kind === "error" && <Banner kind="error" testId={`${spec.id}-export-error`}><p>{exportText(t, exportState.key)}</p></Banner>}
     {exportState?.kind === "done" && <Banner kind="success"><p>{t("lwb1.export.done")}</p></Banner>}
     {failure?.kind === "validation" && <Banner kind="error"><p>{t("lwb1.state.validation")}</p></Banner>}
+    {/* QA-026: a load failure is shown in the report area and the filter form above stays editable (the user's filters are never discarded). */}
+    {failure?.kind === "other" && <section data-testid={`${spec.id}-error`}><Banner kind="error"><p className="error-state-text"><strong>{t("error.load_failed")}</strong><br />{otherText(t, phase.state === "failed" ? phase.error : undefined)}</p>
+      <button type="button" className="primary" data-testid="error-retry" onClick={retry}>{t("retry")}</button></Banner></section>}
     {failure?.kind === "export" && <Banner kind="error"><p>{exportText(t, failure.code)}</p></Banner>}
     {phase.state === "idle" && !forbiddenUpfront && !spec.exportOnly && <p className="hint" role="status" data-testid={`${spec.id}-idle`}>{t("lwb1.state.idle")}</p>}
     {notices.map((n) => <p key={n} className="hint" role="status">{t(n)}</p>)}
     {summary.length > 0 && <dl className="details" data-testid={`${spec.id}-summary`}>{summary.map((s) => <div key={s.labelKey}><dt>{t(s.labelKey)}</dt><dd><bdi dir="ltr">{s.value}</bdi></dd></div>)}</dl>}
-    {phase.state !== "idle" && !spec.exportOnly && <DataTable label={title} testId={`${spec.id}-table`} className="read-report-table" wrapClassName="read-report-table-scroll" density="compact"
+    {phase.state !== "idle" && failure?.kind !== "other" && !spec.exportOnly && <DataTable label={title} testId={`${spec.id}-table`} className="read-report-table" wrapClassName="read-report-table-scroll" density="compact"
       columns={columns} loading={phase.state === "loading"} loadingText={t("loading")} isEmpty={phase.state === "ready" && rows.length === 0} empty={t("lwb1.state.empty")}>
       {rows.map((row, i) => <tr key={spec.rowKey(row, i)}>{spec.columns.map((c) => <td key={c.key} className={c.numeric ? "num" : undefined}>{c.cell(row, { t, locale })}</td>)}</tr>)}
     </DataTable>}
