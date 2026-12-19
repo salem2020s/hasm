@@ -154,7 +154,7 @@ function FlowModeScreen() {
     } catch { /* the notice stays; the list was already reloaded */ }
   };
 
-  const userNames = useUserNames(true);
+  const userNames = useUserNames(!!loaded && selected !== NEW);
   const whenText = (iso: string | null) => (iso ? formatDateTime(iso, format) : "");
   const who = (id: string | null) => (id ? <UserName id={id} names={userNames} /> : null);
   const modesText = (d: { allowDirect: boolean; allowSeparate: boolean }) => (modeOf(d) ? t(`fm.mode.short.${modeOf(d)}`) : "\u2014");
