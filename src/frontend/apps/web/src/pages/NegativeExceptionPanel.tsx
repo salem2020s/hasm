@@ -89,7 +89,7 @@ export function NegativeExceptionPanel({ doc, onApproved }: { doc: StockDocument
                   <td>{d ? <><bdi dir="ltr">{d.itemCode}</bdi> — <bdi>{invName({ code: d.itemCode, nameAr: d.itemNameAr, nameEn: d.itemNameEn }, locale)}</bdi></> : "—"}</td>
                   <td><bdi dir="ltr">{stockQty(l.onHand, format)}</bdi></td><td><bdi dir="ltr">{stockQty(l.covered, format)}</bdi></td><td><bdi dir="ltr" data-testid={`neg-uncovered-${l.lineNo}`}>{stockQty(l.uncovered, format)}</bdi></td>
                   <td>{l.source ? t(`neg.source.${l.source}`) : "—"}{l.problem && <span className="field-error" data-testid={`neg-problem-${l.lineNo}`}> {problemText(l.problem)}</span>}</td>
-                  <td><bdi dir="ltr" data-testid={`neg-total-${l.lineNo}`}>{stockCost(l.provisionalTotal, format)}</bdi></td><td><bdi dir="ltr">{stockCost(l.provisionalUnitCost, format)}</bdi></td>
+                  <td><bdi dir="ltr" className="money" data-testid={`neg-total-${l.lineNo}`}>{stockCost(l.provisionalTotal, format)}</bdi></td><td><bdi dir="ltr" className="money">{stockCost(l.provisionalUnitCost, format)}</bdi></td>
                 </tr>
               );
             })}

@@ -66,7 +66,7 @@ function showAmount(value: DecimalInput, currency: string | null, f: DisplayForm
   if (value === null || value === undefined) return "—";
   const s = resolveCommercialScales(undefined, prec.current);   // the document response carries no sealed snapshot today; a snapshot, when it exists, is passed as the first argument
   return (
-    <><bdi dir="ltr" data-testid={testId}>{formatCommercialMoneyText(value, f, { code: currency, minorUnits: currency ? prec.minorUnits[currency] : undefined }, s[scale])}</bdi>{currency ? <> <bdi dir="ltr">{currency}</bdi></> : null}</>
+    <><bdi dir="ltr" className="money" data-testid={testId}>{formatCommercialMoneyText(value, f, { code: currency, minorUnits: currency ? prec.minorUnits[currency] : undefined }, s[scale])}</bdi>{currency ? <> <bdi dir="ltr">{currency}</bdi></> : null}</>
   );
 }
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`);

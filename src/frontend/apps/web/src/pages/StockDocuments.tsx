@@ -428,7 +428,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                       </tbody>
                     </table>
                   </TableViewport>
-                  <p data-testid="amount-total">{t("stock.posting.total_preview")}: <bdi dir="ltr">{stockCost(previewTotal, format)}</bdi></p>
+                  <p data-testid="amount-total">{t("stock.posting.total_preview")}: <bdi dir="ltr" className="money">{stockCost(previewTotal, format)}</bdi></p>
                 </div>
               ) : <p className="hint">{t("stock.posting.cost_computed")}</p>}
               {/* Phase 3.8B-3: the negative-stock exception of an approved, not executed issue document (shown only when a line exceeds the stock or approvals exist) */}
@@ -438,7 +438,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
             <div data-testid="posting-summary">
               <p><span className={`chip ${posting.accountingState === 3 || posting.accountingState === 2 ? "chip-ok" : posting.accountingState === 4 ? "chip-off" : ""}`} data-testid="accounting-state">{t(`stock.posting.state.${posting.accountingState}`)}</span></p>
               <dl className="details">
-                <dt>{t("stock.posting.total")}</dt><dd><bdi dir="ltr" data-testid="posting-total">{stockCost(posting.totalValue, format)}</bdi></dd>
+                <dt>{t("stock.posting.total")}</dt><dd><bdi dir="ltr" className="money" data-testid="posting-total">{stockCost(posting.totalValue, format)}</bdi></dd>
                 <dt>{t("stock.posting.effective")}</dt><dd><bdi dir="ltr">{posting.effectiveDate}</bdi></dd>
                 <dt>{t("stock.posting.at")}</dt><dd><bdi dir="ltr">{posting.postedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd>
                 <dt>{t("stock.posting.journal")}</dt>
@@ -451,7 +451,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                   <tbody>
                     {posting.lines.map((l) => {
                       const line = doc.lines.find((x) => x.lineNo === l.lineNo);
-                      return <tr key={l.lineNo}><td>{l.lineNo}</td><td><bdi dir="ltr">{line?.itemCode ?? l.itemId}</bdi></td><td><bdi dir="ltr">{stockQty(l.baseQuantity, format)}</bdi></td><td><bdi dir="ltr">{stockCost(l.amount, format)}</bdi></td></tr>;
+                      return <tr key={l.lineNo}><td>{l.lineNo}</td><td><bdi dir="ltr">{line?.itemCode ?? l.itemId}</bdi></td><td><bdi dir="ltr">{stockQty(l.baseQuantity, format)}</bdi></td><td><bdi dir="ltr" className="money">{stockCost(l.amount, format)}</bdi></td></tr>;
                     })}
                   </tbody>
                 </table>

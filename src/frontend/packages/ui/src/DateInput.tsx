@@ -75,7 +75,7 @@ export function DateInput({ value, onChange, placeholder, displayFormat, pickerL
     const formatChanged = shownFormat.current !== format;
     shownFormat.current = format;
     if (value !== lastIso.current) { lastIso.current = value; setText(isoToDisplayDate(value, format)); }
-    else if (formatChanged && !focused.current && isValidIsoDate(value)) setText(isoToDisplayDate(value, format));   // only the company format changed (not focused): redraw the same date in the new format   // a change from outside (reset, load); the user's own typing echoes back unchanged and is left alone
+    else if (formatChanged && !focused.current && isValidIsoDate(value)) setText(isoToDisplayDate(value, format));   // not focused and only the company format changed: redraw the same date in the new format
   }, [value, format]);
   const picker = useRef<HTMLInputElement>(null);
 

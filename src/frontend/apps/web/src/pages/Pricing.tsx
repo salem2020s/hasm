@@ -517,7 +517,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
                     <td><bdi dir="auto">{targetName(e)}</bdi></td><td><bdi dir="ltr">{unitName(e.unitId)}</bdi></td><td><bdi dir="ltr">{formatQuantityText(e.minQuantity, format, data.pickers.units.find((u) => u.id === e.unitId)?.decimals)}</bdi></td>
                     <td>{repricing?.id === e.id
                       ? <input aria-label={t("pricing.unit_price")} dir="ltr" inputMode="decimal" value={repricing.price} onChange={(ev) => setRepricing({ id: e.id, price: ev.target.value })} />
-                      : <bdi dir="ltr">{formatUnitCostText(e.unitPrice, format, data.policy.policy.priceDecimals)}</bdi>}</td>
+                      : <bdi dir="ltr" className="money">{formatUnitCostText(e.unitPrice, format, data.policy.policy.priceDecimals)}</bdi>}</td>
                     <td>{e.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                     <td>{configure && (repricing?.id === e.id
                       ? <><button type="button" className="primary" disabled={entryRunner.busy || Number.isNaN(num(repricing.price))} onClick={() => void reprice()}>{t("pricing.save")}</button><button type="button" className="ghost" onClick={() => setRepricing(null)}>{t("pricing.cancel")}</button></>
@@ -672,10 +672,10 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
           <h3>{t("pricing.quote.result")}</h3>
           <TableViewport label={t("pricing.quote.result")}><table className="data-table">
             <tbody>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{formatUnitCostText(r.listUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr" className="money">{formatUnitCostText(r.listUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{formatPercentText(r.discountPercent, format)}</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr">{formatUnitCostText(r.netUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{formatCommercialMoneyText(r.lineNet, format, { code: quoteCurrency, minorUnits: data.pickers.minorUnits[quoteCurrency] }, quote.policy.moneyDecimals) /* Q-2a, D-352: max(currency minor units, the quote snapshot moneyDecimals); never rounded */}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr" className="money">{formatUnitCostText(r.netUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr" className="money">{formatCommercialMoneyText(r.lineNet, format, { code: quoteCurrency, minorUnits: data.pickers.minorUnits[quoteCurrency] }, quote.policy.moneyDecimals) /* Q-2a, D-352: max(currency minor units, the quote snapshot moneyDecimals); never rounded */}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.margin")}</th><td><bdi dir="ltr">{r.marginPercent === null ? t("pricing.none") : formatPercentText(r.marginPercent, format)}</bdi> · {t(`pricing.margin_status.${r.margin}`)}{r.requiresApproval ? ` · ${t("pricing.quote.requires_approval")}` : ""}</td></tr>
               {r.overridden && <tr><th scope="row" className="row-label">{t("pricing.quote.overridden")}</th><td><bdi dir="auto">{r.overrideReason}</bdi></td></tr>}
               <tr><th scope="row" className="row-label">{t("pricing.quote.rule")}</th><td><bdi dir="ltr">{r.priceRuleRef}</bdi>{r.discountRuleRef ? <> · <bdi dir="ltr">{r.discountRuleRef}</bdi></> : null}</td></tr>

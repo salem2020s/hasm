@@ -157,15 +157,15 @@ function ObligationRows({ obligations }: { obligations: NegativeObligation[] }) 
               <td><bdi dir="ltr">{o.documentNumber ?? "—"}</bdi> / {o.lineNo}</td>
               <td><bdi dir="ltr">{o.itemCode}</bdi> <bdi>{invName({ nameAr: o.itemNameAr, nameEn: o.itemNameEn, code: o.itemCode }, locale)}</bdi></td>
               <td><bdi dir="ltr">{o.effectiveDate}</bdi></td>
-              <td><bdi dir="ltr">{stockQty(o.originalQuantity, format)}</bdi></td><td><bdi dir="ltr">{stockCost(o.provisionalTotal, format)}</bdi></td>
-              <td><bdi dir="ltr" data-testid="neg-open-qty">{stockQty(o.openQuantity, format)}</bdi></td><td><bdi dir="ltr">{stockCost(o.openProvisional, format)}</bdi></td>
+              <td><bdi dir="ltr">{stockQty(o.originalQuantity, format)}</bdi></td><td><bdi dir="ltr" className="money">{stockCost(o.provisionalTotal, format)}</bdi></td>
+              <td><bdi dir="ltr" data-testid="neg-open-qty">{stockQty(o.openQuantity, format)}</bdi></td><td><bdi dir="ltr" className="money">{stockCost(o.openProvisional, format)}</bdi></td>
               <td title={o.justification ?? undefined}>{t(`neg.source.${o.source}`)}</td><td>{o.ageDays}</td>
               <td><span className={`chip ${o.status === 2 ? "chip-ok" : o.status === 1 ? "chip-off" : ""}`}>{t(`neg.status.${o.status}`)}</span></td>
               <td>
                 {o.settlements.length === 0 ? (o.status === 1 ? <span className="hint">{t("neg.resolve")}</span> : "—") : (
                   <ul className="plain">
                     {o.settlements.map((s) => (
-                      <li key={s.id}><bdi dir="ltr">{s.receiptNumber ?? "—"} {s.effectiveDate}: {stockQty(s.matchedQuantity, format)} × {stockCost(s.provisionalAmount, format)} → {stockCost(s.actualAmount, format)} ({t("neg.difference")} {stockCost(s.difference, format)})</bdi>{s.reversed ? ` — ${t("neg.reversed")}` : ""}</li>
+                      <li key={s.id}><bdi dir="ltr">{s.receiptNumber ?? "—"} {s.effectiveDate}: {stockQty(s.matchedQuantity, format)} × <bdi dir="ltr" className="money">{stockCost(s.provisionalAmount, format)}</bdi> → <bdi dir="ltr" className="money">{stockCost(s.actualAmount, format)}</bdi> ({t("neg.difference")} <bdi dir="ltr" className="money">{stockCost(s.difference, format)}</bdi>)</bdi>{s.reversed ? ` — ${t("neg.reversed")}` : ""}</li>
                     ))}
                   </ul>
                 )}
@@ -241,10 +241,10 @@ function CloseTab() {
           <p><span className={`chip ${report.blocksFinalClose ? "chip-off" : "chip-ok"}`} data-testid="neg-blocks">{report.blocksFinalClose ? t("neg.blocks_final") : t("neg.final_ok")}</span>{" "}
             <span className={`chip ${report.reconciled ? "chip-ok" : "chip-off"}`} data-testid="neg-reconciled">{report.reconciled ? t("neg.reconciled") : t("neg.not_reconciled")}</span></p>
           <dl className="summary">
-            <dt>{t("neg.expected_o")}</dt><dd><bdi dir="ltr" data-testid="neg-expected">{stockCost(report.expectedObligationBalance, format)}</bdi></dd>
-            <dt>{t("neg.ledger_o")}</dt><dd><bdi dir="ltr" data-testid="neg-ledger">{stockCost(report.ledgerObligationBalance, format)}</bdi></dd>
-            <dt>{t("neg.differences")}</dt><dd><bdi dir="ltr">{stockCost(report.settlementDifferences, format)}</bdi></dd>
-            <dt>{t("neg.ledger_v")}</dt><dd><bdi dir="ltr">{stockCost(report.ledgerVariance, format)}</bdi></dd>
+            <dt>{t("neg.expected_o")}</dt><dd><bdi dir="ltr" className="money" data-testid="neg-expected">{stockCost(report.expectedObligationBalance, format)}</bdi></dd>
+            <dt>{t("neg.ledger_o")}</dt><dd><bdi dir="ltr" className="money" data-testid="neg-ledger">{stockCost(report.ledgerObligationBalance, format)}</bdi></dd>
+            <dt>{t("neg.differences")}</dt><dd><bdi dir="ltr" className="money">{stockCost(report.settlementDifferences, format)}</bdi></dd>
+            <dt>{t("neg.ledger_v")}</dt><dd><bdi dir="ltr" className="money">{stockCost(report.ledgerVariance, format)}</bdi></dd>
             <dt>{t("neg.failed_journals")}</dt><dd>{report.failedSettlementJournals}</dd>
           </dl>
           <ObligationRows obligations={report.open} />

@@ -413,6 +413,7 @@ describe("sealed summary visible from Lines (R4-2)", () => {
       expect(grab()).toEqual(before);
       expect(text("line-net-0")).toBe("−1,234,567.123456");                         // all server digits kept
       for (const id of ["total-net", "total-tax", "total-gross", "line-net-0"]) expect(screen.getByTestId(id).closest("bdi")).toHaveAttribute("dir", "ltr");
+      for (const id of ["total-net", "total-tax", "total-gross", "line-net-0"]) expect(screen.getByTestId(id)).toHaveClass("money");   // F3b: the shared no-wrap rule applies (showAmount)
       await userEvent.click(tab(histTab)); await userEvent.click(tab(linesTab)); await userEvent.click(tab(histTab));
       expect(grab()).toEqual(before);
       expect(screen.getByTestId("seal-meta")).toBeVisible();                       // the header (identity and seal metadata) stays on every tab
