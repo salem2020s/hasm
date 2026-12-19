@@ -12,6 +12,8 @@ Prepared by Claude Local (Agent 1) under the owner directive of 2026-12-18 ("Com
 | D | D-214 activation gates (sales role-0 registration, purchase documents with effects, cash voucher/transfer posting, cheque writes) | NO DECISION REQUESTED: state information only; D-214 already governs, each gate opens only with its own independent accounting and security review record | Posting from commercial and cash documents |
 | E | PG-PARSE-CHECK (review P18-T1 L2): the owner runs `docs/evidence/migguard-harden/PG-PARSE-CHECK.md` once on a disposable cluster on the owner machine | RUN it and record the result; not a blocker for A (the new migrations use no escaped literals) | Closing the last NOT VERIFIED item of the guard hardening |
 | F | Q-C13 vite lockfile bump (GHSA-p4f5-76q4-ffq7; only `src/frontend/package-lock.json`, branch `claude/vite-lockfile-bump`) | AUTHORIZE the Cloud PR when its validation is recorded | Every PR to `main` (not Preview 18) |
+| G | Main consolidation M1 (PR 827, `feature/batch-1-2-cloud` -> `main`) carries the two owner-approved startup patches to `CLAUDE.md` and `docs/SESSION-ROTATION.md` (register `OWNER-2026-12-15-STARTUP-PATCHES-APPLIED`; patch hashes `0583818345620e723e38e32e99c86be89503eb44aecadcf4881c93e057e39130` and `2270c325393402f1679134069102ddba0f18173cb147b97b6b545b04dfc80f15`). CLAUDE.md forbids self-merging a PR that changes these files without an explicit owner instruction | INSTRUCT: "merge PR 827 including the startup patches to CLAUDE.md and docs/SESSION-ROTATION.md" (after its independent full-diff review and green exact-head checks) | PR 827 |
+| H | PR 827 `ci-guard`: the Windows installer tests (Q-L20/22/30) use `WindowsOnlyFactAttribute` (`tests/unit/Hasm.Infrastructure.Tests/Installer/Windows/FakeWinFs.cs`), which sets `Skip` on non-Windows hosts; 9 tests carry it. The guard refuses any newly added skip without the owner's `ci-change-approved` flag. Options: (1) RECOMMENDED: the owner applies the `ci-change-approved` label to PR 827 for exactly this conditional skip (the tests need real Windows handle, junction and service semantics and are run in the Windows target validation, `docs/PRE-MERGE-TARGET-VALIDATION.md`); (2) move the 9 tests to a Windows-only test project that Linux CI does not build (no skip marker, but also no Linux report that they exist) | DECIDE (1) or (2) | PR 827 |
 
 ## A. TAIL-1 (exact artifact authorization)
 
@@ -64,6 +66,22 @@ The matrix keeps one scope kind per preset, separates every preparer from its ap
 | Recurring scheduler | configuration switch `Recurring:Scheduler:Enabled` OFF | administrator configuration after review |
 | Reconciliation reopen | `ReconciliationReopenWorkflow` not wired into the API (its flag is a constructor default of false) | an implementation and wiring slice with review |
 
+## B (update 2026-12-19). Final system 0050 artifacts (Cloud handover `claude/preview18-operational-presets` @ `12d2ce2feb09b59f6a817cbf5237065f33013623`, merged into `local/preview18-candidate`, verified at `28a6ff307be33e08e675a59fa834d0f455f6ef3a`)
+
+| sha256 | file |
+|---|---|
+| `4628eaa84ad0528aa021ff2c5bd14e837376afc5a9025d0b8fc6098cd74b154d` | `src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/0050_operational_presets.sql` |
+| `499dcca28c0d2ae6d430b175dddab50bbc1726e261c38d79e7e9b2a213de3bb2` | `tools/schema/system-0050-operational-presets.cjs` (`--check` matches) |
+| `669c449f5c6622a3d00557b084c9dbd7349af5d81c76821d61b74104beae22cb` | `src/backend/Hasm.Infrastructure/MigrationSafety/ApprovedTriggerSwitches.cs` (0050 entry: same SQL hash, the two triggers of 0046/0049) |
+| `eb8c0a8f36980924f678d8ed341e4feea7e97c4a2ce3a220e630556c4abf96fe` | `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs` (review P18-T4 L1: a comment still says "31 ... 0f..2d"; accepted as Low, corrected only together with the next authorized change to this file) |
+| `76b057314a6c9fd6700371e86054379786312684d817c351d6f2e18fefbb9a5f` | `.github/workflows/backend.yml` (adds only the 0050 generator check step plus raise-only DP-02 registry lines) |
+
+Reviews: P18-T2 (matrix, delta approve `0ce91771`), P18-T3 (0050 package: request changes, all test-side, fixed), P18-T4 (scoped grant path and fixes: one open Medium, the PG facts for the REAL two-administrator approval path, assigned and in progress). The scoped grant path (`AccessService`, `OfflinePresetGrants`, `ApprovalRouting`, `UpdateOpenMarkerGuard`, `Hasm.Admin`) is not protected and needs no authorization. Preview 18 is NOT built (owner 2026-12-19, D-682); this authorization, when given, applies the artifacts in the consolidation path only, and activates nothing (D-214, D-569 unchanged).
+
+## F (update 2026-12-19)
+
+The vite 8.3.6 -> 8.3.8 lockfile bump (`claude/vite-lockfile-bump` @ `e29242ca`, `package-lock.json` only) is merged into PR 827 to clear the `dependency-scan` blocker, per the owner's 2026-12-18 instruction to prioritize it; `npm ci`, `npm audit --audit-level=high` (0 vulnerabilities), typecheck and the production build pass; it is covered by the PR 827 independent review. No further owner action is needed unless the owner disagrees.
+
 ## Not part of this package
 
-Branch retirement (Package 3b is authorized and running; seven rows are retained because open register items still name them), Preview 18 build steps, and routine wiring decisions (D-048).
+Branch retirement (Package 3b is authorized and continues as quiet periods expire; seven rows are retained because open register items still name them), Preview 18 (not built, D-682), and routine wiring decisions (D-048).
