@@ -39,3 +39,21 @@ Items with no backend dependency and fully closed in source (still subject to th
 | H-19 | QA-S04 | D/E | Not a frontend defect. Verify the control-account policy for manual entries to 2101 against a purchase/payment fixture (GL vs AP sub-ledger). Record the existing decision; do not block current manual entries. | Local/owner verification only. |
 | H-20 | QA-021 | B | Pricing, Taxes, stock-document receipts and stock-adjustment surplus convert text to JS numbers before sending. Exact decimal strings in these request types are needed before the shared `AmountInput` can be adopted there. | API-client/wire contract. |
 | H-21 | QA-018 | C | None for Local. Native date inputs remain in Journal, CashVouchers, CashTransfers (frontend task, queued). | |
+
+## Rows from the 45-observation reconciliation (BD-1..BD-11; details in `UI19-QA45-RECONCILIATION-2026-12-19.md` section 5)
+
+Categories as above (A missing backend functionality, B missing API contract, D owner/Windows verification, E product decision). Not every row is a new backend task: BD-2, BD-3 and BD-8 are verification only.
+
+| ID | QA | Cat | Need |
+|---|---|---|---|
+| BD-1 | 004, 028 | A (+E for hard delete) | Company lifecycle API: create (Trial limit 1, entitlement message code), update, disable/reactivate; no hard delete until the owner's retention/backup policy. Company list with state for authorised members. Today only `GET /api/v1/companies` exists. A fresh install seeded with no company is also a Local/installer item |
+| BD-2 | 015 | D | Verify MFA-required semantics with an unenrolled user and a direct protected endpoint. The UI only displays what the server says |
+| BD-3 | 017 | D/B | Verify the Trial/licence `multi_currency` restriction on `enable currency` by API, and that the base-currency lock runs on posted/reversed entries. Expose a per-currency `canEnable` reason if enforcement exists, so the UI does not guess |
+| BD-4 | 022 | B + E | `listJournal` filter: `excludeCancelled` (default hide) or `status=active` with correct paging/totals; the owner decision on retention/purge (E) |
+| BD-5 | 029 | A | Per-adapter blank XLSX template endpoint plus a column contract (name, required, type, example) derived from the real parser, usable before a batch exists |
+| BD-6 | 030 | A (desktop shell) | Tauri save-file command (native save dialog, writes bytes, returns the actual path, signals cancel/failure) and an optional open-folder action. Today no dialog/fs commands exist in `lib.rs:63-71` |
+| BD-7 | 032, 040 | A | Account statement PDF/XLSX/CSV header must carry the account code + name (`LedgerReportDocuments.cs:106,108,121` write the GUID in the header and in the filter summary), and the title/subtitle should name the account. Same for any export that prints a company id |
+| BD-8 | S03 | D | Server negative test that Submit/Post of an unbalanced entry is rejected via API |
+| BD-9 | 020 | B | Safe actor name for the commercial/stock/attachment-retention histories, plus a user lookup for `PartyRoles` (replaces the free-text user id) |
+| BD-10 | 031 | A | PDF generator layout (column widths, RTL, no wrapping of numbers/dates/JV ids, repeated headers). Missing from the handoff (only the QA-031 line in the UI prompt) |
+| BD-11 | 021 | B | Per-currency `minorUnits` plus the maximum accepted fraction digits per field type (price/FX/quantity) in the lookup contracts, so `AmountInput` stops guessing. Companion to H-20 |
