@@ -177,7 +177,7 @@ describe("ReportTable rows and hide-empty (QA-19)", () => {
       L("total", "net_result", "0.0000"),
     ];
     const { lines: v } = visibleStatementLines(l, true);
-    expect(v.map((x) => x.key)).toEqual(["cmp", "cmp", "total_cmp", "noted", "noted_note", "total_noted", "tiny", "tiny", "total_tiny", "dangling", "net_result"]); // a bare heading directly above a total is kept (ambiguous, conservative)
+    expect(v.map((x) => x.key)).toEqual(["cmp", "cmp", "total_cmp", "noted", "noted_note", "total_noted", "tiny", "tiny", "total_tiny", "net_result"]); // H-4: a bare heading directly above a total is hidden
   });
   it("M1: a header without subtotal stays while any nested descendant is visible (exact strings, nothing recomputed)", () => {
     const keys = (l: ReturnType<typeof L>[]) => visibleStatementLines(l, true).lines.map((x) => `${x.key}:${x.current}`);
@@ -190,6 +190,21 @@ describe("ReportTable rows and hide-empty (QA-19)", () => {
     expect(keys([L("header", "p"), L("header", "c"), L("account", "a1", "0.00")])).toEqual([]);
     // with-subtotal branch unchanged
     expect(keys([L("header", "p"), L("account", "p", "0.00"), L("subtotal", "total_p", "0.00")])).toEqual([]);
+  });
+  it("H-4: bare headers above a total or above only hidden rows go; levels bound a header's scope; nested content keeps parents; offsetting rows and grand totals stay; off restores all", () => {
+    const LV = (kind: string, key: string, level: number, current = "0.0000", comparative: string | null = null) => ({ ...L(kind, key, current, comparative), level });
+    const keys = (l: ReturnType<typeof LV>[]) => visibleStatementLines(l, true).lines.map((x) => x.key);
+    // bare section header directly above a zero group total / the grand total
+    expect(keys([LV("header", "sec", 0), LV("total", "grand", 0, "7.00")])).toEqual(["grand"]);
+    // sibling bare header followed by a sibling with content: levels end the first header's scope
+    expect(keys([LV("header", "a", 1), LV("account", "a1", 2, "0.00"), LV("header", "b", 1), LV("account", "b1", 2, "3.00"), LV("total", "grand", 0, "3.00")])).toEqual(["b", "b1", "grand"]);
+    // parent kept while a nested nonzero row survives
+    expect(keys([LV("header", "p", 0), LV("header", "c", 1), LV("account", "z", 2, "0.00"), LV("header", "d", 1), LV("account", "y", 2, "0.01"), LV("total", "grand", 0)])).toEqual(["p", "d", "y", "grand"]);
+    // offsetting nonzero values: a row with a nonzero comparative or change is NOT hidden although its current is zero; a grand total of zero is kept
+    expect(keys([LV("header", "h", 0), LV("account", "off", 1, "0.00", "5.00"), LV("account", "off2", 1, "0.00", "-5.00"), LV("total", "grand", 0, "0.00", "0.00")])).toEqual(["h", "off", "off2", "grand"]);
+    // option off restores every line, nothing recomputed
+    const all = [LV("header", "sec", 0), LV("total", "grand", 0, "7.00")];
+    expect(visibleStatementLines(all, false).lines).toEqual(all);
   });
   it("states how many rows are hidden", async () => {
     function H() { const [on, setOn] = useState(false); return <HideEmptyToggle checked={on} onChange={setOn} hiddenCount={3} />; }
