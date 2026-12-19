@@ -1,5 +1,9 @@
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Approvals;
+using Hasm.Infrastructure.Identity;
+using Hasm.Infrastructure.Security;
 using Npgsql;
+using Ap = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval;
 using Ra = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment;
 using Ro = Hasm.Infrastructure.SystemDatabase.SystemSchema.Role;
 using Rp = Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission;
@@ -154,5 +158,136 @@ public class OperationalPresetAssignmentPgTests : WarehouseTestBase
         Assert.False(eff.Has("company.cashvouchers.approve", new ScopeTarget(ScopeKind.Branch, b1.Id)));
         Assert.True(eff.Has("company.cashvouchers.approve", new ScopeTarget(ScopeKind.Branch, b2.Id)));                  // the other branch keeps its assignment
         Assert.True(eff.Has("company.migration.analyze", new ScopeTarget(ScopeKind.Company, null)));
+    }
+
+    // ===================================================================== P18-T4 review M1: REAL two-administrator approvals through GrantPresetScopedOfflineAsync (no *Unapproved shortcut)
+
+    private readonly InMemoryKekRing ring = new("k1", TestIdentityKeys.Master);
+
+    private async Task<(ApprovalService Approvals, MfaStore Mfa)> ApprovalGate()
+    {
+        var conn = Options.BuildSystemConnectionString(admin: true);
+        return (new ApprovalService(conn, Clock, Audit, AuditKeys, SessionKeys), new MfaStore(conn, Clock, Audit, new TotpSecretProtector(ring), keys: TestIdentityKeys.Instance));
+    }
+
+    private AccessService GatedOffline(ApprovalService approvals) =>
+        new(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, new AdminCompanyScopeValidator(Options), keys: SessionKeys) { Approvals = approvals };
+
+    private async Task<ApprovalActor> EligibleAdministrator(MfaStore mfa, string prefix)
+    {
+        var user = await NewUser(prefix + Interlocked.Increment(ref people), admin: true);
+        var id = await mfa.CreatePendingAsync(user.Id, Totp.GenerateSecret(), null);
+        Assert.True(await mfa.ActivatePendingAsync(user.Id, id, Totp.StepFor(Clock.GetUtcNow()) - 10, null));
+        return new ApprovalActor(user.Id, Clock.GetUtcNow());
+    }
+
+    /// <summary>Files <paramref name="payload"/> as one MFA-enrolled identity administrator and approves it as a DIFFERENT one: a real, Approved, unconsumed request.</summary>
+    private async Task<Guid> ApprovedByTwoAdministrators(ApprovalService approvals, MfaStore mfa, ApprovalPayload payload)
+    {
+        var requester = await EligibleAdministrator(mfa, "p18req");
+        var approver = await EligibleAdministrator(mfa, "p18app");
+        var filed = await approvals.RequestAsync(requester, ApprovalOperation.RoleGrantSensitive, payload);
+        Assert.True(filed.IsOk, filed.Code);
+        var approved = await approvals.ApproveAsync(approver, filed.Value!.Id, null);
+        Assert.True(approved.IsOk, approved.Code);
+        return filed.Value.Id;
+    }
+
+    private Task<short> StatusOfRequest(Guid id) => SystemScalar<short>($"SELECT {Ap.Status} FROM {Ap.Table} WHERE {Ap.Id} = @i", ("i", id));
+    private Task<long> ActiveAssignments(Guid user) => SystemScalar<long>($"SELECT count(*) FROM {Ra.Table} WHERE {Ra.UserId} = @u AND {Ra.RevokedAtUtc} IS NULL", ("u", user));
+
+    [PostgresFact]
+    public async Task An_approval_for_branch_B1_used_at_branch_B2_is_refused_nothing_is_written_and_the_approval_stays_usable_at_B1()
+    {
+        await Prepare();
+        var b1 = await Make("B1"); var b2 = await Make("B2");
+        var cashier = Preset("cashier"); var user = await Member();
+        var (approvals, mfa) = await ApprovalGate();
+        await using var _a = approvals; await using var _m = mfa;
+        await using var tool = GatedOffline(approvals);
+        var id = await ApprovedByTwoAdministrators(approvals, mfa, ApprovalPayload.ScopedRoleGrant(Company.Id, cashier, user.Id, ScopeKind.Branch, b1.Id));
+
+        var wrongBranch = new ApprovalClaim(approvals, id, "admin-tool:test");
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, cashier, ScopeKind.Branch, b2.Id, default, wrongBranch));
+        Assert.Equal("payload_mismatch", wrongBranch.RefusalCode);
+        Assert.Equal(0L, await ActiveAssignments(user.Id));                                                           // nothing written: the grant rolled back with the refused claim
+        Assert.Equal((short)ApprovalStatus.Approved, await StatusOfRequest(id));                                      // and nothing consumed
+
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, cashier, ScopeKind.Branch, b1.Id, default, new ApprovalClaim(approvals, id, "admin-tool:test")));
+        Assert.Equal((short)ApprovalStatus.Executed, await StatusOfRequest(id));
+        var eff = await tool.GetEffectivePermissionsAsync(user.Id, Company.Id);
+        Assert.True(eff.Has("company.cashvouchers.create", new ScopeTarget(ScopeKind.Branch, b1.Id)));
+        Assert.False(eff.Has("company.cashvouchers.create", new ScopeTarget(ScopeKind.Branch, b2.Id)));
+    }
+
+    [PostgresFact]
+    public async Task An_approval_for_a_different_user_or_a_different_role_is_refused_and_nothing_is_written()
+    {
+        await Prepare();
+        var b1 = await Make("B1");
+        var cashier = Preset("cashier"); var user = await Member(); var other = await Member();
+        var (approvals, mfa) = await ApprovalGate();
+        await using var _a = approvals; await using var _m = mfa;
+        await using var tool = GatedOffline(approvals);
+
+        var forOther = await ApprovedByTwoAdministrators(approvals, mfa, ApprovalPayload.ScopedRoleGrant(Company.Id, cashier, other.Id, ScopeKind.Branch, b1.Id));
+        var wrongUser = new ApprovalClaim(approvals, forOther, "admin-tool:test");
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, cashier, ScopeKind.Branch, b1.Id, default, wrongUser));
+        Assert.Equal("payload_mismatch", wrongUser.RefusalCode);
+
+        var forCashApprover = await ApprovedByTwoAdministrators(approvals, mfa, ApprovalPayload.ScopedRoleGrant(Company.Id, PresetRoles.CashApproverId, user.Id, ScopeKind.Branch, b1.Id));
+        var wrongRole = new ApprovalClaim(approvals, forCashApprover, "admin-tool:test");
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, cashier, ScopeKind.Branch, b1.Id, default, wrongRole));
+        Assert.Equal("payload_mismatch", wrongRole.RefusalCode);
+
+        Assert.Equal(0L, await ActiveAssignments(user.Id));
+        Assert.Equal(0L, await ActiveAssignments(other.Id));                                                           // the approval's own user was not granted by the misuse either
+        foreach (var id in new[] { forOther, forCashApprover }) Assert.Equal((short)ApprovalStatus.Approved, await StatusOfRequest(id));
+    }
+
+    [PostgresFact]
+    public async Task An_approval_is_single_use_a_second_grant_with_the_same_approval_is_refused_even_after_the_first_was_revoked()
+    {
+        await Prepare();
+        var b1 = await Make("B1");
+        var cashier = Preset("cashier"); var user = await Member();
+        var (approvals, mfa) = await ApprovalGate();
+        await using var _a = approvals; await using var _m = mfa;
+        await using var tool = GatedOffline(approvals);
+        var id = await ApprovedByTwoAdministrators(approvals, mfa, ApprovalPayload.ScopedRoleGrant(Company.Id, cashier, user.Id, ScopeKind.Branch, b1.Id));
+
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, cashier, ScopeKind.Branch, b1.Id, default, new ApprovalClaim(approvals, id, "admin-tool:test")));
+        Assert.Equal((short)ApprovalStatus.Executed, await StatusOfRequest(id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await tool.RevokePresetScopedOfflineAsync(user.Login, Company.Id, cashier, ScopeKind.Branch, b1.Id));
+        Assert.Equal(0L, await ActiveAssignments(user.Id));
+
+        var again = new ApprovalClaim(approvals, id, "admin-tool:test");
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, cashier, ScopeKind.Branch, b1.Id, default, again));
+        Assert.NotNull(again.RefusalCode);                                                                             // the request is already Executed
+        Assert.Equal(0L, await ActiveAssignments(user.Id));                                                            // nothing was granted the second time
+        Assert.Equal((short)ApprovalStatus.Executed, await StatusOfRequest(id));
+    }
+
+    [PostgresFact]
+    public async Task A_company_wide_privileged_preset_is_granted_only_with_its_own_approval_which_is_consumed()
+    {
+        await Prepare();
+        var analyst = PresetRoles.MigrationAnalystId; var user = await Member(); var other = await Member();
+        Assert.True(PrivilegedAccess.IsPrivilegedRole(analyst, PresetRoles.Definitions[analyst].Permissions));          // the premise: a company-wide privileged preset
+        var (approvals, mfa) = await ApprovalGate();
+        await using var _a = approvals; await using var _m = mfa;
+        await using var tool = GatedOffline(approvals);
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, analyst, ScopeKind.Company, null));   // no claim: refused
+
+        var forOther = await ApprovedByTwoAdministrators(approvals, mfa, ApprovalPayload.RoleGrant(Company.Id, analyst, other.Id));
+        var misuse = new ApprovalClaim(approvals, forOther, "admin-tool:test");
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, analyst, ScopeKind.Company, null, default, misuse));
+        Assert.Equal("payload_mismatch", misuse.RefusalCode);
+        Assert.Equal(0L, await ActiveAssignments(user.Id));
+
+        var id = await ApprovedByTwoAdministrators(approvals, mfa, ApprovalPayload.RoleGrant(Company.Id, analyst, user.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await tool.GrantPresetScopedOfflineAsync(user.Login, Company.Id, analyst, ScopeKind.Company, null, default, new ApprovalClaim(approvals, id, "admin-tool:test")));
+        Assert.Equal((short)ApprovalStatus.Executed, await StatusOfRequest(id));                                       // consumed
+        Assert.True((await tool.GetEffectivePermissionsAsync(user.Id, Company.Id)).Has("company.migration.analyze", new ScopeTarget(ScopeKind.Company, null)));
     }
 }
