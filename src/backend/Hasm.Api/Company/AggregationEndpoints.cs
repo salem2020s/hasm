@@ -61,13 +61,15 @@ public static class AggregationEndpoints
         var r = await svc.TrialBalanceAsync(session.UserId, ids, from.Value, to.Value, http.RequestAborted);
         if (r.Status == ConfigStatus.Invalid && r.Code == "invalid_selection") return AccessEndpoints.Error(400, "invalid_selection");
         if (r.Status == ConfigStatus.Conflict && r.Code == AggregationReportService.UnavailableCode) return AccessEndpoints.Error(503, AggregationReportService.UnavailableCode);
+        // QA-032: display names (projected, null = not projected yet) ONLY for companies that are in the result, i.e. the caller's own active memberships that passed the per-company report authorization; read from the same membership source, so a name is never disclosed to a non-member
+        var names = r.IsOk ? (await access.ListAccessibleCompanySummariesAsync(session.UserId, http.RequestAborted)).GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First()) : [];
         return CompanyConfigurationEndpoints.Map(r, v => new
         {
             from = D(v.From), to = D(v.To), baseCurrency = v.BaseCurrency, hasPartialScope = v.HasPartialScope,
             totals = new { opening = M(v.TotalOpening), debit = M(v.TotalDebit), credit = M(v.TotalCredit), closing = M(v.TotalClosing) },
             companies = v.Companies.Select(c => new
             {
-                companyId = c.CompanyId, baseCurrency = c.BaseCurrency, isPartialScope = c.IsPartialScope,
+                companyId = c.CompanyId, nameAr = names.TryGetValue(c.CompanyId, out var n) ? n.NameAr : null, nameEn = n?.NameEn, baseCurrency = c.BaseCurrency, isPartialScope = c.IsPartialScope,
                 totals = new { opening = M(c.TotalOpening), debit = M(c.TotalDebit), credit = M(c.TotalCredit), closing = M(c.TotalClosing) },
             }),
         });

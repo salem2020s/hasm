@@ -20,6 +20,9 @@ public class HealthEndpointTests(WebApplicationFactory<Program> factory) : IClas
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("healthy", body.GetProperty("status").GetString());
         Assert.Equal("hasm-api", body.GetProperty("service").GetString());
+        // QA-011: build identity is always present and never empty (real values when stamped, "unknown" otherwise)
+        foreach (var f in new[] { "version", "buildId", "channel" }) Assert.False(string.IsNullOrWhiteSpace(body.GetProperty(f).GetString()), f);
+        Assert.Contains(body.GetProperty("channel").GetString(), new[] { "preview", "release", "unknown" });
     }
 
     [Fact]

@@ -137,11 +137,14 @@ app.UseHasmNulCharacterGuard();
 app.UseAuthentication();
 app.UseAuthorization();
 
+var buildInfo = BuildInfo.Read(app.Configuration, Assembly.GetExecutingAssembly());   // QA-011: stamped by the build / configuration, "unknown" when absent
 app.MapGet("/api/v1/health", () => Results.Ok(new
 {
     status = "healthy",
     service = "hasm-api",
-    version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0",
+    version = buildInfo.Version,
+    buildId = buildInfo.BuildId,
+    channel = buildInfo.Channel,
 }));
 
 // Readiness (QA-05): unlike /health (liveness, unchanged) this says whether the system database can be reached, so a "healthy" process that cannot sign anyone in is visible. Anonymous, coarse, no internals.

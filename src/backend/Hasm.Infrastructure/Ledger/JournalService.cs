@@ -69,12 +69,15 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
     /// (status/date/branch/search AND the branch / cost-center authorization), so entries the caller may not view are never counted. Only an offset beyond the last row has no row to carry the window count;
     /// then the same WHERE (the shared <c>whereSql</c>) is counted once.
     /// </summary>
+    /// <summary>The text stored when a reversal is drafted without a description. Stored posted text is never rewritten; clients compare against this to recognise generated text and localise it (QA-038).</summary>
+    public static string DefaultReversalDescription(string originalNumber) => $"Reversal of {originalNumber}";
+
     public async Task<Paged<JournalEntrySummary>> ListPagedAsync(Guid companyId, JournalFilter filter, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         var whereSql =
             $"WHERE (@st::smallint IS NULL OR e.{JE.Status} = @st) AND (@f::date IS NULL OR e.{JE.Date} >= @f) AND (@t::date IS NULL OR e.{JE.Date} <= @t) " +
-            $"AND (@b::uuid IS NULL OR e.{JE.Branch} = @b) AND (@q::text IS NULL OR e.{JE.Number} ILIKE @q OR e.{JE.Desc} ILIKE @q) " +
+            $"AND (@b::uuid IS NULL OR e.{JE.Branch} = @b) AND (@adj::uuid IS NULL OR e.{JE.Adjusts} = @adj) AND (@rev::uuid IS NULL OR e.{JE.Reverses} = @rev) AND (@q::text IS NULL OR e.{JE.Number} ILIKE @q OR e.{JE.Desc} ILIKE @q) " +
             // Authorization is applied BEFORE ORDER/LIMIT/OFFSET (null @ab = company-wide, no restriction). An entry is visible through EITHER path (the same rule as opening it):
             // the branch path (the entry's branch and every line branch allowed) or the cost-center path (every line has allocations and all of them lie in the allowed cost centers, @ac = closure).
             $"AND (@ab::uuid[] IS NULL OR (e.{JE.Branch} = ANY(@ab) AND NOT EXISTS (SELECT 1 FROM {CompanySchema.JournalLine.Table} jl WHERE jl.{CompanySchema.JournalLine.Entry} = e.{JE.Id} AND jl.{CompanySchema.JournalLine.Branch} IS NOT NULL AND NOT (jl.{CompanySchema.JournalLine.Branch} = ANY(@ab)))) " +
@@ -86,6 +89,8 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         cmd.Parameters.Add(new NpgsqlParameter("f", NpgsqlDbType.Date) { Value = filter.From is null ? DBNull.Value : filter.From.Value.ToDateTime(TimeOnly.MinValue) });
         cmd.Parameters.Add(new NpgsqlParameter("t", NpgsqlDbType.Date) { Value = filter.To is null ? DBNull.Value : filter.To.Value.ToDateTime(TimeOnly.MinValue) });
         cmd.Parameters.Add(new NpgsqlParameter("b", NpgsqlDbType.Uuid) { Value = (object?)filter.BranchId ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("adj", NpgsqlDbType.Uuid) { Value = (object?)filter.AdjustsId ?? DBNull.Value });   // QA-039: the adjustments of one entry; the authorization clauses below still apply
+        cmd.Parameters.Add(new NpgsqlParameter("rev", NpgsqlDbType.Uuid) { Value = (object?)filter.ReversesId ?? DBNull.Value });   // QA-038: the reversal(s) of one entry
         var q = filter.Text?.Trim();
         cmd.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Text) { Value = string.IsNullOrEmpty(q) ? DBNull.Value : "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%" });
         cmd.Parameters.Add(new NpgsqlParameter("ab", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = filter.AllowedBranches is null ? DBNull.Value : filter.AllowedBranches.ToArray() });
@@ -487,7 +492,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         {
             ins.Parameters.AddWithValue("id", rid);
             ins.Parameters.Add(new NpgsqlParameter("date", NpgsqlDbType.Date) { Value = input.EntryDate.Value.ToDateTime(TimeOnly.MinValue) });
-            ins.Parameters.Add(new NpgsqlParameter("desc", NpgsqlDbType.Varchar) { Value = (object?)description ?? $"Reversal of {original.Header.Number}" });
+            ins.Parameters.Add(new NpgsqlParameter("desc", NpgsqlDbType.Varchar) { Value = (object?)description ?? DefaultReversalDescription(original.Header.Number) });
             ins.Parameters.AddWithValue("branch", original.Header.BranchId); ins.Parameters.AddWithValue("cur", original.Header.BaseCurrency);
             ins.Parameters.AddWithValue("total", original.Header.BaseTotal); ins.Parameters.AddWithValue("actor", actor); ins.Parameters.AddWithValue("now", now); ins.Parameters.AddWithValue("orig", id);
             await ins.ExecuteNonQueryAsync(ct);

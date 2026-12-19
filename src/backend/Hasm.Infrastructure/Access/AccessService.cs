@@ -587,6 +587,32 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         return AccessResult<IReadOnlyList<MemberView>>.Ok(list);
     }
 
+    /// <summary>QA-020: a safe actor display name for history and revision screens.</summary>
+    /// <param name="Deleted">true when the user is no longer usable (disabled or locked account) or is not known to this company at all (the two are indistinguishable by design); the name of an unknown user is never returned.</param>
+    public sealed record ActorNameView(Guid UserId, string? DisplayName, bool Deleted);
+
+    public const int MaxActorLookup = 100;
+
+    /// <summary>
+    /// Resolves display names for history screens WITHOUT the members-view permission: the caller must hold an ACTIVE membership of the company, and only users who have (or had, revoked) a membership of THAT company are named,
+    /// so nothing leaks across companies. No login, state detail or other attribute is returned. Unknown, foreign and non-member ids yield (null, true) exactly like a removed user.
+    /// </summary>
+    public async Task<AccessResult<IReadOnlyList<ActorNameView>>> ResolveActorNamesAsync(Guid callerUserId, Guid companyId, IReadOnlyCollection<Guid>? userIds, CancellationToken ct = default)
+    {
+        var ids = userIds?.Distinct().ToList() ?? [];
+        if (ids.Count == 0 || ids.Count > MaxActorLookup) return AccessResult<IReadOnlyList<ActorNameView>>.Fail(AccessStatus.Invalid, "invalid_request");
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        if (!await IsActiveMemberAsync(conn, null, callerUserId, companyId, ct)) return Denied<IReadOnlyList<ActorNameView>>();
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT u.{U.Id}, u.{U.DisplayName}, u.{U.State} FROM {U.Table} u WHERE u.{U.Id} = ANY(@ids) AND EXISTS (SELECT 1 FROM {M.Table} m WHERE m.{M.UserId} = u.{U.Id} AND m.{M.CompanyId} = @c)", conn);
+        cmd.Parameters.AddWithValue("ids", ids.ToArray());
+        cmd.Parameters.AddWithValue("c", companyId);
+        var found = new Dictionary<Guid, ActorNameView>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) found[r.GetGuid(0)] = new ActorNameView(r.GetGuid(0), r.GetString(1), (UserState)r.GetInt16(2) != UserState.Active);
+        return AccessResult<IReadOnlyList<ActorNameView>>.Ok(ids.Select(id => found.TryGetValue(id, out var v) ? v : new ActorNameView(id, null, true)).ToList());
+    }
+
     /// <summary>Grants (or re-grants after revocation) membership of this company to the user with the given login. Grants no roles.</summary>
     public async Task<AccessResult<MemberView>> GrantMembershipAsync(Guid actorUserId, Guid companyId, string? login, CancellationToken ct = default, Guid? approvalRequestId = null)
     {

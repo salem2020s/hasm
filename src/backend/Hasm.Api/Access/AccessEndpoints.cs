@@ -88,6 +88,8 @@ public static class AccessEndpoints
         access.MapPut("/roles/{id:guid}/permissions", SetRolePermissions).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
         access.MapPost("/roles/{id:guid}/deactivate", DeactivateRole).WithMetadata(new BodyLimit());
         access.MapGet("/members", ListMembers);
+        // QA-020: names for history screens for ANY active member of the selected company, no members.view needed; only users of THIS company are named. A read-only GET (ids=<guid>,<guid>, at most 100), so it is not a mutating route
+        access.MapGet("/actors", ResolveActors);
         access.MapPost("/members", GrantMembership).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
         access.MapDelete("/members/{userId:guid}", RevokeMembership);
         access.MapGet("/assignments", ListAssignments);
@@ -266,6 +268,21 @@ public static class AccessEndpoints
         if (failure is not null) return failure;
         return Map(await access.ListMembersAsync(actor!.UserId, actor.CompanyId, http.RequestAborted),
             list => Results.Json(new { members = list.Select(m => new { userId = m.UserId, login = m.Login, displayName = m.DisplayName, state = m.State.ToString(), grantedAtUtc = m.GrantedAtUtc }) }));
+    }
+
+    private static async Task<IResult> ResolveActors(string? ids, HttpContext http, AccessService access)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (actor, failure) = await ResolveActor(http, access);
+        if (failure is not null) return failure;
+        var list = new List<Guid>();
+        foreach (var part in (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(part, out var g) || list.Count >= AccessService.MaxActorLookup) return Error(400, "invalid_request");
+            list.Add(g);
+        }
+        return Map(await access.ResolveActorNamesAsync(actor!.UserId, actor.CompanyId, list, http.RequestAborted),
+            result => Results.Json(new { actors = result.Select(a => new { userId = a.UserId, displayName = a.DisplayName, deleted = a.Deleted }) }));
     }
 
     private static async Task<IResult> GrantMembership(GrantMembershipRequest? body, HttpContext http, AccessService access)

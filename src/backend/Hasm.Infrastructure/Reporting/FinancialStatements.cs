@@ -10,7 +10,8 @@ namespace Hasm.Infrastructure.Reporting;
 
 /// <summary>Everything one statement needs, read from ONE consistent snapshot: the chart, the mapping version, and the signed posted balances per account for each requested range.</summary>
 public sealed record StatementData(
-    string BaseCurrency, IReadOnlyList<StatementAccount> Accounts, StatementMappingVersionView? Version, IReadOnlyDictionary<Guid, StatementSection> Mapping, IReadOnlyList<IReadOnlyDictionary<Guid, decimal>> Figures);
+    string BaseCurrency, IReadOnlyList<StatementAccount> Accounts, StatementMappingVersionView? Version, IReadOnlyDictionary<Guid, StatementSection> Mapping, IReadOnlyList<IReadOnlyDictionary<Guid, decimal>> Figures,
+    IReadOnlyList<IReadOnlySet<Guid>>? Activity = null);
 
 /// <summary>Reads the statement data. Balances come from the SAME ledger line selection as the trial balance (posted and reversed entries, authorization and cost-center shares applied inside the query).</summary>
 public sealed class StatementDataReader(CompanyDatabaseResolver resolver)
@@ -27,18 +28,20 @@ public sealed class StatementDataReader(CompanyDatabaseResolver resolver)
         if (mapping is null) { await tx.CommitAsync(ct); return null; }
         var accounts = await StatementMappingService.ReadAccountsAsync(conn, tx, ct);
         var figures = new List<IReadOnlyDictionary<Guid, decimal>>();
+        var activity = new List<IReadOnlySet<Guid>>();   // QA-033: accounts with posted movements in the range (a net zero with movements is not an empty row)
         foreach (var (scope, cumulative) in requests)
         {
             var d = new Dictionary<Guid, decimal>();
-            await using var cmd = new NpgsqlCommand(LedgerReportService.LinesSql + "\nSELECT account, COALESCE(SUM(bd - bc) FILTER (WHERE @cum OR d >= @from), 0) FROM scoped GROUP BY account", conn, tx);
+            await using var cmd = new NpgsqlCommand(LedgerReportService.LinesSql + "\nSELECT account, COALESCE(SUM(bd - bc) FILTER (WHERE @cum OR d >= @from), 0), COALESCE(bool_or(bd <> 0 OR bc <> 0) FILTER (WHERE @cum OR d >= @from), false) FROM scoped GROUP BY account", conn, tx);
             LedgerReportService.Bind(cmd.Parameters, scope);
             cmd.Parameters.Add(new NpgsqlParameter("cum", NpgsqlDbType.Boolean) { Value = cumulative });
+            var act = new HashSet<Guid>();
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) d[r.GetGuid(0)] = r.GetDecimal(1);
-            figures.Add(d);
+            while (await r.ReadAsync(ct)) { d[r.GetGuid(0)] = r.GetDecimal(1); if (r.GetBoolean(2)) act.Add(r.GetGuid(0)); }
+            figures.Add(d); activity.Add(act);
         }
         await tx.CommitAsync(ct);
-        return new StatementData(baseCurrency, accounts, mapping.Version, mapping.Entries, figures);
+        return new StatementData(baseCurrency, accounts, mapping.Version, mapping.Entries, figures, activity);
     }
 }
 
@@ -81,7 +84,7 @@ public sealed class FinancialStatementManagementService(AccessService access, Le
 
     // ------------------------------------------------------------------------------------------------------------- statements
 
-    public async Task<ConfigResult<StatementResult>> StatementAsync(Guid userId, Guid companyId, StatementKind kind, ReportPeriodRequest period, Guid? branchId, Guid? costCenterId, int? mappingVersion, bool export, CancellationToken ct = default)
+    public async Task<ConfigResult<StatementResult>> StatementAsync(Guid userId, Guid companyId, StatementKind kind, ReportPeriodRequest period, Guid? branchId, Guid? costCenterId, int? mappingVersion, bool export, CancellationToken ct = default, bool? hideZero = null)
     {
         var (ok, allowed, ccs) = await ledger.ScopeAsync(userId, companyId, export ? PermissionCatalog.Codes.FinancialStatementsExport : PermissionCatalog.Codes.FinancialStatementsView, ct);
         if (!ok) return Denied<StatementResult>();
@@ -100,23 +103,30 @@ public sealed class FinancialStatementManagementService(AccessService access, Le
         var noMapping = data.Version is null;
         var cmp = data.Figures.Count > 1 ? data.Figures[1] : null;
         var restricted = allowed is not null || ccs is not null || branchId is not null || costCenterId is not null;
+        // QA-033: hideZero null = the behaviour before the option existed; false = list every classified account (zeros included); true = hide zero rows/groups. Movements that net to zero keep their row. Presentation only: no balance or total changes.
+        var zero = hideZero is null ? null : new StatementZeroOptions(hideZero == false, hideZero == true ? CombineActivity(data.Activity) : null);
         var statement = kind switch
         {
-            StatementKind.ProfitAndLoss => StatementBuilder.ProfitAndLoss(data.Accounts, sections, data.Figures[0], cmp, noMapping),
-            StatementKind.TradingAccount => StatementBuilder.TradingAccount(data.Accounts, sections, data.Figures[0], cmp, noMapping),
-            _ => StatementBuilder.BalanceSheet(data.Accounts, sections, data.Figures[0], cmp, noMapping, restricted),
+            StatementKind.ProfitAndLoss => StatementBuilder.ProfitAndLoss(data.Accounts, sections, data.Figures[0], cmp, noMapping, zero),
+            StatementKind.TradingAccount => StatementBuilder.TradingAccount(data.Accounts, sections, data.Figures[0], cmp, noMapping, zero),
+            _ => StatementBuilder.BalanceSheet(data.Accounts, sections, data.Figures[0], cmp, noMapping, restricted, zero),
         };
+        if (hideZero == true) statement = StatementZeroFilter.HideZeroRows(statement);
         return ConfigResult<StatementResult>.Ok(new StatementResult(statement, p, data.Version, data.BaseCurrency, cmp is not null, asOf));
     }
 
-    public async Task<ConfigResult<ReportDocument>> StatementDocumentAsync(Guid userId, Guid companyId, StatementKind kind, ReportPeriodRequest period, Guid? branchId, Guid? costCenterId, int? mappingVersion, CancellationToken ct = default)
+    /// <summary>QA-033: <paramref name="hideZero"/> is the same option as on the screen, so an export equals the screen rows for the same selection.</summary>
+    public async Task<ConfigResult<ReportDocument>> StatementDocumentAsync(Guid userId, Guid companyId, StatementKind kind, ReportPeriodRequest period, Guid? branchId, Guid? costCenterId, int? mappingVersion, CancellationToken ct = default, bool? hideZero = null)
     {
-        var r = await StatementAsync(userId, companyId, kind, period, branchId, costCenterId, mappingVersion, true, ct);
+        var r = await StatementAsync(userId, companyId, kind, period, branchId, costCenterId, mappingVersion, true, ct, hideZero);
         if (!r.IsOk) return ConfigResult<ReportDocument>.Fail(r.Status, r.Code!);
         return ConfigResult<ReportDocument>.Ok(StatementDocuments.From(r.Value!, branchId, costCenterId));
     }
 
     // ------------------------------------------------------------------------------------------------------------- classification
+
+    // the accounts with movements in EITHER range (current or comparative): a row is meaningful if any shown column has activity
+    private static IReadOnlySet<Guid> CombineActivity(IReadOnlyList<IReadOnlySet<Guid>>? sets) => sets is null ? new HashSet<Guid>() : [.. sets.SelectMany(x => x)];
 
     private async Task<bool> HoldsAsync(Guid userId, Guid companyId, string code, CancellationToken ct) =>
         (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Has(code, ScopeTarget.Company);

@@ -103,6 +103,8 @@ public class AggregationEndpointTests : JournalTestBase
         Assert.Equal("140.3750", totals.GetProperty("credit").GetString());
         Assert.False(r.Json.GetProperty("hasPartialScope").GetBoolean());
         var perCompany = r.Json.GetProperty("companies").EnumerateArray().ToDictionary(c => c.GetProperty("companyId").GetGuid(), c => c.GetProperty("totals").GetProperty("debit").GetString());
+        // QA-032: every company row carries the projected display names (null when not projected), nothing else about the company
+        foreach (var c in r.Json.GetProperty("companies").EnumerateArray()) { Assert.True(c.TryGetProperty("nameAr", out _)); Assert.True(c.TryGetProperty("nameEn", out _)); }
         Assert.Equal("100.1250", perCompany[Company.Id]);
         Assert.Equal("40.2500", perCompany[b.Id]);
     }

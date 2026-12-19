@@ -52,8 +52,12 @@ public static class JournalEndpoints
         postedBy = h.PostedBy, postedAtUtc = h.PostedAtUtc, periodId = h.PeriodId, postedInSoftClosedPeriod = h.PostedInSoftClosedPeriod, reversesId = h.ReversesId, adjustsId = h.AdjustsId,
     };
 
-    private static object Body(JournalEntryView v) => new
+    private static object Body(JournalEntryView v) => BodyWith(v, null, null);
+
+    // QA-038: reversal relation (marker for generated text, original id/number) and the reversal ids of an original; both null/empty on entries that have none. Additive fields.
+    private static object BodyWith(JournalEntryView v, object? reversal, IReadOnlyList<Guid>? reversedByIds) => new
     {
+        reversal, reversedByIds = reversedByIds ?? [],
         entry = Header(v.Header), balanced = v.Balanced, baseDebitTotal = M(v.BaseDebitTotal), baseCreditTotal = M(v.BaseCreditTotal), requiredApprovals = v.RequiredApprovals,
         lines = v.Lines.Select(l => new
         {
@@ -82,12 +86,12 @@ public static class JournalEndpoints
         return CompanyConfigurationEndpoints.Map(r, v => new { costCenters = v.Select(c => new { id = c.Id, code = c.Code, nameAr = c.NameAr, nameEn = c.NameEn, parentId = c.ParentId, branchId = c.BranchId }) });
     }
 
-    private static async Task<IResult> List(string? status, DateOnly? from, DateOnly? to, Guid? branchId, string? q, int? limit, int? offset, HttpContext http, AccessService access, JournalManagementService svc)
+    private static async Task<IResult> List(string? status, DateOnly? from, DateOnly? to, Guid? branchId, string? q, int? limit, int? offset, Guid? adjustsId, Guid? reversesId, HttpContext http, AccessService access, JournalManagementService svc)
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         if (!string.IsNullOrWhiteSpace(status) && ParseStatus(status) is null) return CompanyConfigurationEndpoints.Error(400, "invalid_status");
-        var r = await svc.ListPagedAsync(actor!.UserId, actor.CompanyId, new JournalFilter(ParseStatus(status), from, to, branchId, q, limit ?? 100, offset ?? 0), http.RequestAborted);
+        var r = await svc.ListPagedAsync(actor!.UserId, actor.CompanyId, new JournalFilter(ParseStatus(status), from, to, branchId, q, limit ?? 100, offset ?? 0, AdjustsId: adjustsId, ReversesId: reversesId), http.RequestAborted);
         if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
         var eff = await access.GetEffectivePermissionsAsync(actor.UserId, actor.CompanyId, http.RequestAborted);
         return Results.Json(new
@@ -110,7 +114,23 @@ public static class JournalEndpoints
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
-        return CompanyConfigurationEndpoints.Map(await svc.GetAsync(actor!.UserId, actor.CompanyId, id, http.RequestAborted), Body, v => v.Header.Revision);
+        var r = await svc.GetAsync(actor!.UserId, actor.CompanyId, id, http.RequestAborted);
+        if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, Body, v => v.Header.Revision);
+        // QA-038: read through the same per-entry authorization (an original the caller may not open is simply not described); stored text is never rewritten
+        var h = r.Value!.Header;
+        object? reversal = null;
+        if (h.Type == JournalType.Reversal && h.ReversesId is { } oid)
+        {
+            var orig = await svc.GetAsync(actor.UserId, actor.CompanyId, oid, http.RequestAborted);
+            reversal = new { originalId = oid, originalNumber = orig.IsOk ? orig.Value!.Header.Number : null, descriptionGenerated = orig.IsOk && orig.Value!.Header.Number is { } on && h.Description == JournalService.DefaultReversalDescription(on) };
+        }
+        IReadOnlyList<Guid>? reversedBy = null;
+        if (h.Status is JournalStatus.Posted or JournalStatus.Reversed)
+        {
+            var l = await svc.ListPagedAsync(actor.UserId, actor.CompanyId, new JournalFilter(null, null, null, null, null, 5, 0, ReversesId: id), http.RequestAborted);
+            if (l.IsOk) reversedBy = [.. l.Value!.Items.Select(x => x.Id)];
+        }
+        return CompanyConfigurationEndpoints.Map(r, v => BodyWith(v, reversal, reversedBy), v => v.Header.Revision);
     }
 
     private static async Task<IResult> Create(JournalInput? body, HttpContext http, AccessService access, JournalManagementService svc)

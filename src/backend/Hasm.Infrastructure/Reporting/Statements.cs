@@ -123,21 +123,59 @@ public sealed record FinancialStatement(
 /// Builds the statements from SIGNED posted balances per postable account (debit minus credit) and the effective classification. Pure: it reads nothing and never invents a figure. Every postable account with a balance
 /// appears exactly once: in its section, or in an explicit "unclassified" block that also marks the statement incomplete. The statement reconciles with the totals of the balances it was given.
 /// </summary>
+/// <summary>QA-033 option of the statement builder: <see cref="IncludeZeroMapped"/> lists every classified account including zero ones ("hide zero rows" OFF); <see cref="Activity"/> = accounts with posted movements in the range (a net zero with movements is not a zero row).</summary>
+public sealed record StatementZeroOptions(bool IncludeZeroMapped, IReadOnlySet<Guid>? Activity);
+
+/// <summary>
+/// QA-033: the presentation-layer half of "hide zero rows" for statements, applied to the statement the service returns, so the API response and every server export (PDF/XLSX/CSV share that statement) are identical.
+/// The builder (<see cref="StatementZeroOptions"/>) decides which ACCOUNT rows exist (zero accounts are dropped unless they have posted movements; with the option OFF every classified account is listed); this filter drops a
+/// section header together with its zero subtotal when no account line is left under it, and keeps a header while any account remains. Totals (net revenue, gross profit, net result, balance sheet totals) and every figure are
+/// never touched or hidden.
+/// </summary>
+public static class StatementZeroFilter
+{
+    private static bool Zero(StatementLine l) => l.Current == 0 && (l.Comparative ?? 0) == 0;
+
+    public static FinancialStatement HideZeroRows(FinancialStatement s)
+    {
+        var lines = new List<StatementLine>();
+        for (var i = 0; i < s.Lines.Count; i++)
+        {
+            var l = s.Lines[i];
+            if (l.Kind == "header")
+            {
+                var accounts = 0; var j = i + 1;
+                for (; j < s.Lines.Count && s.Lines[j].Kind == "account"; j++) accounts++;
+                // the subtotal(s) that close this section: everything up to the next header/total
+                var closing = new List<int>();
+                for (var k = j; k < s.Lines.Count && s.Lines[k].Kind == "subtotal"; k++) closing.Add(k);
+                if (accounts == 0 && closing.All(k => Zero(s.Lines[k]))) { i = (closing.Count > 0 ? closing[^1] : i); continue; }
+            }
+            lines.Add(l);
+        }
+        return s with { Lines = lines };
+    }
+}
+
 public static class StatementBuilder
 {
     private static decimal Natural(StatementAccount a, decimal signed) => a.Type is AccountType.Asset or AccountType.Expense ? signed : -signed;
 
     private sealed record Row(StatementAccount Account, StatementSection? Section, decimal Current, decimal? Comparative);
 
-    private static List<Row> Rows(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, Func<StatementAccount, bool> filter)
+    private static List<Row> Rows(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, Func<StatementAccount, bool> filter, StatementZeroOptions? zero = null)
     {
         var rows = new List<Row>();
         foreach (var a in accounts.Where(a => !a.IsGroup && filter(a)).OrderBy(a => a.Code, StringComparer.OrdinalIgnoreCase))
         {
             var cur = Natural(a, current.GetValueOrDefault(a.Id));
             decimal? cmp = comparative is null ? null : Natural(a, comparative.GetValueOrDefault(a.Id));
-            if (cur == 0 && (cmp ?? 0) == 0) continue;
-            rows.Add(new Row(a, sections.GetValueOrDefault(a.Id), cur, cmp));
+            var section = sections.GetValueOrDefault(a.Id);
+            // QA-033: only when the caller chose a hide-zero option (zero is not null) are zero accounts treated differently, and only CLASSIFIED accounts (an unclassified zero account would make the statement look incomplete for nothing):
+            // IncludeZeroMapped lists every classified account; an account with posted movements that net to zero (offsetting values) is a nonzero row. Without the option nothing changes.
+            var nonzero = cur != 0 || (cmp ?? 0) != 0 || (section is not null && zero?.Activity?.Contains(a.Id) == true);
+            if (!nonzero && !(zero is { IncludeZeroMapped: true } && section is not null)) continue;
+            rows.Add(new Row(a, section, cur, cmp));
         }
         return rows;
     }
@@ -170,10 +208,10 @@ public static class StatementBuilder
     /// Profit and Loss over the period movements (signed, closing entries excluded by the caller). Gross profit appears only when cost of sales or direct service costs are classified. Result =
     /// net revenue - cost of sales - direct service costs - operating expenses + other income - finance and other expenses.
     /// </summary>
-    public static FinancialStatement ProfitAndLoss(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, bool noMapping)
+    public static FinancialStatement ProfitAndLoss(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, bool noMapping, StatementZeroOptions? zero = null)
     {
         var cmp = comparative is not null;
-        var rows = Rows(accounts, sections, current, comparative, a => a.Type is AccountType.Revenue or AccountType.Expense);
+        var rows = Rows(accounts, sections, current, comparative, a => a.Type is AccountType.Revenue or AccountType.Expense, zero);
         var lines = new List<StatementLine>(); var issues = new List<StatementIssue>();
         if (noMapping) issues.Add(new StatementIssue("no_mapping", 0, 0));
         Section(lines, rows, StatementSection.OperatingRevenue, "operating_revenue", cmp, out var rev, out var revC);
@@ -214,12 +252,12 @@ public static class StatementBuilder
     /// The Trading Account / Cost of Sales statement: net sales, cost of sales and gross profit. It applies only when accounts are classified as COST OF SALES (trading); direct service costs belong to the Profit
     /// and Loss and never make this statement applicable. Nothing is inferred from inventory (no inventory operations exist).
     /// </summary>
-    public static FinancialStatement TradingAccount(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, bool noMapping)
+    public static FinancialStatement TradingAccount(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, bool noMapping, StatementZeroOptions? zero = null)
     {
         var applicable = sections.Any(kv => kv.Value == StatementSection.CostOfSales);
         if (!applicable) return new FinancialStatement(StatementKind.TradingAccount, false, noMapping ? "no_mapping" : "no_cost_of_sales_accounts", true, [], [], []);
         var cmp = comparative is not null;
-        var rows = Rows(accounts, sections, current, comparative, a => a.Type is AccountType.Revenue or AccountType.Expense);
+        var rows = Rows(accounts, sections, current, comparative, a => a.Type is AccountType.Revenue or AccountType.Expense, zero);
         var lines = new List<StatementLine>(); var issues = new List<StatementIssue>();
         Section(lines, rows, StatementSection.OperatingRevenue, "operating_revenue", cmp, out var rev, out var revC);
         Section(lines, rows, StatementSection.RevenueReductions, "revenue_reductions", cmp, out var red, out var redC);
@@ -238,10 +276,10 @@ public static class StatementBuilder
     /// The Balance Sheet from CUMULATIVE signed balances at the date (closing entries and carried-forward history included). The result of the Revenue and Expense accounts that is not closed to equity yet is a DERIVED
     /// reporting line (never a posted entry): it is zero after the year-end closing entries and equals the open years' result before them, so nothing is counted twice.
     /// </summary>
-    public static FinancialStatement BalanceSheet(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, bool noMapping, bool restrictedScope)
+    public static FinancialStatement BalanceSheet(IReadOnlyList<StatementAccount> accounts, IReadOnlyDictionary<Guid, StatementSection?> sections, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal>? comparative, bool noMapping, bool restrictedScope, StatementZeroOptions? zero = null)
     {
         var cmp = comparative is not null;
-        var rows = Rows(accounts, sections, current, comparative, a => a.Type is AccountType.Asset or AccountType.Liability or AccountType.Equity);
+        var rows = Rows(accounts, sections, current, comparative, a => a.Type is AccountType.Asset or AccountType.Liability or AccountType.Equity, zero);
         var lines = new List<StatementLine>(); var issues = new List<StatementIssue>();
         if (noMapping) issues.Add(new StatementIssue("no_mapping", 0, 0));
         Section(lines, rows, StatementSection.CurrentAssets, "current_assets", cmp, out var ca, out var caC);
