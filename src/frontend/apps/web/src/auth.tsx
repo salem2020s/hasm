@@ -2,6 +2,7 @@ import { ApiError, createSessionGate, gateClient, type AccessMe, type ApiClient,
 import { clearWorkspacePreferences, createLocalPreferenceStore, isPreferenceSync, useI18n, usePreferenceStore, contentLanguageOf } from "@hasm/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { resetRouteHistory } from "./navHistory";
 import { notifyNetworkError } from "./statusBar/networkSignal";
 
 /**
@@ -169,6 +170,7 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   /** Ends the session in the UI. The gate is closed and the lock released BEFORE the state that unmounts the shell is set; with the shell goes every preserved input. */
   const endSession = useCallback((why: Notice) => {
     gate.close();
+    resetRouteHistory();                                     // Back history is per user session: the next user never inherits the previous user's routes
     if (prefSync) prefSync.detach();                         // the server store forgets the user and pending work and wipes its device cache, telling mounted consumers; server rows are never touched
     else clearWorkspacePreferences(createLocalPreferenceStore()); // the device-local cache of the user's preferences does not outlive the session (the device language key is kept)
     lock.current = null;
@@ -528,6 +530,7 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
     pendingCompany.current = null;         // leaving a company is also leaving a remembered refusal (review M1 of PR 185)
     try { await api.clearCompany(); } catch (e) { if (handleError(e)) return; }
     gate.close();                                                // no company: nothing for a screen to ask; the next enterCompany opens it again
+    resetRouteHistory();                                         // routes of the company being left are not a Back target in the next one
     setShellEpoch((n) => n + 1);
     setCompany(null);
     setPermissions(new Set());

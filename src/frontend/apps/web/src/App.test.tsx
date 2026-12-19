@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiError, fakeClient, renderApp, signedIn, USER } from "./test-utils";
 import { chooseAccountItem } from "./accountMenu";
+import { previousRoute, recordRoute } from "./navHistory";
 
 beforeEach(() => {
   localStorage.clear();
@@ -201,6 +202,16 @@ describe("login, session and company selection", () => {
     expect(client.logout).toHaveBeenCalled();
     expect(await screen.findByTestId("notice-logged-out")).toBeInTheDocument();
     expect(screen.queryByTestId("company-name")).toBeNull();
+  });
+
+  it("L2: signing out clears the in-memory Back history", async () => {
+    renderApp(signedIn());
+    await screen.findByTestId("company-name");
+    recordRoute("/accounting/journal?x=1"); recordRoute("/accounting/reports");
+    expect(previousRoute("/accounting/reports")).toBe("/accounting/journal?x=1");
+    await chooseAccountItem("nav-logout");
+    expect(await screen.findByTestId("notice-logged-out")).toBeInTheDocument();
+    expect(previousRoute("/accounting/reports")).toBeNull();
   });
 
   it("ends the session UI when the server reports it expired (401 from a page call)", async () => {
