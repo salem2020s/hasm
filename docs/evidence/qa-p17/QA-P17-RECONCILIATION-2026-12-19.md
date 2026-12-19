@@ -54,3 +54,42 @@ QA-006, 008, 010 (H-13), 012, 013, 014, 016, 019, 023, 024, 034 (H-5), 035 (H-17
 ## Accounting baseline preserved
 
 Synthetic Al-Amal fixture: closing cash 12,800,000; AP 800,000; capital 10,000,000; revenue 3,200,000; net profit 3,100,000; equity 13,100,000; total assets 13,900,000; debit and credit totals 15,900,000 each. Every backend change in this register keeps these figures; owner TC-020 is not marked passed.
+
+## Classification in the owner's categories (owner update 2026-12-19)
+
+The two revised documents were re-checked (same files as read above: identical size and timestamp). Categories: IMPLEMENTED AND VERIFIED, IMPLEMENTED — VALIDATION PENDING, PARTIALLY IMPLEMENTED, IMPLEMENTATION MISMATCH, NOT IMPLEMENTED, FRONTEND DEPENDENCY, NEEDS WINDOWS PREVIEW VERIFICATION, GENUINE OWNER DECISION REQUIRED. An item's category moves only with test evidence in the owning agent's evidence file.
+
+| QA | Category (today) | Evidence / reason |
+|---|---|---|
+| QA-001 | IMPLEMENTED — VALIDATION PENDING; NEEDS WINDOWS PREVIEW VERIFICATION | a6a9f6fcf; script tests pass on Windows PowerShell 5.1; end-to-end provisioning not run; independent review pending |
+| QA-002 | NOT IMPLEMENTED | tauri.conf.json bundles only the app icon for NSIS |
+| QA-003 | NEEDS WINDOWS PREVIEW VERIFICATION | guide versus the real Standalone/Server sequence |
+| QA-004 | IMPLEMENTATION MISMATCH (workflow) | Trial limit must hold on the real creation path, but no company-creation API exists; test seeding (CompanyCount=2) differs from onboarding. A3 |
+| QA-009 | NEEDS WINDOWS PREVIEW VERIFICATION; backend part under A3 | dead otpauth click: handler versus fallback |
+| QA-015 | IMPLEMENTED — VALIDATION PENDING (A3 verifying) | verification question, not a proven bypass |
+| QA-017 | PARTIALLY IMPLEMENTED | server base-currency lock implemented and tested (`base_currency_locked`, JournalAccessTests); list title and states are a FRONTEND DEPENDENCY; Trial currency entitlement under verification (A3) |
+| QA-022 | NOT IMPLEMENTED (default-list exclusion) + GENUINE OWNER DECISION REQUIRED (physical purge) | A3 |
+| QA-026 | IMPLEMENTATION MISMATCH | a generic error without the offending authorized company; specific codes (H-3). A3 |
+| QA-028 | NOT IMPLEMENTED + GENUINE OWNER DECISION REQUIRED (permanent deletion) | only `GET /companies`; new permission codes would be a protected change: a consolidated owner request comes before implementation |
+| QA-029 | IMPLEMENTATION MISMATCH | existing "import templates" are saved column mappings; the owner needs downloadable blank XLSX per import type |
+| QA-030 | FRONTEND DEPENDENCY; NEEDS WINDOWS PREVIEW VERIFICATION | desktop save adapter to be checked |
+| QA-031 | NOT IMPLEMENTED (layout fix) | PrintPdfRenderer; generate and inspect real multi-page files |
+| QA-032 | IMPLEMENTATION MISMATCH | export payload carries ids, not authorized code/name (account header; company in aggregation). A4 |
+| QA-038 | NOT IMPLEMENTED (marker and reciprocal ids) | A4 |
+| QA-005 | FRONTEND DEPENDENCY; server isolation check A4 | |
+| QA-007 | NEEDS WINDOWS PREVIEW VERIFICATION | jsdom proves only the event path |
+| QA-011 | PARTIALLY IMPLEMENTED | health returns the assembly version (1.0.0) only; buildId and channel missing. A4 |
+| QA-018 / 021 / 025 | FRONTEND DEPENDENCY | server keeps canonical date and decimal; CashVouchers amount check A4 |
+| QA-020 | PARTIALLY IMPLEMENTED | names need access.members.view today. A4 |
+| QA-027 | PARTIALLY IMPLEMENTED | several report filters have no lookup endpoint. A4 |
+| QA-033 | IMPLEMENTATION MISMATCH (owner decided, D-684) | the existing checkbox does not hide zero rows and groups; server exports to follow the option. A4 + Cloud |
+| QA-036 | FRONTEND DEPENDENCY | |
+| QA-037 | PARTIALLY IMPLEMENTED | server repeat-reversal guard implemented and tested (`already_reversed`, JournalTests:615; endpoint race test); the context dialog and preview are a FRONTEND DEPENDENCY |
+| QA-039 | PARTIALLY IMPLEMENTED | entry carries `adjustsId`; no "adjustments of this entry" query. A4 |
+| QA-040 | PARTIALLY IMPLEMENTED | on-screen aggregation is correct; the export has no posting-account column. A4 |
+| QA-S02 | NOT IMPLEMENTED (template contents endpoint) | A4 |
+| QA-S03 | IMPLEMENTED — VALIDATION PENDING | service-level refusal tested (`entry_not_balanced`, JournalTests:170/394); a direct HTTP test is added only if missing |
+| QA-S04 | NEEDS WINDOWS PREVIEW VERIFICATION / policy check | no GL policy change without an owner decision |
+| Frontend-only (14) | FRONTEND DEPENDENCY | Cloud |
+
+Misunderstandings the revision corrected: QA-032 covers the account header, not only company names; QA-029 is blank downloadable workbooks, not mapping templates; QA-033 is a malfunctioning reversible checkbox (no policy question left); QA-001 indexing was a hypothesis in the report and is now a diagnosed root cause; QA-004 must not be "fixed" by deleting seeded companies.
