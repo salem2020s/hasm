@@ -189,7 +189,7 @@ test("RM-4 state kept across the move into the bay: typed journal text, calculat
 
 /**
  * L3-CLIP (UI Wave 2 slice 2): the Information Panel inside the tab section must never show a half-cut last line at rest. Either the whole content fits (scrollHeight <= clientHeight + 1),
- * or the section is a keyboard-reachable scroll region and, scrolled to its end, the last line is fully inside it (nothing is overlaid by the Panel width row or the bay divider).
+ * or the section is a keyboard-reachable scroll region and, scrolled to its end, the last line is fully inside it (nothing is overlaid by the bay divider).
  */
 const tabState = (page: Page) => page.evaluate(() => {
   const t = document.querySelector<HTMLElement>("[data-testid=workspace-tabsection]")!;
@@ -238,7 +238,7 @@ for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS
     const s = await tabState(page);
     console.log("L3M", JSON.stringify({ screen, locale, vp: vp.name, ...s }));
     expect(s.tabIndex, "scroll region is keyboard reachable").toBe(0); expect(s.label, "accessible name").toBeTruthy();
-    expect(s.top, "tab section starts below the header (incl. Panel width row)").toBeGreaterThanOrEqual(s.hdrBottom - 1);
+    expect(s.top, "tab section starts below the header").toBeGreaterThanOrEqual(s.hdrBottom - 1);
     if (s.bayTop !== null) expect(s.bottom, "tab section ends above the bay").toBeLessThanOrEqual(s.bayTop + 1);
     // Scrolled to the end, the last line is entirely inside the section.
     const section = page.getByTestId("workspace-tabsection");

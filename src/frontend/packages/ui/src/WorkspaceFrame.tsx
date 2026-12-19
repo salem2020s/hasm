@@ -22,7 +22,7 @@ interface SplitterProps {
  */
 function Splitter({ name, value, label, controls, onChange, onDragStart, onDragEnd }: SplitterProps) {
   const { direction } = useI18n();
-  const { min, max, step } = REGION_LIMITS[name];
+  const { min, max, step, initial } = REGION_LIMITS[name];
   const vertical = name === "secondary"; // a vertical bar (resizes the width)
   const drag = useRef<{ from: number; size: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -30,6 +30,12 @@ function Splitter({ name, value, label, controls, onChange, onDragStart, onDragE
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const k = e.key, st = e.shiftKey ? step * 4 : step;
     let next: number | null = null;
+    if (k === "Escape") {   // QA-019: Escape during a drag puts the size back as it was at the start; on a resting splitter it resets to the default size
+      const d = drag.current;
+      if (d) { drag.current = null; setDragging(false); onChange(d.size); onDragEnd?.(); } else if (value !== initial) onChange(initial);
+      e.preventDefault();
+      return;
+    }
     if (k === "Home") next = min;
     else if (k === "End") next = max;
     else if (vertical && (k === "ArrowLeft" || k === "ArrowRight")) {
@@ -77,6 +83,7 @@ function Splitter({ name, value, label, controls, onChange, onDragStart, onDragE
       data-testid={`workspace-splitter-${name}`}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
+      onDoubleClick={() => { drag.current = null; setDragging(false); if (value !== initial) onChange(initial); }}   /* QA-019: double-click resets to the default size */
       onPointerMove={onPointerMove}
       onPointerUp={end}
       onPointerCancel={end}
@@ -244,9 +251,8 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
     const st = layout[name];
     const stripped = name === "secondary" && ((st.collapsed && !columnOnly) || bayStrip) && !narrow;
     const title = name === "secondary" && columnOnly ? t("workspace.secondary") : (specs[name]?.title ?? t(`workspace.${name}`));
-    const showWidth = name === "secondary" && !stripped && !narrow && !wideDrawer && columnWidth !== undefined && bayOn;
     return (
-      <div className={`workspace-region-header${showWidth ? " has-panel-width" : ""}`}>
+      <div className="workspace-region-header">
         {!stripped && <h2 className="workspace-region-title">{title}</h2>}
         <span className="workspace-region-actions">
           {!narrow && !(name === "secondary" && columnOnly && !bayStrip) && (   /* a column holding only a tool has nothing of its own to fold: its collapse control exists only as the strip's expand */
@@ -259,13 +265,6 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
           {/* A column that holds only a tool has nothing of its own to hide: the tool's owner closes the tool; the column's own close is the drawer dismissal. */}
           {!(name === "secondary" && columnOnly && !wideDrawer) && <button type="button" className="ghost workspace-close" data-testid={`workspace-close-${name}`} aria-label={t("workspace.hide")} onClick={() => (name === "secondary" && columnOnly ? setBayOpen(false) : actions.hide(name))}><span aria-hidden="true">×</span></button>}
         </span>
-        {showWidth && (
-          <label className="workspace-panel-width">
-            <span>{t("workspace.panel_width")}</span>
-            <input type="range" min={REGION_LIMITS.secondary.min} max={REGION_LIMITS.secondary.max} step={1}
-              value={st.size} onChange={(e) => actions.setSize("secondary", e.currentTarget.valueAsNumber)} />
-          </label>
-        )}
       </div>
     );
   };
@@ -287,7 +286,7 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
     return (
       <>
         {!asDrawer && !collapsed && (
-          <Splitter name={name} value={st.size} label={t(`workspace.resize_${name}`)} controls={`workspace-${name}`} onChange={(s) => actions.setSize(name, s)} onDragStart={actions.beginResize} onDragEnd={actions.endResize} />
+          <Splitter name={name} value={name === "secondary" ? sized : st.size} label={t(`workspace.resize_${name}`)} controls={`workspace-${name}`} onChange={(s) => actions.setSize(name, s)} onDragStart={actions.beginResize} onDragEnd={actions.endResize} />
         )}
         <section
           ref={asDrawer ? drawerEl : undefined}
