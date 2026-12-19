@@ -139,8 +139,8 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await page.getByLabel(t("login.user")).fill("amal");
     await page.getByLabel(t("login.password")).fill(PASSWORD);
     await page.getByRole("button", { name: t("login.submit") }).click();
-    await page.getByRole("button", { name: t("nc.companyCounts") }).click();
-    await expect(page.getByText(t("nc.companyMfa"))).toBeVisible();
+    // The selection page shows no notification counts: the bell appears beside the company name only once a company is active.
+    await expect(page.getByTestId("nc-trigger")).toHaveCount(0);
     await page.getByRole("button", { name: locale === "ar" ? "شركة الأمل" : "Amal Co" }).click();
     await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
     const trigger = page.getByTestId("nc-trigger");

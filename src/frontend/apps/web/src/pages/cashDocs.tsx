@@ -21,7 +21,7 @@ export const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 export const showDate = (iso: string, f: DisplayFormat) => formatDate(`${iso}T12:00:00Z`, { ...f, timeZone: "UTC" });
 /** A cash amount in the minor units of ITS currency (configured `minorUnits` when the currencies were readable, else the ISO table), then the code; the number and the code are separate left-to-right isolates (central number policy). */
 export const showMoney = (amount: DecimalInput, currency: string, f: DisplayFormat, lookups: Pick<CashLookups, "minorUnits">) => (
-  <><bdi dir="ltr">{formatMoneyText(amount, f, { code: currency, minorUnits: lookups.minorUnits[currency] })}</bdi> <bdi dir="ltr">{currency}</bdi></>
+  <><bdi dir="ltr" className="money">{formatMoneyText(amount, f, { code: currency, minorUnits: lookups.minorUnits[currency] })}</bdi> <bdi dir="ltr">{currency}</bdi></>
 );
 
 export interface CashLookups {

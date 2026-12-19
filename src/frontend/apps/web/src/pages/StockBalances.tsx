@@ -370,9 +370,9 @@ export function StockBalancesPage() {
           {rec && (
             <div data-testid="reconciliation">
               <dl className="details">
-                <dt>{t("stockbal.costing_value")}</dt><dd><bdi dir="ltr" data-testid="rec-costing">{stockCost(rec.costingValue, format)}</bdi></dd>
-                <dt>{t("stockbal.ledger_value")}</dt><dd><bdi dir="ltr" data-testid="rec-ledger">{stockCost(rec.ledgerValue, format)}</bdi></dd>
-                <dt>{t("stockbal.difference")}</dt><dd><bdi dir="ltr" data-testid="rec-difference">{stockCost(rec.difference, format)}</bdi></dd>
+                <dt>{t("stockbal.costing_value")}</dt><dd><bdi dir="ltr" className="money" data-testid="rec-costing">{stockCost(rec.costingValue, format)}</bdi></dd>
+                <dt>{t("stockbal.ledger_value")}</dt><dd><bdi dir="ltr" className="money" data-testid="rec-ledger">{stockCost(rec.ledgerValue, format)}</bdi></dd>
+                <dt>{t("stockbal.difference")}</dt><dd><bdi dir="ltr" className="money" data-testid="rec-difference">{stockCost(rec.difference, format)}</bdi></dd>
               </dl>
               <Banner kind={rec.difference === 0 ? "success" : "error"} testId="rec-verdict">{rec.difference === 0 ? t("stockbal.rec_ok") : t("stockbal.rec_difference")}</Banner>
               <TableViewport label={t("stockbal.tab.reconciliation")}>

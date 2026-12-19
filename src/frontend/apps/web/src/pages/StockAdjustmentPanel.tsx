@@ -117,7 +117,7 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
                 <td><bdi dir="ltr">{stockQty(l.bookQuantity, format)}</bdi></td>
                 <td><bdi>{l.reason ?? ""}</bdi></td>
                 <td>
-                  {l.amount !== null ? <bdi dir="ltr" data-testid={`adj-amount-${l.lineNo}`}>{stockCost(l.amount, format)}</bdi>
+                  {l.amount !== null ? <bdi dir="ltr" className="money" data-testid={`adj-amount-${l.lineNo}`}>{stockCost(l.amount, format)}</bdi>
                     : l.direction === 1 && editable ? (
                       <Field id={`adj-amt-${l.lineNo}`} size="M" label={t("stock.posting.amount")} error={errors[`amount-${l.lineNo}`]}>
                         {(aria) => <input {...aria} value={amounts[l.lineNo] ?? ""} inputMode="decimal" dir="ltr" onChange={(e) => setAmounts((a) => ({ ...a, [l.lineNo]: e.target.value }))} />}

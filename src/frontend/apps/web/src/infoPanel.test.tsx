@@ -86,6 +86,8 @@ describe("Information panel (W2-S2)", () => {
     expect(within(panel).getByTestId("info-status")).toHaveTextContent("مرحّل");
     expect(within(panel).getByTestId("info-number")).toHaveTextContent("JV-0001");
     expect(within(panel).getByTestId("info-base-totals")).toHaveTextContent("123.456 / 123.456 JOD");
+    const baseTotals = within(panel).getByTestId("info-base-totals");   // F3b: both amounts carry the shared no-wrap class, the currency code does not
+    expect([...baseTotals.querySelectorAll("bdi.money")].map((b) => b.textContent)).toEqual(["123.456", "123.456"]);
     expect(within(panel).getByTestId("info-total-JOD")).toHaveTextContent("123.456");
     // QA-024: a posted entry's totals are not called a draft
     const totals = within(panel).getByTestId("info-draft-totals");

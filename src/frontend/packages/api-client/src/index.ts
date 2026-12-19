@@ -6,6 +6,9 @@ export interface HealthResponse {
   status: string;
   service: string;
   version: string;
+  /** Optional release metadata. Not returned by every server build: the UI shows them only when present (QA-011) and otherwise states that they are unavailable. */
+  buildId?: string;
+  channel?: string;
 }
 
 /** One per-user preference row (`/api/v1/me/preferences`, D-297). `revision` is the strong ETag and is sent back as If-Match ("0" creates). */

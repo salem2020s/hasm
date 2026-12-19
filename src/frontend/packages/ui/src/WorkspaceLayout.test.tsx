@@ -210,6 +210,22 @@ describe("workspace regions: resize", () => {
     expect(screen.getByTestId("workspace-secondary").style.getPropertyValue("--region-size")).toBe(`${REGION_LIMITS.secondary.min}px`);
   });
 
+  it("QA-019: double-click and Escape reset the size to the default; the redundant width slider is gone", async () => {
+    const user = userEvent.setup();
+    setup("en");
+    act2(() => api.show("secondary"));
+    sep().focus();
+    await user.keyboard("{End}");
+    expect(sep()).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.secondary.max));
+    await user.keyboard("{Escape}");
+    expect(sep()).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.secondary.initial));
+    await user.keyboard("{Home}");
+    expect(sep()).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.secondary.min));
+    await user.dblClick(sep());
+    expect(sep()).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.secondary.initial));
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
   it("RTL: the keys are mirrored (ArrowRight grows, ArrowLeft shrinks)", async () => {
     const user = userEvent.setup();
     setup("ar");
@@ -234,6 +250,18 @@ describe("workspace regions: resize", () => {
     expect(h).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.bottom.min));
     await user.keyboard("{End}{ArrowUp}");
     expect(h).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.bottom.max));
+  });
+
+  it("QA-019: Escape during a pointer drag puts the size back as it was when the drag began", () => {
+    setup("en");
+    act2(() => api.show("secondary"));
+    fireEvent.pointerDown(sep(), { button: 0, clientX: 800, pointerId: 1 });
+    fireEvent.pointerMove(sep(), { clientX: 700, pointerId: 1 });
+    expect(sep()).toHaveAttribute("aria-valuenow", "420");
+    fireEvent.keyDown(sep(), { key: "Escape" });
+    expect(sep()).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.secondary.initial));
+    fireEvent.pointerMove(sep(), { clientX: 600, pointerId: 1 });
+    expect(sep()).toHaveAttribute("aria-valuenow", String(REGION_LIMITS.secondary.initial));   // the drag is over
   });
 
   it("pointer drag (LTR): dragging toward inline-start grows, clamps at max and min", () => {

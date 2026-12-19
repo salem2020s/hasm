@@ -1,4 +1,4 @@
-import type { CurrenciesResponse, EntitlementsResponse, FiscalPeriod, FiscalYear } from "@hasm/api-client";
+import type { CurrenciesResponse, HealthResponse, EntitlementsResponse, FiscalPeriod, FiscalYear } from "@hasm/api-client";
 import { useI18n, useWorkspace, useWorkspaceRegion, type ViewMenuItem } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
@@ -57,7 +57,7 @@ export function StatusBarContent() {
   const canFiscal = auth.can("company.fiscalyears.view");
   const [currencies, setCurrencies] = useState<CurrenciesResponse | null>(null);
   const [entitlements, setEntitlements] = useState<EntitlementsResponse | null>(null);
-  const [version, setVersion] = useState<string | null>(null);
+  const [build, setBuild] = useState<HealthResponse | "unavailable" | null>(null);
   const [fiscal, setFiscal] = useState<{ year: FiscalYear; period: FiscalPeriod } | null>(null);
   const apiRef = useRef(auth.api);
   apiRef.current = auth.api;
@@ -70,7 +70,7 @@ export function StatusBarContent() {
     let live = true;
     const api = apiRef.current;
     const swallow = (e: unknown) => { errRef.current(e); };
-    api.getHealth().then((h) => { if (live) setVersion(h.version); }, swallow);
+    api.getHealth().then((h) => { if (live) setBuild(h); }, (e) => { if (live) setBuild("unavailable"); swallow(e); });
     if (canCurrencies) api.getCurrencies().then((c) => { if (live) setCurrencies(c); }, swallow);
     if (canEdition) api.getEntitlements().then((e) => { if (live) setEntitlements(e); }, swallow);
     if (canFiscal) api.listFiscalYears().then((r) => { if (live) setFiscal(currentFiscalPeriod(r.years, r.today)); }, swallow);
@@ -94,7 +94,10 @@ export function StatusBarContent() {
       {base && item("currency", t("status.base_currency"), base)}
       {edition && item("edition", t("dash.edition"), edition)}
       {fiscal && item("period", t("status.period"), fiscal.year.name, t("status.period_n", { n: fiscal.period.number }), formatDateOnly(fiscal.period.startDate, format), formatDateOnly(fiscal.period.endDate, format))}
-      {version && item("version", t("status.version"), version)}
+      {/* QA-011: the version, build id and channel exactly as the running server reports them (/api/v1/health); a missing value is said to be unavailable, never replaced by a default. */}
+      {build && (build === "unavailable" || !build.version
+        ? item("version", t("status.version"), t("u19shell.versionUnavailable"))
+        : item("version", t("status.version"), build.version, ...(build.buildId ? [`${t("u19shell.build")} ${build.buildId}`] : []), ...(build.channel ? [`${t("u19shell.channel")} ${build.channel}`] : [])))}
     </div>
   );
 }

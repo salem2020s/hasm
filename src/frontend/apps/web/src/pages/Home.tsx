@@ -6,6 +6,7 @@ import { useAuth } from "../auth";
 import { currencyName } from "../countries";
 import { formatCountText, formatDateTime } from "../format";
 import { navigate } from "../router";
+import { useCompanyIdentity } from "../CompanyIdentity";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { DashboardCard, EmptyState, MetricCard, ModuleHero, QuickActionCard } from "../visual";
 
@@ -18,6 +19,7 @@ type Known = boolean | null; // null = not known (the user may not view that par
 export function HomePage() {
   const { t, locale } = useI18n();
   const auth = useAuth();
+  const companyIdentity = useCompanyIdentity();
   const { format, settings } = useDisplayFormat();
   const [profile, setProfile] = useState<Known>(null);
   const [currencies, setCurrencies] = useState<CurrenciesResponse | null>(null);
@@ -66,7 +68,7 @@ export function HomePage() {
       <ModuleHero module="dashboard" title={t("dash.hero_title")} description={t("tagline")} />
 
       <div className="metric-row">
-        <MetricCard testId="metric-company" icon={<CompanyIcon />} label={t("dash.company")} value={<bdi>{auth.companyName ?? t("home.welcome")}</bdi>} />
+        <MetricCard testId="metric-company" icon={<CompanyIcon />} label={t("dash.company")} value={<bdi title={companyIdentity.text}>{companyIdentity.text}</bdi>} />
         {setupIncomplete && (
           <MetricCard testId="metric-setup" tone="gold" icon={<SettingsIcon />} label={t("dash.setup_status")}
             value={<span className="ltr-value">{formatCountText(doneCount, format)} / {formatCountText(known.length, format)}</span>}

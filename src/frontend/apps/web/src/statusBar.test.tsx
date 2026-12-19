@@ -56,6 +56,21 @@ describe("Status bar (W2-S1)", () => {
     expect(document.documentElement.dir).toBe("rtl");
   });
 
+  it("QA-011: shows the server's version, build id and channel when it reports them, and says unavailable when it cannot be read", async () => {
+    await enter(client({ getHealth: vi.fn().mockResolvedValue({ status: "healthy", service: "hasm-api", version: "17.0.0", buildId: "abc123", channel: "preview" }) }));
+    await choose("status");
+    await waitFor(() => expect(screen.getByTestId("status-version")).toHaveTextContent("17.0.0"));
+    expect(screen.getByTestId("status-version")).toHaveTextContent("abc123");
+    expect(screen.getByTestId("status-version")).toHaveTextContent("preview");
+  });
+
+  it("QA-011: a failed version read shows the neutral unavailable text, never a default number", async () => {
+    await enter(client({ getHealth: vi.fn().mockRejectedValue(new Error("offline")) }));
+    await choose("status");
+    await waitFor(() => expect(screen.getByTestId("status-version")).toHaveTextContent("غير متاح"));
+    expect(screen.getByTestId("status-version")).not.toHaveTextContent("1.0.0");
+  });
+
   it("omits what the user may not read, and never requests it", async () => {
     const perms = WITH_FISCAL.filter((p) => !["company.currencies.view", "company.settings.view", "company.fiscalyears.view"].includes(p));
     const c = await enter(client({}, perms));

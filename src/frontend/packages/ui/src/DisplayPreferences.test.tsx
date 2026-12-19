@@ -130,6 +130,16 @@ describe("tokens.css", () => {
     expect(app).toMatch(/\.calc-key \{[^}]*font-size: var\(--text-key\)/);
     expect(app).toMatch(/\.fav-heading \{[^}]*font-size: 0\.8em/);
   });
+  it("QA-013/QA-006: Arabic small and body steps are one pixel larger than the English ones at every text size; the English default is untouched", () => {
+    const small = ["text-2xs", "text-xs", "text-sm", "text-ui"];
+    for (const [en, ar] of [[":root", ":root:lang(ar)"], [':root[data-text-size="large"]', ':root:lang(ar)[data-text-size="large"]'], [':root[data-text-size="xlarge"]', ':root:lang(ar)[data-text-size="xlarge"]']] as const) {
+      const e = block(en), a = block(ar);
+      for (const s of small) expect(px(a, s) - px(e, s), `${ar} ${s}`).toBeCloseTo(1, 1);
+      expect(a, `${ar} must not override text-md (the body step keeps the shared metric; pinned geometry)`).not.toMatch(/--text-md\s*:/);
+      const vals = [...small].map((s) => px(a, s));
+      expect(vals).toEqual([...vals].sort((x, y) => x - y));
+    }
+  });
   it("comfortable density only makes controls and rows taller", () => {
     const b = block(':root[data-density="comfortable"]');
     expect(px(b, "control-height")).toBeGreaterThan(38);

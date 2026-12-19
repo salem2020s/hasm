@@ -152,7 +152,7 @@ function AlertRow({ alert, onOpen }: { alert: InboxAlert; onOpen: (path: string)
         <td>
           <dl className="nc-alert-facts">
             <div><dt>{t("cr.due_date")}</dt><dd>{due}{f.dueDate && <> · <bdi dir="ltr">{formatDateOnly(f.dueDate, format)}</bdi></>}</dd></div>
-            <div><dt>{t("cr.amount")}</dt><dd><bdi dir="ltr">{formatAmountText(f.amount, format, currencyDecimals(f.currency))} {f.currency}</bdi></dd></div>
+            <div><dt>{t("cr.amount")}</dt><dd><bdi dir="ltr" className="money">{formatAmountText(f.amount, format, currencyDecimals(f.currency))} {f.currency}</bdi></dd></div>
           </dl>
         </td>
         <td>{action}</td>
@@ -210,7 +210,7 @@ function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string)
           return <tr key={`${item.source}:${item.id}`} data-testid={`nc-approval-${item.source}-${item.id}`}>
             <th scope="row">{t(`nc.source.${item.source}`)}<br /><bdi>{item.number ?? t("nc.documentUnnumbered")}</bdi>
               {item.documentDate && <><br /><bdi dir="ltr">{formatDateOnly(item.documentDate, format)}</bdi></>}
-              {item.amount !== null && <><br /><bdi dir="ltr">{item.amount} {item.currency}</bdi></>}</th>
+              {item.amount !== null && <><br /><bdi dir="ltr" className="money">{item.amount} {item.currency}</bdi></>}</th>
             <td>{t(`nc.${item.state}`)}{item.stage !== null && <><br />{t("nc.stage", { n: item.stage })}</>}
               {item.note && <p><bdi>{item.note}</bdi></p>}</td>
             <td><InboxTime utc={item.atUtc} />{item.requestedBy && <><br /><InboxActor id={item.requestedBy} name={names.get(item.requestedBy)} /></>}</td>
@@ -300,10 +300,11 @@ export function NotificationCenter({ companyId }: { companyId: string }) {
 
   const count = summary ? t("nc.unread", { n: `${summary.unread}${summary.truncated.length || summary.unavailable.length ? "+" : ""}` }) : "";
   const visibleMuted = summary?.muted ?? [];
-  const label = [t("nc.title"), count, failed ? t("nc.unavailable") : ""].filter(Boolean).join(" · ");
+  const loading = !summary && !failed && !scopeChanged;
+  const label = [t("nc.title"), count, failed ? t("nc.unavailable") : "", loading ? t("u19shell.notificationsLoading") : ""].filter(Boolean).join(" · ");
 
   return <>
-    <button ref={opener} type="button" className="ghost nc-trigger" aria-haspopup="dialog" aria-expanded={open && !scopeChanged} disabled={scopeChanged} aria-label={label} data-testid="nc-trigger"
+    <button ref={opener} type="button" className="ghost nc-trigger" aria-haspopup="dialog" aria-expanded={open && !scopeChanged} disabled={scopeChanged} aria-label={label} aria-busy={loading || undefined} title={label} data-testid="nc-trigger"
       onClick={() => { setOpen(true); if (failed) refresh.current(true); }}>
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20h4" /></svg>
       {summary && (summary.unread > 0 || count.includes("+")) && <span aria-hidden="true">{summary.unread}{count.includes("+") ? "+" : ""}</span>}

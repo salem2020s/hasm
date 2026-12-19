@@ -86,20 +86,17 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     expect(combined.jrnLinesAboveBar).toBeGreaterThanOrEqual(1);
     expect(combined.actionsInViewport).toBe(true);
     expect(combined.hScroll).toBe(false);
-    const widthSlider = page.getByRole("slider", { name: t("workspace.panel_width") });
-    const widthLabel = widthSlider.locator("..").getByText(t("workspace.panel_width"), { exact: true });
+    // QA-019: the panel width is changed with the splitter (drag, arrow keys, Home/End, double-click or Escape to reset); the old width slider no longer exists.
+    await expect(page.getByRole("slider", { name: t("workspace.panel_width") })).toHaveCount(0);
+    const splitter = page.getByTestId("workspace-splitter-secondary");
+    await expect(splitter).toBeVisible();
     const toolsTitle = page.locator(".workspace-region-title").getByText(t("workspace.secondary"), { exact: true });
-    await expect(widthLabel).toBeVisible();
     await expect(toolsTitle).toBeVisible();
-    for (const text of [toolsTitle, widthLabel]) {
-      expect(await text.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return new Set(Array.from(range.getClientRects(), (rect) => rect.y)).size;
-      }), "the workspace tool control stays on one line").toBe(1);
-    }
-    const titleBounds = (await toolsTitle.boundingBox())!;
-    expect((await widthLabel.boundingBox())!.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height - 1);
+    expect(await toolsTitle.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set(Array.from(range.getClientRects(), (rect) => rect.y)).size;
+    }), "the workspace tool title stays on one line").toBe(1);
     if (viewport.height === 600) {
       await page.getByTestId("secondary-tabs").getByRole("tab", { name: t("info.title") }).click();
       const section = page.getByTestId("workspace-tabsection");
@@ -117,14 +114,19 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
       await snapshot(page, locale, viewport.name, "s2-information");
       await page.getByTestId("secondary-tabs").getByRole("tab", { name: t("learning.title") }).click();
     }
-    await widthSlider.focus();
-    await expect(widthSlider).toBeFocused();
-    await widthSlider.press("Home");
-    await expect(widthSlider).toHaveValue("240");
-    await widthSlider.press("End");
-    await expect(widthSlider).toHaveValue("640");
-    await widthSlider.fill("320");
-    await expect(widthSlider).toHaveValue("320");
+    await splitter.focus();
+    await expect(splitter).toBeFocused();
+    await splitter.press("Home");
+    const narrowest = Number(await splitter.getAttribute("aria-valuenow"));
+    await splitter.press("End");
+    const widest = Number(await splitter.getAttribute("aria-valuenow"));
+    expect(widest, "End makes the panel at least as wide as Home").toBeGreaterThanOrEqual(narrowest);
+    await splitter.press("Escape");
+    expect(Number(await splitter.getAttribute("aria-valuenow")), "Escape resets to the default size (REGION_LIMITS.secondary.initial)").toBe(320);
+    await splitter.press("End");
+    expect(Number(await splitter.getAttribute("aria-valuenow")), "End moves away from the default again").toBe(widest);
+    await splitter.dblclick();
+    expect(Number(await splitter.getAttribute("aria-valuenow")), "double-click resets to the default size").toBe(320);
     await expect(page.getByTestId("calc-display")).toBeInViewport();
 
     const axe = await new AxeBuilder({ page }).include("[data-testid=calculator]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

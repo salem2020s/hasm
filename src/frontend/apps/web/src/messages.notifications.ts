@@ -31,8 +31,6 @@ const rows = [
   ["mute", "كتم {category}", "Mute {category}"],
   ["saved", "تم حفظ تفضيلات الإشعارات.", "Notification preferences saved."],
   ["saving", "جارٍ الحفظ…", "Saving…"],
-  ["companyCounts", "عرض أعداد الإشعارات", "Show notification counts"],
-  ["companyMfa", "يتطلب عامل تحقق ثانٍ", "Second factor required"],
   ["activity", "النشاط", "Activity"],
   ["new_activity", "نشاط جديد", "New activity"],
   ["editor", "المحرر", "Editor"],
