@@ -1,5 +1,5 @@
 import type { StockItemRef, StocktakeTrackingInput, StocktakeTrackingDetail } from "@hasm/api-client";
-import { Field, useI18n } from "@hasm/ui";
+import { Field, useI18n, DateInput } from "@hasm/ui";
 import { useId, useRef } from "react";
 import { parseDecimalInput, parsePositiveDecimal } from "../numberInput";
 
@@ -43,8 +43,8 @@ export function StocktakeTrackingEditor({ kind, hasExpiry, rows, onChange, readO
       <legend>{t("stock.tracking_editor.title")} <bdi>{i + 1}</bdi></legend>
       <div className="field-row">
         {kind !== "expiry" && <Field id={`${id}-1-${r.key}`} size="M" label={(kind === "serial" ? t("stock.tracking_editor.serial") : t("stock.tracking_editor.lot"))}>{(aria) => <input {...aria} dir="auto" value={r.code} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { code: e.target.value })} />}</Field>}
-        {(kind === "expiry" || hasExpiry) && <Field id={`${id}-2-${r.key}`} size="S" label={t("stock.tracking_editor.expiry")}>{(aria) => <input {...aria} type="date" dir="ltr" value={r.expiry} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { expiry: e.target.value })} />}</Field>}
-        {kind === "lot" && <Field id={`${id}-3-${r.key}`} size="S" label={t("stock.tracking_editor.manufacture")}>{(aria) => <input {...aria} type="date" dir="ltr" value={r.manufacture} readOnly={!!r.lotId} onChange={e => set(r.key, { manufacture: e.target.value })} />}</Field>}
+        {(kind === "expiry" || hasExpiry) && <Field id={`${id}-2-${r.key}`} size="S" label={t("stock.tracking_editor.expiry")}>{(aria) => <DateInput pickerLabel={readOnly ? undefined : t("u19adopt.pickDate")} {...aria} value={r.expiry} readOnly={!!(r.lotId || r.serialId)} onChange={(v) => set(r.key, { expiry: v })} />}</Field>}
+        {kind === "lot" && <Field id={`${id}-3-${r.key}`} size="S" label={t("stock.tracking_editor.manufacture")}>{(aria) => <DateInput pickerLabel={readOnly ? undefined : t("u19adopt.pickDate")} {...aria} value={r.manufacture} readOnly={!!r.lotId} onChange={(v) => set(r.key, { manufacture: v })} />}</Field>}
         <Field id={`${id}-4-${r.key}`} size="S" label={t("stk.counted_base")}>{(aria) => <input {...aria} dir="ltr" inputMode="decimal" value={r.quantity} onChange={e => set(r.key, { quantity: e.target.value })} />}</Field>
         <span>{t("stk.book")}: <bdi>{r.book ?? "—"}</bdi></span><span>{t("stk.variance")}: <bdi>{r.variance ?? "—"}</bdi></span>
       </div>

@@ -1,5 +1,5 @@
 import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
-import { TableViewport, CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem, contentLanguageOf } from "@hasm/ui";
+import { TableViewport, CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem, contentLanguageOf, DateInput } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, saveBlob, useLoadRetry } from "../components";
@@ -206,7 +206,7 @@ export function StockBalancesPage() {
               <Field id="sb-wh" size="L" label={t("stock.warehouse")}>
                 {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setOffset(0); setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
               </Field>
-              <Field id="sb-asof" size="S" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <input {...aria} type="date" value={asOf} onChange={(e) => { setOffset(0); setAsOf(e.target.value); }} dir="ltr" />}</Field>
+              <Field id="sb-asof" size="S" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={asOf} onChange={(v) => { setOffset(0); setAsOf(v); }} />}</Field>
             </div>
             <label className="check"><input type="checkbox" checked={zero} onChange={(e) => { setOffset(0); setZero(e.target.checked); }} /> {t("stockbal.include_zero")}</label>
           </CollapsibleFilters>
@@ -251,8 +251,8 @@ export function StockBalancesPage() {
         <div>
           <p className="hint">{t("stockbal.mv.hint")}</p>
           <div className="field-row">
-            <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => { mvFromDef.touch(); setMvFrom(e.target.value); }} dir="ltr" />}</Field>
-            <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => { mvToDef.touch(); setMvTo(e.target.value); }} dir="ltr" />}</Field>
+            <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={mvFrom} onChange={(v) => { mvFromDef.touch(); setMvFrom(v); }} />}</Field>
+            <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={mvTo} onChange={(v) => { mvToDef.touch(); setMvTo(v); }} />}</Field>
             <Field id="mv-wh" size="L" label={t("stock.warehouse")}>
               {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
             </Field>
@@ -327,8 +327,8 @@ export function StockBalancesPage() {
               <Field id="sl-wh" size="L" label={t("stock.warehouse")}>
                 {(aria) => <select {...aria} value={ledgerWh} onChange={(e) => setLedgerWh(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
               </Field>
-              <Field id="sl-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => setFrom(e.target.value)} dir="ltr" />}</Field>
-              <Field id="sl-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => setTo(e.target.value)} dir="ltr" />}</Field>
+              <Field id="sl-from" size="S" label={t("stock.from")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onChange={(v) => setFrom(v)} />}</Field>
+              <Field id="sl-to" size="S" label={t("stock.to")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onChange={(v) => setTo(v)} />}</Field>
             </div>
             <button type="button" className="primary" disabled={!item || !ledgerWh} onClick={() => item && void runLedger(item.id, ledgerWh)}>{t("stockbal.show_ledger")}</button>
           </div>
@@ -363,7 +363,7 @@ export function StockBalancesPage() {
         <div>
           <p className="hint">{t("stockbal.rec_hint")}</p>
           <div className="toolbar">
-            <Field id="sr-date" size="S" label={t("stockbal.as_of")}>{(aria) => <input {...aria} type="date" value={recDate} onChange={(e) => { recDef.touch(); setRecDate(e.target.value); }} dir="ltr" />}</Field>
+            <Field id="sr-date" size="S" label={t("stockbal.as_of")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={recDate} onChange={(v) => { recDef.touch(); setRecDate(v); }} />}</Field>
             <button type="button" className="primary" disabled={!recDate} onClick={() => void runRec()}>{t("stockbal.run_reconciliation")}</button>
           </div>
           {recError && <Banner kind="error" testId="rec-error">{recError}</Banner>}

@@ -1,5 +1,5 @@
 import type { StockTrackingInput } from "@hasm/api-client";
-import { Field, useI18n } from "@hasm/ui";
+import { Field, useI18n, DateInput } from "@hasm/ui";
 import { useId, useRef, useState } from "react";
 import { parseDecimalInput } from "../numberInput";
 
@@ -90,8 +90,8 @@ export function StockTrackingEditor({ kind, receipt, hasExpiry, rows, onChange, 
           {kind === "lot" && <Field id={`${id}-1-${row.key}`} size="M" label={t("stock.tracking_editor.lot")}>{(aria) => <input {...aria} type="text" dir="auto" value={row.lotCode} onChange={(e) => change(row.key, "lotCode", e.target.value)} />}</Field>}
           {kind === "serial" && <Field id={`${id}-2-${row.key}`} size="M" label={t("stock.tracking_editor.serial")}>{(aria) => <input {...aria} type="text" dir="auto" value={row.serial} onChange={(e) => change(row.key, "serial", e.target.value)} />}</Field>}
           {kind !== "serial" && <Field id={`${id}-3-${row.key}`} size="S" label={t("stock.tracking_editor.quantity")}>{(aria) => <input {...aria} type="text" inputMode="decimal" dir="ltr" value={row.quantity} onChange={(e) => change(row.key, "quantity", e.target.value)} />}</Field>}
-          {(kind === "expiry" || (receipt && hasExpiry)) && <Field id={`${id}-4-${row.key}`} size="S" label={t("stock.tracking_editor.expiry")}>{(aria) => <input {...aria} type="date" dir="ltr" value={row.expiryDate} onChange={(e) => change(row.key, "expiryDate", e.target.value)} />}</Field>}
-          {receipt && kind === "lot" && <Field id={`${id}-5-${row.key}`} size="S" label={t("stock.tracking_editor.manufacture")}>{(aria) => <input {...aria} type="date" dir="ltr" value={row.manufacturingDate} onChange={(e) => change(row.key, "manufacturingDate", e.target.value)} />}</Field>}
+          {(kind === "expiry" || (receipt && hasExpiry)) && <Field id={`${id}-4-${row.key}`} size="S" label={t("stock.tracking_editor.expiry")}>{(aria) => <DateInput pickerLabel={readOnly ? undefined : t("u19adopt.pickDate")} {...aria} value={row.expiryDate} onChange={(v) => change(row.key, "expiryDate", v)} />}</Field>}
+          {receipt && kind === "lot" && <Field id={`${id}-5-${row.key}`} size="S" label={t("stock.tracking_editor.manufacture")}>{(aria) => <DateInput pickerLabel={readOnly ? undefined : t("u19adopt.pickDate")} {...aria} value={row.manufacturingDate} onChange={(v) => change(row.key, "manufacturingDate", v)} />}</Field>}
         </div>
         {!readOnly && <div className="actions"><button type="button" onClick={() => onChange(rows.filter((r) => r.key !== row.key))} aria-label={t("stock.tracking_editor.remove") + " " + (i + 1)}>{t("stock.tracking_editor.remove")}</button></div>}
       </fieldset>)}

@@ -1,5 +1,5 @@
 import type { AgeingCurrencyTotal, AgeingPartyRow, ReceivableKind } from "@hasm/api-client";
-import { DataTable, Pagination, Tabs, useI18n, usePagination } from "@hasm/ui";
+import { DataTable, Pagination, Tabs, useI18n, usePagination, DateInput } from "@hasm/ui";
 import { useCallback, useState } from "react";
 import { useAuth } from "../../auth";
 import { Field, PageHeader, requireTotal } from "../../components";
@@ -52,7 +52,7 @@ function ReceivablesFilters({ tab, draft, setDraft, apply, error, lookups }: {
     </Field>
     {ageing && <>
       <Field id="ageing-as-of" size="S" label={t("cr.as_of")} error={errors.asOf}>
-        {(aria) => <input {...aria} type="date" dir="ltr" value={draft.asOf} onChange={(event) => setDraft({ ...draft, asOf: event.target.value })} />}
+        {(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={draft.asOf} onChange={(v) => setDraft({ ...draft, asOf: v })} />}
       </Field>
       <Field id="ageing-buckets" size="L" label={t("cr.buckets")} help={t("cr.buckets_hint")} error={errors.buckets}>
         {(aria) => <input {...aria} dir="ltr" placeholder="30, 60, 90" value={draft.buckets} onChange={(event) => setDraft({ ...draft, buckets: event.target.value })} />}
