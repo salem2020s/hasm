@@ -645,6 +645,25 @@ describe("stock document error summary links (R4-3)", () => {
 });
 
 describe("stock documents: shared list toolbar (R4-5)", () => {
+  it("M1: a partial from/to date sends no request; a complete valid date does", async () => {
+    const rows = [summary({ id: "d1" })];
+    const list = vi.fn().mockResolvedValue({ documents: rows, total: 1 });
+    setup({ listStockDocuments: list }, caps(), rows);
+    await go("#/inventory/stock-documents");
+    await screen.findByTestId("doc-d1");
+    for (const [label, key] of [["من تاريخ", "from"], ["إلى تاريخ", "to"]] as const) {
+      const el = screen.getByLabelText(label) as HTMLInputElement;
+      const before = list.mock.calls.length;
+      fireEvent.change(el, { target: { value: "2026-0" } });
+      fireEvent.change(el, { target: { value: "2026-03-3x" } });
+      expect(el.value).toBe("2026-03-3x");
+      await new Promise((r) => setTimeout(r, 450));
+      expect(list.mock.calls.length).toBe(before);
+      fireEvent.change(el, { target: { value: "2026-03-31" } });
+      await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ [key]: "2026-03-31" })));
+    }
+  });
+
   it("Clear resets this list's search and filters only, returns to page 1, keeps the page size, and is absent when nothing is applied", async () => {
     const rows = [summary({ id: "d1" })];
     const list = vi.fn().mockResolvedValue({ documents: rows, total: 120 });

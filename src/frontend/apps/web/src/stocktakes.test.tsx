@@ -66,6 +66,24 @@ describe("stocktake", () => {
     await waitFor(() => expect(client.listStocktakes).toHaveBeenLastCalledWith(expect.objectContaining({ status: 3, offset: 0, limit: 25 })));
   });
 
+  it("M1: a partial from/to date sends no request; a complete valid date does", async () => {
+    const client = setup();
+    await go("#/inventory/stocktakes");
+    await screen.findByTestId("stk-s1");
+    const calls = () => (client.listStocktakes as unknown as { mock: { calls: unknown[][] } }).mock.calls.length;
+    for (const [label, key] of [["من تاريخ", "from"], ["إلى تاريخ", "to"]] as const) {
+      const el = screen.getByLabelText(label) as HTMLInputElement;
+      const before = calls();
+      fireEvent.change(el, { target: { value: "2026-0" } });
+      fireEvent.change(el, { target: { value: "2026-03-3x" } });
+      expect(el.value).toBe("2026-03-3x");
+      await new Promise((r) => setTimeout(r, 450));
+      expect(calls()).toBe(before);
+      fireEvent.change(el, { target: { value: "2026-03-31" } });
+      await waitFor(() => expect(client.listStocktakes).toHaveBeenLastCalledWith(expect.objectContaining({ [key]: "2026-03-31" })));
+    }
+  });
+
   it("creates a draft for a chosen warehouse and count date", async () => {
     const client = setup({ createStocktake: vi.fn().mockResolvedValue(take({ id: "s9", lines: [] })) });
     await go("#/inventory/stocktakes");
