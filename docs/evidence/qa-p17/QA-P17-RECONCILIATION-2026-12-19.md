@@ -106,3 +106,21 @@ Misunderstandings the revision corrected: QA-032 covers the account header, not 
 | QA-026 | IMPLEMENTED — VALIDATION PENDING | 409 `base_currency_not_set` / `mixed_base_currency` with `fields` `company:<id>` for authorized offending companies only; 400 `invalid_range`. Full code table for Cloud (H-3): `docs/evidence/qa-p17/QA-026.md` on that branch. |
 
 Next (A3, local/qa-p17-backend-2): HTTP-level guard tests for QA-S03/QA-037 if missing, an `invalid_range` test, QA-029 blank XLSX templates derived from the real parsers.
+
+## Update: Agent 4 UI19 backend delivery (local/recovery-2026-12-19 @ da5e522f4; not yet independently reviewed or integrated; full contracts in `docs/evidence/qa-p17/UI19-BACKEND-RECONCILIATION-2026-12-19.md` on that branch)
+
+| Row / QA | Category now | Contract for Cloud |
+|---|---|---|
+| H-1 / QA-011 | PARTIALLY IMPLEMENTED | `GET /api/v1/health` returns `version`, `buildId`, `channel` (fallback `"unknown"`). Build stamping touches delivery tooling / protected workflow: one consolidated owner request. |
+| H-2 / QA-032 | IMPLEMENTED — VALIDATION PENDING | aggregation rows `nameAr`, `nameEn` (authorized companies only); account-statement export header "code — localized name". |
+| H-6 / QA-005 | IMPLEMENTED AND VERIFIED (existing PG test NC_T_04_10) | inbox count is company-scoped. |
+| H-7 / QA-020 | IMPLEMENTED — VALIDATION PENDING | `GET /api/v1/access/actors?ids=` (1-100) -> `{actors:[{userId, displayName, deleted}]}`; active membership suffices; out-of-company ids -> null name, deleted=true. |
+| H-8 / QA-039 | IMPLEMENTED — VALIDATION PENDING | journal list filters `adjustsId`, `reversesId`. |
+| H-9 / QA-040 | IMPLEMENTED — VALIDATION PENDING | GL export column `postingAccount` (code — name), default on for parent selections. |
+| H-10 / QA-038 | IMPLEMENTED — VALIDATION PENDING | journal detail `reversal {originalId, originalNumber, descriptionGenerated}` and `reversedByIds`; stored text untouched. |
+| H-12 / QA-S02 | IMPLEMENTED — VALIDATION PENDING | `GET /api/v1/company/accounts/templates/{key}` (accounts.view; 403 forbidden, 404 template_not_found). |
+| H-15 / QA-027 | IMPLEMENTED AND VERIFIED for existing lookups; templateId BLOCKED | lookups exist for warehouse, bankAccount, bankSession, document, account; recurring templates are inert with no table. |
+| H-16 | IMPLEMENTED AND VERIFIED | CashVouchers `amount` is decimal; number and string inputs exact (0.1, 1234567890123.4567, "0.30"). |
+| H-4 / QA-033 (D-684) | IMPLEMENTED — VALIDATION PENDING (statements backend) | `GET /api/v1/company/statements/{kind}?hideZero=true|false` for JSON and exports, one shared filter; absent keeps old output; totals untouched. REQUEST TO CLOUD: pass `hideZero` from `FinancialStatements.tsx` and `LedgerReports.tsx` and request exports with the same value. The trial balance keeps its existing `includeZero`. |
+
+Remaining (A4): PG tests for H-7/H-8/H-10, QA-033 edge-case unit tests, final full Hasm.Api.Tests run. Lead: FinancialStatementTests registry 13 -> 14 (DP-02) at integration.
