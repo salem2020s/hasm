@@ -84,6 +84,21 @@ export function CascadingMenu({ items, label, onSelect, currentId, hoverDelayMs 
     }
   }, [vertical, items, currentId]);
 
+  // The active item is brought into view on load and on every route change, once its group is open (QL34-M4a). The nearest scrollable ancestor is moved just enough ("nearest": an item that is
+  // already visible does not move). It is done by hand, not with `scrollIntoView`, so it never scrolls the page itself and never touches the page's own scroll-into-view behaviour.
+  const currentOpen = vertical && !!currentId && (ancestorKeys(items, currentId) ?? []).every((k) => expanded.has(k));
+  useEffect(() => {
+    const el = currentOpen ? root.current?.querySelector<HTMLElement>('[aria-current="page"]') : null;
+    if (!el) return;
+    let box: HTMLElement | null = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return;
+    const r = el.getBoundingClientRect();
+    const c = box.getBoundingClientRect();
+    if (r.top < c.top) box.scrollTop += r.top - c.top;
+    else if (r.bottom > c.bottom) box.scrollTop += r.bottom - c.bottom;
+  }, [currentOpen, currentId]);
+
   const toggle = (key: string, open: boolean) => { hoverOpened.current.delete(key); setExpanded((cur) => { const next = new Set(cur); if (open) next.add(key); else next.delete(key); return next; }); };
 
   const holdsFocus = (key: string) => !!document.getElementById(listId(key.split(">")))?.contains(document.activeElement);

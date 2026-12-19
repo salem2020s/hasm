@@ -1,0 +1,8 @@
+branch	live_head	ancestor_of_int	ancestor_of_main	patch_unique_vs_int	files_changed_vs_mergebase	worktree	verdict	reason
+codex/file-import-visual-fixture	3cf267c8efde584b1132c9200f1c39f49e55e6f3	no	no	0	1	no	RETIRE-CANDIDATE-FUTURE-GROUP	proposal section 4: patch already in integration
+codex/nc-d1-frontend	66da210a527b88b6e71f9e5dfe0177f35e75c4bd	yes	yes	0	0	no	HISTORY	ancestor of integration; kept as history per proposal section 4 unless a future owner group is requested
+codex/privileged-approval-read-design	a7327a77cd2adec4115dbe914506b6c49bf18860	no	no	0	10	no	KEEP	owner/lead decision: kept until MfaPolicy.tsx intent confirmed (proposal section 4)
+codex/rm8-frontend	baa40a412c1016372e06e4dde35d7686d7eb391f	yes	yes	0	0	no	HISTORY	ancestor of integration; kept as history per proposal section 4 unless a future owner group is requested
+codex/ui-f1-f6	aa4f4ef69be5c1b022a0db6f6e144697a00db1de	yes	yes	0	0	no	HISTORY	ancestor of integration; kept as history per proposal section 4 unless a future owner group is requested
+codex/ui-f1-f6-design-review	34046c51b6201ab4d1b2d0fb1af0552cdea09f57	no	no	0	72	no	RETIRE-CANDIDATE-FUTURE-GROUP	lead classification: no unique content; verified: 0 patch-unique commits, 58 of 72 changed files identical, the other 14 file versions all exist in integration history (superseded)
+codex/ui-mod-wave1	f1855936306c4944afed86897c5972879cef4626	yes	yes	0	0	no	HISTORY	ancestor of integration; kept as history per proposal section 4 unless a future owner group is requested

@@ -1,0 +1,135 @@
+diff --git a/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs b/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs
+index b05e9de92..afa287760 100644
+--- a/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs
++++ b/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs
+@@ -1,4 +1,3 @@
+-using System.Collections.Concurrent;
+ using Hasm.Infrastructure.Recurring.Alerts;
+ using Hasm.Infrastructure.Recurring.Cycle;
+ using Hasm.Infrastructure.Recurring.Policy;
+@@ -117,21 +116,55 @@ public interface IRecurringAlertSink
+ }
+ 
+ /// <summary>
+-/// M-REC-06: observer that turns engine events into <see cref="RecurringAlert"/>s with the existing builder. One alert per (template, cycle, kind) however often the event repeats; the event detail
+-/// (a failure reason) is deliberately dropped, so no exception text or secret can reach an alert. Never throws.
++/// Bounded, process-local, thread-safe "already published" set with first-in-first-out eviction. INTERIM ONLY: it is lost on restart and an evicted key may alert again, so it is a flood guard, not the durable dedup
++/// (that needs persistence no authorized migration provides: docs/evidence/lbm-m1c/REQUEST-alert-dedup.md). Memory is O(capacity).
+ /// </summary>
+-public sealed class RecurringAlertObserver(IRecurringAlertSink sink) : IRecurringRunObserver
++public sealed class BoundedDedupSet(int capacity = BoundedDedupSet.DefaultCapacity)
+ {
+-    private readonly ConcurrentDictionary<string, byte> _published = new();
++    public const int DefaultCapacity = 10_000;
++    private readonly object _gate = new();
++    private readonly HashSet<string> _keys = [];
++    private readonly Queue<string> _order = new();
++    private readonly int _capacity = capacity > 0 ? capacity : throw new ArgumentOutOfRangeException(nameof(capacity));
++
++    public int Count { get { lock (_gate) return _keys.Count; } }
++
++    /// <summary>True when the key was not present (it is now); evicts the oldest key when full.</summary>
++    public bool TryAdd(string key)
++    {
++        ArgumentNullException.ThrowIfNull(key);
++        lock (_gate)
++        {
++            if (!_keys.Add(key)) return false;
++            _order.Enqueue(key);
++            while (_keys.Count > _capacity) _keys.Remove(_order.Dequeue());
++            return true;
++        }
++    }
++
++    /// <summary>Forgets a key (used when the publish failed, so a later event can try again). The queue entry is left to age out; a re-added key is simply enqueued again.</summary>
++    public void Remove(string key) { lock (_gate) _keys.Remove(key); }
++}
++
++/// <summary>
++/// M-REC-06: observer that turns engine events into <see cref="RecurringAlert"/>s with the existing builder. One alert per (template, cycle, kind) while the key stays in the BOUNDED process-local set (F11: it was an unbounded dictionary);
++/// the event detail (a failure reason) is deliberately dropped, so no exception text or secret can reach an alert. A key whose publish failed is forgotten so it can be retried. Never throws.
++/// </summary>
++public sealed class RecurringAlertObserver(IRecurringAlertSink sink, BoundedDedupSet? published = null) : IRecurringRunObserver
++{
++    private readonly BoundedDedupSet _published = published ?? new BoundedDedupSet();
+ 
+     public void Observe(RecurringCycleEvent evt, Guid companyId, Guid templateId, int cycleIndex, string? detail)
+     {
++        string? added = null;
+         try
+         {
+             if (RecurringAlertBuilder.KindOf(evt) is not { } kind) return;
+             var alert = RecurringAlertBuilder.Build(templateId, cycleIndex, kind);
+-            if (_published.TryAdd(alert.DedupKey, 0)) sink.Publish(alert);
++            if (!_published.TryAdd(alert.DedupKey)) return;
++            added = alert.DedupKey;
++            sink.Publish(alert);
+         }
+-        catch { /* an observer never changes an outcome */ }
++        catch { if (added is not null) _published.Remove(added); /* an observer never changes an outcome */ }
+     }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertDedupBoundTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertDedupBoundTests.cs
+new file mode 100644
+index 000000000..67773cda8
+--- /dev/null
++++ b/tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertDedupBoundTests.cs
+@@ -0,0 +1,58 @@
++using Hasm.Infrastructure.Recurring;
++using Hasm.Infrastructure.Recurring.Alerts;
++
++namespace Hasm.Infrastructure.Tests.Recurring;
++
++/// <summary>F11 (MASTER-01 review): the interim alert dedup is bounded, honest about eviction, and a failed publish does not suppress the alert for good. Mutations: remove the eviction loop (Count test fails); drop Remove-on-failure (retry test fails).</summary>
++public class RecurringAlertDedupBoundTests
++{
++    private static readonly Guid Co = Guid.NewGuid();
++
++    [Fact]
++    public void The_set_never_exceeds_its_capacity_and_evicts_the_oldest_first()
++    {
++        var set = new BoundedDedupSet(3);
++        foreach (var k in new[] { "a", "b", "c", "d", "e" }) Assert.True(set.TryAdd(k));
++        Assert.Equal(3, set.Count);
++        Assert.False(set.TryAdd("e")); Assert.False(set.TryAdd("d")); Assert.False(set.TryAdd("c"));
++        Assert.True(set.TryAdd("a"));   // evicted long ago: may alert again (documented interim limitation)
++    }
++
++    [Fact]
++    public void A_non_positive_capacity_is_refused() => Assert.Throws<ArgumentOutOfRangeException>(() => new BoundedDedupSet(0));
++
++    [Fact]
++    public void Many_distinct_cycles_do_not_grow_memory_beyond_the_cap_and_a_recent_duplicate_is_still_suppressed()
++    {
++        var sink = new AlertSink(); var set = new BoundedDedupSet(50); var obs = new RecurringAlertObserver(sink, set); var id = Guid.NewGuid();
++        for (var i = 0; i < 1000; i++) obs.Observe(RecurringCycleEvent.Failed, Co, id, i, null);
++        Assert.Equal(50, set.Count); Assert.Equal(1000, sink.Alerts.Count);
++        obs.Observe(RecurringCycleEvent.Failed, Co, id, 999, null);
++        Assert.Equal(1000, sink.Alerts.Count);
++    }
++
++    private sealed class FlakySink : IRecurringAlertSink
++    {
++        public int Calls; public List<RecurringAlert> Alerts { get; } = [];
++        public void Publish(RecurringAlert a) { if (Calls++ == 0) throw new InvalidOperationException("down"); Alerts.Add(a); }
++    }
++
++    [Fact]
++    public void A_failed_publish_is_forgotten_so_the_next_event_can_alert()
++    {
++        var sink = new FlakySink(); var obs = new RecurringAlertObserver(sink); var id = Guid.NewGuid();
++        obs.Observe(RecurringCycleEvent.Failed, Co, id, 1, null);   // sink down: swallowed
++        Assert.Empty(sink.Alerts);
++        obs.Observe(RecurringCycleEvent.Failed, Co, id, 1, null);   // retried
++        obs.Observe(RecurringCycleEvent.Failed, Co, id, 1, null);   // now deduplicated
++        Assert.Single(sink.Alerts);
++    }
++
++    [Fact]
++    public async Task Concurrent_duplicates_publish_exactly_once()
++    {
++        var sink = new AlertSink(); var obs = new RecurringAlertObserver(sink); var id = Guid.NewGuid();
++        await Task.WhenAll(Enumerable.Range(0, 64).Select(_ => Task.Run(() => obs.Observe(RecurringCycleEvent.RetryExhausted, Co, id, 7, null))));
++        Assert.Single(sink.Alerts);
++    }
++}

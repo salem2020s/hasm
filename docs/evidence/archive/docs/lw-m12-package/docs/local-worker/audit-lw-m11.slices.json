@@ -1,0 +1,7 @@
+{"package":"LW-M11","slices":[
+{"id":"P1","title":"4.5 installer pure layout, ACL plan, preservation, journal","symbols":["InstallLayout","AclPlan","PreservationRules","InstallJournalChain","ExistingFolderGate"],"tests":["InstallerLayoutTests","InstallerPreservationTests"]},
+{"id":"P2","title":"4.5 install transaction executor over injectable OS ports with fail-injection rollback","symbols":["InstallTransaction","IInstallFileSystem","IServiceController","IAclApplier","InstallExecutor"],"tests":["InstallTransactionTests","InstallRollbackFailureInjectionTests"]},
+{"id":"P3","title":"4.5 uninstall preservation-first plan executor","symbols":["UninstallPlan","UninstallExecutor"],"tests":["UninstallPreservationTests"]},
+{"id":"P4","title":"4.6 TR-4.6-BUNDLE-CONTENTS wiring (health + schema levels into support-bundle)","symbols":["SupportBundleSections","BuildPlainWithSections","SupportBundleDataSource"],"tests":["SupportBundleSectionsTests","SupportBundleContentsWiringTests"]},
+{"id":"P5","title":"4.6 S6 alert worker (channel to SMTP sender), inert hosted service","symbols":["AlertChannel","SmtpAlertSender","AlertDispatchWorker","AlertDispatchHostedService"],"tests":["AlertDispatchWorkerTests"]}
+]}

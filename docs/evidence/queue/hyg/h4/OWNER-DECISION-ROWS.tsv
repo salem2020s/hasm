@@ -1,0 +1,59 @@
+branch	head	decision_item	basis
+chatgpt/console-v08	23ab0bd9fedae193f511b7370cdd28c0be3879da	2.1 discontinued tooling	F4 LW-V3 + console tooling
+ci/diag-e2e	1aa591dc97c0e21114b03869c43e50084a5ca4df	2.6 retained by rule (protected files)	none
+ci/diag-pr	782e26121f02c744a925c1cb35098167049559d4	2.6 retained by rule (protected files)	none
+claude/batch-f	3205c419162103e187d0b204c9411d0d1de7c1ee	2.1 discontinued tooling	F13 multi-agent launcher (FROZEN)
+claude/broker-windows-compat	bec3ad81cd9aceb47e6bfcccfa9f637ffb095b86	2.1 discontinued tooling	F13 Broker
+claude/console-interactive-launch	4a51c1c274e36a4ddfefc134b6cff844374a109d	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lb-master-03-full-prep	f11a9f856cfd7fac87baab67e0a3443532ae8bb2	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lbm-03-runtime-review	399385cbf3b43d4d5039debf88092400a6109cd8	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lbm-03-runtime-v08-review	89345882fe29692aefb95c3035650784a9537a95	2.1 discontinued tooling	F4 LW-V3 + console tooling
+claude/local-direct-push	5cbec2a020b73b58faea9cced85deb453b7ff352	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/local-multi-agent	1e0c7979fe15f53a5fdda052f61dd276a53716b5	2.1 discontinued tooling	F13 multi-agent launcher (FROZEN)
+claude/ls-000-package	c5edde3d457049bffc34a670ae03e245e51766be	2.1 discontinued tooling (Local SDK task package)	none
+claude/ls-001-runbook	455691d2ad4ce50aca17ce5f1a3ffbfd938e5fa3	2.1 discontinued tooling (Local SDK runbook)	none
+claude/ls-bundle-transfer	6e5856675f98822603ae0cc17887db33c90f84d0	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/ls-launcher-hardening	42092401eb8bc21879f4692571b8b99f7bf1f612	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/ls-mutex-abandon-fix	cdd2499dd2789ba31df240702cb89001649f2336	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lw-m1-setup	b684af1614110409b6496c6ae7bf18a6e784048b	2.1 discontinued tooling (launcher)	none
+claude/lw-m12-installer	2521a5fe993d312582eb799fc2437beb24e0773a	2.2b installer exemption (protected, Q-C5)	F11 installer exemption
+claude/lw-m12-launch	4a7141b196ba33bc2bb24b6e03b10249e5c5ce1a	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lw-m13-launch	26e0832f4949307ee1b95e1f04af094ff8a38707	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lw-m13-launch2	796ee00b4480843d06c84df25c08f98750c9749a	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lw-m13-launch3	f98ea83604e595552962aececc8201aa8e996487	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lw-m13-launch4	ceade4a5964713549bf80a9554bc8297a14ec6e2	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lw-m14-launch	06c80926c0f65a901d382f7e3ccad7911610e168	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+claude/lw-m6-launch	8dd5f1c3e0bacc4e190efd5ed16b6f75b7949371	2.1 discontinued tooling (launcher)	none
+claude/mgharden-review	6e9d2f9428d44b37f3d61665287d85243d6b9116	2.2 TAIL/MigrationGuard (owner-blocked, protected)	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening
+claude/mig-guard-harden	dcc05fa2c162eb7b785e218fffa53219bdc0ce00	2.2 TAIL/MigrationGuard (owner-blocked, protected)	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening
+claude/migguard-review-2	1d59106ada921ced620e96edfae149d1293a495c	2.2 TAIL/MigrationGuard (owner-blocked, protected)	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening
+claude/multi-agent-followups	18eff2090b000df3021954a38decf86e59e52c4b	2.1 discontinued tooling	F13 multi-agent launcher (FROZEN)
+claude/q-c5-review	a4cc438c3c6076f56a7e5ae5234f1f64cf745812	2.2b installer exemption (protected, Q-C5 review)	none
+claude/session-continuity	6c866223e9156ec19c44fbb2a9ff143f11e5a428	2.1 discontinued tooling (session continuity tools vs no-new-tools directive)	F14 session continuity tools
+claude/tail-review-3	f6ccd1439fa838fb7094bb93efd38ac98738b22f	2.2 TAIL/MigrationGuard (owner-blocked, protected)	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening
+claude/tail-v2-review	31c5a78f796758bcb6b42218318968b5967ee820	2.2 TAIL/MigrationGuard (owner-blocked, protected)	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening
+claude/vite-lockfile-bump	e29242ca3ac48e9a1bd313fa1c93a4475e574854	2.4 vite bump (package prefetch)	none
+design-artifacts/revision-3-final	a2e4d157cc8b9685617b376d9f9a917178d88151	2.6 retained by rule (approved design archive)	none
+docs/handover-cloud-to-cli	4f2dc4c0d83e74a005462a159f1e0be1433891a2	2.6 retained by rule (protected tools/roadmap edit; historical handover)	none
+docs/lw-m15-package	d9c5af9aba17c6df8a2454283b22e6741591100f	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+docs/lw-master-chain	d7801fc3224925fb058e72809d1fba8077d9ee3d	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+docs/lw-master-launch	31e39056be84f7aac443f5f32c2f50b028fee404	2.1 discontinued tooling	F15 Local launcher/SDK/console scripts (docs/launch chain)
+docs/progress-history-752-753	d90484fb68afef66580251080b56ff621c67c037	2.6 retained by rule (protected tools/roadmap edit; historical progress)	none
+docs/review-batch-f	a0536b4d68cc0ebdf1b531645d641911b3eb2ee8	2.1 discontinued tooling	F13 multi-agent launcher (FROZEN)
+docs/review-multi-agent	d9f539086402997bc6814c30ac74c441a411874f	2.1 discontinued tooling (review of the frozen multi-agent launcher)	none
+feature/local-v3-continuous	078a9dea3264f5bdbbd4c1ca07f5d85a2664add3	2.1 discontinued tooling	F4 LW-V3 + console tooling
+feature/mobile-web-slice-4	45ac93d82983edcce428639f9872511f20f51054	2.8 frozen product UI (shared responsive table card fallback; superseded in part by later responsive work; retain until development resumes, then recover selectively or reject)	none
+feature/pg-template-db	af5826bbf0768ea2dab340502198bdaa65f73b61	2.5 rejected by the owner (OWNER-2026-12-09-PR672-TEMPLATE-DB-NOT-MERGED); retire with approval	none
+feature/session-coordination	a9712de69413afa3f0c76c5eaf75ea654887657f	2.6 retained by rule (Cloud lead lock)	none
+feature/session-coordination-test	1c7961da13cc41e54695b09da389f57045389788	2.6 retained by rule (Cloud lead lock)	none
+validation/n4-pgfacts	c924684197369f685a46b15632a82a70d6f6af58	2.3 PG validation provenance	F9 PG validation run branches
+validation/n4-pgfacts-fix	4e0ba92357eeb935c134e157c61778562ede029d	2.3 PG validation provenance	F9 PG validation run branches
+validation/r6-run-b	18b3bbb681c284c7561d34826648bff82ace868c	2.3 PG validation provenance	F9 PG validation run branches
+validation/r7-run-a	233e1af60af32f5db256922f734e85f1d9bb67fa	2.3 PG validation provenance	F9 PG validation run branches
+validation/r8-run-a	44cc77a491ef5f19bec520d9c142f079429711b3	2.3 PG validation provenance	F9 PG validation run branches
+validation/s6-0076-delta4	a145808b94e6092faebcc51d35867fb54465ffa9	2.3 PG validation provenance	F9 PG validation run branches
+validation/s6-0076-delta6	e5455b3fecbcecb0ed44056631ab0a8490286046	2.3 PG validation provenance	F9 PG validation run branches
+validation/s6-0076-delta7	b0764d2e4e4d03182f1397c2d98b81e109c81a70	2.3 PG validation provenance	F9 PG validation run branches
+validation/s6d8-emerg-fix2	b2b03fcddd67a08e2bc5e58fa6c65f4d4fdbd9ee	2.3 PG validation provenance	F9 PG validation run branches
+validation/tail-on-lbase	2e1233cef2da0b7d1ecff3f8f692cea363de95f0	2.2 TAIL/MigrationGuard (owner-blocked, protected)	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening
+validation/tail-on-lbase-a	84a90b307e8dae14e0705e4bcdad5715d8aeb3f6	2.2 TAIL/MigrationGuard (owner-blocked, protected)	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening

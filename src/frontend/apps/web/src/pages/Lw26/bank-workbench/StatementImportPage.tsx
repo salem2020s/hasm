@@ -1,8 +1,9 @@
 import { ApiError } from "@hasm/api-client";
-import { Combobox, Field, useI18n } from "@hasm/ui";
+import { Combobox, Field, FileInput, useI18n } from "@hasm/ui";
 import { useState, type ReactNode } from "react";
 import { Banner, PageHeader } from "../../../components";
 import { ltr } from "../../Lw16/kit/cells";
+import { StatementFormatGuide } from "./StatementFormatGuide";
 
 /**
  * LW-V4 (P-M4-2) bank statement import, Screen A of DS-05 section 1 (tab-less). The server decides everything (access, format, duplicates, counts):
@@ -32,6 +33,7 @@ export function StatementImportPage({ transport, accounts, can }: StatementImpor
   const { t } = useI18n();
   const [accountId, setAccountId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [rejections, setRejections] = useState(0);   // changes after a rejected file: the file control is re-created and shows nothing chosen
   const [errors, setErrors] = useState<{ account?: string; file?: string }>({});
   const [notCsv, setNotCsv] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,15 +67,15 @@ export function StatementImportPage({ transport, accounts, can }: StatementImpor
 
   return <section aria-labelledby="page-title" data-testid="bank-import">
     <PageHeader title={title} description={t("lwb1.bankimport.description")} />
+    <StatementFormatGuide />
     <form aria-label={title} onSubmit={(event) => { event.preventDefault(); if (!busy) void submit(); }} noValidate>
       <div className="field-row">
         <Field id="bank-import-account" size="L" label={t("lwb1.bankimport.account")} required error={errors.account}>
           {(aria) => <Combobox id={aria.id} options={options} value={accountId} onChange={(v) => { setAccountId(v); setErrors((e) => ({ ...e, account: undefined })); }} required invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} placeholder={t("lwb1.bankimport.accountPlaceholder")} testId="bank-import-account-combobox" />}
         </Field>
         <Field id="bank-import-file" size="L" label={t("lwb1.bankimport.file")} required hint={t("lwb1.bankimport.fileHint")} error={errors.file}>
-          {(aria) => <input {...aria} type="file" accept=".csv,text/csv" onChange={(e) => {
-            const chosen = e.target.files?.[0] ?? null;
-            if (chosen && !/\.csv$/i.test(chosen.name) && chosen.type !== "text/csv") { e.target.value = ""; setFile(null); setNotCsv(true); setErrors((x) => ({ ...x, file: t("lwb1.bankimport.notCsv") })); return; }
+          {(aria) => <FileInput {...aria} accept=".csv,text/csv" resetKey={rejections} chooseLabel={t("lwb1.file.choose")} noFileLabel={t("lwb1.file.none")} onFile={(chosen) => {
+            if (chosen && !/\.csv$/i.test(chosen.name) && chosen.type !== "text/csv") { setRejections((n) => n + 1); setFile(null); setNotCsv(true); setErrors((x) => ({ ...x, file: t("lwb1.bankimport.notCsv") })); return; }
             setNotCsv(false); setFile(chosen); setErrors((x) => ({ ...x, file: undefined }));
           }} />}
         </Field>

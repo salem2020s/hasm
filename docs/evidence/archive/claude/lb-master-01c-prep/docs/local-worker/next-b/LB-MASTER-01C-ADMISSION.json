@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "task": "lb-next",
+  "status": "PREPARED_NOT_ADMITTED",
+  "assignment_sha256": "3c9a1315694ee2c9935e9069aeb9961ddd7f0806443f16a95136aef9ba4e1269",
+  "scope": [
+    "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringStoreContractTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertDedupBoundTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportPortableServiceTests.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationMinimumAdapter.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationWarehouseGuard.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reservations/Master2ReservationAdaptersTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/FxRates/Master2FxPeriodEndPreflightTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingApplicationTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesTaxFailClosedTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs",
+    "docs/evidence/lb-next/**"
+  ],
+  "edit_existing": [
+    "src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportPortableServiceTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingApplicationTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesTaxFailClosedTests.cs"
+  ],
+  "phases": [
+    {
+      "id": "P-REC",
+      "title": "Recurring documents: SQL template store on the approved N-3 contract, lifecycle and persistence remainder, bounded alert dedup",
+      "acceptance": [
+        "A1 (F1, M-REC-01/02): SqlRecurringTemplateStore on the approved N-3 contract; PostgreSQL facts 1, 2, 3, 4, 4a, 4b, 4c of docs/evidence/lbm-n2n3/SPEC-atomic-replace-sql.md pass through scripts/test-pg/local-pg-test.sh with a strict class-exact TRX; Edit mode FIRST statement FOR NO KEY UPDATE, Claim mode FIRST statement FOR SHARE, READ COMMITTED, no new grant or DDL; a claimed cycle can no longer coexist with an applied payload edit; IRecurringTemplateStore.cs and RecurringTemplateService.cs are not edited (a contract defect is a Cloud request).",
+        "A7: M-REC-05 completed (PG facts 5, 6, 7 plus A1 facts; n1/PROGRESS.md corrected to DONE with the real unit-lock boundary as the guarantee); M-REC-07 recurring lifecycle on PostgreSQL with the real template store and run ledger (pause/resume/skip/retry/catch-up, closed/unknown policy refuses, one cycle one draft identity); M-QA-01 real PostgreSQL template/run-ledger race and rollback invariant (class-exact TRX, no skip, mutation proof where safe).",
+        "A9: F11 interim bounded alert dedup applied from patch F11-recurring-alert-dedup-bounded.patch (sha256 349b742f68de6392e2751539e6801378c124474160618654d93714684a4ed231): bounded set with an eviction rule that never suppresses a different key; stated as a process-local flood guard only (D-673): no table, no durable once-per-key claim, no durable-delivery claim; F11 stays interim in FINAL.md; existing observer tests stay green; mutation proof."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringStoreContractTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/MasterRecurringDraftWorkflow.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/RecurringAlertDedupBoundTests.cs"
+      ],
+      "requirements": [
+        "A1: Implement SqlRecurringTemplateStore (create/get/list/replace/lock modes/skip/never-delete, unit ReplaceAsync) against installed 0073/0079. Source: SPEC-atomic-replace-sql.md, InMemoryRecurringTemplateStore, review F1 (lb-master-01-local-delivery-review-2026-12-16).",
+        "A7: M-REC-05 completion, M-REC-07 PostgreSQL, M-QA-01. Source: original LB-NEXT assignment M-REC-05/07 and M-QA-01, SPEC facts 5-7.",
+        "A9: Apply the F11 bounded dedup patch (Recurring/MasterRecurringDraftWorkflow.cs and the new RecurringAlertDedupBoundTests). Source: docs/evidence/lbm-m1c2/patches, N10a-REQUEST-durable-alert-dedup.md, D-673."
+      ],
+      "admission_evidence": [
+        "Assignment sections 3, 4 and 9 of LB-MASTER-01C-ASSIGNMENT.md (deferred MASTER-02 slices are out of scope; they are listed as DEFERRED there).",
+        "Review records and patches are in the workspace at the exact paths of assignment section 9 (no fetching): lb-master-01 local-delivery, phaseA-delta and phaseB-delta review records; F6 and F11 patches; SPEC-atomic-replace-sql.md.",
+        "Owner decisions D-671, D-672, D-673 and the budget approval of LB-MASTER-01C (summarised in the assignment; the register is Cloud-owned)."
+      ]
+    },
+    {
+      "id": "P-RPT",
+      "title": "Report designer: atomic disabled import (F6)",
+      "acceptance": [
+        "A8: F6 closed: ImportAsync uses one atomic disabled-on-create call (IReportDesignStore.CreateAsync createDisabled: true via ReportDesignService.SaveDisabledAsync) per patch F6-atomic-disabled-import.patch (sha256 c93aa3a37039cf45a8378dacc2366a543f1d90642c7648a35804b3fbcfb7ff9b); no orphan; tampered packages refuse before any write; success path unchanged; failure-path tests replaced; mutation proof."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reporting/MasterReportPortableServiceTests.cs"
+      ],
+      "requirements": [
+        "A8: Switch MasterReportPortableService.ImportAsync to the N-9 atomic disabled create. Source: docs/evidence/lbm-m1c2/patches/F6-atomic-disabled-import.patch, N9.md, review finding F6."
+      ],
+      "admission_evidence": [
+        "Assignment sections 3, 4 and 9 of LB-MASTER-01C-ASSIGNMENT.md (deferred MASTER-02 slices are out of scope; they are listed as DEFERRED there).",
+        "Review records and patches are in the workspace at the exact paths of assignment section 9 (no fetching): lb-master-01 local-delivery, phaseA-delta and phaseB-delta review records; F6 and F11 patches; SPEC-atomic-replace-sql.md.",
+        "Owner decisions D-671, D-672, D-673 and the budget approval of LB-MASTER-01C (summarised in the assignment; the register is Cloud-owned)."
+      ]
+    },
+    {
+      "id": "P-RES",
+      "title": "Inventory reservations: real minimum-stock source adapter and warehouse deactivation guard",
+      "acceptance": [
+        "M2-RES-01: Company-bound; one (item, warehouse) lookup returns the configured minimum or null when none is set (never a fabricated zero); the warehouse set passed to the service is the single requested warehouse; no write; unit tests with a fake of the existing service boundary and a safe mutation proof.",
+        "M2-RES-03: Async read adapter: lists the company holding reservations of one warehouse through the store, applies ReservationWarehouseDeactivationCheck at the injected instant, returns the verdict; expired and released reservations do not block; a store failure refuses (fail closed); nothing is released, reversed or written. The call site in the warehouse deactivation route stays a Cloud request."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationMinimumAdapter.cs",
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationWarehouseGuard.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/Master2ReservationAdaptersTests.cs"
+      ],
+      "requirements": [
+        "M2-RES-01: Implement IReservationMinimumSource over the existing minimum-stock service. Dependency/source: MasterReservationReadModel.cs (IReservationMinimumSource); Inventory/MinStock.cs MinStockService.ListAsync(companyId, visibleWarehouses, itemId, warehouseId, offset, limit); D-300.",
+        "M2-RES-03: Implement the store-backed warehouse deactivation guard over the existing pure check. Dependency/source: ReservationWarehouseDeactivationCheck.cs (pure), IReservationStore.ListAsync, ReservationQuerySpec; contract 4.6 / Q-R5."
+      ],
+      "admission_evidence": [
+        "Assignment sections 3, 4 and 9 of LB-MASTER-01C-ASSIGNMENT.md (deferred MASTER-02 slices are out of scope; they are listed as DEFERRED there).",
+        "Review records and patches are in the workspace at the exact paths of assignment section 9 (no fetching): lb-master-01 local-delivery, phaseA-delta and phaseB-delta review records; F6 and F11 patches; SPEC-atomic-replace-sql.md.",
+        "Owner decisions D-671, D-672, D-673 and the budget approval of LB-MASTER-01C (summarised in the assignment; the register is Cloud-owned)."
+      ]
+    },
+    {
+      "id": "P-FXS",
+      "title": "Foreign currency: non-posting period-end preflight",
+      "acceptance": [
+        "M2-FXS-03: Each (account, currency) position is prepared independently with the exact period-end date; a refused or unsupported position never changes another position result and no positions are netted; AlreadyApplied run keys are reported; typed rounding_residual stays separate from gain/loss; estimated rates, hyperinflation and unsupported scopes refuse with their stable codes; the output is an inert value list: no journal, no store write, no account mapping. Posting stays refused with fx_residual_treatment_not_decided where a residual exists."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxRates/Master2FxPeriodEndPreflightTests.cs"
+      ],
+      "requirements": [
+        "M2-FXS-03: Compose a read-only multi-position period-end preflight over the delivered remeasurement preparation. Dependency/source: MasterFxRemeasurementPreparation.PrepareAsync (one position), MasterFxClosingRateReadService, FxUnsupportedScopeGuard, FxRemeasurementRunKey; D-N4-1..4 (D-671); Q-FX-004/005."
+      ],
+      "admission_evidence": [
+        "Assignment sections 3, 4 and 9 of LB-MASTER-01C-ASSIGNMENT.md (deferred MASTER-02 slices are out of scope; they are listed as DEFERRED there).",
+        "Review records and patches are in the workspace at the exact paths of assignment section 9 (no fetching): lb-master-01 local-delivery, phaseA-delta and phaseB-delta review records; F6 and F11 patches; SPEC-atomic-replace-sql.md.",
+        "Owner decisions D-671, D-672, D-673 and the budget approval of LB-MASTER-01C (summarised in the assignment; the register is Cloud-owned)."
+      ]
+    },
+    {
+      "id": "P-PUR",
+      "title": "Purchasing: tax-facts wrapper correction (L3) and stale text (L4)",
+      "acceptance": [
+        "A4 (L3): EstablishedTaxFacts refuses an inner reader that reports ExpectedTaxKnown == false (constructor preferred); wrapping the unknown-tax reader no longer yields an accepted zero-tax plan; N1 default-deny tests stay green; new tests and a mutation proof.",
+        "A5 (L4): stale texts corrected: the MasterGrniReadService class summary (comment only, behaviour and tests unchanged), FINAL.md F8 row and n6/PROGRESS.md rows M-SAL-03/M-SAL-05."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Purchasing/MasterSupplierClearingApplication.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterSupplierClearingApplicationTests.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs"
+      ],
+      "requirements": [
+        "A4: L3 of lb-master-01-phaseB-delta-review-2026-12-16 (PROBE-N1). Edits MasterSupplierClearingApplication.cs and its test class.",
+        "A5: L4 of lb-master-01-phaseB-delta-review-2026-12-16."
+      ],
+      "admission_evidence": [
+        "Assignment sections 3, 4 and 9 of LB-MASTER-01C-ASSIGNMENT.md (deferred MASTER-02 slices are out of scope; they are listed as DEFERRED there).",
+        "Review records and patches are in the workspace at the exact paths of assignment section 9 (no fetching): lb-master-01 local-delivery, phaseA-delta and phaseB-delta review records; F6 and F11 patches; SPEC-atomic-replace-sql.md.",
+        "Owner decisions D-671, D-672, D-673 and the budget approval of LB-MASTER-01C (summarised in the assignment; the register is Cloud-owned)."
+      ]
+    },
+    {
+      "id": "P-SAL",
+      "title": "Sales: tracking test pins (L1, L2) and nullable earlier-returns fact (O1), fail-closed with the Cloud adapter",
+      "acceptance": [
+        "A2 (L1) and A3 (L2): the B3 text is relabelled non-equivalent fail-closed and pinned (two duplicate foreign-item facts plus one real fact are accepted); two requested items sharing a lot code, each with one fact, are accepted; mutation proofs for the item filter and for the ambiguity key.",
+        "A6 (O1): the port returns SalesReturnAmounts? and the application refuses sales_return_cost_not_provable when it is null, before the proportional plan, never substituting zero; the Cloud SalesReturnFactsSource adapter returns null (never an authoritative zero) when earlier returns cannot be derived: on the prepared base this is verified and extended with tests and a mutation proof; if a side is still old, the Local side is implemented and the adapter line is a Cloud REQUEST; the path stays fail-closed; the adapter is never edited by Local."
+      ],
+      "paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesTrackingFlowTests.cs",
+        "src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/SalesTaxFailClosedTests.cs"
+      ],
+      "requirements": [
+        "A2/A3: L1 and L2 of lb-master-01-phaseB-delta-review-2026-12-16 (PROBE-B3, mutant M7). Edits MasterSalesTrackingFlowTests.cs (tests only).",
+        "A6: O1 of lb-master-01-phaseB-delta-review-2026-12-16; docs/evidence/lbm-m1c2/N8.md open item 6."
+      ],
+      "admission_evidence": [
+        "Assignment sections 3, 4 and 9 of LB-MASTER-01C-ASSIGNMENT.md (deferred MASTER-02 slices are out of scope; they are listed as DEFERRED there).",
+        "Review records and patches are in the workspace at the exact paths of assignment section 9 (no fetching): lb-master-01 local-delivery, phaseA-delta and phaseB-delta review records; F6 and F11 patches; SPEC-atomic-replace-sql.md.",
+        "Owner decisions D-671, D-672, D-673 and the budget approval of LB-MASTER-01C (summarised in the assignment; the register is Cloud-owned)."
+      ]
+    },
+    {
+      "id": "P-QA",
+      "title": "Recurring persistence invariant (M-QA-01) on real PostgreSQL",
+      "acceptance": [
+        "M-QA-01: Real PostgreSQL recurring template/run-ledger race and rollback invariant over the new SQL store (one cycle identity, rollback leaves no partial claim, mutation proof where safe, class-exact TRX, no skip). Evidence ordering: after A1."
+      ],
+      "paths": [
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs"
+      ],
+      "requirements": [
+        "M-QA-01: Real PostgreSQL recurring template/run-ledger race and rollback invariant for the new store, not a second fake-only proof. Source: 0079 installed, A1, SRS 19/21.7."
+      ],
+      "admission_evidence": [
+        "Assignment sections 3, 4 and 9 of LB-MASTER-01C-ASSIGNMENT.md (deferred MASTER-02 slices are out of scope; they are listed as DEFERRED there).",
+        "Review records and patches are in the workspace at the exact paths of assignment section 9 (no fetching): lb-master-01 local-delivery, phaseA-delta and phaseB-delta review records; F6 and F11 patches; SPEC-atomic-replace-sql.md.",
+        "Owner decisions D-671, D-672, D-673 and the budget approval of LB-MASTER-01C (summarised in the assignment; the register is Cloud-owned)."
+      ]
+    }
+  ],
+  "capabilities": [],
+  "lead_reservation_record": "PROPOSED, NOT CONFIRMED (Claude Cloud preparation 2026-12-16): the exact scope of this manifest is proposed for reservation to Claude Local for the LB-MASTER-01 remainder and the reduced MASTER-02 minimum (M2-RES-01, M2-RES-03, M2-FXS-03) only after the final base is reviewed; paths were checked against the provisional base origin/validation/cand-n6-local bbadd721ec32a19881a7497e6e04924b79c4feea and must be re-checked at the final base (docs/local-worker/next-b/RECONCILIATION-B.md); no overlap with CLOUD-OPS-1, CLOUD-NIGHT-FIN/DATA or the migration workstream. The lead replaces this record and sets status APPROVED_FOR_LAUNCH only at the final pin."
+}

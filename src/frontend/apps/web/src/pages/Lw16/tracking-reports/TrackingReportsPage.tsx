@@ -1,6 +1,7 @@
 import { Tabs, useI18n } from "@hasm/ui";
 import { useState } from "react";
 import { ltr, vocab, yesNo } from "../kit/cells";
+import { PageHeader } from "../../../components";
 import { ReportScreen } from "../kit/ReportScreen";
 import type { ColumnDef, FilterDef, ReportSpec, ReportTransport } from "../kit/reportSpec";
 
@@ -72,10 +73,10 @@ type View = "balances" | "expiry" | "trace";
 export function TrackingReportsPage({ transport, can }: { transport: ReportTransport; can?: (permission: string) => boolean }) {
   const { t } = useI18n();
   const [view, setView] = useState<View>("balances");
-  const screen = (v: View) => v === "balances" ? <ReportScreen spec={balancesSpec} transport={transport} can={can} /> : v === "expiry" ? <ReportScreen spec={expirySpec} transport={transport} can={can} /> : <ReportScreen spec={traceSpec} transport={transport} can={can} />;
-  return <Tabs label={t("lwb1.trk.title")} value={view} onChange={(v) => setView(v as View)} tabs={[
+  const screen = (v: View) => v === "balances" ? <ReportScreen embedded spec={balancesSpec} transport={transport} can={can} /> : v === "expiry" ? <ReportScreen embedded spec={expirySpec} transport={transport} can={can} /> : <ReportScreen embedded spec={traceSpec} transport={transport} can={can} />;
+  return <><PageHeader title={t("lwb1.trk.title")} /><Tabs label={t("lwb1.trk.title")} value={view} onChange={(v) => setView(v as View)} tabs={[
     { id: "balances", label: t("lwb1.trk.balances"), content: view === "balances" ? screen("balances") : null },
     { id: "expiry", label: t("lwb1.trk.expiry"), content: view === "expiry" ? screen("expiry") : null },
     { id: "trace", label: t("lwb1.trk.trace"), content: view === "trace" ? screen("trace") : null },
-  ]} />;
+  ]} /></>;
 }

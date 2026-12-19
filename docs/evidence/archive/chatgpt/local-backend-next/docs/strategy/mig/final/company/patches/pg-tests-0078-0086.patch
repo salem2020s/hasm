@@ -1,0 +1,1086 @@
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs
+new file mode 100644
+index 000000000..a378c462d
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0078ReportDesignerTests.cs
+@@ -0,0 +1,109 @@
++using Npgsql;
++using D = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign;
++using V = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>Statement builders of the company migration 0078 tables; the version hash is computed by the statement, as an honest writer would.</summary>
++public abstract class DesignerSqlBase : ChainPgTestBase
++{
++    protected static string InsDesign(Guid id, int visibility = 1, int currentVersion = 1, int revision = 1) =>
++        $"INSERT INTO {D.Table} ({D.Id}, {D.OwnerUserId}, {D.NameAr}, {D.NameEn}, {D.BaseDefinitionId}, {D.Visibility}, {D.IsDisabled}, {D.CurrentVersion}, {D.Revision}, {D.CreatedAtUtc}, {D.UpdatedAtUtc}) " +
++        $"VALUES ('{id}', '{Guid.NewGuid()}', 'تقرير', 'Report', 'trial-balance', {visibility}, false, {currentVersion}, {revision}, now(), now())";
++
++    protected static string InsVersion(Guid design, int number, string body = "{\"columns\":[1]}", string? hash = null) =>
++        $"INSERT INTO {V.Table} ({V.DesignId}, {V.Number}, {V.SchemaVersion}, {V.BodyJson}, {V.BodySha256}, {V.AuthorUserId}, {V.CreatedAtUtc}) " +
++        $"VALUES ('{design}', {number}, 1, '{body}', {(hash is null ? $"encode(sha256(convert_to('{body}', 'UTF8')), 'hex')" : $"'{hash}'")}, '{Guid.NewGuid()}', now())";
++
++    protected static string Bump(Guid design, long newRevision, int newVersion, string? names = null) =>
++        $"UPDATE {D.Table} SET {D.CurrentVersion} = {newVersion}, {D.Revision} = {newRevision}, {D.UpdatedAtUtc} = now(){(names is null ? "" : $", {D.NameEn} = '{names}'")} WHERE {D.Id} = '{design}'";
++
++    protected async Task<Guid> Design()
++    {
++        var id = Guid.NewGuid();
++        await Committed(InsDesign(id), InsVersion(id, 1));
++        return id;
++    }
++}
++
++/// <summary>Company migration 0078 (report designer persistence) as the OWNER: header and highest version agree at commit, contiguous immutable versions with a database-checked hash, the frozen header columns, and one mutant per key guard.</summary>
++public class Chain0078ReportDesignerTests : DesignerSqlBase
++{
++    [PostgresFact]
++    public async Task D78_01_a_header_and_its_first_version_are_written_together_and_the_current_version_is_the_highest_at_commit()
++    {
++        await PrepareInventory();
++        var id = await Design();
++        Assert.Equal((1, 1L), (await Sql<int>($"SELECT {D.CurrentVersion} FROM {D.Table} WHERE {D.Id} = '{id}'"), await Sql<long>($"SELECT count(*) FROM {V.Table} WHERE {V.DesignId} = '{id}'")));
++        await Refused(Guard, "highest version", InsDesign(Guid.NewGuid()));   // a header with no version fails at commit
++        await Refused(Guard, "starts at revision 1", InsDesign(Guid.NewGuid(), currentVersion: 2), InsVersion(Guid.NewGuid(), 1));
++        await Refused(Check, null, InsDesign(Guid.NewGuid(), visibility: 3));
++        // a new version needs the header at the same number in the same transaction
++        await Committed(InsVersion(id, 2), Bump(id, 2, 2, names: "Renamed"));
++        await Refused(Guard, "highest version", InsVersion(id, 3));   // version without a header update
++        await Refused(Guard, "highest version", Bump(id, 3, 3));   // header update without a version
++        Assert.Equal(2, await Sql<int>($"SELECT {D.CurrentVersion} FROM {D.Table} WHERE {D.Id} = '{id}'"));
++    }
++
++    [PostgresFact]
++    public async Task D78_02_a_version_is_contiguous_hash_checked_a_json_object_immutable_and_only_for_an_enabled_design()
++    {
++        await PrepareInventory();
++        var id = await Design();
++        await Refused(Guard, "contiguously", InsVersion(id, 3), Bump(id, 2, 3));
++        await Refused(Guard, "does not match", InsVersion(id, 2, hash: new string('a', 64)), Bump(id, 2, 2));
++        await Refused(Guard, "JSON object", InsVersion(id, 2, body: "[1]"), Bump(id, 2, 2));
++        await Refused("22P02", null, InsVersion(id, 2, body: "not json"), Bump(id, 2, 2));
++        await Refused(Guard, "does not match", InsVersion(id, 2, hash: "ABC"), Bump(id, 2, 2));   // the pattern CHECK is behind the hash guard
++        await Refused(Guard, "immutable", $"UPDATE {V.Table} SET {V.BodyJson} = '{{}}' WHERE {V.DesignId} = '{id}'");
++        await Refused(Guard, "immutable", $"DELETE FROM {V.Table} WHERE {V.DesignId} = '{id}'");
++        await Refused(Guard, "versions are immutable", $"TRUNCATE {V.Table} CASCADE");
++        await Committed($"UPDATE {D.Table} SET {D.IsDisabled} = true, {D.Revision} = 2, {D.UpdatedAtUtc} = now() WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "enabled", InsVersion(id, 2), Bump(id, 3, 2));
++        // mutants: the hash check and the immutability trigger removed
++        await Off(V.Table, V.TrRow);
++        await Committed($"UPDATE {D.Table} SET {D.IsDisabled} = false, {D.Revision} = 3, {D.UpdatedAtUtc} = now() WHERE {D.Id} = '{id}'", InsVersion(id, 2, hash: new string('a', 64)), Bump(id, 4, 2));
++        await Off(V.Table, V.TrUpdate);
++        await Committed($"UPDATE {V.Table} SET {V.BodyJson} = '{{}}' WHERE {V.DesignId} = '{id}' AND {V.Number} = 1");
++    }
++
++    [PostgresFact]
++    public async Task D78_03_the_header_freezes_owner_base_and_creation_changes_names_only_with_a_new_version_by_one_revision_and_is_never_deleted()
++    {
++        await PrepareInventory();
++        var id = await Design();
++        await Refused(Guard, "never change", $"UPDATE {D.Table} SET {D.OwnerUserId} = '{Guid.NewGuid()}', {D.Revision} = 2 WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "never change", $"UPDATE {D.Table} SET {D.BaseDefinitionId} = 'other', {D.Revision} = 2 WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "never change", $"UPDATE {D.Table} SET {D.CreatedAtUtc} = now() - interval '1 day', {D.Revision} = 2 WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "advances by one", $"UPDATE {D.Table} SET {D.IsDisabled} = true, {D.Revision} = 3 WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "only together with a new version", $"UPDATE {D.Table} SET {D.NameEn} = 'Renamed', {D.Revision} = 2 WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "at most one", Bump(id, 2, 3));
++        await Committed($"UPDATE {D.Table} SET {D.Visibility} = 2, {D.IsDisabled} = true, {D.Revision} = 2, {D.UpdatedAtUtc} = now() WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "never deleted", $"DELETE FROM {D.Table} WHERE {D.Id} = '{id}'");
++        await Refused(Guard, "report designs are never deleted", $"TRUNCATE {D.Table} CASCADE");
++        await Off(D.Table, D.TrRow);   // mutant: the owner can then be reassigned
++        await Committed($"UPDATE {D.Table} SET {D.OwnerUserId} = '{Guid.NewGuid()}', {D.Revision} = 3 WHERE {D.Id} = '{id}'");
++    }
++}
++
++/// <summary>Company migration 0078 as the REAL runtime role: the seven-column header UPDATE, and the FOR NO KEY UPDATE lock of the version guard that needs it.</summary>
++public class Chain0078ReportDesignerRuntimeRoleTests : DesignerSqlBase
++{
++    protected override bool RolesRequired => true;
++
++    [PostgresRoleFact]
++    public async Task D78_R1_the_runtime_role_saves_a_new_version_and_changes_only_the_mutable_header_columns_and_never_a_version()
++    {
++        await PrepareInventory();
++        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
++        var id = Guid.NewGuid();
++        Assert.Equal((null, null), await RunOn(rt, InsDesign(id), InsVersion(id, 1)));
++        Assert.Equal((null, null), await RunOn(rt, InsVersion(id, 2), Bump(id, 2, 2, names: "Renamed")));   // the version guard locks the header FOR NO KEY UPDATE
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {D.Table} SET {D.OwnerUserId} = '{Guid.NewGuid()}' WHERE {D.Id} = '{id}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {D.Table} SET {D.BaseDefinitionId} = 'x' WHERE {D.Id} = '{id}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {V.Table} SET {V.BodyJson} = '{{}}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {V.Table}")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {D.Table}")).State);
++    }
++}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
+new file mode 100644
+index 000000000..d071e1643
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0079ReservationTests.cs
+@@ -0,0 +1,292 @@
++using Npgsql;
++using SR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation;
++using RQ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionRequest;
++using RS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolution;
++using RI = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionItem;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>Statement builders of the company migration 0079 tables (stock reservations and the Q-R7 resolution record); every value is a literal so a test reads as the SQL a hostile writer would send.</summary>
++public abstract class ReservationSqlBase : ChainPgTestBase
++{
++    protected static string InsRes(Guid id, Guid item, Guid wh, Guid by, string qty = "5", string? key = null, string expires = "now() + interval '1 day'", int status = 0, int revision = 1, string created = "now()") =>
++        $"INSERT INTO {SR.Table} ({SR.Id}, {SR.ItemId}, {SR.WarehouseId}, {SR.Quantity}, {SR.Status}, {SR.PurposeReference}, {SR.Reason}, {SR.IdempotencyKey}, {SR.RequestFingerprint}, {SR.CreatedBy}, {SR.CreatedAtUtc}, {SR.ExpiresAtUtc}, {SR.Revision}) " +
++        $"VALUES ('{id}', '{item}', '{wh}', {qty}, {status}, NULL, 'hold', {(key is null ? "NULL" : $"'{key}'")}, {(key is null ? "NULL" : "'fp'")}, '{by}', {created}, {expires}, {revision})";
++
++    protected static string InsReq(Guid id, Guid item, Guid wh, Guid by, string shortfall = "3", string reference = "'REV-1'", string at = "now()", string? stamp = null) =>
++        $"INSERT INTO {RQ.Table} ({RQ.Id}, {RQ.ItemId}, {RQ.WarehouseId}, {RQ.ReversalReference}, {RQ.Shortfall}, {RQ.Reason}, {RQ.RequestedBy}, {RQ.RequestedAtUtc}{(stamp is null ? "" : ", " + RQ.WrittenInXact)}) " +
++        $"VALUES ('{id}', '{item}', '{wh}', {reference}, {shortfall}, 'cover the shortfall', '{by}', {at}{(stamp is null ? "" : ", " + stamp)})";
++
++    protected static string InsSel(Guid request, Guid reservation, long revision = 1) =>
++        $"INSERT INTO {RI.Table} ({RI.RequestId}, {RI.ReservationId}, {RI.RevisionAtSelection}) VALUES ('{request}', '{reservation}', {revision})";
++
++    protected static string InsAppr(Guid id, Guid request, Guid by, string at = "now()") =>
++        $"INSERT INTO {RS.Table} ({RS.Id}, {RS.RequestId}, {RS.ApprovedBy}, {RS.ApprovedAtUtc}) VALUES ('{id}', '{request}', '{by}', {at})";
++
++    /// <summary>The release UPDATE: kind 1 is an ordinary release, kind 2 a Q-R7 resolution release that names its approval.</summary>
++    protected static string Release(Guid reservation, long newRevision, int kind = 1, Guid? resolution = null, string at = "now()") =>
++        $"UPDATE {SR.Table} SET {SR.Status} = 1, {SR.ReleasedBy} = '{Guid.NewGuid()}', {SR.ReleasedAtUtc} = {at}, {SR.ReleaseKind} = {kind}, {SR.ReleaseReason} = 'done', " +
++        $"{SR.ResolutionRef} = {(resolution is null ? "NULL" : $"'{resolution}'")}, {SR.Revision} = {newRevision} WHERE {SR.Id} = '{reservation}'";
++
++    protected async Task<(Guid Item, Guid Wh1, Guid Wh2)> Fixture()
++    {
++        await PrepareInventory();
++        return (await NewGoodsItem(), await NewWarehouse(), await NewWarehouse());
++    }
++
++    /// <summary>An active reservation committed in its own transaction.</summary>
++    protected async Task<Guid> Reserve(Guid item, Guid wh, Guid? by = null)
++    {
++        var id = Guid.NewGuid();
++        await Committed(InsRes(id, item, wh, by ?? Guid.NewGuid()));
++        return id;
++    }
++
++    /// <summary>A request with its selected set (revision 1) committed in ONE transaction, as the application writes it.</summary>
++    protected async Task<Guid> Request(Guid item, Guid wh, Guid by, params Guid[] reservations)
++    {
++        var id = Guid.NewGuid();
++        await Committed([InsReq(id, item, wh, by), .. reservations.Select(r => InsSel(id, r))]);
++        return id;
++    }
++
++    protected async Task<Guid> Approve(Guid request, Guid by)
++    {
++        var id = Guid.NewGuid();
++        await Committed(InsAppr(id, request, by));
++        return id;
++    }
++}
++
++/// <summary>Company migration 0079 (stock reservations, Q-R7 resolution record; D-662) as the OWNER: the guard functions, constraints and insert-only tables, with one mutant (a trigger or constraint removed) per key guard.</summary>
++public class Chain0079ReservationTests : ReservationSqlBase
++{
++    [PostgresFact]
++    public async Task R79_01_a_reservation_starts_active_at_revision_one_for_an_active_untracked_goods_item_and_refuses_the_rest()
++    {
++        var (item, wh, _) = await Fixture();
++        var user = Guid.NewGuid();
++        await Committed(InsRes(Guid.NewGuid(), item, wh, user));
++        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SR.Table}"));
++        await Refused(Guard, "starts active", InsRes(Guid.NewGuid(), item, wh, user, status: 1));
++        await Refused(Guard, "starts active", InsRes(Guid.NewGuid(), item, wh, user, revision: 2));
++        await Refused(Guard, "already expired", InsRes(Guid.NewGuid(), item, wh, user, expires: "now() - interval '1 second'"));
++        await Refused(Check, null, InsRes(Guid.NewGuid(), item, wh, user, expires: "now() + interval '31 days'"));   // the 30-day maximum
++        await Refused(Check, null, InsRes(Guid.NewGuid(), item, wh, user, qty: "0"));
++        var service = await NewGoodsItem(type: 2);
++        await Refused(Guard, "active goods item", InsRes(Guid.NewGuid(), service, wh, user));
++        await Refused(Guard, "active goods item", InsRes(Guid.NewGuid(), Guid.NewGuid(), wh, user));   // no such item
++        foreach (var (lot, serial, expiry) in new[] { (true, false, false), (false, true, false), (false, false, true) })
++            await Refused(Guard, "tracked items", InsRes(Guid.NewGuid(), await NewGoodsItem(lot: lot, serial: serial, expiry: expiry), wh, user));   // Q-R3
++        await Refused(Guard, "not in the future", InsRes(Guid.NewGuid(), item, wh, user, created: "now() + interval '1 hour'", expires: "now() + interval '2 hours'"));
++        var inactiveItem = await NewGoodsItem();
++        await Sql($"UPDATE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Table} SET {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.IsActive} = false, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Revision} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Revision} + 1 WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item.Id} = '{inactiveItem}'");
++        await Refused(Guard, "active goods item", InsRes(Guid.NewGuid(), inactiveItem, wh, user));
++        var inactiveWh = await NewWarehouse();
++        await Sql($"UPDATE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Table} SET {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.IsActive} = false, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Revision} + 1, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.ActivationEpoch} = {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.ActivationEpoch} + 1 WHERE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse.Id} = '{inactiveWh}'");
++        await Refused(Guard, "active warehouse", InsRes(Guid.NewGuid(), item, inactiveWh, user));
++        await Refused(Guard, "active warehouse", InsRes(Guid.NewGuid(), item, Guid.NewGuid(), user));   // no such warehouse
++        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SR.Table}"));
++        // mutant: without the row guard the non-goods item is accepted
++        await Off(SR.Table, SR.TrRow);
++        await Committed(InsRes(Guid.NewGuid(), service, wh, user));
++    }
++
++    [PostgresFact]
++    public async Task R79_02_the_idempotency_key_is_unique_per_creator_nullable_and_needs_a_fingerprint()
++    {
++        var (item, wh, _) = await Fixture();
++        var a = Guid.NewGuid();
++        var b = Guid.NewGuid();
++        await Committed(InsRes(Guid.NewGuid(), item, wh, a, key: "k1"));
++        await Refused(Unique, null, InsRes(Guid.NewGuid(), item, wh, a, key: "k1"));
++        await Committed(InsRes(Guid.NewGuid(), item, wh, b, key: "k1"));   // another creator may use the same key
++        await Committed(InsRes(Guid.NewGuid(), item, wh, a), InsRes(Guid.NewGuid(), item, wh, a));   // NULL keys never collide
++        await Refused(Check, null, InsRes(Guid.NewGuid(), item, wh, a, key: " k2"));   // a key with surrounding space
++        await Refused(Check, null, InsRes(Guid.NewGuid(), item, wh, a, key: "k3").Replace(", 'fp',", ", NULL,"));   // a key without a fingerprint
++        // mutant: the unique constraint removed accepts the duplicate
++        await Sql($"ALTER TABLE {SR.Table} DROP CONSTRAINT {SR.UqIdempotency}");
++        await Committed(InsRes(Guid.NewGuid(), item, wh, a, key: "k1"));
++    }
++
++    [PostgresFact]
++    public async Task R79_03_a_reservation_changes_only_through_release_or_expiry_by_one_revision_and_is_never_deleted()
++    {
++        var (item, wh, _) = await Fixture();
++        var r1 = await Reserve(item, wh);
++        await Refused(Guard, "never change", $"UPDATE {SR.Table} SET {SR.Quantity} = 9, {SR.Revision} = 2 WHERE {SR.Id} = '{r1}'");
++        await Refused(Guard, "advances by one", Release(r1, 3));
++        await Refused(Guard, "never deleted", $"DELETE FROM {SR.Table} WHERE {SR.Id} = '{r1}'");
++        await Refused(Guard, "reservations are never deleted", $"TRUNCATE {SR.Table} CASCADE");
++        await Refused(Guard, "no automatic consumption", $"UPDATE {SR.Table} SET {SR.Status} = 3, {SR.Revision} = 2 WHERE {SR.Id} = '{r1}'");
++        await Refused(Guard, "at or after its expiry", $"UPDATE {SR.Table} SET {SR.Status} = 2, {SR.ReleasedAtUtc} = now(), {SR.Revision} = 2 WHERE {SR.Id} = '{r1}'");
++        await Refused(Guard, "not in the future", Release(r1, 2, at: "now() + interval '1 hour'"));
++        await Refused(Guard, "resolution", Release(r1, 2, kind: 2));   // a resolution release needs its record
++        await Refused(Check, null, Release(r1, 2, kind: 1, resolution: Guid.NewGuid()));   // an ordinary release names no record
++        await Committed(Release(r1, 2));
++        Assert.Equal((1, 2L), (await Sql<int>($"SELECT {SR.Status}::int FROM {SR.Table} WHERE {SR.Id} = '{r1}'"), await Sql<long>($"SELECT {SR.Revision} FROM {SR.Table} WHERE {SR.Id} = '{r1}'")));
++        await Refused(Guard, "final", Release(r1, 3));   // a released reservation is final
++        // expiry: derived at or after expires_at, written by the database clock
++        var soon = Guid.NewGuid();
++        await Committed(InsRes(soon, item, wh, Guid.NewGuid(), expires: "now() + interval '2 seconds'"));
++        await Task.Delay(TimeSpan.FromSeconds(3));
++        await Committed($"UPDATE {SR.Table} SET {SR.Status} = 2, {SR.ReleasedAtUtc} = now(), {SR.Revision} = 2 WHERE {SR.Id} = '{soon}'");
++        Assert.Equal(2, await Sql<int>($"SELECT {SR.Status}::int FROM {SR.Table} WHERE {SR.Id} = '{soon}'"));
++        // mutants: the delete trigger and the row trigger removed
++        var r2 = await Reserve(item, wh);
++        await Off(SR.Table, SR.TrDelete);
++        await Committed($"DELETE FROM {SR.Table} WHERE {SR.Id} = '{r2}'");
++        var r3 = await Reserve(item, wh);
++        await Off(SR.Table, SR.TrRow);
++        await Committed($"UPDATE {SR.Table} SET {SR.Quantity} = 9 WHERE {SR.Id} = '{r3}'");
++    }
++
++    [PostgresFact]
++    public async Task R79_04_a_resolution_request_is_insert_only_with_database_time_and_a_non_forgeable_transaction_stamp()
++    {
++        var (item, wh, _) = await Fixture();
++        var req = Guid.NewGuid();
++        var by = Guid.NewGuid();
++        await Committed(InsReq(req, item, wh, by));
++        await Refused(Guard, "written once", $"UPDATE {RQ.Table} SET {RQ.Reason} = 'changed' WHERE {RQ.Id} = '{req}'");
++        await Refused(Guard, "written once", $"DELETE FROM {RQ.Table} WHERE {RQ.Id} = '{req}'");
++        await Refused(Guard, "resolution request is written once", $"TRUNCATE {RQ.Table} CASCADE");
++        await Refused(Guard, "transaction stamp", InsReq(Guid.NewGuid(), item, wh, by, stamp: "1"));   // a forged stamp
++        await Refused(Guard, "transaction time", InsReq(Guid.NewGuid(), item, wh, by, at: "now() - interval '1 minute'"));
++        await Refused(Check, null, InsReq(Guid.NewGuid(), item, wh, by, shortfall: "0"));
++        await Refused(Check, null, InsReq(Guid.NewGuid(), item, wh, by, reference: "' REV'"));
++        var stamp = await Sql<long>($"SELECT {RQ.WrittenInXact} FROM {RQ.Table} WHERE {RQ.Id} = '{req}'");
++        Assert.True(stamp > 0);
++        // mutant: without the row trigger the request can be edited
++        await Off(RQ.Table, RQ.TrRow);
++        await Committed($"UPDATE {RQ.Table} SET {RQ.Reason} = 'changed' WHERE {RQ.Id} = '{req}'");
++    }
++
++    [PostgresFact]
++    public async Task R79_05_the_selected_set_is_inserted_only_in_the_requests_own_transaction_for_active_reservations_of_its_position_and_is_then_frozen()
++    {
++        var (item, wh1, wh2) = await Fixture();
++        var a = await Reserve(item, wh1);
++        var b = await Reserve(item, wh1);
++        var c = await Reserve(item, wh2);
++        var d = await Reserve(item, wh1);
++        var by = Guid.NewGuid();
++        var req = await Request(item, wh1, by, a, b);
++        await Refused(Guard, "frozen", InsSel(req, d));   // a later transaction cannot widen the set
++        var r2 = Guid.NewGuid();
++        await Refused(Guard, "resolution_stale", InsReq(r2, item, wh1, by), InsSel(r2, c));   // another position
++        await Refused(Guard, "resolution_stale", InsReq(r2, item, wh1, by), InsSel(r2, d, revision: 2));   // not the current revision
++        await Refused(Guard, "resolution_stale", InsReq(r2, item, wh1, by), InsSel(r2, Guid.NewGuid()));   // no such reservation
++        await Committed(Release(d, 2));
++        await Refused(Guard, "resolution_stale", InsReq(r2, item, wh1, by), InsSel(r2, d, revision: 2));   // no longer active
++        await Refused(Guard, "never changed", $"UPDATE {RI.Table} SET {RI.RevisionAtSelection} = 2 WHERE {RI.RequestId} = '{req}'");
++        await Refused(Guard, "never changed", $"DELETE FROM {RI.Table} WHERE {RI.RequestId} = '{req}'");
++        await Refused(Guard, "selected reservations", $"TRUNCATE {RI.Table} CASCADE");
++        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {RI.Table}"));
++        // mutant: without the row trigger a later transaction widens the frozen set
++        var e = await Reserve(item, wh1);
++        await Off(RI.Table, RI.TrRow);
++        await Committed(InsSel(req, e));
++    }
++
++    [PostgresFact]
++    public async Task R79_06_an_approval_needs_a_different_user_a_later_transaction_database_time_and_a_non_empty_unchanged_set_and_is_insert_only()
++    {
++        var (item, wh, _) = await Fixture();
++        var u1 = Guid.NewGuid();
++        var u2 = Guid.NewGuid();
++        var a = await Reserve(item, wh);
++        var req = await Request(item, wh, u1, a);
++        await Refused(Guard, "maker-checker", InsAppr(Guid.NewGuid(), req, u1));   // requester equals approver
++        await Refused(Guard, "transaction time", InsAppr(Guid.NewGuid(), req, u2, at: "now() - interval '1 minute'"));
++        // the same transaction as the request: one actor cannot invent a requester
++        var b = await Reserve(item, wh);
++        var same = Guid.NewGuid();
++        await Refused(Guard, "different transaction", InsReq(same, item, wh, u1), InsSel(same, b), InsAppr(Guid.NewGuid(), same, u2));
++        // an empty set
++        var empty = Guid.NewGuid();
++        await Committed(InsReq(empty, item, wh, u1));
++        await Refused(Guard, "at least one reservation", InsAppr(Guid.NewGuid(), empty, u2));
++        // the approval, then once only and never changed
++        var appr = await Approve(req, u2);
++        await Refused(Unique, null, InsAppr(Guid.NewGuid(), req, u2));
++        await Refused(Guard, "written once", $"UPDATE {RS.Table} SET {RS.ApprovedBy} = '{u1}' WHERE {RS.Id} = '{appr}'");
++        await Refused(Guard, "written once", $"DELETE FROM {RS.Table} WHERE {RS.Id} = '{appr}'");
++        await Refused(Guard, "resolution record", $"TRUNCATE {RS.Table} CASCADE");
++        // stale: a selected reservation left the active state before the approval
++        var c = await Reserve(item, wh);
++        var stale = await Request(item, wh, u1, c);
++        await Committed(Release(c, 2));
++        await Refused(Guard, "resolution_stale", InsAppr(Guid.NewGuid(), stale, u2));
++        // mutant: without the row trigger the same actor approves in the same transaction
++        await Off(RS.Table, RS.TrRow);
++        var d = await Reserve(item, wh);
++        var again = Guid.NewGuid();
++        await Committed(InsReq(again, item, wh, u1), InsSel(again, d), InsAppr(Guid.NewGuid(), again, u1));
++    }
++
++    [PostgresFact]
++    public async Task R79_07_a_resolution_release_needs_the_approval_that_names_this_reservation_at_its_current_revision()
++    {
++        var (item, wh, _) = await Fixture();
++        var u1 = Guid.NewGuid();
++        var u2 = Guid.NewGuid();
++        var a = await Reserve(item, wh);
++        var b = await Reserve(item, wh);
++        var appr = await Approve(await Request(item, wh, u1, a), u2);
++        await Refused(Guard, "resolution_stale", Release(b, 2, kind: 2, resolution: appr));   // b is not in the approved set
++        await Refused(Guard, "resolution_stale", Release(a, 2, kind: 2, resolution: Guid.NewGuid()));   // no such approval
++        await Refused(Guard, "advances by one", Release(a, 3, kind: 2, resolution: appr));
++        await Committed(Release(a, 2, kind: 2, resolution: appr));
++        Assert.Equal((1, 2), (await Sql<int>($"SELECT {SR.Status}::int FROM {SR.Table} WHERE {SR.Id} = '{a}'"), await Sql<int>($"SELECT {SR.ReleaseKind}::int FROM {SR.Table} WHERE {SR.Id} = '{a}'")));
++        // mutant: without the row trigger the unnamed reservation is released with the foreign approval
++        await Off(SR.Table, SR.TrRow);
++        await Committed(Release(b, 2, kind: 2, resolution: appr));
++    }
++
++    [PostgresFact]
++    public async Task R79_08_the_structure_has_four_tables_with_insert_only_triggers_and_the_active_partial_index()
++    {
++        await PrepareInventory();
++        Assert.Equal(4L, await Sql<long>($"SELECT count(*) FROM pg_class WHERE relkind = 'r' AND relname IN ('{SR.Table}', '{RQ.Table}', '{RS.Table}', '{RI.Table}')"));
++        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_indexes WHERE indexname = '{SR.IxActive}' AND indexdef LIKE '%WHERE%'"));
++        foreach (var t in new[] { RQ.TrRow, RQ.TrTruncate, RS.TrRow, RS.TrTruncate, RI.TrRow, RI.TrTruncate, SR.TrRow, SR.TrDelete, SR.TrTruncate })
++            Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname = '{t}'"));
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_proc WHERE proname IN ('{SR.FnGuard}', '{RQ.FnGuard}', '{RS.FnGuard}', '{RI.FnGuard}') AND (prosecdef OR proconfig IS NOT NULL)"));
++    }
++}
++
++/// <summary>Company migration 0079 as the REAL per-company runtime role (role-capable cluster only): the privilege rows pinned by the patch, the release-column UPDATE only, and nothing else.</summary>
++public class Chain0079ReservationRuntimeRoleTests : ReservationSqlBase
++{
++    protected override bool RolesRequired => true;
++
++    [PostgresRoleFact]
++    public async Task R79_R1_the_runtime_role_writes_the_full_flow_and_cannot_update_other_columns_or_delete_or_change_the_insert_only_tables()
++    {
++        var (item, wh, _) = await Fixture();
++        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
++        var u1 = Guid.NewGuid();
++        var u2 = Guid.NewGuid();
++        var a = Guid.NewGuid();
++        var req = Guid.NewGuid();
++        var appr = Guid.NewGuid();
++        Assert.Equal((null, null), await RunOn(rt, InsRes(a, item, wh, u1)));
++        Assert.Equal((null, null), await RunOn(rt, InsReq(req, item, wh, u1), InsSel(req, a)));
++        Assert.Equal((null, null), await RunOn(rt, InsAppr(appr, req, u2)));
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {SR.Table} SET {SR.Quantity} = 9 WHERE {SR.Id} = '{a}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {SR.Table} SET {SR.ItemId} = '{Guid.NewGuid()}' WHERE {SR.Id} = '{a}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {SR.Table} SET {SR.ExpiresAtUtc} = now() + interval '2 days' WHERE {SR.Id} = '{a}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {SR.Table} WHERE {SR.Id} = '{a}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {RQ.Table} SET {RQ.Reason} = 'x' WHERE {RQ.Id} = '{req}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {RQ.Table} WHERE {RQ.Id} = '{req}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {RS.Table} SET {RS.ApprovedBy} = '{u1}' WHERE {RS.Id} = '{appr}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {RI.Table} SET {RI.RevisionAtSelection} = 2 WHERE {RI.RequestId} = '{req}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {RI.Table} WHERE {RI.RequestId} = '{req}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"TRUNCATE {SR.Table} CASCADE")).State);
++        // the release columns are the only UPDATE the role holds, and the guard still decides
++        Assert.Equal((null, null), await RunOn(rt, Release(a, 2, kind: 2, resolution: appr)));
++        Assert.Equal(1, await Sql<int>($"SELECT {SR.Status}::int FROM {SR.Table} WHERE {SR.Id} = '{a}'"));
++    }
++}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs
+new file mode 100644
+index 000000000..74837cb3c
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0080RecurringTemplateTests.cs
+@@ -0,0 +1,132 @@
++using Npgsql;
++using T = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringTemplate;
++using K = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRunSkip;
++using X = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRunExclusion;
++using Rr = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRun;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>Statement builders of the company migration 0080 tables and of the 0073 run ledger rows the exclusivity guard reads.</summary>
++public abstract class RecurringSqlBase : ChainPgTestBase
++{
++    protected static string InsTemplate(Guid id, string type = "journal_entry", int every = 1, string startDate = "2026-01-01", string endDate = "NULL", bool paused = false, int revision = 1, string pausedAt = "now()") =>
++        $"INSERT INTO {T.Table} ({T.Id}, {T.DocumentType}, {T.PayloadReference}, {T.Unit}, {T.Every}, {T.StartDate}, {T.EndDate}, {T.TimeZone}, {T.IsPaused}, {T.PausedAtUtc}, {T.PausedBy}, {T.Revision}, {T.CreatedBy}, {T.CreatedAtUtc}, {T.UpdatedBy}, {T.UpdatedAtUtc}) " +
++        $"VALUES ('{id}', '{type}', 'PL-1', 3, {every}, '{startDate}', {(endDate == "NULL" ? "NULL" : $"'{endDate}'")}, 'UTC', {(paused ? "true" : "false")}, {(paused ? pausedAt : "NULL")}, {(paused ? $"'{Guid.NewGuid()}'" : "NULL")}, {revision}, '{Guid.NewGuid()}', now(), '{Guid.NewGuid()}', now())";
++
++    protected static string Pause(Guid id, long newRevision) =>
++        $"UPDATE {T.Table} SET {T.IsPaused} = true, {T.PausedAtUtc} = now(), {T.PausedBy} = '{Guid.NewGuid()}', {T.Revision} = {newRevision}, {T.UpdatedBy} = '{Guid.NewGuid()}', {T.UpdatedAtUtc} = now() WHERE {T.Id} = '{id}'";
++
++    protected static string Unpause(Guid id, long newRevision) =>
++        $"UPDATE {T.Table} SET {T.IsPaused} = false, {T.PausedAtUtc} = NULL, {T.PausedBy} = NULL, {T.Revision} = {newRevision}, {T.UpdatedAtUtc} = now() WHERE {T.Id} = '{id}'";
++
++    protected static string InsSkip(Guid template, int cycle) =>
++        $"INSERT INTO {K.Table} ({K.TemplateId}, {K.CycleIndex}, {K.CycleDate}, {K.Reason}, {K.SkippedBy}, {K.SkippedAtUtc}) VALUES ('{template}', {cycle}, '2026-0{1 + cycle % 8}-01', 'holiday', '{Guid.NewGuid()}', now())";
++
++    protected static string InsRun(Guid id, Guid template, int cycle) =>
++        $"INSERT INTO {Rr.Table} ({Rr.Id}, {Rr.TemplateId}, {Rr.CycleIndex}, {Rr.CycleDate}, {Rr.Status}, {Rr.Attempt}, {Rr.ClaimedBy}, {Rr.ClaimedAtUtc}, {Rr.Revision}) VALUES ('{id}', '{template}', {cycle}, DATE '2026-01-31', 1, 1, '{Guid.NewGuid()}', now(), 1)";
++
++    protected static string FailRun(Guid id) =>
++        $"UPDATE {Rr.Table} SET {Rr.Status} = 3, {Rr.FailureReason} = 'boom', {Rr.CompletedAtUtc} = now(), {Rr.Revision} = 2 WHERE {Rr.Id} = '{id}'";
++
++    protected static string RetryRun(Guid id) =>
++        $"UPDATE {Rr.Table} SET {Rr.Status} = 1, {Rr.FailureReason} = NULL, {Rr.CompletedAtUtc} = NULL, {Rr.Attempt} = 2, {Rr.Revision} = 3 WHERE {Rr.Id} = '{id}'";
++}
++
++/// <summary>Company migration 0080 (durable recurring template, run skip, claim/skip exclusivity) as the OWNER, with one mutant per key guard.</summary>
++public class Chain0080RecurringTemplateTests : RecurringSqlBase
++{
++    [PostgresFact]
++    public async Task T80_01_a_template_keeps_its_cycle_rule_changes_only_the_mutable_columns_by_one_revision_and_is_never_deleted()
++    {
++        await PrepareInventory();
++        var id = Guid.NewGuid();
++        await Committed(InsTemplate(id));
++        await Refused(Guard, "starts at revision 1", InsTemplate(Guid.NewGuid(), revision: 2));
++        await Refused(Check, null, InsTemplate(Guid.NewGuid(), type: "Journal"));
++        await Refused(Check, null, InsTemplate(Guid.NewGuid(), every: 0));
++        await Refused(Check, null, InsTemplate(Guid.NewGuid(), endDate: "2025-12-31"));
++        await Refused(Check, null, InsTemplate(Guid.NewGuid(), paused: true, pausedAt: "NULL"));   // paused without a pause stamp
++        foreach (var set in new[] { $"{T.Unit} = 2", $"{T.Every} = 2", $"{T.StartDate} = '2026-02-01'", $"{T.TimeZone} = 'Asia/Amman'", $"{T.DocumentType} = 'other'", $"{T.CreatedBy} = '{Guid.NewGuid()}'" })
++            await Refused(Guard, "never change", $"UPDATE {T.Table} SET {set}, {T.Revision} = 2 WHERE {T.Id} = '{id}'");
++        await Refused(Guard, "advances by one", Pause(id, 3));
++        await Committed(Pause(id, 2));
++        await Committed($"UPDATE {T.Table} SET {T.EndDate} = '2026-12-31', {T.PayloadReference} = 'PL-2', {T.Revision} = 3 WHERE {T.Id} = '{id}'");
++        await Committed(Unpause(id, 4));
++        await Refused(Guard, "never deleted", $"DELETE FROM {T.Table} WHERE {T.Id} = '{id}'");
++        await Refused(Guard, "recurring templates are never deleted", $"TRUNCATE {T.Table} CASCADE");
++        await Off(T.Table, T.TrRow);   // mutant: the cycle rule can then be changed
++        await Committed($"UPDATE {T.Table} SET {T.Unit} = 2 WHERE {T.Id} = '{id}'");
++    }
++
++    [PostgresFact]
++    public async Task T80_02_a_skip_is_insert_only_on_an_existing_template_and_never_on_a_cycle_that_has_a_run()
++    {
++        await PrepareInventory();
++        var t = Guid.NewGuid();
++        await Committed(InsTemplate(t));
++        await Committed(InsSkip(t, 0));
++        await Refused(Unique, null, InsSkip(t, 0));
++        await Refused(Guard, "existing recurring template", InsSkip(Guid.NewGuid(), 1));
++        await Committed(InsRun(Guid.NewGuid(), t, 1));
++        await Refused(Guard, "has a run", InsSkip(t, 1));
++        await Committed(Pause(t, 2));
++        await Committed(InsSkip(t, 2));   // a paused template can still skip a cycle
++        await Refused(Guard, "written once", $"UPDATE {K.Table} SET {K.Reason} = 'x' WHERE {K.TemplateId} = '{t}' AND {K.CycleIndex} = 0");
++        await Refused(Guard, "written once", $"DELETE FROM {K.Table} WHERE {K.TemplateId} = '{t}' AND {K.CycleIndex} = 0");
++        await Refused(Guard, "recurring run skip", $"TRUNCATE {K.Table} CASCADE");
++        await Off(K.Table, K.TrUpdate);   // mutant
++        await Committed($"UPDATE {K.Table} SET {K.Reason} = 'x' WHERE {K.TemplateId} = '{t}' AND {K.CycleIndex} = 0");
++        await Off(K.Table, K.TrRow);   // mutant: a skip of a cycle that has a run is then accepted
++        await Committed(InsSkip(t, 1));
++    }
++
++    [PostgresFact]
++    public async Task T80_03_a_paused_template_or_a_skipped_cycle_is_never_claimed_or_retried_while_a_run_of_a_template_without_a_row_is_still_accepted()
++    {
++        await PrepareInventory();
++        var t = Guid.NewGuid();
++        await Committed(InsTemplate(t));
++        var run0 = Guid.NewGuid();
++        await Committed(InsRun(run0, t, 0));
++        await Committed(InsSkip(t, 5));
++        await Refused(Guard, "skipped cycle", InsRun(Guid.NewGuid(), t, 5));
++        await Committed(FailRun(run0));
++        await Committed(Pause(t, 2));
++        await Refused(Guard, "paused", InsRun(Guid.NewGuid(), t, 6));   // claim
++        await Refused(Guard, "paused", RetryRun(run0));   // retry of a failed run
++        await Committed(Unpause(t, 3));
++        await Committed(RetryRun(run0));
++        await Committed(InsRun(Guid.NewGuid(), Guid.NewGuid(), 0));   // no template row: the existing engine tests keep working
++        // mutants: the claim trigger and the retry trigger removed
++        await Committed(Pause(t, 4));
++        await Off(Rr.Table, X.TrRow);
++        await Committed(InsRun(Guid.NewGuid(), t, 6));
++        await Committed(FailRun(run0).Replace($"{Rr.Revision} = 2", $"{Rr.Revision} = 4"));
++        await Off(Rr.Table, X.TrRetry);
++        await Committed(RetryRun(run0).Replace($"{Rr.Attempt} = 2", $"{Rr.Attempt} = 3").Replace($"{Rr.Revision} = 3", $"{Rr.Revision} = 5"));
++    }
++}
++
++/// <summary>Company migration 0080 as the REAL runtime role: the column UPDATE list and the FOR SHARE / FOR NO KEY UPDATE locks of the guards, which need a column UPDATE grant.</summary>
++public class Chain0080RecurringTemplateRuntimeRoleTests : RecurringSqlBase
++{
++    protected override bool RolesRequired => true;
++
++    [PostgresRoleFact]
++    public async Task T80_R1_the_runtime_role_claims_skips_pauses_and_changes_only_the_mutable_template_columns()
++    {
++        await PrepareInventory();
++        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
++        var t = Guid.NewGuid();
++        Assert.Equal((null, null), await RunOn(rt, InsTemplate(t)));
++        Assert.Equal((null, null), await RunOn(rt, InsRun(Guid.NewGuid(), t, 0)));   // the claim guard reads the template FOR SHARE
++        Assert.Equal((null, null), await RunOn(rt, InsSkip(t, 1)));   // the skip guard locks the template FOR NO KEY UPDATE
++        Assert.Equal((null, null), await RunOn(rt, Pause(t, 2)));
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {T.Table} SET {T.Unit} = 2, {T.Revision} = 3 WHERE {T.Id} = '{t}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {T.Table} SET {T.CreatedBy} = '{Guid.NewGuid()}' WHERE {T.Id} = '{t}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {T.Table} WHERE {T.Id} = '{t}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {K.Table} SET {K.Reason} = 'x'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {K.Table}")).State);
++    }
++}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0081ReversalDimensionGuardTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0081ReversalDimensionGuardTests.cs
+new file mode 100644
+index 000000000..288a5df9f
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0081ReversalDimensionGuardTests.cs
+@@ -0,0 +1,148 @@
++using System.Net;
++using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.CompanyDatabase;
++using Hasm.Infrastructure.Ledger;
++using Microsoft.Extensions.DependencyInjection;
++using Npgsql;
++using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
++using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
++using JA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalAllocation;
++using RDG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReversalDimensionGuard;
++using VD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransferVoid;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>Company migration 0081 (PA-3 reversal dimension guard): promoted from docs/drafts/ReversalDimensionGuardTests.cs.draft (compiled and run 6 of 6 on the isolated 5433 cluster as a temporary class) with the structure fact and the mutant added.</summary>
++public class ReversalDimensionGuardTests : CashTransferPostingTestBase
++{
++    private const string Refusal = "a reversal must keep the branch, the rounding flag, the override reason and the cost-center allocations of its original";
++
++    private CostCenterService Centers => factory!.Services.GetRequiredService<CostCenterService>();
++    private static JournalLineInput L(Guid a, decimal? d, decimal? c, Guid branch, IReadOnlyList<JournalAllocationInput>? alloc = null) => new(a, null, null, d, c, branch, null, null, alloc);
++
++    /// <summary>A posted MANUAL entry (rent 100 debit with a cost-center allocation, equity credit), its reversal drafted through the service: returns the reversal id, its rent line id and the cost center.</summary>
++    private async Task<(Guid Reversal, Guid RentLine, Guid Cc, Guid Cc2)> ManualReversalDraft()
++    {
++        await StartP();
++        var cc = (await Centers.CreateAsync(Admin.Id, Company.Id, new CostCenterInput("RC1", null, "م", "C1", null, false))).Value!.Id;
++        var cc2 = (await Centers.CreateAsync(Admin.Id, Company.Id, new CostCenterInput("RC2", null, "م", "C2", null, false))).Value!.Id;
++        var d = await Jrn.CreateDraftAsync(Guid.NewGuid(), Company.Id, new JournalInput(new DateOnly(2026, 3, 1), "manual", Main, [L(Rent, 100m, null, Main, [new JournalAllocationInput(cc, 100m)]), L(Equity, null, 100m, Main)], null), false);
++        Assert.True(d.IsOk, d.Code);
++        await PostEntry(d.Value!.Header.Id, d.Value.Header.Revision);
++        var r = await Jrn.ReverseAsync(Guid.NewGuid(), Company.Id, d.Value.Header.Id, (await Jrn.GetAsync(Company.Id, d.Value.Header.Id))!.Header.Revision, new ReversalInput(new DateOnly(2026, 3, 12), null));
++        Assert.True(r.IsOk, r.Code);
++        var rid = r.Value!.Header.Id;
++        var line = await Sql<Guid>($"SELECT {JL.Id} FROM {JL.Table} WHERE {JL.Entry} = '{rid}' AND {JL.Account} = '{Rent}'");
++        return (rid, line, cc, cc2);
++    }
++
++    private async Task<string> SubmitError(Guid entry)
++    {
++        var s = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, entry, await EntryRev(entry));
++        return s.IsOk ? "" : (s.Code ?? "");
++    }
++
++    [PostgresFact]
++    public async Task The_legitimate_reverse_of_a_manual_entry_with_allocations_submits_and_posts()
++    {
++        var (reversal, _, _, _) = await ManualReversalDraft();
++        await PostEntry(reversal, await EntryRev(reversal));
++        Assert.Equal((short)4, await EntryStatus(reversal));
++    }
++
++    [PostgresFact]
++    public async Task A_changed_branch_of_a_reversal_line_is_refused_at_submit_for_every_reversal_not_only_cash()
++    {
++        var (reversal, rentLine, _, _) = await ManualReversalDraft();
++        var other = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B2", "فرع", "Branch", null, null, null, null, null, null, null, null))).Value!.Id;
++        await Sql($"UPDATE {JL.Table} SET {JL.Branch} = '{other}' WHERE {JL.Id} = '{rentLine}'");   // the existing guards allow this draft edit
++        Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
++        Assert.Equal((short)1, await EntryStatus(reversal));                                           // still a draft
++    }
++
++    [PostgresFact]
++    public async Task A_changed_HEADER_branch_of_a_reversal_is_refused_at_submit_directly_and_through_the_service_with_the_reversal_invalid_code()
++    {
++        var (reversal, rentLine, _, _) = await ManualReversalDraft();
++        var other = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B2", "فرع", "Branch", null, null, null, null, null, null, null, null))).Value!.Id;
++        await Sql($"UPDATE {JE.Table} SET {JE.Branch} = '{other}' WHERE {JE.Id} = '{reversal}'");     // the existing guards allow this draft edit of a manual reversal header
++        Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
++        // through the service (the message must not collide with the generic "rate" rule of MapDatabaseRule: it must map to reversal_invalid)
++        Assert.Equal("reversal_invalid", await SubmitError(reversal));
++        // a changed LINE branch maps the same way
++        await Sql($"UPDATE {JE.Table} e SET {JE.Branch} = o.{JE.Branch} FROM {JE.Table} o WHERE e.{JE.Id} = '{reversal}' AND o.{JE.Id} = e.{JE.Reverses}");   // header restored
++        await Sql($"UPDATE {JL.Table} SET {JL.Branch} = '{other}' WHERE {JL.Id} = '{rentLine}'");
++        Assert.Equal("reversal_invalid", await SubmitError(reversal));
++    }
++
++    [PostgresFact]
++    public async Task Redirected_added_or_removed_cost_center_allocations_of_a_reversal_line_are_refused_at_submit()
++    {
++        var (reversal, rentLine, cc, cc2) = await ManualReversalDraft();
++        // redirected to another cost center
++        await Sql($"UPDATE {JA.Table} SET {JA.CC} = '{cc2}' WHERE {JA.Line} = '{rentLine}'");
++        Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
++        // restored: the submit now works through the service
++        await Sql($"UPDATE {JA.Table} SET {JA.CC} = '{cc}' WHERE {JA.Line} = '{rentLine}'");
++        // removed
++        await Sql($"DELETE FROM {JA.Table} WHERE {JA.Line} = '{rentLine}'");
++        Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
++        Assert.Equal((short)1, await EntryStatus(reversal));
++    }
++
++    [PostgresFact]
++    public async Task A_changed_rounding_flag_of_a_reversal_line_is_refused_at_submit_and_a_rate_reason_on_a_base_line_is_already_refused_by_a_check_constraint()
++    {
++        var (reversal, rentLine, _, _) = await ManualReversalDraft();
++        await Sql($"UPDATE {JL.Table} SET {JL.IsRounding} = true WHERE {JL.Id} = '{rentLine}'");
++        Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
++        // the rate reason of a base-currency line cannot be set at all (check constraint of the line table): the rate_reason comparison only matters for foreign-currency lines (NOT exercised here)
++        Assert.Contains("violates check constraint", await SqlError($"UPDATE {JL.Table} SET {JL.RateReason} = 'x' WHERE {JL.Id} = '{rentLine}'"));
++    }
++
++    [PostgresFact]
++    public async Task A_header_inserted_without_lines_and_ordinary_entries_are_not_affected()
++    {
++        // an ordinary (type 1) entry update to Submitted never fires the trigger: the manual entry flow of Fund() and PostEntry() is the proof
++        await StartP();
++        await Fund(GlA, 100m);
++        Assert.Equal(100m, await Balance(GlA));
++        // a reversal header without lines is refused by the older rule (at least two lines) when it moves to Submitted; this guard adds nothing and must not fail earlier with a different error
++        var original = await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.Status} = 4 LIMIT 1");
++        var id = Guid.NewGuid();
++        await Sql($"INSERT INTO {JE.Table} ({JE.Id}, {JE.Status}, {JE.Type}, {JE.Source}, {JE.Date}, {JE.Desc}, {JE.Branch}, {JE.BaseCur}, {JE.BaseTotal}, {JE.Rev}, {JE.CreatedBy}, {JE.CreatedAt}, {JE.UpdatedAt}, {JE.Reverses}) " +
++                  $"SELECT '{id}', 1, 2, 1, '2026-03-12', 'x', {JE.Branch}, {JE.BaseCur}, {JE.BaseTotal}, 1, {JE.CreatedBy}, now(), now(), {JE.Id} FROM {JE.Table} WHERE {JE.Id} = '{original}'");
++        Assert.Contains("at least two lines", await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{id}'"));
++    }
++
++    [PostgresFact]
++    public async Task The_legitimate_reverse_of_a_posted_transfer_still_posts_and_its_original_lines_stay_protected()
++    {
++        await StartP(); await OpenGate();
++        await Fund(GlA, 100m);
++        var (id, rev) = await SubmittedT("rdg-key-000001", 40m);
++        var approver = await Approver();
++        Assert.Equal(HttpStatusCode.OK, (await ApproveT(approver, id, rev)).Status);
++        var entry = await EntryOf(id);
++        await PostEntry(entry, await EntryRev(entry));
++        Assert.Equal(HttpStatusCode.OK, (await ActT(approver, id, "reverse", rev, new { reason = "wrong box", reversalDate = "2026-03-12" })).Status);
++        var reversal = await Sql<Guid>($"SELECT {VD.ReversalEntryId} FROM {VD.Table} WHERE {VD.TransferId} = '{id}'");
++        await PostEntry(reversal, 1);
++        Assert.Equal((100m, 0m), (await Balance(GlA), await Balance(GlB)));
++        Assert.NotEqual("", await SqlError($"DELETE FROM {JL.Table} WHERE {JL.Entry} = '{entry}'"));   // the posted original lines stay protected (0008 and 0065)
++    }
++
++    [PostgresFact]
++    public async Task The_guard_is_one_function_and_one_status_trigger_on_the_journal_entry_table_and_without_it_the_redirected_header_branch_submits_a_mutant()
++    {
++        var (reversal, _, _, _) = await ManualReversalDraft();
++        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname = '{RDG.TrDimensions}'"));
++        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_proc WHERE proname = '{RDG.FnDimensions}' AND (prosecdef OR proconfig IS NOT NULL)"));
++        var other = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B3", "فرع", "Branch", null, null, null, null, null, null, null, null))).Value!.Id;
++        await Sql($"UPDATE {JE.Table} SET {JE.Branch} = '{other}' WHERE {JE.Id} = '{reversal}'");
++        Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
++        // mutant: the trigger switched off, the existing posting-grade validation does not compare the branch, so the submit now succeeds
++        await Sql($"ALTER TABLE {JE.Table} DISABLE TRIGGER {RDG.TrDimensions}");
++        Assert.Equal("", await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
++    }
++}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs
+new file mode 100644
+index 000000000..f8db5cb78
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0082FxRateSourceTests.cs
+@@ -0,0 +1,238 @@
++using Hasm.Infrastructure.CompanyDatabase;
++using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.Ledger;
++using Cc = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
++using Ac = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
++using SRC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateSource;
++using KND = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateKind;
++using RATE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxSourcedRate;
++using CLS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxAccountClassification;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>
++/// Company migration 0082 (FX rate sources, sourced rates, rate kinds, monetary classification; reviews M-1, M-3) as the OWNER: the kind table decides the kind-dependent rules (no permanent CHECK), the confirmation evidence is immutable after the decision,
++/// independent confirmation, one confirmed rate per currency, kind and date, the supersede order at commit, and the insert-only tables. One mutant (a trigger removed) per key guard.
++/// </summary>
++public class Chain0082FxRateSourceTests : ChainPgTestBase
++{
++    private const string Ccy = "USD";
++    private readonly Guid maker = Guid.NewGuid(), checker = Guid.NewGuid();
++
++    private static string InsSource(Guid id, string code = "CBJ") =>
++        $"INSERT INTO {SRC.Table} ({SRC.Id}, {SRC.Code}, {SRC.NameAr}, {SRC.NameEn}, {SRC.Description}, {SRC.IsActive}, {SRC.Revision}, {SRC.CreatedBy}, {SRC.CreatedAtUtc}, {SRC.UpdatedAtUtc}) " +
++        $"VALUES ('{id}', '{code}', 'مصدر', 'Source', NULL, true, 1, '{Guid.NewGuid()}', now(), now())";
++
++    /// <summary>A proposed rate; a null source or evidence or a given estimate note builds the invalid shapes the guard must refuse.</summary>
++    private string InsRate(Guid id, int kind, Guid? source, string rate = "0.7100000000", string date = "2026-03-31", string? evidence = "'EV-1'", string? estimateNote = null, int status = 1, Guid? by = null) =>
++        $"INSERT INTO {RATE.Table} ({RATE.Id}, {RATE.CurrencyCode}, {RATE.Kind}, {RATE.Rate}, {RATE.EffectiveDate}, {RATE.SourceId}, {RATE.SourceReference}, {RATE.EvidenceReference}, {RATE.EstimateNote}, {RATE.EnteredBy}, {RATE.EnteredAtUtc}, {RATE.Status}, {RATE.Revision}) " +
++        $"VALUES ('{id}', '{Ccy}', {kind}, {rate}, '{date}', {(source is null ? "NULL" : $"'{source}'")}, NULL, {evidence ?? "NULL"}, {(estimateNote is null ? "NULL" : $"'{estimateNote}'")}, '{by ?? maker}', now(), {status}, 1)";
++
++    private string Decide(Guid id, int status, Guid by, long revision = 2, string? link = null, string note = "NULL", string at = "now()", string? superseder = null) =>
++        $"UPDATE {RATE.Table} SET {RATE.Status} = {status}, {RATE.DecidedBy} = '{by}', {RATE.DecidedAtUtc} = {at}, {RATE.DecisionNote} = {note}, {RATE.ExchangeRateId} = {link ?? "NULL"}, {RATE.SupersededBy} = {(superseder is null ? "NULL" : $"'{superseder}'")}, {RATE.Revision} = {revision} WHERE {RATE.Id} = '{id}'";
++
++    private async Task<Guid> Source()
++    {
++        var id = Guid.NewGuid();
++        await Committed(InsSource(id, "S" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()));
++        return id;
++    }
++
++    private async Task<Guid> Proposed(int kind, string date = "2026-03-31", string rate = "0.7100000000")
++    {
++        var id = Guid.NewGuid();
++        await Committed(InsRate(id, kind, kind == 3 ? null : await Source(), rate: rate, date: date, estimateNote: kind == 3 ? "method" : null));
++        return id;
++    }
++
++    [PostgresFact]
++    public async Task F82_01_a_rate_source_keeps_its_code_and_stamps_advances_by_one_revision_and_is_never_deleted()
++    {
++        await PrepareInventory();
++        var id = Guid.NewGuid();
++        await Committed(InsSource(id));
++        await Refused(Check, null, InsSource(Guid.NewGuid(), "cbj"));   // the code pattern
++        await Refused(Unique, null, InsSource(Guid.NewGuid()));
++        await Refused(Guard, "code and creation", $"UPDATE {SRC.Table} SET {SRC.Code} = 'OTHER', {SRC.Revision} = 2 WHERE {SRC.Id} = '{id}'");
++        await Refused(Guard, "advances by one", $"UPDATE {SRC.Table} SET {SRC.NameEn} = 'x', {SRC.Revision} = 3 WHERE {SRC.Id} = '{id}'");
++        await Committed($"UPDATE {SRC.Table} SET {SRC.NameEn} = 'Central bank', {SRC.IsActive} = false, {SRC.Revision} = 2, {SRC.UpdatedAtUtc} = now() WHERE {SRC.Id} = '{id}'");
++        await Refused(Guard, "never deleted", $"DELETE FROM {SRC.Table} WHERE {SRC.Id} = '{id}'");
++        await Refused(Guard, "rate sources are never deleted", $"TRUNCATE {SRC.Table} CASCADE");
++        await Off(SRC.Table, SRC.TrDelete);   // mutant
++        await Committed($"DELETE FROM {SRC.Table} WHERE {SRC.Id} = '{id}'");
++    }
++
++    [PostgresFact]
++    public async Task F82_02_the_three_rate_kinds_are_seeded_insert_only_and_referenced_by_a_foreign_key_so_a_new_kind_is_a_new_row()
++    {
++        await PrepareInventory();
++        Assert.Equal("1:spot:true:false|2:closing:false:false|3:estimated:false:true",
++            string.Join("|", await Rows($"SELECT {KND.Code}::text || ':' || {KND.NameEn} || ':' || {KND.FeedsPostingRate}::text || ':' || {KND.IsEstimate}::text FROM {KND.Table} ORDER BY {KND.Code}")));
++        await Refused(Guard, "never changed", $"UPDATE {KND.Table} SET {KND.NameEn} = 'x' WHERE {KND.Code} = 1");
++        await Refused(Guard, "never changed", $"DELETE FROM {KND.Table} WHERE {KND.Code} = 3");
++        await Refused(Guard, "rate kinds are never changed", $"TRUNCATE {KND.Table} CASCADE");
++        await Refused(ForeignKey, null, InsRate(Guid.NewGuid(), 9, await Source()));   // an unknown kind
++        await Committed($"INSERT INTO {KND.Table} ({KND.Code}, {KND.NameEn}, {KND.FeedsPostingRate}, {KND.IsEstimate}) VALUES (4, 'average', false, false)");   // widening needs no DROP
++        await Committed(InsRate(Guid.NewGuid(), 4, await Source()));
++        await Off(KND.Table, KND.TrUpdate);   // mutant
++        await Committed($"UPDATE {KND.Table} SET {KND.NameEn} = 'x' WHERE {KND.Code} = 1");
++    }
++
++    [PostgresFact]
++    public async Task F82_03_a_rate_is_proposed_first_and_the_kind_table_decides_source_evidence_and_estimate_note()
++    {
++        await PrepareInventory();
++        var src = await Source();
++        await Committed(InsRate(Guid.NewGuid(), 1, src), InsRate(Guid.NewGuid(), 2, src, date: "2026-03-30"), InsRate(Guid.NewGuid(), 3, null, date: "2026-03-29", estimateNote: "method"));
++        await Refused(Guard, "proposed first", InsRate(Guid.NewGuid(), 1, src, status: 2));
++        await Refused(Guard, "observed rate needs", InsRate(Guid.NewGuid(), 2, null));   // no source
++        await Refused(Guard, "observed rate needs", InsRate(Guid.NewGuid(), 2, src, evidence: null));
++        await Refused(Guard, "observed rate needs", InsRate(Guid.NewGuid(), 1, src, estimateNote: "an estimate"));
++        await Refused(Guard, "estimated rate needs", InsRate(Guid.NewGuid(), 3, null));   // no note
++        await Refused(Guard, "estimated rate needs", InsRate(Guid.NewGuid(), 3, null, evidence: null, estimateNote: "m"));
++        await Refused(Check, null, InsRate(Guid.NewGuid(), 1, src, rate: "0", date: "2026-02-01"));
++        // mutant: the row trigger removed accepts the observed rate without a source
++        await Off(RATE.Table, RATE.TrRow);
++        await Committed(InsRate(Guid.NewGuid(), 2, null, date: "2026-01-01"));
++    }
++
++    [PostgresFact]
++    public async Task F82_04_a_decision_needs_an_independent_decider_database_time_and_the_confirmation_evidence_never_changes_afterwards()
++    {
++        await PrepareInventory();
++        var closing = await Proposed(2);
++        await Refused(Check, null, Decide(closing, 2, maker));   // the enterer cannot confirm (maker-checker)
++        await Refused(Guard, "decision time", Decide(closing, 2, checker, at: "now() + interval '1 hour'"));
++        await Refused(Guard, "decision time", Decide(closing, 2, checker, at: "now() - interval '1 day'"));   // before the entry
++        await Refused(Guard, "exactly when", Decide(closing, 2, checker, link: "12345"));   // a closing rate links no posting rate
++        await Refused(Check, null, Decide(closing, 4, checker, note: "NULL"));   // a rejection needs a note
++        await Committed(Decide(closing, 2, checker, note: "'verified'"));
++        // M-3: who, when and the note of a decided rate never change; a decision is not repeated
++        await Refused(Guard, "never changes", $"UPDATE {RATE.Table} SET {RATE.DecisionNote} = 'edited', {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");
++        await Refused(Guard, "never changes", $"UPDATE {RATE.Table} SET {RATE.DecidedBy} = '{Guid.NewGuid()}', {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");
++        await Refused(Guard, "never changes", $"UPDATE {RATE.Table} SET {RATE.DecidedAtUtc} = now(), {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");
++        await Refused(Guard, "not allowed", $"UPDATE {RATE.Table} SET {RATE.Status} = 2, {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");   // re-decide
++        await Refused(Guard, "not allowed", $"UPDATE {RATE.Table} SET {RATE.Status} = 4, {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");
++        await Refused(Guard, "never changes", $"UPDATE {RATE.Table} SET {RATE.Rate} = 9, {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");   // the content
++        await Refused(Guard, "never deleted", $"DELETE FROM {RATE.Table} WHERE {RATE.Id} = '{closing}'");
++        await Refused(Guard, "sourced rates are never deleted", $"TRUNCATE {RATE.Table} CASCADE");
++        // a rejected rate stays rejected
++        var other = await Proposed(2, date: "2026-04-30");
++        await Committed(Decide(other, 4, checker, note: "'no evidence'"));
++        await Refused(Guard, "not allowed", $"UPDATE {RATE.Table} SET {RATE.Status} = 2, {RATE.Revision} = 3 WHERE {RATE.Id} = '{other}'");
++        // one confirmed rate per currency, kind and date
++        var duplicate = await Proposed(2);
++        await Refused(Unique, null, Decide(duplicate, 2, checker));
++        // mutant: the row trigger removed lets the evidence be rewritten
++        await Off(RATE.Table, RATE.TrRow);
++        await Committed($"UPDATE {RATE.Table} SET {RATE.DecisionNote} = 'edited', {RATE.Revision} = 3 WHERE {RATE.Id} = '{closing}'");
++    }
++
++    [PostgresFact]
++    public async Task F82_05_a_superseded_rate_needs_a_confirmed_superseder_of_the_same_currency_kind_and_date_at_commit_in_the_documented_order()
++    {
++        await PrepareInventory();
++        var old = await Proposed(2);
++        await Committed(Decide(old, 2, checker));
++        var next = await Proposed(2, rate: "0.7200000000");
++        var weak = await Proposed(2, rate: "0.7300000000");
++        var otherDate = await Proposed(2, date: "2026-04-30");
++        await Refused(Guard, "supersede itself", $"UPDATE {RATE.Table} SET {RATE.Status} = 3, {RATE.SupersededBy} = '{old}', {RATE.Revision} = 3 WHERE {RATE.Id} = '{old}'");
++        // a proposed (not confirmed) superseder fails at COMMIT
++        await Refused(Guard, "confirmed superseding", $"UPDATE {RATE.Table} SET {RATE.Status} = 3, {RATE.SupersededBy} = '{weak}', {RATE.Revision} = 3 WHERE {RATE.Id} = '{old}'");
++        // a confirmed superseder of another date fails at COMMIT
++        await Committed(Decide(otherDate, 2, checker));
++        await Refused(Guard, "confirmed superseding", $"UPDATE {RATE.Table} SET {RATE.Status} = 3, {RATE.SupersededBy} = '{otherDate}', {RATE.Revision} = 3 WHERE {RATE.Id} = '{old}'");
++        // the documented order in one transaction: the old rate 2 to 3 first, then the new rate 1 to 2
++        await Committed($"UPDATE {RATE.Table} SET {RATE.Status} = 3, {RATE.SupersededBy} = '{next}', {RATE.Revision} = 3 WHERE {RATE.Id} = '{old}'", Decide(next, 2, checker));
++        Assert.Equal(3, await Sql<int>($"SELECT {RATE.Status}::int FROM {RATE.Table} WHERE {RATE.Id} = '{old}'"));
++        Assert.Equal(2, await Sql<int>($"SELECT {RATE.Status}::int FROM {RATE.Table} WHERE {RATE.Id} = '{next}'"));
++        // mutant: the deferred trigger removed accepts the unconfirmed superseder
++        var fresh = await Proposed(2, date: "2026-05-31");
++        await Committed(Decide(fresh, 2, checker));
++        await Sql($"DROP TRIGGER {RATE.TrSupersede} ON {RATE.Table}");
++        await Committed($"UPDATE {RATE.Table} SET {RATE.Status} = 3, {RATE.SupersededBy} = '{weak}', {RATE.Revision} = 3 WHERE {RATE.Id} = '{fresh}'");
++    }
++
++    [PostgresFact]
++    public async Task F82_06_a_spot_rate_links_exactly_the_posting_rate_of_its_currency_rate_and_date_once_at_confirmation()
++    {
++        await PrepareInventory();
++        var tx = new CompanyAuditedTransactions(Resolver, Audit, Clock);
++        Ok(await Svc.PutSettingsAsync(Admin.Id, Company.Id, 0, new SettingsInput("en", "yyyy-MM-dd", "latin", "UTC")));
++        foreach (var (code, isBase) in new[] { ("JOD", true), ("USD", false) })
++            await Sql($"INSERT INTO {Cc.Table} ({Cc.Code}, {Cc.IsBase}, {Cc.Enabled}, {Cc.Revision}, {Cc.UpdatedAtUtc}) VALUES ('{code}', {(isBase ? "true" : "false")}, true, 1, now())");
++        var posting = Ok(await new ExchangeRateService(Resolver, tx, Clock).EnterAsync(Admin.Id, Company.Id, 0, new ExchangeRateInput(Ccy, 0.71m, new DateOnly(2026, 1, 1), null)));
++        var spot = await Proposed(1, date: "2026-01-01");
++        await Refused(Guard, "exactly when", Decide(spot, 2, checker));   // a spot rate must link its posting rate
++        await Refused(Guard, "linked posting rate", Decide(spot, 2, checker, link: (posting.Id + 1000).ToString()));
++        var wrong = await Proposed(1, date: "2026-01-02", rate: "0.7100000000");   // another date
++        await Refused(Guard, "linked posting rate", Decide(wrong, 2, checker, link: posting.Id.ToString()));
++        await Committed(Decide(spot, 2, checker, link: posting.Id.ToString()));
++        var twin = await Proposed(1, date: "2026-01-01", rate: "0.7100000000");
++        await Refused(Unique, null, Decide(twin, 2, checker, link: posting.Id.ToString()));   // the link is unique (and one confirmed spot per day)
++        await Refused(Guard, "not allowed", $"UPDATE {RATE.Table} SET {RATE.ExchangeRateId} = NULL, {RATE.Revision} = 3 WHERE {RATE.Id} = '{spot}'");
++    }
++
++    [PostgresFact]
++    public async Task F82_07_an_account_classification_is_an_independent_approval_written_once()
++    {
++        await PrepareInventory();
++        await Sql($"INSERT INTO {Ac.Table} ({Ac.Code}, {Ac.NameEn}, {Ac.ParentId}, {Ac.Type}, {Ac.Nature}, {Ac.Statement}, {Ac.IsGroup}, {Ac.IsActive}, {Ac.Revision}, {Ac.CreatedAtUtc}, {Ac.UpdatedAtUtc}) VALUES ('CLS1', 'x', NULL, 1, 1, 1, false, true, 1, now(), now())");
++        var account = await Sql<Guid>($"SELECT {Ac.Id} FROM {Ac.Table} WHERE {Ac.Code} = 'CLS1'");
++        string Ins(Guid acct, Guid proposer, Guid approver, string from = "2026-01-01", int cls = 1) =>
++            $"INSERT INTO {CLS.Table} ({CLS.AccountId}, {CLS.EffectiveFrom}, {CLS.Classification}, {CLS.Basis}, {CLS.ProposedBy}, {CLS.ApprovedBy}, {CLS.ApprovedAtUtc}) VALUES ('{acct}', '{from}', {cls}, 'policy', '{proposer}', '{approver}', now())";
++        await Refused(Check, null, Ins(account, maker, maker));   // approver equals proposer
++        await Refused(Check, null, Ins(account, maker, checker, cls: 3));
++        await Refused(ForeignKey, null, Ins(Guid.NewGuid(), maker, checker));
++        await Committed(Ins(account, maker, checker));
++        await Committed(Ins(account, maker, checker, from: "2026-07-01", cls: 2));   // a change is a new row with a later date
++        await Refused(Unique, null, Ins(account, maker, checker));
++        await Refused(Guard, "written once", $"UPDATE {CLS.Table} SET {CLS.Basis} = 'x' WHERE {CLS.AccountId} = '{account}'");
++        await Refused(Guard, "written once", $"DELETE FROM {CLS.Table} WHERE {CLS.AccountId} = '{account}'");
++        await Refused(Guard, "account classification", $"TRUNCATE {CLS.Table} CASCADE");
++        await Off(CLS.Table, CLS.TrUpdate);   // mutant
++        await Committed($"UPDATE {CLS.Table} SET {CLS.Basis} = 'x' WHERE {CLS.AccountId} = '{account}'");
++    }
++
++    private async Task<List<string>> Rows(string sql)
++    {
++        await using var conn = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
++        await conn.OpenAsync();
++        await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
++        await using var r = await cmd.ExecuteReaderAsync();
++        var list = new List<string>();
++        while (await r.ReadAsync()) list.Add(r.GetString(0));
++        return list;
++    }
++}
++
++/// <summary>Company migration 0082 as the REAL runtime role (role-capable cluster only): the column UPDATE lists pinned by the patch.</summary>
++public class Chain0082FxRateSourceRuntimeRoleTests : ChainPgTestBase
++{
++    protected override bool RolesRequired => true;
++
++    [PostgresRoleFact]
++    public async Task F82_R1_the_runtime_role_updates_only_the_decision_columns_of_a_sourced_rate_and_never_deletes_or_touches_the_kind_and_classification_tables()
++    {
++        await PrepareInventory();
++        await using var rt = await AsRuntime();
++        await AssertGrants(rt);
++        var src = Guid.NewGuid();
++        var rate = Guid.NewGuid();
++        var maker = Guid.NewGuid();
++        var checker = Guid.NewGuid();
++        Assert.Equal((null, null), await RunOn(rt,
++            $"INSERT INTO {SRC.Table} ({SRC.Id}, {SRC.Code}, {SRC.NameAr}, {SRC.NameEn}, {SRC.Description}, {SRC.IsActive}, {SRC.Revision}, {SRC.CreatedBy}, {SRC.CreatedAtUtc}, {SRC.UpdatedAtUtc}) VALUES ('{src}', 'RT1', 'م', 'S', NULL, true, 1, '{maker}', now(), now())",
++            $"INSERT INTO {RATE.Table} ({RATE.Id}, {RATE.CurrencyCode}, {RATE.Kind}, {RATE.Rate}, {RATE.EffectiveDate}, {RATE.SourceId}, {RATE.EvidenceReference}, {RATE.EnteredBy}, {RATE.EnteredAtUtc}, {RATE.Status}, {RATE.Revision}) VALUES ('{rate}', '{"USD"}', 2, 0.7, '2026-03-31', '{src}', 'EV', '{maker}', now(), 1, 1)"));
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {RATE.Table} SET {RATE.Rate} = 0.8 WHERE {RATE.Id} = '{rate}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {RATE.Table} SET {RATE.EnteredBy} = '{checker}' WHERE {RATE.Id} = '{rate}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {SRC.Table} SET {SRC.Code} = 'X' WHERE {SRC.Id} = '{src}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"DELETE FROM {RATE.Table} WHERE {RATE.Id} = '{rate}'")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {KND.Table} SET {KND.NameEn} = 'x' WHERE {KND.Code} = 1")).State);
++        Assert.Equal(Privilege, (await RunOn(rt, $"INSERT INTO {KND.Table} ({KND.Code}, {KND.NameEn}, {KND.FeedsPostingRate}, {KND.IsEstimate}) VALUES (7, 'x', false, false)")).State);   // the kind table is read-only for the runtime role
++        Assert.Equal(Privilege, (await RunOn(rt, $"UPDATE {CLS.Table} SET {CLS.Basis} = 'x'")).State);
++        Assert.Equal((null, null), await RunOn(rt, $"UPDATE {RATE.Table} SET {RATE.Status} = 2, {RATE.DecidedBy} = '{checker}', {RATE.DecidedAtUtc} = now(), {RATE.Revision} = 2 WHERE {RATE.Id} = '{rate}'"));
++        Assert.Equal((null, null), await RunOn(rt, $"UPDATE {SRC.Table} SET {SRC.NameEn} = 'N', {SRC.Revision} = 2, {SRC.UpdatedAtUtc} = now() WHERE {SRC.Id} = '{src}'"));
++    }
++}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs b/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs
+new file mode 100644
+index 000000000..badb889f3
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/Chain0086AuditEvidenceIndexTests.cs
+@@ -0,0 +1,31 @@
++using Npgsql;
++using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
++using AUE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AuditUploadEvidence;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>Company migration 0086 (V-58 indexed audit evidence): the partial index exists on the audit table for the upload event type, serves the lookup by subject, and is not used for another event type.</summary>
++public class Chain0086AuditEvidenceIndexTests : ChainPgTestBase
++{
++    [PostgresFact]
++    public async Task A86_01_the_partial_index_covers_exactly_the_upload_events_and_serves_the_lookup_by_subject()
++    {
++        await PrepareInventory();
++        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_indexes WHERE tablename = '{Audit_.Table}' AND indexname = '{AUE.IxSubject}' AND indexdef LIKE '%1600%'"));
++        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
++        await conn.OpenAsync();
++        await using (var off = new NpgsqlCommand("SET enable_seqscan = off", conn)) await off.ExecuteNonQueryAsync();
++        await using var cmd = new NpgsqlCommand($"EXPLAIN SELECT 1 FROM {Audit_.Table} WHERE {Audit_.SubjectId} = '{Guid.NewGuid()}' AND {Audit_.EventType} = 1600", conn);
++        await using var r = await cmd.ExecuteReaderAsync();
++        var plan = new List<string>();
++        while (await r.ReadAsync()) plan.Add(r.GetString(0));
++        Assert.Contains(plan, line => line.Contains(AUE.IxSubject));
++        await r.CloseAsync();
++        // another event type is not served by the partial index (its predicate is the upload type only)
++        await using var other = new NpgsqlCommand($"EXPLAIN SELECT 1 FROM {Audit_.Table} WHERE {Audit_.SubjectId} = '{Guid.NewGuid()}' AND {Audit_.EventType} = 1601", conn);
++        await using var r2 = await other.ExecuteReaderAsync();
++        var otherPlan = new List<string>();
++        while (await r2.ReadAsync()) otherPlan.Add(r2.GetString(0));
++        Assert.DoesNotContain(otherPlan, line => line.Contains(AUE.IxSubject));
++    }
++}
+diff --git a/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs b/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs
+new file mode 100644
+index 000000000..f40679f62
+--- /dev/null
++++ b/tests/integration/Hasm.Database.IntegrationTests/ChainPgTestBase.cs
+@@ -0,0 +1,94 @@
++using Hasm.Infrastructure.Access;
++using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.CompanyDatabase;
++using Hasm.Infrastructure.Inventory;
++using Npgsql;
++
++namespace Hasm.Database.IntegrationTests;
++
++/// <summary>
++/// Shared plumbing of the PostgreSQL classes of the company migration chain 0078 to 0086 (review L-3 follow-up, docs/strategy/mig/final/company/PG-REGISTRY-REQUEST-0078-0086.md). Every statement runs as the OWNER of a disposable company database
++/// (the triggers and constraints apply to the owner too) unless a test opens the runtime role through <see cref="AsRuntime"/>. A mutant is a trigger switched off by the test itself: the refused statement must then succeed, which proves the test exercises that guard.
++/// </summary>
++public abstract class ChainPgTestBase : InventoryTestBase
++{
++    protected const string Guard = "P0001", Check = "23514", Unique = "23505", Privilege = "42501", ForeignKey = "23503";
++
++    /// <summary>The SQLSTATE and message of the failure of the statements run in ONE transaction as the owner (State null = committed).</summary>
++    protected async Task<(string? State, string? Message)> Run(params string[] statements)
++    {
++        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
++        await conn.OpenAsync();
++        return await RunOn(conn, statements);
++    }
++
++    protected static async Task<(string? State, string? Message)> RunOn(NpgsqlConnection conn, params string[] statements)
++    {
++        await using var tx = await conn.BeginTransactionAsync();
++        try
++        {
++            foreach (var s in statements) { await using var cmd = new NpgsqlCommand(s, conn, tx); await cmd.ExecuteNonQueryAsync(); }
++            await tx.CommitAsync();
++            return (null, null);
++        }
++        catch (PostgresException ex) { return (ex.SqlState, ex.MessageText); }
++    }
++
++    protected async Task Committed(params string[] statements)
++    {
++        var (state, message) = await Run(statements);
++        Assert.True(state is null, $"{state}: {message}");
++    }
++
++    protected async Task Refused(string state, string? messagePart, params string[] statements)
++    {
++        var (s, m) = await Run(statements);
++        Assert.Equal(state, s);
++        if (messagePart is not null) Assert.Contains(messagePart, m);
++    }
++
++    /// <summary>Mutant: the named trigger is switched off (owner DDL on the disposable database), so a test whose guard it is must then see the statement succeed.</summary>
++    protected Task Off(string table, string trigger) => Sql($"ALTER TABLE {table} DISABLE TRIGGER {trigger}");
++
++    protected static string Q(Guid id) => $"'{id}'";
++
++    protected async Task<NpgsqlConnection> AsRuntime()
++    {
++        await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(Company.Id);
++        var credential = (await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(Company.Id))!;
++        var cs = new NpgsqlConnectionStringBuilder(Configured().BuildCompanyRuntimeConnectionString(Company.PhysicalDatabaseName, credential.Username, credential.Password)) { Pooling = false };
++        var conn = new NpgsqlConnection(cs.ConnectionString);
++        await conn.OpenAsync();
++        return conn;
++    }
++
++    private int seq;
++
++    /// <summary>An active goods item (type 1) with an untracked base unit.</summary>
++    protected async Task<Guid> NewGoodsItem(int type = 1, bool lot = false, bool serial = false, bool expiry = false)
++    {
++        var code = "CH" + Interlocked.Increment(ref seq) + type + (lot ? "L" : "") + (serial ? "S" : "") + (expiry ? "E" : "");
++        var u = Ok(await Inv.CreateUnitAsync(Admin.Id, Company.Id, new UnitInput("PCS-" + code, "وحدة", "Piece", serial ? 0 : 3)));
++        var g = Ok(await Inv.CreateGroupAsync(Admin.Id, Company.Id, new ItemGroupInput("G-" + code, "مجموعة", "Group", null, 1)));
++        return Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput(code, "صنف", "Item", type, g.Id, u.Id, null, null, lot, serial, expiry, null, []))).Id;
++    }
++
++    private CompanyWarehouseService? warehouseService;
++
++    protected async Task<Guid> NewWarehouse()
++    {
++        var tx = new CompanyAuditedTransactions(Resolver, Audit, Clock);
++        warehouseService ??= new CompanyWarehouseService(Resolver, tx, new WarehouseLimitPolicy(50), Clock);
++        var main = (await Main()).Id;
++        var code = "CW" + Interlocked.Increment(ref seq);
++        return Ok(await warehouseService.CreateAsync(Admin.Id, Company.Id, new WarehouseInput(code, main, "مستودع", "Warehouse " + code, null, null, null, null, null, null, null, null))).Id;
++    }
++
++    /// <summary>The grants the role really holds equal the catalogue rows (review L-5): no violation and every required access, as SalesFoundationRuntimeRoleTests assert.</summary>
++    protected async Task AssertGrants(NpgsqlConnection runtime)
++    {
++        var role = CompanyRuntimeRole.NameFor(Company.PhysicalDatabaseName);
++        Assert.Empty(await CompanyRuntimePrivileges.FindViolationsAsync(runtime, role));
++        Assert.True(await CompanyRuntimePrivileges.HasRequiredAccessAsync(runtime, role));
++    }
++}

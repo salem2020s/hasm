@@ -15,7 +15,6 @@ export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in cr
 export const shortId = (id: string) => id.slice(0, 8);
 export const blankToNull = (s: string) => (s.trim() ? s.trim() : null);
 export const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
-export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 /** A date-only value in the company date format and numerals (noon UTC, so no time zone can move the day). */
 export const showDate = (iso: string, f: DisplayFormat) => formatDate(`${iso}T12:00:00Z`, { ...f, timeZone: "UTC" });

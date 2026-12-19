@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../index";
-import { errorFromResponse, isForbidden, isGated, toApiError } from "./errors";
+import { ConflictBodyConsumedError, conflictRefFromResponse, errorFromResponse, isForbidden, isGated, parseConflictRef, toApiError } from "./errors";
 
 const res = (status: number, body: string | null, headers: Record<string, string> = {}) => new Response(body, { status, headers: { "Content-Type": "application/json", ...headers } });
 
@@ -46,5 +46,43 @@ describe("LW-V4 error mapping", () => {
     expect(isGated(new ApiError(403, "forbidden"))).toBe(false);
     expect(isForbidden(new ApiError(403, "forbidden"))).toBe(true);
     expect(isForbidden(new Error("x"))).toBe(false);
+  });
+});
+
+describe("C2 conflict references (R-1, R-4)", () => {
+  const G = "11111111-2222-3333-4444-555555555555";
+  it("reads the original import of a repeated file", () => {
+    expect(parseConflictRef(409, { error: "statement_file_already_imported", importId: G, importedAtUtc: "2026-12-01T10:00:00.123+00:00" }))
+      .toEqual({ kind: "statement_file_already_imported", importId: G, importedAtUtc: "2026-12-01T10:00:00.123+00:00" });
+  });
+  it("fails closed on a malformed import reference (both fields null, never a guessed value)", () => {
+    for (const bad of [{ importId: "x", importedAtUtc: "2026-12-01T10:00:00Z" }, { importId: G, importedAtUtc: "yesterday" }, { importId: G }, { importId: 5, importedAtUtc: 7 }, { importId: G, importedAtUtc: "2026-13-45T10:00:00Z" }]) {
+      expect(parseConflictRef(409, { error: "statement_file_already_imported", ...bad })).toEqual({ kind: "statement_file_already_imported", importId: null, importedAtUtc: null });
+    }
+  });
+  it("reads the open session or null when absent or not a GUID", () => {
+    expect(parseConflictRef(409, { error: "session_already_open", existingSessionId: G })).toEqual({ kind: "session_already_open", existingSessionId: G });
+    expect(parseConflictRef(409, { error: "session_already_open" })).toEqual({ kind: "session_already_open", existingSessionId: null });
+    expect(parseConflictRef(409, { error: "session_already_open", existingSessionId: "../x" })).toEqual({ kind: "session_already_open", existingSessionId: null });
+  });
+  it("ignores other statuses, codes and shapes", () => {
+    expect(parseConflictRef(403, { error: "session_already_open", existingSessionId: G })).toBeNull();
+    expect(parseConflictRef(409, { error: "revision_conflict" })).toBeNull();
+    expect(parseConflictRef(409, null)).toBeNull();
+    expect(parseConflictRef(409, [1])).toBeNull();
+  });
+  it("reads a Response without consuming it", async () => {
+    const r = res(409, JSON.stringify({ error: "session_already_open", existingSessionId: G }));
+    expect(await conflictRefFromResponse(r)).toEqual({ kind: "session_already_open", existingSessionId: G });
+    expect((await errorFromResponse(r)).code).toBe("session_already_open");
+    expect(await conflictRefFromResponse(res(409, "not json"))).toBeNull();
+  });
+  it("detects a consumed body: it THROWS instead of returning a silent null (call it before errorFromResponse)", async () => {
+    const r = res(409, JSON.stringify({ error: "session_already_open", existingSessionId: G }));
+    await errorFromResponse(r);
+    await expect(conflictRefFromResponse(r)).rejects.toBeInstanceOf(ConflictBodyConsumedError);
+    const r2 = res(409, JSON.stringify({ error: "session_already_open", existingSessionId: G }));
+    await r2.text();
+    await expect(conflictRefFromResponse(r2)).rejects.toMatchObject({ name: "ConflictBodyConsumedError", message: "conflict_body_consumed" });
   });
 });

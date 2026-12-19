@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { formatDateOnly, formatRateText, isoMinorUnits } from "../format";
+import { useDateDefault } from "../useCompanyToday";
 import { localName, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportShell, ReportTable, useReportFormat } from "../reportComponents";
 
@@ -17,7 +18,7 @@ import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isola
 
 type Tab = "tb" | "gl";
 type Mode = "custom" | "year" | "period";
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+// A7-M1 (D-278): the default range is the company business year to date (useDateDefault), never the browser's or UTC's day.
 
 const TB_COLUMNS = ["code", "name", "opening", "debit", "credit", "closing"] as const;
 const TB_CMP_COLUMNS = ["cmpClosing", "change"] as const;
@@ -58,9 +59,11 @@ function LedgerReportsScreen() {
   tRef.current = t;
   const auth = useAuth();
   const [tab, setTab] = useState<Tab>("tb");
-  const year = new Date().getFullYear();
+  const toDef = useDateDefault((d) => setF((f) => (f.to === d || f.mode !== "custom" ? f : { ...f, to: d })));
+  const fromDef = useDateDefault((d) => setF((f) => (f.from === `${d.slice(0, 4)}-01-01` || f.mode !== "custom" ? f : { ...f, from: `${d.slice(0, 4)}-01-01` })));
+  const year = toDef.today.slice(0, 4);
   const [f, setF] = useState({
-    mode: "custom" as Mode, from: `${year}-01-01`, to: iso(new Date()), fiscalYearId: "", fiscalPeriodId: "", comparison: "none" as ReportComparison, branchId: "", costCenterId: "", accountId: "",
+    mode: "custom" as Mode, from: `${year}-01-01`, to: toDef.today, fiscalYearId: "", fiscalPeriodId: "", comparison: "none" as ReportComparison, branchId: "", costCenterId: "", accountId: "",
     includeZero: false, excludeClosing: false, maxLevel: "", sort: "code", grouping: "none" as "none" | "month",
   });
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -191,8 +194,8 @@ function LedgerReportsScreen() {
             )}
             {f.mode === "custom" && (
               <>
-                <Field id="rep-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
-                <Field id="rep-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
+                <Field id="rep-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => { fromDef.touch(); setF({ ...f, from: x.target.value }); }} />}</Field>
+                <Field id="rep-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => { toDef.touch(); setF({ ...f, to: x.target.value }); }} />}</Field>
               </>
             )}
             {tab === "tb" && (

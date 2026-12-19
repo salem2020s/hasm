@@ -1,0 +1,173 @@
+diff --git a/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs b/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs
+index 7f0db8fd5..9814df10a 100644
+--- a/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs
++++ b/src/backend/Hasm.Infrastructure/Sales/MasterSalesReturnApplication.cs
+@@ -1,3 +1,4 @@
++using Hasm.Infrastructure.Inventory;
+ using Hasm.Infrastructure.Sales.Returns;
+ 
+ namespace Hasm.Infrastructure.Sales;
+@@ -12,10 +13,21 @@ public interface ISalesReturnFactsSource
+     Guid ReadItemId(Guid companyId, Guid documentId, int lineNo);
+     IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid companyId, Guid documentId, int lineNo);
+     IReadOnlyList<SalesSerialFact> ReadSerials(Guid companyId, Guid itemId);
++    /// <summary>
++    /// F5: the EFFECTIVE (corrected, D-483) expiry facts of the item's lots and serials (company registers 0054 ItemLot/ItemSerial ExpiresOn plus the latest ItemExpiryCorrection). Null = the facts cannot be read (UNKNOWN): a tracked return then fails closed.
++    /// </summary>
++    SalesReturnExpiryFacts? ReadExpiryFacts(Guid companyId, Guid itemId);
+     int BaseMinorUnits { get; }
+ }
+ 
+-public sealed record SalesReturnApplicationRequest(Guid CompanyId, Guid OriginalDocumentId, int OriginalLineNo, SalesReturnRequest Return, IReadOnlyList<SalesTrackingRow> TrackingRows);
++/// <summary>
++/// Expiry facts of ONE item for a return. <see cref="ItemHasExpiry"/> is the item's expiry flag. A lot or serial that is ABSENT from its map is unknown; a PRESENT entry with a null date is a known identity without an expiry date
++/// (valid only when the item has no expiry flag: an expiry-flagged identity without a date is unknown, never valid).
++/// </summary>
++public sealed record SalesReturnExpiryFacts(bool ItemHasExpiry, IReadOnlyDictionary<string, DateOnly?> LotExpiry, IReadOnlyDictionary<string, DateOnly?> SerialExpiry);
++
++/// <param name="OperativeDate">F5: the LATER of the return's effective date and its posting date (D-481: <c>TrackingExpiry.OperativeDate</c>), supplied by the wiring; a tracked return without it is refused (fail closed).</param>
++public sealed record SalesReturnApplicationRequest(Guid CompanyId, Guid OriginalDocumentId, int OriginalLineNo, SalesReturnRequest Return, IReadOnlyList<SalesTrackingRow> TrackingRows, DateOnly? OperativeDate = null);
+ 
+ public sealed record SalesReturnApplicationPlan(SalesReturnAmounts Amounts, bool IsFinalReturn, IReadOnlyList<SalesTrackingMovement> TrackingMovements);
+ 
+@@ -33,7 +45,11 @@ public sealed record SalesReturnApplicationResult(SalesReturnApplicationPlan? Pl
+ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
+ {
+     public const string LineageMismatch = "sales_return_original_lineage_mismatch";
+-    public const string ExpiryPolicyUndecided = "sales_return_expiry_policy_undecided";
++    /// <summary>Approved rule (CQ-6/CQ-13, D-256; same string as the ledger's D-481 refusal): a return of goods whose expiry is on or before the operative date is refused at receipt; expired returns never re-enter saleable stock.</summary>
++    public const string ReceiptExpired = "receipt_expired";
++    /// <summary>Fail closed: the expiry of a returned lot or serial cannot be established (facts unreadable, identity unknown, or an expiry-flagged identity without a date).</summary>
++    public const string ExpiryUnknown = "sales_return_expiry_unknown";
++    public const string OperativeDateRequired = "sales_return_operative_date_required";
+ 
+     public SalesReturnApplicationResult Plan(SalesReturnApplicationRequest q)
+     {
+@@ -50,10 +66,7 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
+             var lineage = SalesReturnLineagePlanner.Plan(original, q.Return, itemId, facts.ReadDeliveredIdentities(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo), q.TrackingRows, facts.ReadSerials(q.CompanyId, itemId));
+             if (!lineage.Accepted) return SalesReturnApplicationResult.Refuse(lineage.RefusalCode!);
+             movements = lineage.Plan!.Movements;
+-            // Whether expired stock may re-enter by return is undecided: a returned serial that carries an expiry date fails closed.
+-            var returned = movements.Where(m => m.Serial is not null).Select(m => m.Serial!).ToHashSet(StringComparer.Ordinal);
+-            if (returned.Count > 0 &&facts.ReadSerials(q.CompanyId, itemId).Any(s => s.ExpiresOn is not null && returned.Contains(s.Serial)))
+-                return SalesReturnApplicationResult.Refuse(ExpiryPolicyUndecided);
++            if (ExpiryRefusal(q, itemId, movements) is { } expiryCode) return SalesReturnApplicationResult.Refuse(expiryCode);
+             amountsOriginal = original with { IsTracked = false };   // lineage has validated the identities; the proportional split is a quantity rule
+         }
+         else if (q.TrackingRows.Count > 0) return SalesReturnApplicationResult.Refuse(SalesReturnLineageRefusal.RowsOnUntrackedOriginal);
+@@ -62,4 +75,22 @@ public sealed class MasterSalesReturnApplication(ISalesReturnFactsSource facts)
+         var plan = SalesReturnProportionalPlan.Plan(amountsOriginal, q.Return, snapshot ?? new SalesReturnAmounts(0m, 0m, 0m), facts.ReadAlreadyReturned(q.CompanyId, q.OriginalDocumentId, q.OriginalLineNo), facts.BaseMinorUnits, snapshot is not null);
+         return plan.Accepted ? new(new SalesReturnApplicationPlan(plan.Amounts!, plan.IsFinalReturn, movements), null) : SalesReturnApplicationResult.Refuse(plan.RefusalCode!);
+     }
++
++    /// <summary>F5: every returned lot or serial must have a KNOWN effective expiry that is after the operative date (an identity without an expiry flag is valid with no date). Anything unknown refuses; no policy is invented beyond CQ-6/CQ-13.</summary>
++    private string? ExpiryRefusal(SalesReturnApplicationRequest q, Guid itemId, IReadOnlyList<SalesTrackingMovement> movements)
++    {
++        if (q.OperativeDate is not { } operative) return OperativeDateRequired;
++        var f = facts.ReadExpiryFacts(q.CompanyId, itemId);
++        if (f is null) return ExpiryUnknown;
++        foreach (var m in movements)
++        {
++            DateOnly? date;
++            if (m.Serial is not null) { if (!f.SerialExpiry.TryGetValue(m.Serial, out date)) return ExpiryUnknown; }
++            else if (m.Lot is not null) { if (!f.LotExpiry.TryGetValue(m.Lot, out date)) return ExpiryUnknown; }
++            else return ExpiryUnknown;
++            if (date is null) { if (f.ItemHasExpiry) return ExpiryUnknown; continue; }
++            if (TrackingExpiry.IsExpired(date, operative)) return ReceiptExpired;
++        }
++        return null;
++    }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs
+index f8e94b29d..2f095d867 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesReturnApplicationTests.cs
+@@ -15,6 +15,9 @@ public class MasterSalesReturnApplicationTests
+         public SalesReturnAmounts Returned = new(0m, 0m, 0m);
+         public IReadOnlyList<SalesDeliveredIdentity> Delivered = [];
+         public IReadOnlyList<SalesSerialFact> Serials = [];
++        public SalesReturnExpiryFacts? Expiry;
++        public int ExpiryReads;
++        public SalesReturnExpiryFacts? ReadExpiryFacts(Guid c, Guid i) { ExpiryReads++; return Expiry; }
+         public int BaseMinorUnits => 2;
+         public SalesReturnOriginal? ReadOriginal(Guid c, Guid d, int n) => c == Co ? Original : null;
+         public SalesReturnAmounts? ReadOriginalSnapshot(Guid c, Guid d, int n) => Snapshot;
+@@ -23,7 +26,9 @@ public class MasterSalesReturnApplicationTests
+         public IReadOnlyList<SalesDeliveredIdentity> ReadDeliveredIdentities(Guid c, Guid d, int n) => Delivered;
+         public IReadOnlyList<SalesSerialFact> ReadSerials(Guid c, Guid i) => Serials;
+     }
+-    private static SalesReturnApplicationRequest Q(decimal qty, params SalesTrackingRow[] rows) => new(Co, Doc, 1, new(Cust, "USD", true, qty), rows);
++    private static SalesReturnApplicationRequest Q(decimal qty, params SalesTrackingRow[] rows) => new(Co, Doc, 1, new(Cust, "USD", true, qty), rows, Today);
++    private static readonly DateOnly Today = new(2026, 12, 1);
++    private static SalesReturnExpiryFacts Known(bool hasExpiry, DateOnly? lot, DateOnly? serial) => new(hasExpiry, new Dictionary<string, DateOnly?> { ["L1"] = lot }, new Dictionary<string, DateOnly?> { ["S1"] = serial });
+ 
+     [Fact]
+     public void Partial_return_is_proportional_from_the_sealed_snapshot()
+@@ -62,22 +67,59 @@ public class MasterSalesReturnApplicationTests
+     [Fact]
+     public void Tracked_return_needs_original_identities_and_yields_inflow_movements()
+     {
+-        var f = new Facts { Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, true), Delivered = [new("L1", null, 10m, 0m)] };
++        var f = new Facts { Original = new(Doc, 1, Cust, "USD", true, 10m, 0m, true), Delivered = [new("L1", null, 10m, 0m)], Expiry = Known(false, null, null) };
+         var app = new MasterSalesReturnApplication(f);
+         var ok = app.Plan(Q(2m, new SalesTrackingRow("L1", null, 2m)));
+         Assert.True(ok.Accepted); var m = Assert.Single(ok.Plan!.TrackingMovements); Assert.Equal((short)1, m.Direction); Assert.Equal(200m, ok.Plan.Amounts.Net);
+         Assert.Equal(SalesReturnLineageRefusal.RowNotDelivered, app.Plan(Q(2m, new SalesTrackingRow("LX", null, 2m))).RefusalCode);
+-        Assert.Equal(SalesReturnLineageRefusal.ExceedsDelivered, new MasterSalesReturnApplication(new Facts { Original = f.Original, Delivered = [new("L1", null, 10m, 9m)] }).Plan(Q(2m, new SalesTrackingRow("L1", null, 2m))).RefusalCode);
++        Assert.Equal(SalesReturnLineageRefusal.ExceedsDelivered, new MasterSalesReturnApplication(new Facts { Original = f.Original, Delivered = [new("L1", null, 10m, 9m)], Expiry = f.Expiry }).Plan(Q(2m, new SalesTrackingRow("L1", null, 2m))).RefusalCode);
+         Assert.Equal(SalesTrackedRefusal.TrackingRowsRequired, app.Plan(Q(2m)).RefusalCode);
+     }
+ 
++    private static Facts TrackedLot(SalesReturnExpiryFacts? expiry) => new() { Original = new(Doc, 1, Cust, "USD", true, 1m, 0m, true), Delivered = [new("L1", null, 1m, 0m)], Expiry = expiry };
++    private static Facts TrackedSerial(SalesReturnExpiryFacts? expiry) => new() { Original = new(Doc, 1, Cust, "USD", true, 1m, 0m, true), Delivered = [new(null, "S1", 1m, 0m)], Serials = [new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), null)], Expiry = expiry };
++    private static SalesTrackingRow Lot1 => new("L1", null, 1m);
++    private static SalesTrackingRow Ser1 => new(null, "S1", 1m);
++
++    [Fact]
++    public void A_returned_lot_or_serial_whose_effective_expiry_is_on_or_before_the_operative_date_is_refused_receipt_expired()
++    {
++        foreach (var d in new[] { Today, Today.AddDays(-1), Today.AddYears(-3) })   // CQ-6: "not after" the operative date is refused (boundary included)
++        {
++            Assert.Equal(MasterSalesReturnApplication.ReceiptExpired, new MasterSalesReturnApplication(TrackedLot(Known(true, d, null))).Plan(Q(1m, Lot1)).RefusalCode);
++            Assert.Equal(MasterSalesReturnApplication.ReceiptExpired, new MasterSalesReturnApplication(TrackedSerial(Known(true, null, d))).Plan(Q(1m, Ser1)).RefusalCode);
++        }
++    }
++
++    [Fact]
++    public void A_returned_lot_or_serial_expiring_after_the_operative_date_is_accepted_and_a_non_expiry_item_needs_no_date()
++    {
++        Assert.True(new MasterSalesReturnApplication(TrackedLot(Known(true, Today.AddDays(1), null))).Plan(Q(1m, Lot1)).Accepted);
++        Assert.True(new MasterSalesReturnApplication(TrackedSerial(Known(true, null, Today.AddDays(30)))).Plan(Q(1m, Ser1)).Accepted);
++        Assert.True(new MasterSalesReturnApplication(TrackedLot(Known(false, null, null))).Plan(Q(1m, Lot1)).Accepted);
++        Assert.True(new MasterSalesReturnApplication(TrackedSerial(Known(false, null, null))).Plan(Q(1m, Ser1)).Accepted);
++    }
++
++    [Fact]
++    public void Unknown_expiry_fails_closed_unreadable_facts_missing_identity_expiry_flagged_without_a_date_and_missing_operative_date()
++    {
++        var unreadable = new MasterSalesReturnApplication(TrackedLot(null));
++        Assert.Equal(MasterSalesReturnApplication.ExpiryUnknown, unreadable.Plan(Q(1m, Lot1)).RefusalCode);
++        var otherLot = new SalesReturnExpiryFacts(true, new Dictionary<string, DateOnly?> { ["OTHER"] = Today.AddDays(9) }, new Dictionary<string, DateOnly?>());
++        Assert.Equal(MasterSalesReturnApplication.ExpiryUnknown, new MasterSalesReturnApplication(TrackedLot(otherLot)).Plan(Q(1m, Lot1)).RefusalCode);
++        Assert.Equal(MasterSalesReturnApplication.ExpiryUnknown, new MasterSalesReturnApplication(TrackedLot(Known(true, null, null))).Plan(Q(1m, Lot1)).RefusalCode);
++        Assert.Equal(MasterSalesReturnApplication.ExpiryUnknown, new MasterSalesReturnApplication(TrackedSerial(Known(true, null, null))).Plan(Q(1m, Ser1)).RefusalCode);
++        var noDate = new MasterSalesReturnApplication(TrackedLot(Known(false, null, null))).Plan(Q(1m, Lot1) with { OperativeDate = null });
++        Assert.Equal(MasterSalesReturnApplication.OperativeDateRequired, noDate.RefusalCode);
++    }
++
+     [Fact]
+-    public void Returned_serial_with_an_expiry_date_fails_closed_because_the_policy_is_undecided()
++    public void An_untracked_return_never_reads_expiry_facts_and_the_lineage_refusal_comes_before_the_expiry_one()
+     {
+-        var orig = new SalesReturnOriginal(Doc, 1, Cust, "USD", true, 1m, 0m, true);
+-        var withExpiry = new Facts { Original = orig, Delivered = [new(null, "S1", 1m, 0m)], Serials = [new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), new DateOnly(2030, 1, 1))] };
+-        Assert.Equal(MasterSalesReturnApplication.ExpiryPolicyUndecided, new MasterSalesReturnApplication(withExpiry).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).RefusalCode);
+-        var noExpiry = new Facts { Original = orig, Delivered = [new(null, "S1", 1m, 0m)], Serials = [new SalesSerialFact(Item, "S1", false, Guid.NewGuid(), null)] };
+-        Assert.True(new MasterSalesReturnApplication(noExpiry).Plan(Q(1m, new SalesTrackingRow(null, "S1", 1m))).Accepted);
++        var f = new Facts();
++        Assert.True(new MasterSalesReturnApplication(f).Plan(Q(1m) with { OperativeDate = null }).Accepted);
++        Assert.Equal(0, f.ExpiryReads);
++        var expired = TrackedLot(Known(true, Today.AddDays(-5), null));
++        Assert.Equal(SalesReturnLineageRefusal.RowNotDelivered, new MasterSalesReturnApplication(expired).Plan(Q(1m, new SalesTrackingRow("LX", null, 1m))).RefusalCode);
+     }
+ }

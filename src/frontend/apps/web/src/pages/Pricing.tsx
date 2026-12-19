@@ -9,6 +9,7 @@ import { parseDecimalInput, parseSignedDecimalInput } from "../numberInput";
 import { formatCommercialMoneyText, formatCountText, formatPercentText, formatQuantityText, formatUnitCostText } from "../format";
 import { useReportUnsaved } from "../unsaved";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { useDateDefault } from "../useCompanyToday";
 
 /**
  * Pricing administration (Phase 3.11 slice 2c): ONE shared screen for Web and Desktop. Tabs by business meaning: the company POLICY (scales, margin control and the configurable precedence of price lists and
@@ -23,8 +24,7 @@ interface Loaded { policy: PricingPolicyResponse; lists: PriceListsResponse; dis
 const PICKER_LIMIT = 500;
 interface Data { policy: PricingPolicyResponse; lists: PriceListsResponse; discounts: DiscountRulesResponse; pickers: Pickers }
 const is403 = (e: unknown) => e instanceof ApiError && e.status === 403;
-const pad = (n: number) => String(n).padStart(2, "0");
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };   // the local calendar day, not UTC
+// A7-M1 (D-278): date defaults are the company business date (useDateDefault), never the browser's or UTC's day.
 const num = parseDecimalInput;
 const snum = parseSignedDecimalInput;
 const sbad = (s: string) => s.trim() !== "" && Number.isNaN(snum(s));
@@ -418,7 +418,8 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
   const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("pricing.error.", reload);
-  const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "", priority: "10", currency: data.pickers.baseCurrency, validFrom: today(), validTo: "", customerId: "", customerGroupId: "" });
+  const listDate = useDateDefault((d) => setForm((f) => (f.validFrom === d ? f : { ...f, validFrom: d })));
+  const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "", priority: "10", currency: data.pickers.baseCurrency, validFrom: listDate.today, validTo: "", customerId: "", customerGroupId: "" });
   const [selected, setSelected] = useState("");
   const [entries, setEntries] = useState<PriceEntry[]>([]);
   const [entry, setEntry] = useState({ kind: "item", targetId: "", unitId: "", minQuantity: "0", unitPrice: "" });
@@ -494,7 +495,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
           <Field id="pl-name-en" size="L" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
           <Field id="pl-priority" size="S" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
           <Field id="pl-currency" size="S" label={t("pricing.currency")} required error={runner.fields.currency}>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
-          <Field id="pl-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
+          <Field id="pl-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => { listDate.touch(); setForm({ ...form, validFrom: e.target.value }); }} />}</Field>
           <Field id="pl-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
           </div>
           <CustomerSelect id="pl-customer" value={form.customerId} onChange={(v) => setForm({ ...form, customerId: v })} pickers={data.pickers} error={runner.fields.customerId} disabled={form.customerGroupId !== ""} />
@@ -552,7 +553,8 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
   const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("pricing.error.", reload);
-  const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "", priority: "10", validFrom: today(), validTo: "", percent: "", minQuantity: "0", customerId: "", customerGroupId: "", scope: "all", targetId: "" });
+  const discDate = useDateDefault((d) => setForm((f) => (f.validFrom === d ? f : { ...f, validFrom: d })));
+  const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "", priority: "10", validFrom: discDate.today, validTo: "", percent: "", minQuantity: "0", customerId: "", customerGroupId: "", scope: "all", targetId: "" });
   const isDirty = form.code !== "" || form.nameAr !== "" || form.nameEn !== "" || form.percent !== "";
   useReportUnsaved("pricing-discounts", isDirty, t("pricing.tab.discounts"));
   useEffect(() => { onDirty(isDirty); }, [isDirty]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -594,7 +596,7 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
           <Field id="pd-percent" size="S" label={t("pricing.percent")} required error={bad(form.percent) ? t("field.invalid") : runner.fields.percent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} />}</Field>
           <Field id="pd-min" size="S" label={t("pricing.min_quantity")} error={bad(form.minQuantity) ? t("field.invalid") : runner.fields.minQuantity}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.minQuantity} onChange={(e) => setForm({ ...form, minQuantity: e.target.value })} />}</Field>
           <Field id="pd-priority" size="S" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="pd-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
+          <Field id="pd-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => { discDate.touch(); setForm({ ...form, validFrom: e.target.value }); }} />}</Field>
           <Field id="pd-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
           <CustomerSelect id="pd-customer" value={form.customerId} onChange={(v) => setForm({ ...form, customerId: v })} pickers={data.pickers} error={runner.fields.customerId} disabled={form.customerGroupId !== ""} />
           <CustomerGroupSelect id="pd-group" value={form.customerGroupId} onChange={(v) => setForm({ ...form, customerGroupId: v })} pickers={data.pickers} error={runner.fields.customerGroupId} disabled={form.customerId !== ""} />
@@ -617,7 +619,8 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
   const { t } = useI18n();
   const { format } = useDisplayFormat();
   const auth = useAuth();
-  const [form, setForm] = useState({ date: today(), currency: data.pickers.baseCurrency, itemId: "", unitId: "", quantity: "1", customerId: "", unitCost: "", overridePrice: "", overrideDiscount: "", overrideReason: "" });
+  const quoteDate = useDateDefault((d) => setForm((f) => (f.date === d ? f : { ...f, date: d })));
+  const [form, setForm] = useState({ date: quoteDate.today, currency: data.pickers.baseCurrency, itemId: "", unitId: "", quantity: "1", customerId: "", unitCost: "", overridePrice: "", overrideDiscount: "", overrideReason: "" });
   const [quote, setQuote] = useState<PricingQuote | null>(null);
   const [quoteCurrency, setQuoteCurrency] = useState("");   // the currency the shown quote was requested in (the response does not echo it)
   const [error, setError] = useState<string | null>(null);
@@ -652,7 +655,7 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
       {error && <Banner kind="error" testId="pricing-quote-error">{error}</Banner>}
       <fieldset disabled={busy} data-testid="pricing-quote-form">
         <legend>{t("pricing.quote.form")}</legend>
-        <Field id="pq-date" size="S" label={t("pricing.quote.date")} required>{(a) => <input {...a} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />}</Field>
+        <Field id="pq-date" size="S" label={t("pricing.quote.date")} required>{(a) => <input {...a} type="date" value={form.date} onChange={(e) => { quoteDate.touch(); setForm({ ...form, date: e.target.value }); }} />}</Field>
         <Field id="pq-currency" size="XS" label={t("pricing.currency")} required>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
         <ItemPicker id="pq-item" label={t("pricing.kind_item")} value={form.itemId} onChange={(v, picked) => { setPickedItem(picked); setForm({ ...form, itemId: v }); }} />
         <UnitPicker id="pq-unit" value={form.unitId} onChange={(v) => setForm({ ...form, unitId: v })} pickers={data.pickers} />

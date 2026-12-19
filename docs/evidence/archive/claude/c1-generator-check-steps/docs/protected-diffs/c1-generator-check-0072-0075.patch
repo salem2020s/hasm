@@ -1,0 +1,19 @@
+diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+index 014c04c8..d5b5e162 100644
+--- a/.github/workflows/backend.yml
++++ b/.github/workflows/backend.yml
+@@ -137,6 +137,14 @@ jobs:
+         run: node tools/schema/company-0070-allocation-records.cjs --check
+       - name: Verify the company 0071 (cheque register, Phase 3.19) generated schema is current
+         run: node tools/schema/company-0071-cheque-register.cjs --check
++      - name: Verify the company 0072 (attachment scan state and stored quota limits, Phase 3.12 remainder) generated schema is current
++        run: node tools/schema/company-0072-attachment-scan-quota.cjs --check
++      - name: Verify the company 0073 (recurring run ledger, Phase 3.20-3.26) generated schema is current
++        run: node tools/schema/company-0073-recurring-run-ledger.cjs --check
++      - name: Verify the company 0074 (bank reconciliation, Phase 3.20-3.26) generated schema is current
++        run: node tools/schema/company-0074-bank-reconciliation.cjs --check
++      - name: Verify the company 0075 (print templates, Phase 3.20-3.26) generated schema is current
++        run: node tools/schema/company-0075-print-templates.cjs --check
+       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
+         run: node --test tools/loadtest/tests/smoke.test.js
+       - run: dotnet restore src/backend/Hasm.slnx

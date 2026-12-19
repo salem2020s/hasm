@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { isDecimal, localName, toLatinDigits, useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
-import { formatDateTime, formatRateText } from "../format";
+import { companyToday, formatDateTime, formatRateText } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 
 /**
@@ -13,15 +13,17 @@ import { useDisplayFormat } from "../useDisplayFormat";
  * a new entry for the date; the earlier one stays in history) and a posted journal keeps its own copy of the rate it applied, so nothing here ever changes posted amounts.
  */
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 function RateForm({ overview, onSaved }: { overview: ExchangeRatesOverview; onSaved: () => Promise<void> }) {
   const { t } = useI18n();
   const auth = useAuth();
   const runner = useRunner("fx.error.", onSaved);
   const first = overview.currencies[0]?.currencyCode ?? "";
-  const [f, setF] = useState({ currency: first, rate: "", validFrom: today(), note: "" });
+  const { format: displayFormat } = useDisplayFormat();
+  // A7-M1 (D-278): the default "Effective from" is the company business date in the company time zone, not the UTC date. It follows the zone while the user has not touched the field.
+  const [f, setF] = useState({ currency: first, rate: "", validFrom: companyToday(displayFormat.timeZone), note: "" });
   const [touched, setTouched] = useState(false);
+  const [dateTouched, setDateTouched] = useState(false);
+  useEffect(() => { if (!dateTouched) setF((cur) => (cur.validFrom === companyToday(displayFormat.timeZone) ? cur : { ...cur, validFrom: companyToday(displayFormat.timeZone) })); }, [displayFormat.timeZone, dateTouched]);
   const dirty = touched && (f.rate !== "" || f.note !== "");
   useReportUnsaved("fx-form", dirty, t("fx.enter"));
   const rate = toLatinDigits(f.rate.trim());
@@ -47,7 +49,7 @@ function RateForm({ overview, onSaved }: { overview: ExchangeRatesOverview; onSa
             {(a) => <input {...a} inputMode="decimal" dir="ltr" value={f.rate} onChange={(e) => set({ rate: e.target.value })} />}
           </Field>
           <Field id="fx-from" size="S" label={t("fx.valid_from")} required error={runner.fields.validFrom}>
-            {(a) => <input {...a} type="date" value={f.validFrom} onChange={(e) => set({ validFrom: e.target.value })} />}
+            {(a) => <input {...a} type="date" value={f.validFrom} onChange={(e) => { setDateTouched(true); set({ validFrom: e.target.value }); }} />}
           </Field>
           <Field id="fx-note" size="Fluid" label={t("fx.note")} error={runner.fields.note}>
             {(a) => <input {...a} maxLength={200} value={f.note} onChange={(e) => set({ note: e.target.value })} />}
@@ -137,7 +139,7 @@ export function ExchangeRatesPage() {
                   <td className="nowrap"><bdi dir="ltr">{c.currencyCode}</bdi></td>
                   <td className="nowrap"><bdi dir="ltr">{c.latest ? formatRateText(c.latest.rate, format) : "—"}</bdi>{!c.latest && <span className="hint"> {t("fx.missing")}</span>}</td>
                   <td className="nowrap">{c.latest?.validFrom ?? "—"}</td>
-                  <td className="nowrap">{c.latest ? new Date(c.latest.enteredAtUtc).toLocaleString() : "—"}</td>
+                  <td className="nowrap">{c.latest ? formatDateTime(c.latest.enteredAtUtc, format) : "—"}</td>
                 </tr>
               ))}
             </tbody>

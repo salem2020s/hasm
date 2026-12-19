@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
+import { expectFollowsZone, expectKeepsTyped, slowSettings, withLateClock } from "./lateZone.testkit";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
 
 const A = (k: string) => catalog.ar[k]!;
@@ -814,3 +815,17 @@ describe("field size roles on the pricing forms (R4-1 adoption)", () => {
   }
 });
 
+
+describe("Q-L41 (A7-M1, D-278): the effective-date defaults are the company business date", () => {
+  const byId = (id: string) => () => document.getElementById(id) as HTMLInputElement;
+  const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
+  const tabs: [string, string, string][] = [["lists", "pl-from", "price list"], ["discounts", "pd-from", "discount rule"], ["quote", "pq-date", "quote"]];
+  for (const [tabKey, id, name] of tabs) {
+    it(`${name}: follows the zone while untouched`, async () => {
+      await withLateClock(async () => { const s = slowSettings(); render({ getSettings: s.fn }); await go("#/company/pricing"); await userEvent.click(await screen.findByRole("tab", { name: label(`pricing.tab.${tabKey}`) })); await screen.findByTestId("pricing-tab-" + tabKey).catch(() => undefined); await waitFor(() => expect(byId(id)()).not.toBeNull()); await expectFollowsZone(byId(id), s); });
+    });
+    it(`${name}: never overwrites a typed date`, async () => {
+      await withLateClock(async () => { const s = slowSettings(); render({ getSettings: s.fn }); await go("#/company/pricing"); await userEvent.click(await screen.findByRole("tab", { name: label(`pricing.tab.${tabKey}`) })); await waitFor(() => expect(byId(id)()).not.toBeNull()); await expectKeepsTyped(byId(id), type, s); });
+    });
+  }
+});

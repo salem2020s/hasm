@@ -3,10 +3,10 @@ namespace Hasm.Infrastructure.Installer.Windows;
 /// <summary>Outcome class of one OS file call, mapped from the Win32 error by the production seam. Anything not positively recognised is <see cref="Other"/> (uncertain).</summary>
 public enum WinStatus { Ok = 0, AlreadyExists, NotFound, PathNotFound, AccessDenied, SharingViolation, DirectoryNotEmpty, Other }
 
-public enum WinOpenMode { CreateNew = 0, OpenExistingNoFollow }
+public enum WinOpenMode { CreateNew = 0, OpenExistingNoFollow, /* Q-L32: an existing file opened WITHOUT sharing (no other open of it succeeds while the handle lives; a second one fails with SharingViolation) */ OpenExistingExclusive, /* Q-L33: an existing file opened with READ sharing only (write and delete sharing denied): an open writer makes this open fail with SharingViolation, and no writer can open while the handle lives */ OpenExistingNoFollowDenyWrite }
 
 [Flags]
-public enum WinAccess { Query = 0, Read = 1, Write = 2, Delete = 4 }
+public enum WinAccess { Query = 0, Read = 1, Write = 2, Delete = 4, ReadSecurity = 8, WriteSecurity = 16 }
 
 /// <summary>Facts read from an OPEN handle (never from the path): a handle opened with reparse-point semantics reports the link itself.</summary>
 public readonly record struct WinHandleFacts(bool IsDirectory, bool IsReparsePoint);
@@ -19,18 +19,35 @@ public interface IWinFileHandle : IDisposable
     string? FinalPath();
     long? Length();
     WinStatus Write(byte[] bytes);
+    /// <summary>Writes the bytes at the given offset of the object behind this handle (Q-L22: journal append, overwrite).</summary>
+    WinStatus WriteAt(long offset, byte[] bytes);
+    /// <summary>Truncates or extends the file behind this handle to exactly this length.</summary>
+    WinStatus SetLength(long length);
+    /// <summary>Flushes to the disk (fsync); a write is durable only after this returned <see cref="WinStatus.Ok"/>.</summary>
     WinStatus Flush();
+    /// <summary>The self-relative security descriptor (owner and DACL, with the control flags) of the object behind this handle, or null when it could not be read. Needs <see cref="WinAccess.ReadSecurity"/>.</summary>
+    byte[]? ReadSecurity();
+    /// <summary>Sets the owner (a SID in binary form) and the DACL (an ACL in binary form) of the object behind this handle and marks the DACL protected (no inheritance from the parent). Needs <see cref="WinAccess.WriteSecurity"/>.</summary>
+    WinStatus WriteSecurity(byte[] ownerSid, byte[] dacl);
     /// <summary>The whole content, or null when unreadable or larger than <paramref name="maxBytes"/>.</summary>
     byte[]? ReadAll(int maxBytes);
     /// <summary>Marks the OBJECT BEHIND THIS HANDLE for deletion (a link opened with reparse semantics: the link itself, never its target). A directory that is not empty yields <see cref="WinStatus.DirectoryNotEmpty"/>.</summary>
     WinStatus MarkDelete();
+    /// <summary>Atomically renames the object of this handle onto <paramref name="normalizedTarget"/> (same volume), replacing an existing FILE or link at that name (the name is replaced, a link is never followed) and failing for a directory. The handle needs <see cref="WinAccess.Delete"/>. Q-L30.</summary>
+    WinStatus RenameReplace(string normalizedTarget);
 }
 
 /// <summary>The file system as the adapters see it: opens by handle with NO reparse traversal on the leaf. Faked in unit tests; <see cref="Win32Fs"/> is the production implementation (NOT VERIFIED beyond the guarded Windows test run).</summary>
 public interface IWinFs
 {
     (WinStatus Status, IWinFileHandle? Handle) Open(string path, WinAccess access, WinOpenMode mode);
+    /// <summary>Creates ONE directory (the parent must exist); <see cref="WinStatus.AlreadyExists"/> when anything is there. The caller verifies the result through a no-follow handle.</summary>
+    WinStatus CreateDirectory(string path);
+    /// <summary>The entries directly inside a directory (a link is listed as itself, never followed), or null when the directory could not be listed.</summary>
+    IReadOnlyList<WinDirEntry>? List(string path);
 }
+
+public readonly record struct WinDirEntry(string Name, bool IsDirectory, bool IsReparsePoint);
 
 /// <summary>Path helpers shared by the adapters (pure; Windows semantics on every host).</summary>
 internal static class WinPaths

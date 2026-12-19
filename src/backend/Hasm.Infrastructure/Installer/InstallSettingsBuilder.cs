@@ -112,12 +112,18 @@ public sealed record InstallConfigResult(bool Ok, string Code, string? CreatedPa
 /// </summary>
 public static class InstallConfigurator
 {
+    /// <summary>The E3 gate of the settings step as a code (null = open): the external PostgreSQL preflight passed AND the TLS check is a validated Pass (a Warn does not count). One definition, used by <see cref="Apply"/> and by callers that want to refuse before they change anything.</summary>
+    public static string? GateCode(IReadOnlyList<PreflightCheck>? preflight)
+    {
+        if (preflight is null || !PostgresPreflight.Passed(preflight)) return "preflight_not_passed";
+        var tls = preflight.FirstOrDefault(c => c.Id == "tls");
+        return tls is null || tls.Status != PreflightStatus.Pass ? "preflight_tls_not_verified" : null;       // strict TLS: encrypted AND validated
+    }
+
     public static InstallConfigResult Apply(InstallLayout layout, InstallSettingsRequest request, IReadOnlyList<PreflightCheck> preflight, IInstallConfigFiles files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        if (preflight is null || !PostgresPreflight.Passed(preflight)) return new(false, "preflight_not_passed", null);
-        var tls = preflight.FirstOrDefault(c => c.Id == "tls");
-        if (tls is null || tls.Status != PreflightStatus.Pass) return new(false, "preflight_tls_not_verified", null);       // strict TLS: encrypted AND validated, a Warn does not count
+        if (GateCode(preflight) is { } gate) return new(false, gate, null);
 
         var built = InstallSettingsBuilder.Build(layout, request);
         if (!built.Ok) return new(false, built.Code!, null);

@@ -1,0 +1,82 @@
+branch	class	commits	subst_files	absent_in_batch	differs_in_batch	family	deletion_evidence_verdict	recommended_action
+chatgpt/console-v08	ACTIVE	60	56	21	35	F4 LW-V3 + console tooling	NONE (I01 -> Q-L3, I04 unrecovered; console tooling frozen)	I01 via Q-L3; I04 entity pickers selective recovery (UI-gated); console scripts owner reject
+claude/batch-f	ACTIVE	21	19	6	12	F13 multi-agent launcher (FROZEN)	4 (OWNER-2026-12-14-FREEZE-MULTI-AGENT; preserved not deleted)	retain; known test-modifies-CLAUDE.md defect
+claude/broker-windows-compat	ACTIVE	12	12	4	8	F13 Broker	4 (OWNER-2026-12-14-BROKER-DISCONTINUED)	retain unmerged as owner recorded; bundle preserved
+claude/cloud-ops-1-c	PROTECTED	12	26	8	18	F1 CLOUD-OPS-1 installer/update continuation	NONE (unmerged, not queued)	merge claude/cloud-ops-1-e f2c411998 after Opus review; review branches are record-only (records in batch)
+claude/cloud-ops-1-e	PROTECTED	13	26	8	18	F1 CLOUD-OPS-1 installer/update continuation	NONE (unmerged, not queued)	merge claude/cloud-ops-1-e f2c411998 after Opus review; review branches are record-only (records in batch)
+claude/cloud-warn-triage	PROTECTED	1	56	0	56	F7 build-warning triage	NONE (in-flight Cloud, clean merge)	merge (mechanical test warning fixes) 1-2 h
+claude/console-interactive-launch	ACTIVE	3	7	3	4	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lb-master-01b-base-candidate	PROTECTED	1	9	0	1	F6 N-2/N-3 recurring contract	1 (batch candidate step 2, 10959d07)	discard after owner approval
+claude/lb-master-03-full-prep	PROTECTED	53	3	3	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lbm-03-runtime-review	ACTIVE	34	3	3	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lbm-03-runtime-v08-review	ACTIVE	61	56	21	35	F4 LW-V3 + console tooling	NONE (I01 -> Q-L3, I04 unrecovered; console tooling frozen)	I01 via Q-L3; I04 entity pickers selective recovery (UI-gated); console scripts owner reject
+claude/lbm-m1-cloud-2	ACTIVE	6	13	1	6	F5 N-8/N-9 sales/designer adapters	1 (integrated at batch candidate step 3; 3 files differ only by path rename)	discard after owner approval
+claude/lbm-m1-cloud-3	ACTIVE	10	15	1	2	F5 N-8/N-9 sales/designer adapters	1 (integrated at batch candidate step 3; 3 files differ only by path rename)	discard after owner approval
+claude/lbm-n23-delta-review	ACTIVE	5	9	0	3	F6 N-2/N-3 recurring contract	1 (batch candidate step 2, 10959d07)	discard after owner approval
+claude/lbm-n23-delta-review-2	ACTIVE	7	9	0	2	F6 N-2/N-3 recurring contract	1 (batch candidate step 2, 10959d07)	discard after owner approval
+claude/lbm-n23-delta-review-3	ACTIVE	9	9	0	1	F6 N-2/N-3 recurring contract	1 (batch candidate step 2, 10959d07)	discard after owner approval
+claude/lbm-n23-review	ACTIVE	3	6	0	5	F6 N-2/N-3 recurring contract	1 (batch candidate step 2, 10959d07)	discard after owner approval
+claude/lbm-n2n3	ACTIVE	8	9	0	1	F6 N-2/N-3 recurring contract	1 (batch candidate step 2, 10959d07)	discard after owner approval
+claude/lbm-n6-guards	PROTECTED	22	9	0	8	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/local-direct-push	ACTIVE	5	9	3	6	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/local-multi-agent	PROTECTED	15	9	6	3	F13 multi-agent launcher (FROZEN)	4 (OWNER-2026-12-14-FREEZE-MULTI-AGENT; preserved not deleted)	retain; known test-modifies-CLAUDE.md defect
+claude/ls-bundle-transfer	PROTECTED	4	6	3	3	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/ls-launcher-hardening	PROTECTED	5	17	4	13	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/ls-mutex-abandon-fix	PROTECTED	1	8	0	8	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lw-m12-installer	PROTECTED	4	1	0	1	F11 installer exemption	NONE (Q-C5 tracked, protected)	retain; Cloud review Q-C5
+claude/lw-m12-launch	PROTECTED	8	2	2	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lw-m13-launch	PROTECTED	9	2	2	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lw-m13-launch2	ACTIVE	4	1	1	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lw-m13-launch3	ACTIVE	5	2	2	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lw-m13-launch4	ACTIVE	8	3	3	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/lw-m14-launch	ACTIVE	15	4	4	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+claude/m1c2-review	ACTIVE	7	13	1	6	F5 N-8/N-9 sales/designer adapters	1 (integrated at batch candidate step 3; 3 files differ only by path rename)	discard after owner approval
+claude/m1c3-review	ACTIVE	11	15	1	2	F5 N-8/N-9 sales/designer adapters	1 (integrated at batch candidate step 3; 3 files differ only by path rename)	discard after owner approval
+claude/mgharden-review	ACTIVE	7	58	20	38	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening	NONE (owner-blocked, protected)	retain mig-guard-harden dcc05fa2c; name it in Q-C4; others are ancestors/record-only
+claude/mig-guard-harden	PROTECTED	8	59	21	38	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening	NONE (owner-blocked, protected)	retain mig-guard-harden dcc05fa2c; name it in Q-C4; others are ancestors/record-only
+claude/migguard-review-2	ACTIVE	9	59	21	38	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening	NONE (owner-blocked, protected)	retain mig-guard-harden dcc05fa2c; name it in Q-C4; others are ancestors/record-only
+claude/multi-agent-followups	PROTECTED	22	22	9	12	F13 multi-agent launcher (FROZEN)	4 (OWNER-2026-12-14-FREEZE-MULTI-AGENT; preserved not deleted)	retain; known test-modifies-CLAUDE.md defect
+claude/n6-review	PROTECTED	3	5	0	5	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-10	PROTECTED	18	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-11	PROTECTED	19	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-12	PROTECTED	20	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-13	PROTECTED	21	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-14	PROTECTED	22	9	0	8	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-15	PROTECTED	23	9	0	8	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-2	PROTECTED	4	7	0	6	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-3	PROTECTED	6	7	0	6	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-4	PROTECTED	8	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-5	PROTECTED	10	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-6	PROTECTED	12	8	0	2	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-7	PROTECTED	14	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-8	PROTECTED	16	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/n6-review-9	PROTECTED	17	8	0	7	F2 N-6 guard hardening rounds	NONE until rounds 6-15 tests recovered (then 2)	selective recovery: tests patch 601742cc8..263498f33 (6 test files)
+claude/ops1-rename-review	ACTIVE	14	26	8	18	F1 CLOUD-OPS-1 installer/update continuation	NONE (unmerged, not queued)	merge claude/cloud-ops-1-e f2c411998 after Opus review; review branches are record-only (records in batch)
+claude/ops1c-review	ACTIVE	10	26	8	18	F1 CLOUD-OPS-1 installer/update continuation	NONE (unmerged, not queued)	merge claude/cloud-ops-1-e f2c411998 after Opus review; review branches are record-only (records in batch)
+claude/session-continuity	ACTIVE	2	4	4	0	F14 session continuity tools	NONE	owner decision: tools vs no-new-tools directive
+claude/tail-review-3	ACTIVE	5	57	19	38	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening	NONE (owner-blocked, protected)	retain mig-guard-harden dcc05fa2c; name it in Q-C4; others are ancestors/record-only
+claude/tail-v2-review	ACTIVE	3	57	19	38	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening	NONE (owner-blocked, protected)	retain mig-guard-harden dcc05fa2c; name it in Q-C4; others are ancestors/record-only
+codex/privileged-approval-read-design	PROTECTED	1	9	0	7	F10 Codex design/evidence	1 (identical code and evidence in batch)	discard after owner approval
+codex/ui-f1-f6-design-review	PROTECTED	1	40	0	12	F10 Codex design/evidence	1 (identical code and evidence in batch)	discard after owner approval
+docs/lw-m15-package	ACTIVE	19	5	5	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+docs/lw-master-chain	PROTECTED	23	9	9	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+docs/lw-master-launch	ACTIVE	22	6	6	0	F15 Local launcher/SDK/console scripts (docs/launch chain)	NONE until owner rejects discontinued tooling	retain; low product value
+docs/review-batch-f	ACTIVE	22	19	6	12	F13 multi-agent launcher (FROZEN)	4 (OWNER-2026-12-14-FREEZE-MULTI-AGENT; preserved not deleted)	retain; known test-modifies-CLAUDE.md defect
+feature/local-v3-continuous	PROTECTED	10	37	2	35	F4 LW-V3 + console tooling	NONE (I01 -> Q-L3, I04 unrecovered; console tooling frozen)	I01 via Q-L3; I04 entity pickers selective recovery (UI-gated); console scripts owner reject
+local/LW-BATCH1-pre-refresh	PROTECTED	41	28	1	13	F8 LW-BATCH1 pre-refresh	3 (v2-final is ancestor of batch)	discard after owner approval; NOT VERIFIED per-file
+local/LW-V3	PROTECTED	54	55	2	34	F4 LW-V3 + console tooling	NONE (I01 -> Q-L3, I04 unrecovered; console tooling frozen)	I01 via Q-L3; I04 entity pickers selective recovery (UI-gated); console scripts owner reject
+local/cli-master-04	PROTECTED	7	21	21	0	F12 MASTER-04	NONE (Q-C2 tracked under review)	retain
+validation/cand-n6-local	PROTECTED	3	29	0	12	F2 N-6 candidate (superseded squash)	3 (batch candidate step 1-3 already holds the squash; round-5 only)	retain until F2 recovered, then discard
+validation/n4-pgfacts	ACTIVE	1	2	0	2	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/n4-pgfacts-fix	ACTIVE	2	2	0	1	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/r6-run-a	ACTIVE	2	24	0	17	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/r6-run-b	ACTIVE	3	57	0	6	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/r7-run-a	ACTIVE	1	1	0	1	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/r8-run-a	ACTIVE	2	2	0	1	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/s6-0076-delta4	ACTIVE	1	22	0	19	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/s6-0076-delta6	ACTIVE	1	22	0	19	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/s6-0076-delta7	ACTIVE	1	23	0	19	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/s6d8-emerg-fix	ACTIVE	1	1	0	1	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/s6d8-emerg-fix2	ACTIVE	2	2	0	1	F9 PG validation run branches	3/evidence (candidate chains already in batch)	retain as run provenance until PR 826 archive; then discard
+validation/tail-on-lbase	ACTIVE	1	57	19	38	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening	NONE (owner-blocked, protected)	retain mig-guard-harden dcc05fa2c; name it in Q-C4; others are ancestors/record-only
+validation/tail-on-lbase-a	ACTIVE	4	57	19	38	F3 TAIL 0083-0085+0049 and MigrationGuard literal hardening	NONE (owner-blocked, protected)	retain mig-guard-harden dcc05fa2c; name it in Q-C4; others are ancestors/record-only

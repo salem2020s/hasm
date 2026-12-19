@@ -1,0 +1,27 @@
+param([string]$Exe, [string]$Root)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class W { [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+ [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+ public struct RECT { public int L, T, R, B; } }
+"@
+[void][W]::SetProcessDPIAware()
+$psi = New-Object System.Diagnostics.ProcessStartInfo $Exe
+$psi.UseShellExecute = $false
+$psi.EnvironmentVariables['APPDATA'] = "$Root\appdata"
+$psi.EnvironmentVariables['LOCALAPPDATA'] = "$Root\localappdata"
+$p = [System.Diagnostics.Process]::Start($psi)
+"pid=$($p.Id)"
+$title = ''
+for ($i = 0; $i -lt 40 -and -not $title; $i++) { Start-Sleep -Milliseconds 500; $p.Refresh(); $title = $p.MainWindowTitle }
+"alive=$(-not $p.HasExited) title='$title'"
+Start-Sleep -Seconds 8
+$h = $p.MainWindowHandle; $r = New-Object W+RECT; [void][W]::GetWindowRect($h, [ref]$r)
+$w = $r.R - $r.L; $hh = $r.B - $r.T; "window=${w}x${hh}"
+$bmp = New-Object System.Drawing.Bitmap $w, $hh; $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()
+"printwindow=$([W]::PrintWindow($h, $dc, 2))"; $g.ReleaseHdc($dc); $bmp.Save("$Root\window.png"); $g.Dispose(); $bmp.Dispose()
+"origin_file_created=$(Test-Path "$Root\appdata\com.hasm.desktop\backend-origin.txt")"
+$p.Kill(); $p.WaitForExit(10000) | Out-Null; "stopped=$($p.HasExited)"

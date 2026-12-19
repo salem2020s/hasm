@@ -1,0 +1,10 @@
+✔ an empty administrator password exits non-zero, with a FAIL line and NOT RUN for the rest (105.8046ms)
+✔ an unreachable API never exits 0 and prints no password (113.5163ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 336.0745

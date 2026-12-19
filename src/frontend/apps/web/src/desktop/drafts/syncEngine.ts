@@ -16,7 +16,7 @@ import { type DraftRecord, type DraftScope, type DraftStore, isValidScope } from
  *    automatically: only a reconnect, `resume` or a user edit gives it a new budget,
  *  - a reconnect never touches the draft in flight; it is applied between passes,
  *  - session problems (401, company not selected) stop the queue without consuming attempts,
- *  - switching the user aborts the request, waits for the pass to settle and wipes every other scope.
+ *  - switching the user aborts the request and waits for the pass to settle; other scopes are kept unless the caller asks to delete them (Q2).
  */
 
 export interface BackoffPolicy {
@@ -78,13 +78,22 @@ export interface SyncEngine {
   notifyReconnect(): void;
   /** Single-flight pass over the queue; resolves when no more work is due now. */
   drain(): Promise<void>;
-  /** User switch: abort, settle, then wipe every scope except the new one. */
-  switchScope(next: DraftScope): Promise<void>;
-  /** Logout: abort, settle, wipe the active scope, no scope afterwards. */
-  logout(): Promise<void>;
+  /**
+   * User or company switch: abort, settle, then bind the engine to the new scope. Unsent drafts of every other scope are KEPT (decided Q2, SRS 19 rule 6: no loss of drafts);
+   * they stay encrypted in the store under their own user and company and are visible only to an engine bound to that exact scope. Only an explicit `{ wipeOthers: true }`
+   * (the user chose to delete) removes every other scope.
+   */
+  switchScope(next: DraftScope, opts?: ScopeLeaveOptions): Promise<void>;
+  /**
+   * Logout: abort, settle, no scope afterwards. The active scope's unsent drafts are KEPT by default (decided Q2); only an explicit `{ wipe: true }` (the user chose to delete) removes them.
+   */
+  logout(opts?: LogoutOptions): Promise<void>;
   /** Stops everything (timers, requests). The engine is unusable afterwards. */
   dispose(): Promise<void>;
 }
+
+export interface ScopeLeaveOptions { /** Delete every other scope's drafts. Default false: drafts are kept. */ wipeOthers?: boolean }
+export interface LogoutOptions { /** Delete the active scope's drafts. Default false: drafts are kept. */ wipe?: boolean }
 
 export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
   const { store, transport } = opts;
@@ -358,7 +367,7 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
       void drain();
     },
     drain,
-    async switchScope(next) {
+    async switchScope(next, leave) {
       if (!isValidScope(next)) throw new Error("draft_scope_invalid");
       await ready();
       const op = (async () => {
@@ -367,13 +376,13 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
         authBlocked = false;
         reconnectPending = false;
         scope = next;
-        await exclusive(() => store.wipeOthers(next));
+        if (leave?.wipeOthers === true) await exclusive(() => store.wipeOthers(next));
       })();
       switching = op.finally(() => { switching = null; });
       await switching;
       emit(null);
     },
-    async logout() {
+    async logout(leave) {
       if (disposed) return;
       const old = scope;
       const op = (async () => {
@@ -382,7 +391,7 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
         authBlocked = false;
         reconnectPending = false;
         scope = null;
-        if (old) await exclusive(() => store.wipe(old));
+        if (old && leave?.wipe === true) await exclusive(() => store.wipe(old));
       })();
       switching = op.finally(() => { switching = null; });
       await switching;

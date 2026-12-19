@@ -14,7 +14,7 @@
 ## Executed (LOCAL EVIDENCE)
 - `npm --prefix src/frontend/apps/web run test -- src/desktop/drafts`: 1 file, 15 tests passed (node_modules symlinked from the main checkout; package-lock byte-identical via cmp).
 - `npm --prefix src/frontend run typecheck`: exit 0.
-- Rust, standalone (NOT a cargo/Tauri build): copied `draft_store.rs` to `C:\Users\Salem\AppData\Local\Temp\hasm-q5`, `rustc.exe --edition 2021 --test draft_store.rs -o draft_store_tests.exe && ./draft_store_tests.exe`: 8 passed, 0 failed.
+- Rust, standalone (NOT a cargo/Tauri build): copied `draft_store.rs` to `%USERPROFILE%\AppData\Local\Temp\hasm-q5`, `rustc.exe --edition 2021 --test draft_store.rs -o draft_store_tests.exe && ./draft_store_tests.exe`: 8 passed, 0 failed.
 
 ## NOT RUN / NOT VERIFIED
 - `cargo test --offline` in src-tauri: no Windows cargo registry (tauri crates never fetched); needs an owner `cargo fetch`. Compilation of `mod draft_store;` inside the crate is NOT VERIFIED (module is std-only, `#![allow(dead_code)]`).

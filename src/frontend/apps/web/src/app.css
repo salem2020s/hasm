@@ -1216,6 +1216,33 @@ dialog.read-report-detail:not([open]) { display: none; }
 }
 .read-detail-body .workspace-table-scroll > .horizontal-scroll-rail { inset-block-end: 0; }
 
+/* QL34-M4b (Q-L39): one vertical item rhythm in the sidebar. The padding around the text is the same for every item (single-line items reach the touch target through it, wrapped items get the same padding around their lines), so built-in two-line items and registered one-line items no longer differ in gap. */
+.cascading-menu-vertical .menu-item { padding-block: calc((var(--touch-target) - 1.3em) / 2); }
+.cascading-menu-vertical .menu-label { padding-block: 0; }
+
+/* Q-L39 (QL34-M3): shared FileInput. The native control is invisible over a face drawn from the catalogue; the focus ring moves to the face. Tokens only. */
+.file-input { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); inline-size: 100%; border: 1px solid var(--color-control-border); border-radius: var(--radius-md); background: var(--color-card); padding-inline: var(--space-2); }
+.file-input-native { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
+.file-input-face { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; pointer-events: none; }
+.file-input-button { flex: none; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--color-mint); color: var(--color-navy); font-weight: var(--weight-bold); font-size: var(--text-ui); }
+.file-input-name { min-inline-size: 0; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-ui); }
+.file-input:has(.file-input-native:focus-visible) { outline: 3px solid var(--color-gold); outline-offset: 2px; }
+.file-input:has(.file-input-native[aria-invalid="true"]) { border-color: var(--color-danger); }
+
+/* Q-L39 (QL34-L2): a disclosure toggle with a chevron (closed: toward the content side; open: down). Never tab styling. */
+.disclosure-toggle { display: inline-flex; align-items: center; gap: var(--space-1); }
+.disclosure-chevron { display: inline-flex; transition: transform var(--transition); }
+.disclosure-chevron .icon { inline-size: 1rem; block-size: 1rem; }
+[dir="rtl"] .disclosure-chevron { transform: scaleX(-1); }
+.disclosure-toggle[aria-expanded="true"] .disclosure-chevron, [dir="rtl"] .disclosure-toggle[aria-expanded="true"] .disclosure-chevron { transform: rotate(90deg); }
+/* Q-L39 (QL34-L1): a checkbox filter keeps its label on one line beside the box, aligned with the other fields' controls. */
+.report-filters .field[data-field-size]:has(> input[type="checkbox"]) { flex-direction: row-reverse; flex-wrap: nowrap; justify-content: flex-end; align-items: center; column-gap: var(--space-2); min-block-size: var(--control-height); margin-block-start: calc(var(--text-label) * 1.5 + var(--space-1)); }   /* the box sits beside its label, level with the other fields' controls */
+.report-filters .field[data-field-size] > input[type="checkbox"] { inline-size: var(--check-size); flex: none; }   /* the sized-field rule makes every direct input 100% wide: a checkbox is not */
+
+/* DataTable row navigation (useRowFocus): kept above the slice 3 block, whose contract test requires everything after its marker to be inside a media query. */
+.dt tr[data-row-key]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.dt-wrap.sticky-head { scroll-padding-block-start: calc(var(--control-height) + var(--table-pad-y)); } /* focused rows are not hidden under the sticky header */
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -1251,5 +1278,3 @@ dialog.read-report-detail:not([open]) { display: none; }
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
-.dt tr[data-row-key]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-.dt-wrap.sticky-head { scroll-padding-block-start: calc(var(--control-height) + var(--table-pad-y)); } /* focused rows are not hidden under the sticky header */

@@ -33,3 +33,44 @@ export async function errorFromResponse(response: Response): Promise<ApiError> {
 export const isGated = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 501;
 /** True for a refusal by permission (HTTP 403, including the default administrator on a no-preset route: an expected answer, never success). */
 export const isForbidden = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 403;
+
+/** C2 R-4: the ORIGINAL import named by `409 statement_file_already_imported` (both null when the server named none or the values are malformed: fail-closed, never guessed). */
+export interface ImportConflictRef { readonly kind: "statement_file_already_imported"; readonly importId: string | null; readonly importedAtUtc: string | null }
+/** C2 R-1: the open session named by `409 session_already_open` (null when absent or malformed). */
+export interface SessionConflictRef { readonly kind: "session_already_open"; readonly existingSessionId: string | null }
+export type ConflictRef = ImportConflictRef | SessionConflictRef;
+
+const GUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** Pure: extracts the conflict reference from a 409 body; null for any other status or code. Never throws, never converts the time (the screen formats it). */
+export function parseConflictRef(status: number, body: unknown): ConflictRef | null {
+  if (status !== 409 || typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const b = body as Record<string, unknown>;
+  if (b.error === "statement_file_already_imported") {
+    const ok = typeof b.importId === "string" && GUID_RE.test(b.importId) && typeof b.importedAtUtc === "string" && ISO_UTC_RE.test(b.importedAtUtc) && !Number.isNaN(Date.parse(b.importedAtUtc));
+    return ok ? { kind: "statement_file_already_imported", importId: b.importId as string, importedAtUtc: b.importedAtUtc as string } : { kind: "statement_file_already_imported", importId: null, importedAtUtc: null };
+  }
+  if (b.error === "session_already_open") {
+    return { kind: "session_already_open", existingSessionId: typeof b.existingSessionId === "string" && GUID_RE.test(b.existingSessionId) ? b.existingSessionId : null };
+  }
+  return null;
+}
+
+/** The body of the response was already consumed (for example by `errorFromResponse`), so the conflict reference can no longer be read. A programming-order error, never a silent null. */
+export class ConflictBodyConsumedError extends Error {
+  constructor() {
+    super("conflict_body_consumed");
+    this.name = "ConflictBodyConsumedError";
+  }
+}
+
+/**
+ * Reads the conflict reference from a failed `Response` WITHOUT consuming it (works on a clone); null if it is not one of the two conflicts or the body is not JSON.
+ * ORDER: call it BEFORE `errorFromResponse` (which consumes the body). When the body was already consumed it THROWS `ConflictBodyConsumedError` (it never returns a null
+ * that could be mistaken for "no reference"), so a caller in the wrong order is detected at once.
+ */
+export async function conflictRefFromResponse(response: Response): Promise<ConflictRef | null> {
+  if (response.bodyUsed) throw new ConflictBodyConsumedError();
+  try { return parseConflictRef(response.status, await response.clone().json()); } catch { return null; }
+}

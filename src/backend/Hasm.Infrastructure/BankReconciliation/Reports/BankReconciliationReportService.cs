@@ -9,7 +9,7 @@ namespace Hasm.Infrastructure.BankReconciliation.Reports;
 /// When a session is named, its ACTIVE matches are listed (FIN-12, closes LW-M14 N-E-1) and <see cref="MatchesIncluded"/> is true; without a session no matches are read and it is false (never a misleading "included" with an empty list).
 /// </summary>
 public sealed record BankReconciliationReportView(Guid BankAccountId, Guid? SessionId, string? SessionState, bool SessionIsOpen, IReadOnlyList<CurrencyDifference> Differences,
-    IReadOnlyList<StatementLine> UnmatchedStatementLines, IReadOnlyList<LedgerCandidate> UnmatchedLedgerLines, IReadOnlyList<BankMatchFlagView> OpenFlags, IReadOnlyList<BankMatchView>? Matches = null)
+    IReadOnlyList<StatementLine> UnmatchedStatementLines, IReadOnlyList<LedgerCandidate> UnmatchedLedgerLines, IReadOnlyList<BankMatchFlagView> OpenFlags, IReadOnlyList<BankMatchView>? Matches = null, IReadOnlyList<MatchLineInfo>? MatchLines = null)
 {
     public bool MatchesIncluded => Matches is not null;
 }
@@ -48,6 +48,7 @@ public sealed class BankReconciliationReportService
             open = session.IsOpen;
             matches = [.. (await port.ListMatchesAsync(p.CompanyId, bankAccountId, sid, ct)).OrderBy(m => m.MatchedAtUtc).ThenBy(m => m.Id)];
         }
+        IReadOnlyList<MatchLineInfo>? lines = sessionId is { } sid2 ? await port.ListMatchLinesAsync(p.CompanyId, bankAccountId, sid2, ct) : null;   // R-2: same scope as the match list
         var statement = await port.UnmatchedStatementLinesAsync(p.CompanyId, bankAccountId, ct);
         var ledger = await port.UnmatchedLedgerLinesAsync(p.CompanyId, bankAccountId, ct);
         var flags = await port.ListFlagsAsync(p.CompanyId, bankAccountId, true, ct);
@@ -55,6 +56,6 @@ public sealed class BankReconciliationReportService
         return ConfigResult<BankReconciliationReportView>.Ok(new BankReconciliationReportView(bankAccountId, sessionId, state, open, differences,
             [.. statement.OrderBy(l => l.Currency, StringComparer.Ordinal).ThenBy(l => l.Date).ThenBy(l => l.Id)],
             [.. ledger.OrderBy(l => l.Currency, StringComparer.Ordinal).ThenBy(l => l.Date).ThenBy(l => l.Id)],
-            [.. flags.OrderBy(f => f.RecordedAtUtc).ThenBy(f => f.Id)], matches));
+            [.. flags.OrderBy(f => f.RecordedAtUtc).ThenBy(f => f.Id)], matches, lines));
     }
 }

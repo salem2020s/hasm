@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from "../format";
+import { useDateDefault } from "../useCompanyToday";
 import { localName } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
 import { navigate } from "../router";
@@ -19,7 +20,7 @@ type Mode = "custom" | "year" | "period";
 const KINDS: StatementKind[] = ["profit-and-loss", "balance-sheet", "trading-account"];
 /** Presentation-only column model (W1-S3): the item and amount columns are required; the comparative and change columns are optional and never affect totals or exports. */
 const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change", dependsOn: "comparative" }];
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+// A7-M1 (D-278): the default range is the company business year to date (useDateDefault), never the browser's or UTC's day.
 
 function statementError(t: (k: string) => string, e: unknown): string {
   if (e instanceof ApiError) {
@@ -42,9 +43,11 @@ function FinancialStatementsScreen() {
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
-  const year = new Date().getFullYear();
+  const toDef = useDateDefault((d) => setF((f) => (f.to === d || f.mode !== "custom" ? f : { ...f, to: d })));
+  const fromDef = useDateDefault((d) => setF((f) => (f.from === `${d.slice(0, 4)}-01-01` || f.mode !== "custom" ? f : { ...f, from: `${d.slice(0, 4)}-01-01` })));
+  const year = toDef.today.slice(0, 4);
   const [kind, setKind] = useState<StatementKind>("profit-and-loss");
-  const [f, setF] = useState({ mode: "custom" as Mode, from: `${year}-01-01`, to: iso(new Date()), fiscalYearId: "", fiscalPeriodId: "", comparison: "none" as ReportComparison, branchId: "", costCenterId: "", mappingVersion: "" });
+  const [f, setF] = useState({ mode: "custom" as Mode, from: `${year}-01-01`, to: toDef.today, fiscalYearId: "", fiscalPeriodId: "", comparison: "none" as ReportComparison, branchId: "", costCenterId: "", mappingVersion: "" });
   const [years, setYears] = useState<FiscalYear[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [centers, setCenters] = useState<CostCenter[]>([]);
@@ -135,8 +138,8 @@ function FinancialStatementsScreen() {
             )}
             {f.mode === "custom" && (
               <>
-                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>}
-                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
+                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => { fromDef.touch(); setF({ ...f, from: x.target.value }); }} />}</Field>}
+                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => { toDef.touch(); setF({ ...f, to: x.target.value }); }} />}</Field>
               </>
             )}
             <Field id="st-comparison" size="M" label={t("rep.comparison")}>

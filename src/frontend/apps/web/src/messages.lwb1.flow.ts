@@ -42,4 +42,4 @@ export const flowEn: Record<string, string> = {
   "lwb1.flow.to": "To",
   "lwb1.flow.quantity": "Quantity",
 };
-for (const d of ["0", "1", "2", "3", "4", "5", "6", "7", "8"]) { flowAr[`lwb1.flow.depth.${d}`] = d; flowEn[`lwb1.flow.depth.${d}`] = d; }
+for (const d of ["0", "1", "2", "3", "4", "5", "6", "7", "8"]) { flowAr[`lwb1.flow.depth.${d}`] = `العمق ${d}`; flowEn[`lwb1.flow.depth.${d}`] = `Depth ${d}`; }

@@ -34,3 +34,6 @@ Cloud recovered the same LW-V3 slice A (`f457ba0524cb`) while Q-L3 carried it. T
 
 Defects found: none. Runbook: `docs/runbooks/linux/INSTALL.md` section 5 added and the "Known limits" bullet corrected (systemd-analyze now run in WSL2).
 Delivered head: see the last commit of this branch (STATUS commit follows 72cb3e38c8c5).
+
+## Correction (Q-L27, 2026-12-17; appended, nothing above rewritten)
+The C# pin result "Passed 42 ... the merge changed no Linux file and no test" is wrong about the merge. Evidence: before the merge `72cb3e38c` (parent 1) `LinuxDeploymentFilesTests.cs` carried 23 `[Fact]/InlineData` rows, the integration parent (Cloud's recovered slice A) carried 26; the merge added 31 lines (3 rows) to that test file. So 42 was true for the pre-merge file and the three classes now execute 45: `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore --filter "Lw20.LinuxDeploymentFilesTests|Lw20.V3LinuxBackupUnitsPinTests|Lw20.V3LinuxTlsEdgeNegativeTests"` on integration head ad2ff361a0ab: Passed 45, Failed 0, Skipped 0 (static count 45 = executed 45: 26 + 7 + 12 attribute rows). The tree audit's D-6 delta of 3 is explained.

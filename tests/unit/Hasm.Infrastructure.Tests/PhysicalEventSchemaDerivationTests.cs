@@ -120,7 +120,10 @@ public class PhysicalEventSchemaDerivationTests
         const string recordReader = "Hasm.Infrastructure/CommercialAccounting/IssueLineRecordReader.cs";   // S4d3-5e: the READ-ONLY reader of the per-issued-line record reads the outbound event lines of a document (a second reader, same rule)
         const string pendingReader = "Hasm.Infrastructure/CommercialAccounting/CommercialAccountingPending.cs";   // S4d3-4: the READ-ONLY derived S4b query reads the outbound event of a document to find its recorded reclass_required lines (a third reader, same rule)
         const string postGuard = "Hasm.Infrastructure/CommercialAccounting/CogsReclassProtection.cs";   // S4d3-5j: the READ-ONLY posting precondition of a reclass journal reads the event header of a document (a fourth reader, same rule)
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, inbound, reader, recordReader, pendingReader, postGuard };   // the generated dictionary, the grant list, the S3c effect and the S3e inbound effect, the two writers (S3d reuses the S3c effect) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
+        // Q-L21: the READ-ONLY GRNI snapshot session lists the approved receipts that carry a stock effect with ONE EXISTS over the event header table (a fifth reader, same rule). Sanctioned by the independent Opus review
+        // docs/review-records/q-c17-grni-predicate-review-2026-12-17.md (the predicate is the exact negation of the 0067 line 173 early return; the session runs in a READ ONLY transaction). Exact file; no prefix or namespace match.
+        const string grniSession = "Hasm.Infrastructure/Purchasing/SqlGrniReadSession.cs";
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, inbound, reader, recordReader, pendingReader, postGuard, grniSession };   // the generated dictionary, the grant list, the S3c effect and the S3e inbound effect, the two writers (S3d reuses the S3c effect) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
@@ -129,6 +132,11 @@ public class PhysicalEventSchemaDerivationTests
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == recordReader))));   // the record reader is read-only as well: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == pendingReader))));   // the derived pending query is read-only as well
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == postGuard))));   // the posting precondition is read-only as well (it only locks FOR SHARE and reads)
+        var grniText = File.ReadAllText(sources.Single(f => Rel(f) == grniSession));
+        Assert.False(ContainsWriteStatement(grniText));   // the GRNI session is read-only as well (READ ONLY transaction; it never commits)
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(grniText, @"\{DPE\.Table\}").Count);   // exactly ONE use of the event table: the EXISTS of the receipt predicate
+        Assert.Contains("SELECT 1 FROM {DPE.Table} e WHERE", grniText);   // and it is a read inside an EXISTS
+        Assert.DoesNotContain("PhysicalEventRecorded", grniText);
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
         var offenders = sources.Where(f => !allowed.Contains(Rel(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))

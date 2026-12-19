@@ -1,0 +1,3 @@
+# Historical audit (2026-12-05), recovered evidence
+
+This folder is a byte copy of the 2026-12-05 weekly audit recovered from `audit/weekly-budget-2026-12-05` during repository consolidation (provenance: `docs/evidence/queue/hyg/h4/RECOVERED-EVIDENCE-2026-12-17.md`). It is historical evidence, not current instructions: `NEXT-SESSION-STARTUP.md` and the session plan here describe the situation of 2026-12-05 only. Cite its findings as `QA-2026-12-05/F-nnn`; the ids F-120 and F-121 also exist in AUDIT-001 with a different meaning. The status of each finding today is tracked in the reconciliation register, not here.

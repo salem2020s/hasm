@@ -1,0 +1,11 @@
+branch	exact_head
+docs/phase-4-1-plan	3771ffa299f690e49cc9e1085420f55139976733
+docs/ui-wave2-plan	5996dbaa91b6c41f2f30a0e7900edbee3df3b2aa
+measure/a1-record-only	257ae68947d68da7a98e6e0500a273629f959c2e
+feature/session-rotation-review-test-r2931612124	9a8c118255bdf1a1771f888643d664baa617f4aa
+integration/chain-with-security	85526937ee631c2d8acef0fa4b22f0f767b13bd7
+docs/lw-packages-2	3ee5323c098603ce0065d312a92646112707d930
+docs/lw-m12-package	6544ae2d5658a92fa3f8203792522d140b0168b3
+docs/local-worker-packages	eb9c01600440c8985a9950dd744c5aff4e10d952
+docs/lw-m6-package	f9bf7e4618d8392a4a113816118125d2570ec5a9
+claude/v20-totp-flake	f543a27b83dfa9b4bc484355b3b84f7c0b6b6e85

@@ -1,6 +1,7 @@
 // LW-M26 recurring run ledger texts. No human Arabic sign-off is claimed (Q-UI-001/Q-UI-002 stay OPEN).
 export const recurringAr: Record<string, string> = {
   "lwb1.rec.title": "سجل تشغيلات المستندات المتكررة",
+  "lwb1.nav.rec": "تشغيلات المستندات المتكررة",
   "lwb1.rec.description": "قراءة فقط: دورات القالب المحدد وحالة كل دورة. إعادة المحاولة غير متاحة بعد، وهذه الشاشة لا تنتج مستندات.",
   "lwb1.rec.templateId": "معرّف القالب",
   "lwb1.rec.status": "الحالة",
@@ -19,6 +20,7 @@ export const recurringAr: Record<string, string> = {
 
 export const recurringEn: Record<string, string> = {
   "lwb1.rec.title": "Recurring document run ledger",
+  "lwb1.nav.rec": "Recurring runs",
   "lwb1.rec.description": "Read only: the cycles of the chosen template and the state of each. Retry is not available yet, and this screen produces no documents.",
   "lwb1.rec.templateId": "Template id",
   "lwb1.rec.status": "Status",

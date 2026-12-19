@@ -1,0 +1,8 @@
+{"package":"LW-M9","slices":[
+{"id":"P1a","title":"3.20 pure matching and parsers","symbols":["StatementMatcher","CanonicalCsvParser","Mt940Parser","Camt053Parser"],"tests":["ReconciliationSessionManagerTests"]},
+{"id":"P1b","title":"3.20 session manager","symbols":["ReconciliationSessionManager","ReconciliationSessionRules","IStatementSourceStore"],"tests":["ReconciliationSessionManagerIntegrationTests"]},
+{"id":"P1c","title":"3.20 reconciliation HTTP API (no close)","symbols":["BankReconciliationEndpoints","AddHasmBankReconciliationApi","reconciliation_not_enabled"],"endpoints":["bank-reconciliation"],"tests":["BankReconciliationEndpointTests"],"requireApi":true},
+{"id":"P2a","title":"3.21 schedule, ledger, run engine","symbols":["RecurrenceSchedule","RecurringRunLedgerService","RecurringRunEngine"],"tests":["RecurringRunEngineTests","RecurringRunEngineIntegrationTests"]},
+{"id":"P2b","title":"3.21 recurring management HTTP API","symbols":["RecurringEndpoints","AddHasmRecurringApi"],"endpoints":["recurring"],"tests":["RecurringEndpointTests"],"requireApi":true},
+{"id":"P3","title":"isolation and security suite for both APIs","tests":["BankReconciliationIsolationTests","RecurringIsolationTests"]}
+]}

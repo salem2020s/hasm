@@ -26,7 +26,7 @@
 - Unit regression, filter RecurringRunEngineTests|RecurringSchedulerTests|RecurringCatchUpWindowTests|RecurringApiTests|RecurringRunRequeueTests: 88 passed, 0 failed (so 71 existing + 17 new).
 - PG, `scripts/test-pg/local-pg-test.sh --class PgAdvisoryRecurringLeaseTests --class RecurringRequeuePgTests --expect PgAdvisoryRecurringLeaseTests=4 --expect RecurringRequeuePgTests=3`: LOCAL PG GATE PASS, 4/4 and 3/3, 0 skipped, 0 failed.
 - PG regression, `--class MasterRecurringLifecyclePgTests --class RecurringRunLedgerTests` (registry 7 + 8): PASS 15/15.
-- Offline restores from /home/salem/.nuget/packages (unit project, integration project, Hasm.slnx).
+- Offline restores from <home>/.nuget/packages (unit project, integration project, Hasm.slnx).
 
 ## Design notes
 - Refusal codes are existing ones only: recurring_run_invalid, recurring_factory_not_registered, recurring_template_paused, recurring_run_not_found, revision_mismatch, recurring_run_not_failed, recurring_retry_exhausted (+ the ledger's recurring_run_state_conflict from a lost race).
@@ -45,3 +45,6 @@ Result of the H-1 re-run on the COMMITTED test files (commit 7bb4e33c732b; expec
 | PgAdvisoryRecurringLeaseTests | `scripts/test-pg/local-pg-test.sh --class PgAdvisoryRecurringLeaseTests --expect PgAdvisoryRecurringLeaseTests=4` | 4 | LOCAL PG GATE: PASS (strict TRX, 0 skipped, 0 failed) |
 | RecurringRequeuePgTests | `scripts/test-pg/local-pg-test.sh --class RecurringRequeuePgTests --expect RecurringRequeuePgTests=3` | 3 | LOCAL PG GATE: PASS |
 Root cause of H-1: the implementer staged files by explicit path and omitted the three new test files; the earlier STATUS figures were real runs of these same files, which are now committed unchanged. Status: DELIVERED (2026-12-17T02:11:28Z); Cloud keeps M-1..M-3.
+
+## WIRED status (Q-L27 cross-reference, appended)
+WIRED: yes on branch `local/q-l17-backend-wiring` (tick driver, advisory lease store, default-off hosted service; retry route still 501), NOT yet in the integration tree at audit time. See `docs/evidence/queue/Q-L17-STATUS.md`. Activation needs an actor id and a document factory (CLOUD-REQUESTS Q-L17-2).
