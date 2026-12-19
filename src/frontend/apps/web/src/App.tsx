@@ -79,6 +79,7 @@ import { TourOffer } from "./tours/TourOffer";
 import { FavoritesControl, type PageLabels } from "./favorites/Favorites";
 import { DocumentRoute } from "./notifications/DocumentRoute";
 import { LinkedDocumentUnavailable } from "./notifications/DocumentActivity";
+import { CompanyDateFormat } from "./CompanyDateFormat";
 import { CompanyIdentityText } from "./CompanyIdentity";
 import { NotificationCenter } from "./notifications/NotificationCenter";
 import { linkedDocument } from "./notifications/routes";
@@ -309,6 +310,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
     : linked ? <DocumentRoute key={route} value={linked}>{def.element}</DocumentRoute> : def.element;
 
   return (
+    <CompanyDateFormat>
     <LearningSettingsProvider>
     <TourProvider>
     <AppShell
@@ -359,6 +361,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       returnFocus={() => (pinsOpener.current?.isConnected ? pinsOpener.current : document.querySelector<HTMLElement>("[data-testid='view-menu-button']"))} />}
     </TourProvider>
     </LearningSettingsProvider>
+    </CompanyDateFormat>
   );
 }
 

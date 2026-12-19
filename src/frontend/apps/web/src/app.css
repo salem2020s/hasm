@@ -108,6 +108,10 @@ button.link:hover:not(:disabled) { background: none; }
 
 .skip-link { position: absolute; inset-inline-start: -999px; top: 0; background: #fff; padding: 0.5rem; z-index: 100; }
 .skip-link:focus { inset-inline-start: 0.5rem; }
+/* QA-018: the shared DateInput with its optional calendar button. The text field takes the width, the button keeps the touch target. */
+.date-input-group { display: flex; align-items: center; gap: var(--space-1); inline-size: 100%; min-inline-size: 0; position: relative; }
+.date-input-group > input:not(.visually-hidden) { flex: 1 1 auto; min-inline-size: 0; }
+.date-picker-button { flex: none; display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--control-height); min-block-size: var(--control-height); padding: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 /* A free-text table cell keeps a readable width and never breaks inside a word: a table that is too wide scrolls inside .table-wrap instead (Arabic RTL collapsed such a column to two or three letters, PR 495 review M2). */
