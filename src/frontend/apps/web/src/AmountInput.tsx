@@ -6,7 +6,8 @@ import { useDisplayFormat } from "./useDisplayFormat";
  * QA-021: the shared amount text input. The user types or pastes any accepted notation (Latin or Arabic-Indic digits, thousands separators);
  * `onAmountChange` receives the canonical exact decimal STRING ("1234.50", digits and "." only) or `null` with the refusal code. Nothing goes through
  * floating point and nothing is rounded: a value with more fraction digits than `maxFraction` is refused. On blur a valid value is shown grouped,
- * padded to `minFraction` and in the company numerals. Always left-to-right so digits never reorder inside Arabic text. The stored/sent value is the canonical string only.
+ * padded to `minFraction` and in the company numerals. `null` means "invalid, do not submit": the parent keeps its previous canonical value unless it clears it on `null`, so a caller must treat `null` as a blocking error.
+ * The decimal mark read is "." (grouping ",") until a company decimal-separator setting exists (D-276). Always left-to-right so digits never reorder inside Arabic text. The stored/sent value is the canonical string only.
  */
 export interface AmountInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "dir" | "inputMode"> {
   /** Canonical decimal string, or "" for no value. */

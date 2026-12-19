@@ -68,4 +68,10 @@ describe("DateInput company date format (QA-018)", () => {
     expect(screen.getByRole("button", { name: "Open calendar" })).toBeInTheDocument();
     expect(document.querySelector('input[type="date"]')).toHaveAttribute("tabindex", "-1");
   });
+  it("redraws the same date when only the company format changes while the field is not focused (F4)", () => {
+    const { rerender } = render(<DateFormatProvider value="yyyy-MM-dd"><DateInput aria-label="d" value="2026-12-31" onChange={() => {}} /></DateFormatProvider>);
+    expect(screen.getByLabelText("d")).toHaveValue("2026-12-31");
+    rerender(<DateFormatProvider value="dd/MM/yyyy"><DateInput aria-label="d" value="2026-12-31" onChange={() => {}} /></DateFormatProvider>);
+    expect(screen.getByLabelText("d")).toHaveValue("31/12/2026");
+  });
 });

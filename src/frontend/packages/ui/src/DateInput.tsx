@@ -63,14 +63,19 @@ export interface DateInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
  * the ISO text `yyyy-MM-dd` that the API reads and stores. Arabic-Indic digits and unicode minus signs are normalised, a complete date is checked against the real calendar (no time-zone conversion happens: a
  * calendar date never shifts) and an incomplete or impossible entry marks the field `aria-invalid` once the user leaves it. No `inputMode`: a digit-only pad often has no hyphen. The server stays the validator.
  */
-export function DateInput({ value, onChange, placeholder, displayFormat, pickerLabel, maxLength = 10, onBlur, ...rest }: DateInputProps) {
+export function DateInput({ value, onChange, placeholder, displayFormat, pickerLabel, maxLength = 10, onBlur, onFocus, ...rest }: DateInputProps) {
   const inherited = useDateFormat();
   const format = displayFormat ?? inherited;
   const [text, setText] = useState(() => isoToDisplayDate(value, format));
   const [touched, setTouched] = useState(false);
   const lastIso = useRef<string>(value);   // the ISO text this field last reported (or received): a parent echo of it must not rewrite what the user is typing
+  const shownFormat = useRef<DateDisplayFormat>(format);
+  const focused = useRef(false);
   useEffect(() => {
-    if (value !== lastIso.current) { lastIso.current = value; setText(isoToDisplayDate(value, format)); }   // a change from outside (reset, load); the user's own typing echoes back unchanged and is left alone
+    const formatChanged = shownFormat.current !== format;
+    shownFormat.current = format;
+    if (value !== lastIso.current) { lastIso.current = value; setText(isoToDisplayDate(value, format)); }
+    else if (formatChanged && !focused.current && isValidIsoDate(value)) setText(isoToDisplayDate(value, format));   // only the company format changed (not focused): redraw the same date in the new format   // a change from outside (reset, load); the user's own typing echoes back unchanged and is left alone
   }, [value, format]);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -85,7 +90,8 @@ export function DateInput({ value, onChange, placeholder, displayFormat, pickerL
     <input {...rest} type="text" dir="ltr" autoComplete="off" spellCheck={false} placeholder={placeholder ?? format.toLowerCase()} maxLength={maxLength} value={text}
       aria-invalid={rest["aria-invalid"] ?? (invalid ? true : undefined)}
       onChange={(e: ChangeEvent<HTMLInputElement>) => { setText(normalizeDateDigits(e.target.value)); emit(e.target.value); }}
-      onBlur={(e) => { setTouched(true); const iso = displayDateToIso(text, format); if (iso) setText(isoToDisplayDate(iso, format)); onBlur?.(e); }} />
+      onFocus={(e) => { focused.current = true; onFocus?.(e); }}
+      onBlur={(e) => { focused.current = false; setTouched(true); const iso = displayDateToIso(text, format); if (iso) setText(isoToDisplayDate(iso, format)); onBlur?.(e); }} />
   );
   if (!pickerLabel) return input;
   return (
