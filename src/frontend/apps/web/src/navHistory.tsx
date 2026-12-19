@@ -4,18 +4,17 @@ import { navigate } from "./router";
 
 /**
  * QA-034: one shared "Back" for child, detail, edit and report screens. The router records every visited route WITH its query (so the report kind/tab, filters carried in the address and
- * the selected tab come back) in sessionStorage; Back returns to the nearest earlier entry whose PATH differs from the current one (a tab or query change on the same screen is not a "caller"),
+ * the selected tab come back) in memory; Back returns to the nearest earlier entry whose PATH differs from the current one (a tab or query change on the same screen is not a "caller"),
  * or to the screen's declared fallback when the user arrived directly. Navigation goes through `navigate()`, so the unsaved-changes blocker still asks first. State that lives only in
  * component memory (typed-but-unapplied filters, scroll, page number) is not stored here: a screen that wants it restored must keep it in the address or its own storage (recorded adopter task).
  */
-const KEY = "hasm.nav.history";
 const MAX = 40;
 const pathOf = (hash: string) => { const i = hash.indexOf("?"); return i < 0 ? hash : hash.slice(0, i) || "/"; };
 
-function read(): string[] {
-  try { const v = JSON.parse(sessionStorage.getItem(KEY) ?? "[]") as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
-}
-function write(list: string[]): void { try { sessionStorage.setItem(KEY, JSON.stringify(list.slice(-MAX))); } catch { /* storage unavailable: Back then uses the fallback */ } }
+// In memory only: the shell's storage policy (App.test) allows nothing but the locale preference in browser storage, and a route list is session-scoped by nature (a reload starts a fresh history; Back then uses the fallback).
+let list: string[] = [];
+const read = () => list;
+const write = (next: string[]) => { list = next.slice(-MAX); };
 
 /** Called by the router for every route the user was allowed to reach (hash text without `#`, query included). */
 export function recordRoute(hash: string): void {
