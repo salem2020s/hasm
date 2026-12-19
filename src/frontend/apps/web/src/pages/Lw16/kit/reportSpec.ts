@@ -75,9 +75,19 @@ export function isIsoDate(text: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!m) return false;
   const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-  if (mo < 1 || mo > 12 || d < 1) return false;
+  if (y < 1 || mo < 1 || mo > 12 || d < 1) return false;
   const days = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1]!;
   return d <= days;
+}
+
+/** QA-025 for screens with one from/to pair: catalogue keys of the field errors. A malformed or partial non-empty date is "invalid"; the range error needs BOTH to be complete valid dates. */
+export function dateRangeErrors(from: string, to: string): { from?: string; to?: string } {
+  const out: { from?: string; to?: string } = {};
+  const f = from.trim(), t = to.trim();
+  if (f && !isIsoDate(f)) out.from = "u19rep.date.invalid";
+  if (t && !isIsoDate(t)) out.to = "u19rep.date.invalid";
+  if (!out.from && !out.to && f && t && f > t) out.to = "u19rep.date.range";
+  return out;
 }
 
 const RANGE_PAIRS: readonly (readonly [string, string])[] = [["from", "to"], ["dueFrom", "dueTo"], ["fromDate", "toDate"]];

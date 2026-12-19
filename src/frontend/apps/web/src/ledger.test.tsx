@@ -684,6 +684,14 @@ describe("ledger reports screen", () => {
     return client;
   };
 
+  it("M2: a malformed date shows the invalid-date message and disables Show", async () => {
+    render();
+    await go("#/accounting/reports");
+    fireEvent.change(await screen.findByLabelText(lbl("rep.from")), { target: { value: "2026-13-45" } });
+    expect((await screen.findAllByText(A("u19rep.date.invalid"))).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: A("rep.show") })).toBeDisabled();
+  });
+
   it("shows the trial balance with exact totals for the chosen dates", async () => {
     const client = render();
     await go("#/accounting/reports");

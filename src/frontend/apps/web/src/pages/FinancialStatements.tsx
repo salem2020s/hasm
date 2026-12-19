@@ -8,7 +8,7 @@ import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from ".
 import { useDateDefault } from "../useCompanyToday";
 import { localName } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
-import { isIsoDate } from "./Lw16/kit/reportSpec";
+import { dateRangeErrors, isIsoDate } from "./Lw16/kit/reportSpec";
 import { navigate, useRouteSearch } from "../router";
 import { branchPickerOptions, costCenterPickerOptions } from "../reportPickers";
 import { BackButton } from "../navHistory";
@@ -92,6 +92,7 @@ function FinancialStatementsScreen() {
   const selectedYear = years.find((y) => y.id === f.fiscalYearId);
   const periodValid = f.mode === "custom" ? (kind === "balance-sheet" || isIsoDate(f.from)) && isIsoDate(f.to) && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
   const asOf = kind === "balance-sheet";
+  const dateErr = f.mode === "custom" ? dateRangeErrors(asOf ? "" : f.from, f.to) : {};
 
   const query = (): StatementQuery => {
     const q: StatementQuery = { branchId: f.branchId || undefined, costCenterId: f.costCenterId || undefined };
@@ -151,8 +152,8 @@ function FinancialStatementsScreen() {
             )}
             {f.mode === "custom" && (
               <>
-                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>}
-                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
+                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required error={dateErr.from ? t(dateErr.from) : undefined}>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>}
+                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={dateErr.to ? t(dateErr.to) : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
               </>
             )}
             <Field id="st-comparison" size="M" label={t("rep.comparison")}>

@@ -1,5 +1,5 @@
 import { ApiError } from "@hasm/api-client";
-import { isIsoDate } from "./Lw16/kit/reportSpec";
+import { dateRangeErrors, isIsoDate } from "./Lw16/kit/reportSpec";
 import { BackButton } from "../navHistory";
 import type { CashAccount, CashMovementResponse, ReportFormat, ReportQuery } from "@hasm/api-client";
 import { Combobox, DateInput, useI18n, type ComboboxOption, contentLanguageOf } from "@hasm/ui";
@@ -60,6 +60,7 @@ function CashMovementScreen() {
   }, [auth.api]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const query = (): ReportQuery => ({ from: f.from, to: f.to, excludeClosing: f.excludeClosing || undefined });
+  const dateErr = dateRangeErrors(f.from, f.to);
   const valid = !!f.cashAccountId && isIsoDate(f.from) && isIsoDate(f.to) && f.from <= f.to;
 
   const run = async (action: () => Promise<void>) => {
@@ -108,8 +109,8 @@ function CashMovementScreen() {
                 <Field id="cashmov-account" size="L" label={t("cashmov.account")} required>
                   {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.cashAccountId} options={options} placeholder={t("cashmov.choose")} onChange={(v) => { setF({ ...f, cashAccountId: v }); setData(null); }} />}
                 </Field>
-                <Field id="cashmov-from" size="S" label={t("rep.from")} required>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>
-                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
+                <Field id="cashmov-from" size="S" label={t("rep.from")} required error={dateErr.from ? t(dateErr.from) : undefined}>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>
+                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={dateErr.to ? t(dateErr.to) : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
                 <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
               </CollapsibleFilters>
             </fieldset>
