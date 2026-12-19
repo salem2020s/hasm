@@ -35,7 +35,7 @@ function useTransport(): LwReportTransport {
   return useMemo(() => createReportTransport(api), [api]);
 }
 
-/** QA-L34-M5: record lookups for the id filters of the report screens, built on the existing authenticated loaders only (a viewer who may not list a kind simply gets the plain id field because that loader fails closed to an empty list). */
+/** QA-L34-M5: record lookups for the id filters of the report screens, built on the existing authenticated loaders only (a viewer who may not list a kind: the picker detects the refused or failed lookup and falls back to the plain id field with a hint, for list kinds and for parties and items alike). */
 function useReportLookups(): EntityLookups {
   const { api } = useAuth();
   const { locale } = useI18n();

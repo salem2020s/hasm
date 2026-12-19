@@ -2,6 +2,7 @@
 const rows: readonly (readonly [string, string, string])[] = [
   ["date.invalid", "التاريخ غير صالح. استخدم الصيغة yyyy-mm-dd بتاريخ فعلي.", "The date is not valid. Use the format yyyy-mm-dd with a real date."],
   ["date.range", "يجب ألا يسبق تاريخ النهاية تاريخ البداية.", "The end date must not be before the start date."],
+  ["picker.id_fallback", "تعذّر تحميل القائمة (قد لا تملك صلاحية عرضها). أدخل المعرّف مباشرة.", "The list could not be loaded (you may not be allowed to view it). Enter the id directly."],
   ["back", "رجوع", "Back"],
 ];
 

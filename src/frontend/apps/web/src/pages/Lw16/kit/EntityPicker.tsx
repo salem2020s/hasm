@@ -34,12 +34,16 @@ export function EntityPicker({ kind, id, label, value, onChange, describedBy, in
     listLoader().then((rows) => { if (live) setOptions(rows.map((r) => ({ value: r.id, label: r.label }))); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [listLoader]);
+  const plain = <input id={id} aria-describedby={describedBy} aria-invalid={invalid} aria-label={label} type="text" dir="ltr" maxLength={36} value={value} onChange={(e) => onChange(e.target.value)} />;
   if (kind === "party" || kind === "item") {
     const search = lookups?.search?.[kind];
     if (!search) return null;
-    return <SearchPicker id={id} label={label} value={value} describedBy={describedBy} invalid={invalid} onChange={(v) => onChange(v)} getId={(r: PickerRecord) => r.id} getLabel={(r: PickerRecord) => r.label} load={search} />;
+    // A refused or failed lookup (a viewer who may run the report but not list parties/items) falls back to the plain id field with a short hint, so a required id can still be entered.
+    if (failed) return <>{plain}<small className="hint" data-testid={`${id}-fallback-hint`}>{t("u19rep.picker.id_fallback")}</small></>;
+    const guarded = async (text: string) => { try { return await search(text); } catch (err) { setFailed(true); throw err; } };
+    return <SearchPicker id={id} label={label} value={value} describedBy={describedBy} invalid={invalid} selectedLabel={value || undefined} onChange={(v) => onChange(v)} getId={(r: PickerRecord) => r.id} getLabel={(r: PickerRecord) => r.label} load={guarded} />;
   }
   // The viewer may run the report but not list this kind (a refused loader): the plain id field stays usable instead of an empty, unusable list.
-  if (failed) return <input id={id} aria-describedby={describedBy} aria-invalid={invalid} aria-label={label} type="text" dir="ltr" maxLength={36} value={value} onChange={(e) => onChange(e.target.value)} />;
+  if (failed) return <>{plain}<small className="hint" data-testid={`${id}-fallback-hint`}>{t("u19rep.picker.id_fallback")}</small></>;
   return <Combobox id={id} label={label} describedBy={describedBy} invalid={invalid} clearable value={value} options={options ?? []} placeholder={options === null ? t("loading") : t("common.all")} onChange={(v) => onChange(v)} />;
 }
