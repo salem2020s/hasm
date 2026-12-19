@@ -125,6 +125,7 @@ function Prompt({ title, label, confirm, required, kind, onConfirm, onCancel }: 
 function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: string | null; adjustsId: string | null; lookups: Lookups; can: JournalListResponse["can"]; onBack: () => void; onOpen: (id: string) => void }) {
   const { t, tp, locale } = useI18n();
   const auth = useAuth();
+  const { guard } = useUnsaved(); // opening another entry from here (the original link) is an unsaved-changes exit like Back
   const { format } = useDisplayFormat(); // business time zone and company date format (QA-12); display only
   const tRef = useRef(t);
   tRef.current = t;
@@ -375,7 +376,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             {original === null ? <p className="hint">{t("loading")}</p> : original === "unavailable" ? <p className="hint" data-testid="jrn-original-unavailable">{t("u19acct.adjust_original_unavailable")}</p> : (
               <>
                 <p>
-                  <RowAction onClick={() => onOpen(original.entry.id)} data-testid="jrn-original-link">{t("jrn.entry")} <bdi dir="ltr">{original.entry.number ?? t("jrn.no_number")}</bdi></RowAction>
+                  <RowAction onClick={() => guard(() => onOpen(original.entry.id))} data-testid="jrn-original-link">{t("jrn.entry")} <bdi dir="ltr">{original.entry.number ?? t("jrn.no_number")}</bdi></RowAction>
                   {" — "}{t(`jrn.status.${original.entry.status}`)}
                 </p>
                 <p className="hint">{t("jrn.date")}: <bdi dir="ltr">{original.entry.entryDate}</bdi> — {t("jrn.description")}: {original.entry.description || "—"} — {t("jrn.base_total")}: <bdi dir="ltr">{money(original.entry.baseTotal, original.entry.baseCurrency)}</bdi> <bdi dir="ltr">{original.entry.baseCurrency}</bdi> — {t("u19acct.adjust_source")}: {t(original.entry.source === "automatic" ? "u19acct.adjust_source_automatic" : "u19acct.adjust_source_manual")}</p>

@@ -682,6 +682,7 @@ describe("journal screen", () => {
     expect(client.updateJournalEntry).not.toHaveBeenCalled();
     // the link reopens the original
     await userEvent.click(within(orig).getByTestId("jrn-original-link"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: A("unsaved.discard") }));   // typed text: the unsaved guard asks first
     await waitFor(() => expect(screen.queryByRole("heading", { name: A("u19acct.adjust_new_title") })).toBeNull());
   });
 
