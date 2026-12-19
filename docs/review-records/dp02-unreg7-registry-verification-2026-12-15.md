@@ -1,0 +1,22 @@
+# Independent verification record: DP-02 unregistered classes (7) and S6 delta-8 validation branch
+
+* **Pull request:** none (validation branch validation/s6d8-unreg7, unmerged, no PR)
+* **Head SHA reviewed (full 40 characters):** bbe2d590ae3506b0b4bc468bb5a106325bddf784
+* **Reviewer context:** separate Claude Sonnet 5.5 subagent (model family Claude Sonnet), independent of the author of the addendum; prompt summary: independently discover per-class counts by source, confirm absence from the registry, prepare the validation branch, verify delta-8 hashes; PostgreSQL not run by the reviewer.
+* **Scope read:** docs/strategy/mig/final/company/OWNER-REQUEST-DP02-ADDENDUM-UNREGISTERED-CLASSES-2026-12-15.md; the seven test sources under tests/integration/Hasm.Database.IntegrationTests; .github/workflows/backend.yml registry; tools/verify/pg-shard.js and ci-guard.js behaviour; s6/delta8-draft patch and candidates; the two SupplierInvoiceClearing test files (candidate loader). Diff of the validation commit against origin/feature/batch-1-2-cloud e64a21788.
+* **Checks run (commands and results):** grep of attribute counts per class source: EmergencyAccountDatabaseTests 12, ControlConfigurationReaderTests 3, MigrationReferenceDataReaderTests 3, AllocationOpenGateTests 1, AllocationWriteSeamTests 1, ChequeWriteSeamTests 1, CashPostingD214QaTests 4 (25 total), all [PostgresFact], no Theory/InlineData/MemberData in any of them (so no expansion; count equals method count); grep of backend.yml: none of the 7 present before; sha256sum of the patch 13702109ccc2bec63ac48214922cb500f72d3f4a592ae2c66d45cd57e7ae5910 (match); git apply --check on clean tree OK, applied; installed migration 0076 SQL sha256 bb43eaf38fade7693d3c10bf56650dcc98285158491aadf22c6bf0e6c85daaa5 (match, also equals delta8-draft candidate); dictionary e640fd99... (match); tools/schema generator --check: "match the generator"; node tools/verify/ci-guard.js --base origin/feature/batch-1-2-cloud: "no weakening of verification found" (the registry-only edit on the base printed "7 classes added, 0 counts raised, header 3634->3659"); dotnet build of Hasm.Database.IntegrationTests (Debug, under heavy-build lock): 0 errors; dotnet test --list-tests (discovery only, no database) then pg-shard.js discover: "discovered tests equal the registry plus SafetyGateTests"; pg-shard.js classes for shard assignment.
+* **Findings:** (1) Low: the s6/*.sql.candidate fallback file is still delta-7 bytes (sha256 8effeff3...). Both S6 test classes read the embedded migration 76 first (present after the patch, delta-8 bb43eaf3...), so the stale file is not read in this branch; it matters only if the migration is absent (review L-3 stays: keep or update the file when delta-8 is authorized). (2) Info: the patch changes backend.yml itself (check step, +113 S6 counts, 3634 to 3747), so the 7-class edit was applied after it: total 3634 + 113 + 25 = 3772; the hunk context of the patch does not apply once the registry lines are edited first. (3) No mismatch between the addendum counts and source.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** execution on PostgreSQL of any of the 25 facts or of delta-8 (not run by this reviewer, the lead runs cloud-validate.sh); that all 8 shards balance and pass; EmergencyAccountDatabaseTests has never been executed anywhere; theory-free so no TRX expansion check was needed.
+* **Verdict:** approve
+
+## Design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** no UI effect (tests, registry and database schema only).
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source and discovery only; the rest NOT VERIFIED
+* **Design verdict:** no UI effect
+
+## Shard assignment (8 shards, weights file, registry plus S6 classes, on the validation head)
+ControlConfigurationReaderTests 1; AllocationOpenGateTests, ChequeWriteSeamTests, CashPostingD214QaTests 4; MigrationReferenceDataReaderTests 5; AllocationWriteSeamTests 6; EmergencyAccountDatabaseTests 8.

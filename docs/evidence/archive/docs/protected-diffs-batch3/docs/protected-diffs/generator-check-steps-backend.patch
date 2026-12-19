@@ -1,0 +1,31 @@
+diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+index d0137c77..36a80006 100644
+--- a/.github/workflows/backend.yml
++++ b/.github/workflows/backend.yml
+@@ -121,6 +121,26 @@ jobs:
+         run: node tools/schema/company-0062-tracking-ack.cjs --check
+       - name: Verify the company 0063 generated schema (stocktake tracking counts per lot/serial, Phase 3.8C S4a, OQ-2 option b) is current
+         run: node tools/schema/company-0063-stocktake-tracking-count.cjs --check
++      - name: Verify the system 0046 (Cash Approver preset, Phase 3.14 PA-7) generated schema is current
++        run: node tools/schema/system-0046-cash-approver-preset.cjs --check
++      - name: Verify the system 0047 (security notice, Phase 4.1 S5) generated schema is current
++        run: node tools/schema/system-0047-security-notice.cjs --check
++      - name: Verify the system 0048 (emergency flag, Phase 4.1 S6) generated schema is current
++        run: node tools/schema/system-0048-emergency-flag.cjs --check
++      - name: Verify the company 0067 (receipt valuation, Phase 3.15 S5) generated schema is current
++        run: node tools/schema/company-0067-receipt-valuation.cjs --check
++      - name: Verify the company 0068 (sales foundation, Phase 3.16 S1) generated schema is current
++        run: node tools/schema/company-0068-sales-foundation.cjs --check
++      - name: Verify the company 0069 (due-date seal, Phase 3.17) generated schema is current
++        run: node tools/schema/company-0069-due-date-seal.cjs --check
++      - name: Verify the company 0070 (allocation records, Phase 3.17 R3) generated schema is current
++        run: node tools/schema/company-0070-allocation-records.cjs --check
++      - name: Verify the company 0071 (cheque register, Phase 3.19) generated schema is current
++        run: node tools/schema/company-0071-cheque-register.cjs --check
++      - name: Verify the company 0073 (recurring run ledger, Phase 3.20-3.26) generated schema is current
++        run: node tools/schema/company-0073-recurring-run-ledger.cjs --check
++      - name: Verify the company 0075 (print templates, Phase 3.20-3.26) generated schema is current
++        run: node tools/schema/company-0075-print-templates.cjs --check
+       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
+         run: node --test tools/loadtest/tests/smoke.test.js
+       - run: dotnet restore src/backend/Hasm.slnx

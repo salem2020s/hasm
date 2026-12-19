@@ -1,0 +1,721 @@
+diff --git a/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClassificationService.cs b/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClassificationService.cs
+index fbaeb4342..2366f3aaa 100644
+--- a/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClassificationService.cs
++++ b/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClassificationService.cs
+@@ -1,4 +1,5 @@
+ using Hasm.Infrastructure.Ledger.Fx;
++using Hasm.Infrastructure.Master;
+ 
+ namespace Hasm.Infrastructure.Ledger.FxRates;
+ 
+@@ -45,11 +46,11 @@ public sealed class MasterFxClassificationService(IFxClassificationStore store,
+         return derived.Derived ? new(true, derived.Class, null, derived.Basis) : new(false, null, derived.Code, "none");
+     }
+ 
+-    /// <summary>Records one approved classification (a new row; a change is a new row with a later effective date). Refused while FXQ-6 is closed.</summary>
+-    public async Task<FxClassificationDecision> RecordAsync(FxClassificationRow row, bool callerHoldsApprovalCode, CancellationToken ct)
++    /// <summary>Records one approved classification (a new row; a change is a new row with a later effective date). Refused while FXQ-6 is closed. F7: holding the approval code is an <see cref="ApprovalCodeGrant"/> produced by the wiring, no longer a caller-supplied bool; a null or empty-actor grant counts as NOT holding it.</summary>
++    public async Task<FxClassificationDecision> RecordAsync(FxClassificationRow row, ApprovalCodeGrant? approval, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(row);
+-        if (FxQ6Refusal.Check(_q6, FxQ6Action.ClassificationApprove, callerHoldsApprovalCode) is { } refused) return new(false, refused);
++        if (FxQ6Refusal.Check(_q6, FxQ6Action.ClassificationApprove, approval is { IsValid: true }) is { } refused) return new(false, refused);
+         if (row.AccountId == Guid.Empty) return new(false, FxRateCodes.ClassificationInvalid);
+         try { return await store.TryAddAsync(row, ct) ? new(true, null) : new(false, FxRateCodes.ClassificationExists); }
+         catch (FxRuleViolationException e) { return new(false, e.Rule); }
+diff --git a/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClosingRateReadService.cs b/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClosingRateReadService.cs
+index d5107c9cc..b48b70652 100644
+--- a/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClosingRateReadService.cs
++++ b/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxClosingRateReadService.cs
+@@ -1,4 +1,5 @@
+ using Hasm.Infrastructure.Ledger.Fx;
++using Hasm.Infrastructure.Master;
+ 
+ namespace Hasm.Infrastructure.Ledger.FxRates;
+ 
+@@ -17,11 +18,14 @@ public sealed class MasterFxClosingRateReadService(IFxRateRecordStore store, IFx
+ {
+     public const string BaseCurrency = "fx_currency_is_base";
+     public const string CurrencyInvalid = FxRateCodes.CurrencyInvalid;
++    /// <summary>F7: no <see cref="CompanyReadGrant"/> for this company (null or another company). Fails closed; the wiring evaluates the permission and supplies the grant.</summary>
++    public const string GrantRequired = "fx_closing_rate_read_grant_required";
+     private readonly IFxQ6CodeRegistry _q6 = q6 ?? UnregisteredFxQ6CodeRegistry.Instance;
+ 
+-    public async Task<FxClosingRateReadResult> ResolveAsync(Guid companyId, string baseCurrency, string? currencyCode, DateOnly periodEnd, CancellationToken ct)
++    public async Task<FxClosingRateReadResult> ResolveAsync(CompanyReadGrant? grant, Guid companyId, string baseCurrency, string? currencyCode, DateOnly periodEnd, CancellationToken ct)
+     {
+         static FxClosingRateReadResult No(string code) => new(false, null, code);
++        if (grant is null || (companyId != Guid.Empty && !grant.Covers(companyId))) return No(GrantRequired);
+         if (companyId == Guid.Empty) return No(FxRateCodes.RateNotFound);
+         var cur = currencyCode?.Trim().ToUpperInvariant();
+         if (cur is null || cur.Length != 3 || !cur.All(c => c is >= 'A' and <= 'Z')) return No(CurrencyInvalid);
+diff --git a/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxRemeasurementPreparation.cs b/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxRemeasurementPreparation.cs
+index 45210a713..d1bd43ebe 100644
+--- a/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxRemeasurementPreparation.cs
++++ b/src/backend/Hasm.Infrastructure/Ledger/FxRates/MasterFxRemeasurementPreparation.cs
+@@ -19,7 +19,7 @@ public sealed record FxRemeasurementPreparationResult(FxRemeasurementPreparation
+ /// </summary>
+ public sealed class MasterFxRemeasurementPreparation(MasterFxClosingRateReadService rates)
+ {
+-    public async Task<FxRemeasurementPreparationResult> PrepareAsync(FxRemeasurementInput i, FxScopeFacts scope, IReadOnlySet<string> appliedRunKeys, CancellationToken ct)
++    public async Task<FxRemeasurementPreparationResult> PrepareAsync(Hasm.Infrastructure.Master.CompanyReadGrant? grant, FxRemeasurementInput i, FxScopeFacts scope, IReadOnlySet<string> appliedRunKeys, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(i); ArgumentNullException.ThrowIfNull(scope); ArgumentNullException.ThrowIfNull(appliedRunKeys);
+         var verdict = FxUnsupportedScopeGuard.Evaluate(scope);
+@@ -29,7 +29,7 @@ public sealed class MasterFxRemeasurementPreparation(MasterFxClosingRateReadServ
+         catch (ArgumentException) { return FxRemeasurementPreparationResult.Refuse(FxRemeasurementPlanner.KeyInvalid); }
+         if (i.ForeignOutstanding < 0m || i.CarryingBase < 0m) return FxRemeasurementPreparationResult.Refuse(MasterFxSettlementPreparationCalculator.InputInvalid);
+ 
+-        var read = await rates.ResolveAsync(i.CompanyId, i.BaseCurrency, i.CurrencyCode, i.PeriodEnd, ct);
++        var read = await rates.ResolveAsync(grant, i.CompanyId, i.BaseCurrency, i.CurrencyCode, i.PeriodEnd, ct);
+         if (!read.Resolved || read.Read is null) return FxRemeasurementPreparationResult.Refuse(read.Code ?? FxClosingRateResolver.Missing);
+ 
+         var rate = read.Read.Resolved.Rate;
+diff --git a/src/backend/Hasm.Infrastructure/Master/MasterAccessScopes.cs b/src/backend/Hasm.Infrastructure/Master/MasterAccessScopes.cs
+new file mode 100644
+index 000000000..37fae482c
+--- /dev/null
++++ b/src/backend/Hasm.Infrastructure/Master/MasterAccessScopes.cs
+@@ -0,0 +1,39 @@
++namespace Hasm.Infrastructure.Master;
++
++/// <summary>
++/// F7 (MASTER-01 review): an explicit authorized id scope. The MASTER-01 read services used a caller-supplied nullable set where null meant "everything", so forgetting to wire authorization FAILED OPEN.
++/// Now a missing scope (a null <see cref="IdScope"/> reference) is DENIED by every service that takes one; "all" must be asked for by name (<see cref="All"/>). Evaluating the permission that justifies <see cref="All"/> or a set is the Cloud wiring's job
++/// (no permission code is invented here); this type only makes the choice explicit and the default safe.
++/// </summary>
++public sealed class IdScope
++{
++    private readonly HashSet<Guid>? _ids;
++    private IdScope(HashSet<Guid>? ids) => _ids = ids;
++
++    /// <summary>Every id of the company the caller is otherwise authorized for. The one and only way to say "no restriction".</summary>
++    public static IdScope All { get; } = new(null);
++    /// <summary>Nothing is visible.</summary>
++    public static IdScope None { get; } = new([]);
++    public static IdScope Only(IEnumerable<Guid> ids) { ArgumentNullException.ThrowIfNull(ids); return new([.. ids]); }
++
++    public bool IsAll => _ids is null;
++    public bool IsEmpty => _ids is { Count: 0 };
++    public bool Contains(Guid id) => _ids is null || _ids.Contains(id);
++}
++
++/// <summary>
++/// Proof, produced by the wiring AFTER it evaluated the caller's read permission for ONE company, that this read may run. A service that has no actor of its own takes it as a mandatory argument: null is Forbidden, a grant for another company is Forbidden.
++/// It is a plain value (no cryptography): it makes omission impossible to miss, it does not stop wiring code that forges it.
++/// </summary>
++public sealed record CompanyReadGrant(Guid CompanyId)
++{
++    public bool Covers(Guid companyId) => CompanyId != Guid.Empty && CompanyId == companyId;
++}
++
++/// <summary>
++/// Proof, produced by the wiring after it evaluated that <see cref="ActorUserId"/> holds the approval permission, replacing a caller-supplied <c>bool</c> ("trust me"). Null or an empty actor is the same as "does not hold the code".
++/// </summary>
++public sealed record ApprovalCodeGrant(Guid ActorUserId)
++{
++    public bool IsValid => ActorUserId != Guid.Empty;
++}
+diff --git a/src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs b/src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs
+index 548d3ce6d..1d9118d7d 100644
+--- a/src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs
++++ b/src/backend/Hasm.Infrastructure/Purchasing/MasterGrniReadService.cs
+@@ -1,4 +1,5 @@
+ using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.Master;
+ 
+ namespace Hasm.Infrastructure.Purchasing;
+ 
+@@ -11,8 +12,8 @@ public interface IGrniReadSource
+     Task<GrniReadFacts> ReadAsync(Guid companyId, CancellationToken ct = default);
+ }
+ 
+-/// <summary>The caller's authorized read scope: <c>SupplierIds</c> null = every supplier of the company; an empty set = nothing. Permission evaluation is the caller's/Cloud's wiring (no permission code is invented here).</summary>
+-public sealed record GrniReadScope(bool Permitted, IReadOnlySet<Guid>? SupplierIds);
++/// <summary>The caller's authorized read scope: <see cref="IdScope.All"/> = every supplier of the company; <see cref="IdScope.None"/> = nothing; a NULL <c>Suppliers</c> is DENIED (F7: it used to mean everything). Permission evaluation is the caller's/Cloud's wiring (no permission code is invented here).</summary>
++public sealed record GrniReadScope(bool Permitted, IdScope? Suppliers);
+ 
+ public sealed record GrniOpenItemsReport(GrniOpenItemPage Page, GrniCloseVerdict Close);
+ 
+@@ -28,7 +29,7 @@ public sealed class MasterGrniReadService(IGrniReadSource source, string baseCur
+     public async Task<ConfigResult<GrniOpenItemsReport>> OpenItemsAsync(Guid companyId, GrniReadScope scope, Guid? supplierId, int offset, int limit, CancellationToken ct = default)
+     {
+         ArgumentNullException.ThrowIfNull(scope);
+-        if (!scope.Permitted) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.Forbidden, ForbiddenCode);
++        if (!scope.Permitted || scope.Suppliers is null) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.Forbidden, ForbiddenCode);
+         if (companyId == Guid.Empty) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.NotFound, ForbiddenCode);
+         if (offset < 0 || limit < 1 || limit > GrniOpenItemQuery.MaxLimit) return ConfigResult<GrniOpenItemsReport>.Fail(ConfigStatus.Invalid, GrniOpenItemQuery.InvalidPaging);
+         var facts = await source.ReadAsync(companyId, ct);
+@@ -36,12 +37,13 @@ public sealed class MasterGrniReadService(IGrniReadSource source, string baseCur
+         var close = GrniCloseProbe.Probe(facts.LedgerBalanceCreditPositive, report, facts.PendingPurchaseAccountingEntries);
+ 
+         IEnumerable<GrniOpenItem> items = report.OpenItems;
+-        if (scope.SupplierIds is not null) items = items.Where(i => scope.SupplierIds.Contains(i.SupplierId));
++        var suppliers = scope.Suppliers;
++        if (!suppliers.IsAll) items = items.Where(i => suppliers.Contains(i.SupplierId));
+         Guid? effective = supplierId;
+-        if (supplierId is Guid s && scope.SupplierIds is not null && !scope.SupplierIds.Contains(s)) items = [];
++        if (supplierId is Guid s && !suppliers.Contains(s)) items = [];
+         var page = GrniOpenItemQuery.Run(items, effective, null, offset, limit);
+         // F8: a supplier-scoped caller learns only whether the company identity holds and which stable codes apply; the company-wide ledger balance, register total, difference and pending count are never disclosed to it
+-        if (scope.SupplierIds is not null) close = close with { Reconciliation = new GrniReconciliation(0m, 0m, 0m, close.Reconciliation.Holds), PendingEntries = 0 };
++        if (!suppliers.IsAll) close = close with { Reconciliation = new GrniReconciliation(0m, 0m, 0m, close.Reconciliation.Holds), PendingEntries = 0 };
+         return ConfigResult<GrniOpenItemsReport>.Ok(new(page, close));
+     }
+ }
+diff --git a/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringReadService.cs b/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringReadService.cs
+index c1580222e..a71373928 100644
+--- a/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringReadService.cs
++++ b/src/backend/Hasm.Infrastructure/Recurring/MasterRecurringReadService.cs
+@@ -1,4 +1,5 @@
+ using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.Master;
+ using Hasm.Infrastructure.Recurring.History;
+ using Hasm.Infrastructure.Recurring.Preview;
+ using Hasm.Infrastructure.Recurring.Template;
+@@ -14,9 +15,12 @@ namespace Hasm.Infrastructure.Recurring;
+ public sealed class MasterRecurringReadService(IRecurringTemplateStore templates, IRecurringRunStore runs, RecurringTemplateGate gate, TimeProvider? clock = null)
+ {
+     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
++    /// <summary>F7: the read needs a <see cref="CompanyReadGrant"/> produced by the wiring after it evaluated the caller's permission; a missing or foreign-company grant is Forbidden.</summary>
++    public const string GrantRequired = "recurring_read_grant_required";
+ 
+-    public async Task<ConfigResult<RecurringRunHistory>> HistoryAsync(Guid companyId, Guid templateId, int offset, int limit, CancellationToken ct = default)
++    public async Task<ConfigResult<RecurringRunHistory>> HistoryAsync(CompanyReadGrant? grant, Guid companyId, Guid templateId, int offset, int limit, CancellationToken ct = default)
+     {
++        if (grant is null || (companyId != Guid.Empty && !grant.Covers(companyId))) return ConfigResult<RecurringRunHistory>.Fail(ConfigStatus.Forbidden, GrantRequired);
+         if (!gate.Enabled) return ConfigResult<RecurringRunHistory>.Fail(ConfigStatus.Conflict, RecurringTemplateCodes.NotEnabled);
+         if (companyId == Guid.Empty || templateId == Guid.Empty) return ConfigResult<RecurringRunHistory>.Fail(ConfigStatus.NotFound, RecurringTemplateCodes.NotFound);
+         if (await templates.GetAsync(templateId, ct) is null) return ConfigResult<RecurringRunHistory>.Fail(ConfigStatus.NotFound, RecurringTemplateCodes.NotFound);
+@@ -25,8 +29,9 @@ public sealed class MasterRecurringReadService(IRecurringTemplateStore templates
+         return ConfigResult<RecurringRunHistory>.Ok(RecurringRunHistoryProjection.Project(templateId, all, offset, limit));
+     }
+ 
+-    public async Task<ConfigResult<RecurringForecastResult>> ForecastAsync(Guid companyId, Guid templateId, int count, CancellationToken ct = default)
++    public async Task<ConfigResult<RecurringForecastResult>> ForecastAsync(CompanyReadGrant? grant, Guid companyId, Guid templateId, int count, CancellationToken ct = default)
+     {
++        if (grant is null || (companyId != Guid.Empty && !grant.Covers(companyId))) return ConfigResult<RecurringForecastResult>.Fail(ConfigStatus.Forbidden, GrantRequired);
+         if (!gate.Enabled) return ConfigResult<RecurringForecastResult>.Fail(ConfigStatus.Conflict, RecurringTemplateCodes.NotEnabled);
+         if (companyId == Guid.Empty || templateId == Guid.Empty) return ConfigResult<RecurringForecastResult>.Fail(ConfigStatus.NotFound, RecurringTemplateCodes.NotFound);
+         var t = await templates.GetAsync(templateId, ct);
+diff --git a/src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs b/src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs
+index 5117d5792..6ee20ee9b 100644
+--- a/src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs
++++ b/src/backend/Hasm.Infrastructure/Sales/MasterSalesFulfilmentService.cs
+@@ -1,5 +1,6 @@
+ using Hasm.Infrastructure.Commercial;
+ using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.Master;
+ 
+ namespace Hasm.Infrastructure.Sales;
+ 
+@@ -21,11 +22,14 @@ public sealed class MasterSalesFulfilmentService(ISalesFulfilmentReader reader)
+ {
+     public const string NotFound = "sales_document_not_found";
+     public const string LinkLineUnknown = "sales_link_line_unknown";
++    /// <summary>F7: no branch scope was supplied (null). Fails closed: pass <see cref="IdScope.All"/> explicitly when the caller is authorized for every branch.</summary>
++    public const string ScopeRequired = "sales_read_scope_required";
+ 
+-    public async Task<ConfigResult<SalesOrderFulfilment>> ProgressAsync(Guid companyId, Guid orderId, IReadOnlySet<Guid>? permittedBranches, CancellationToken ct = default)
++    public async Task<ConfigResult<SalesOrderFulfilment>> ProgressAsync(Guid companyId, Guid orderId, IdScope? permittedBranches, CancellationToken ct = default)
+     {
++        if (permittedBranches is null) return ConfigResult<SalesOrderFulfilment>.Fail(ConfigStatus.Forbidden, ScopeRequired);
+         var doc = companyId == Guid.Empty ? null : await reader.GetDocumentAsync(companyId, orderId, ct);
+-        if (doc is null || doc.Id != orderId || doc.DocType != SalesDocumentTypes.SalesOrder || (permittedBranches is not null && !permittedBranches.Contains(doc.BranchId)))
++        if (doc is null || doc.Id != orderId || doc.DocType != SalesDocumentTypes.SalesOrder || !permittedBranches.Contains(doc.BranchId))
+             return ConfigResult<SalesOrderFulfilment>.Fail(ConfigStatus.NotFound, NotFound);
+         var links = (await reader.ListLinksAsync(companyId, orderId, ct)).Where(l => l.FromDocumentId == orderId).ToList();
+         var known = doc.Lines.Select(l => l.LineNo).ToHashSet();
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClassificationFlowTests.cs b/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClassificationFlowTests.cs
+index 15daf4a57..f76e67af4 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClassificationFlowTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClassificationFlowTests.cs
+@@ -12,6 +12,7 @@ public class MasterFxClassificationFlowTests
+     private static readonly DateOnly D = new(2026, 12, 31);
+     private readonly InMemoryFxClassificationStore _store = new();
+ 
++    private static readonly Hasm.Infrastructure.Master.ApprovalCodeGrant Held = new(Guid.NewGuid());
+     private MasterFxClassificationService Closed() => new(_store);
+     private MasterFxClassificationService Open() => new(_store, new OpenRegistry());
+     private static FxClassificationRow Row(FxClassificationValue c, DateOnly? from = null, Guid? approver = null, string basis = "reviewed by finance") =>
+@@ -35,26 +36,26 @@ public class MasterFxClassificationFlowTests
+ 
+     [Fact] public async Task Approval_is_closed_without_the_registered_code_before_any_write()
+     {
+-        var closed = await Closed().RecordAsync(Row(FxClassificationValue.Monetary), true, default);   // the caller says it holds the code; the registry decides first
++        var closed = await Closed().RecordAsync(Row(FxClassificationValue.Monetary), Held, default);   // the caller says it holds the code; the registry decides first
+         Assert.False(closed.Ok); Assert.Equal(FxQ6Codes.ClassificationApprovalNotEnabled, closed.Code); Assert.Equal(0, _store.Log.Count);
+-        var noCode = await Open().RecordAsync(Row(FxClassificationValue.Monetary), false, default);   // registered but not held
++        var noCode = await Open().RecordAsync(Row(FxClassificationValue.Monetary), null, default);   // registered but not held
+         Assert.Equal(FxQ6Codes.ClassificationApprovalNotEnabled, noCode.Code); Assert.Equal(0, _store.Log.Count);
+     }
+ 
+     [Fact] public async Task With_the_code_a_row_is_written_once_with_an_independent_approver_and_a_basis()
+     {
+-        Assert.True((await Open().RecordAsync(Row(FxClassificationValue.NonMonetary), true, default)).Ok);
+-        Assert.Equal(FxRateCodes.ClassificationExists, (await Open().RecordAsync(Row(FxClassificationValue.Monetary), true, default)).Code);   // same account and date: never changed
+-        Assert.Equal(FxRateCodes.ClassificationSelfApproval, (await Open().RecordAsync(Row(FxClassificationValue.Monetary, new DateOnly(2027, 1, 1), Maker), true, default)).Code);
+-        Assert.Equal(FxRateCodes.ClassificationInvalid, (await Open().RecordAsync(Row(FxClassificationValue.Monetary, new DateOnly(2027, 1, 1), basis: " "), true, default)).Code);
+-        Assert.Equal(FxRateCodes.ClassificationInvalid, (await Open().RecordAsync(Row(FxClassificationValue.Monetary) with { AccountId = Guid.Empty }, true, default)).Code);
++        Assert.True((await Open().RecordAsync(Row(FxClassificationValue.NonMonetary), Held, default)).Ok);
++        Assert.Equal(FxRateCodes.ClassificationExists, (await Open().RecordAsync(Row(FxClassificationValue.Monetary), Held, default)).Code);   // same account and date: never changed
++        Assert.Equal(FxRateCodes.ClassificationSelfApproval, (await Open().RecordAsync(Row(FxClassificationValue.Monetary, new DateOnly(2027, 1, 1), Maker), Held, default)).Code);
++        Assert.Equal(FxRateCodes.ClassificationInvalid, (await Open().RecordAsync(Row(FxClassificationValue.Monetary, new DateOnly(2027, 1, 1), basis: " "), Held, default)).Code);
++        Assert.Equal(FxRateCodes.ClassificationInvalid, (await Open().RecordAsync(Row(FxClassificationValue.Monetary) with { AccountId = Guid.Empty }, Held, default)).Code);
+         Assert.Equal(1, _store.Log.Count);
+     }
+ 
+     [Fact] public async Task A_stored_row_is_in_force_from_its_date_and_a_change_is_a_later_row()
+     {
+-        await Open().RecordAsync(Row(FxClassificationValue.Monetary, new DateOnly(2026, 1, 1)), true, default);
+-        await Open().RecordAsync(Row(FxClassificationValue.NonMonetary, new DateOnly(2026, 7, 1)), true, default);
++        await Open().RecordAsync(Row(FxClassificationValue.Monetary, new DateOnly(2026, 1, 1)), Held, default);
++        await Open().RecordAsync(Row(FxClassificationValue.NonMonetary, new DateOnly(2026, 7, 1)), Held, default);
+         var s = Closed();
+         Assert.Equal("stored_approved", (await s.ClassifyAsync(Acc, new DateOnly(2026, 3, 1), null, default)).Basis);
+         Assert.Equal(FxAccountClass.Monetary, (await s.ClassifyAsync(Acc, new DateOnly(2026, 3, 1), null, default)).Class);
+@@ -65,9 +66,20 @@ public class MasterFxClassificationFlowTests
+ 
+     [Fact] public async Task A_stored_class_that_contradicts_the_contractual_facts_is_refused()
+     {
+-        await Open().RecordAsync(Row(FxClassificationValue.Monetary), true, default);
++        await Open().RecordAsync(Row(FxClassificationValue.Monetary), Held, default);
+         var r = await Closed().ClassifyAsync(Acc, D, new FxAccountFacts(IsAdvanceForGoodsOrServices: true), default);
+         Assert.False(r.Ok); Assert.Equal(MasterFxClassificationService.Conflict, r.Code);
+         Assert.True((await Closed().ClassifyAsync(Acc, D, new FxAccountFacts(IsReceivableOrPayable: true), default)).Ok);   // agreeing facts are fine
+     }
++
++    [Fact] public async Task F7_a_null_or_empty_actor_grant_counts_as_not_holding_the_approval_code_even_when_the_code_is_registered()
++    {
++        foreach (var g in new Hasm.Infrastructure.Master.ApprovalCodeGrant?[] { null, new(Guid.Empty) })
++        {
++            var r = await Open().RecordAsync(Row(FxClassificationValue.Monetary), g, default);
++            Assert.False(r.Ok); Assert.Equal(FxQ6Codes.ClassificationApprovalNotEnabled, r.Code);
++        }
++        Assert.Equal(0, _store.Log.Count);
++        Assert.True((await Open().RecordAsync(Row(FxClassificationValue.Monetary), Held, default)).Ok);
++    }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClosingRateReadTests.cs b/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClosingRateReadTests.cs
+index b93757eae..11b59a47a 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClosingRateReadTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxClosingRateReadTests.cs
+@@ -26,7 +26,7 @@ public class MasterFxClosingRateReadTests
+     [Fact] public async Task Resolves_the_confirmed_closing_rate_of_exactly_that_date_with_its_stored_record()
+     {
+         var c = await Confirmed();
+-        var r = await Svc().ResolveAsync(FxF.Co, "EGP", "usd", FxF.Day, default);
++        var r = await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "usd", FxF.Day, default);
+         Assert.True(r.Resolved, r.Code); Assert.Equal(c.Id, r.Read!.Record.Id); Assert.Equal(50m, r.Read.Resolved.Rate);
+         Assert.Equal("evidence-1", r.Read.Record.EvidenceReference); Assert.Equal(FxF.Checker, r.Read.Record.DecidedBy);
+     }
+@@ -34,36 +34,36 @@ public class MasterFxClosingRateReadTests
+     [Fact] public async Task An_earlier_or_later_date_is_never_used_as_a_fallback()
+     {
+         await Confirmed(day: FxF.Day);
+-        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day.AddDays(1), default)).Code);
+-        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day.AddDays(-1), default)).Code);
++        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day.AddDays(1), default)).Code);
++        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day.AddDays(-1), default)).Code);
+     }
+ 
+     [Fact] public async Task A_proposed_rejected_or_superseded_rate_is_not_usable_and_a_supersede_resolves_to_the_new_rate()
+     {
+         var p = (await _decisions.ProposeAsync(FxF.Co, FxF.Maker, "USD", FxRateKind.Closing, 50m, FxF.Day, _src.Id, null, "ev", null, default)).Rate!;
+-        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day, default)).Code);   // proposed
++        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day, default)).Code);   // proposed
+         await _decisions.RejectAsync(FxF.Co, p.Id, FxF.Checker, true, "wrong source", default);
+-        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day, default)).Code);   // rejected
++        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day, default)).Code);   // rejected
+         var old = await Confirmed(rate: 51m);
+         var nw = (await _decisions.ProposeAsync(FxF.Co, FxF.Maker, "USD", FxRateKind.Closing, 52m, FxF.Day, _src.Id, null, "ev-2", null, default)).Rate!;
+         Assert.True((await new FxRateSupersedeService(_store).SupersedeAsync(FxF.Co, old.Id, nw.Id, FxF.Checker, true, null, default)).Ok);
+-        var r = await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day, default);
++        var r = await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day, default);
+         Assert.True(r.Resolved, r.Code); Assert.Equal(nw.Id, r.Read!.Record.Id); Assert.Equal(52m, r.Read.Resolved.Rate);
+     }
+ 
+     [Fact] public async Task Other_companies_rates_are_invisible_and_the_base_currency_has_no_rate()
+     {
+         await Confirmed(company: OtherCo);
+-        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
++        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
+         await Confirmed();
+-        Assert.Equal(MasterFxClosingRateReadService.BaseCurrency, (await Svc().ResolveAsync(FxF.Co, "USD", "usd", FxF.Day, default)).Code);
+-        Assert.True((await Svc().ResolveAsync(OtherCo, "EGP", "USD", FxF.Day, default)).Resolved);   // each company sees its own
++        Assert.Equal(MasterFxClosingRateReadService.BaseCurrency, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "USD", "usd", FxF.Day, default)).Code);
++        Assert.True((await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(OtherCo), OtherCo, "EGP", "USD", FxF.Day, default)).Resolved);   // each company sees its own
+     }
+ 
+     [Fact] public async Task Invalid_input_is_refused_and_two_confirmed_rates_cannot_coexist()
+     {
+-        foreach (var bad in new[] { null, "", "US", "USDX", "U5D" }) Assert.Equal(FxRateCodes.CurrencyInvalid, (await Svc().ResolveAsync(FxF.Co, "EGP", bad, FxF.Day, default)).Code);
+-        Assert.Equal(FxRateCodes.RateNotFound, (await Svc().ResolveAsync(Guid.Empty, "EGP", "USD", FxF.Day, default)).Code);
++        foreach (var bad in new[] { null, "", "US", "USDX", "U5D" }) Assert.Equal(FxRateCodes.CurrencyInvalid, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", bad, FxF.Day, default)).Code);
++        Assert.Equal(FxRateCodes.RateNotFound, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(Guid.Empty), Guid.Empty, "EGP", "USD", FxF.Day, default)).Code);
+         await Confirmed();
+         var second = (await _decisions.ProposeAsync(FxF.Co, FxF.Maker, "USD", FxRateKind.Closing, 53m, FxF.Day, _src.Id, null, "ev-3", null, default)).Rate!;
+         Assert.Equal(FxRateCodes.DuplicateConfirmed, (await _decisions.ConfirmAsync(FxF.Co, second.Id, FxF.Checker, true, null, default)).Code);   // the store keeps the single confirmed rate
+@@ -74,8 +74,8 @@ public class MasterFxClosingRateReadTests
+         var est = new FxRateRecord(Guid.NewGuid(), FxF.Co, "USD", FxRateKind.Estimated, 50m, FxF.Day, null, null, "ev", "method: average of two quotes", FxF.Maker, FxF.T0, FxRateStatus.Proposed, null, null, null, null, null, 1);
+         await _store.AddAsync(est, default);
+         await _store.UpdateAsync(est with { Status = FxRateStatus.Confirmed, DecidedBy = FxF.Checker, DecidedAtUtc = FxF.T0.AddMinutes(1), Revision = 2 }, default);   // the store alone would allow it; the read path must not
+-        Assert.Equal(FxQ6Codes.EstimatedConfirmationNotEnabled, (await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
+-        var ok = await Svc(new OpenRegistry()).ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day, default);
++        Assert.Equal(FxQ6Codes.EstimatedConfirmationNotEnabled, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
++        var ok = await Svc(new OpenRegistry()).ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day, default);
+         Assert.True(ok.Resolved, ok.Code); Assert.Equal(FxRateKind.Estimated, ok.Read!.Record.Kind);
+     }
+ 
+@@ -83,6 +83,16 @@ public class MasterFxClosingRateReadTests
+     {
+         var spot = new FxRateRecord(Guid.NewGuid(), FxF.Co, "USD", FxRateKind.Spot, 50m, FxF.Day, _src.Id, null, "ev", null, FxF.Maker, FxF.T0, FxRateStatus.Proposed, null, null, null, null, null, 1);
+         await _store.AddAsync(spot, default);
+-        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
++        Assert.Equal(FxClosingRateResolver.Missing, (await Svc().ResolveAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), FxF.Co, "EGP", "USD", FxF.Day, default)).Code);
++    }
++
++    [Fact]
++    public async Task F7_a_missing_or_foreign_company_grant_is_refused_before_any_store_read()
++    {
++        foreach (var g in new Hasm.Infrastructure.Master.CompanyReadGrant?[] { null, new(OtherCo), new(Guid.Empty) })
++        {
++            var r = await Svc().ResolveAsync(g, FxF.Co, "EGP", "USD", FxF.Day, default);
++            Assert.False(r.Resolved); Assert.Equal(MasterFxClosingRateReadService.GrantRequired, r.Code);
++        }
+     }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxRemeasurementPreparationTests.cs b/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxRemeasurementPreparationTests.cs
+index c25a52f25..2b937b17f 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxRemeasurementPreparationTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/FxRates/MasterFxRemeasurementPreparationTests.cs
+@@ -27,45 +27,45 @@ public class MasterFxRemeasurementPreparationTests
+     public async Task Delta_is_target_minus_the_explicit_carrying_and_nothing_is_written()
+     {
+         await Confirm();
+-        var r = (await Svc().PrepareAsync(In(), new FxScopeFacts(), None, default)).Preparation!;
++        var r = (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(), new FxScopeFacts(), None, default)).Preparation!;
+         Assert.Equal(5200m, r.Delta.Target); Assert.Equal(200m, r.Delta.Delta); Assert.Equal(200m, r.Delta.Gain); Assert.Equal(FxRemainderClass.ExchangeDifference, r.ResidualClass);
+         Assert.False(r.AlreadyApplied); Assert.Equal("ev-1", r.Rate.Record.EvidenceReference);
+-        Assert.Equal(-200m, (await Svc().PrepareAsync(In(side: FxItemSide.Liability), new FxScopeFacts(), None, default)).Preparation!.Delta.Gain);
++        Assert.Equal(-200m, (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(side: FxItemSide.Liability), new FxScopeFacts(), None, default)).Preparation!.Delta.Gain);
+     }
+ 
+     [Fact]
+     public async Task A_rerun_over_the_carrying_that_includes_the_remeasurement_is_a_zero_delta_and_a_recorded_key_is_flagged()
+     {
+         await Confirm();
+-        var again = (await Svc().PrepareAsync(In(carrying: 5200m), new FxScopeFacts(), None, default)).Preparation!;
++        var again = (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(carrying: 5200m), new FxScopeFacts(), None, default)).Preparation!;
+         Assert.True(again.Delta.IsZero); Assert.Equal(FxRemainderClass.None, again.ResidualClass);
+         var key = FxRemeasurementPlanner.Key(FxF.Co, FxF.Day, "USD", Acc, "cust-1").Text;
+-        Assert.True((await Svc().PrepareAsync(In(), new FxScopeFacts(), new HashSet<string> { key }, default)).Preparation!.AlreadyApplied);
++        Assert.True((await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(), new FxScopeFacts(), new HashSet<string> { key }, default)).Preparation!.AlreadyApplied);
+     }
+ 
+     [Fact]
+     public async Task A_missing_rate_never_falls_back_and_the_base_currency_and_bad_currency_refuse()
+     {
+-        var r = await Svc().PrepareAsync(In(), new FxScopeFacts(), None, default);
++        var r = await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(), new FxScopeFacts(), None, default);
+         Assert.Equal([FxClosingRateResolver.Missing], r.Codes);
+         await Confirm();
+-        Assert.Equal([MasterFxClosingRateReadService.BaseCurrency], (await Svc().PrepareAsync(In(cur: "EGP"), new FxScopeFacts(), None, default)).Codes);
+-        Assert.Equal([FxRemeasurementPlanner.KeyInvalid], (await Svc().PrepareAsync(In() with { ItemOrParty = " " }, new FxScopeFacts(), None, default)).Codes);
++        Assert.Equal([MasterFxClosingRateReadService.BaseCurrency], (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(cur: "EGP"), new FxScopeFacts(), None, default)).Codes);
++        Assert.Equal([FxRemeasurementPlanner.KeyInvalid], (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In() with { ItemOrParty = " " }, new FxScopeFacts(), None, default)).Codes);
+     }
+ 
+     [Fact]
+     public async Task Year_end_unclassified_and_unconfirmed_scopes_refuse_before_any_rate_is_read()
+     {
+         await Confirm();
+-        Assert.Contains(FxUnsupportedScopeGuard.YearEndPosition, (await Svc().PrepareAsync(In(), new FxScopeFacts(YearEndForeignPosition: true), None, default)).Codes);
+-        Assert.Contains(FxUnsupportedScopeGuard.Unclassified, (await Svc().PrepareAsync(In(), new FxScopeFacts(UnclassifiedAccountRemeasurement: true), None, default)).Codes);
++        Assert.Contains(FxUnsupportedScopeGuard.YearEndPosition, (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(), new FxScopeFacts(YearEndForeignPosition: true), None, default)).Codes);
++        Assert.Contains(FxUnsupportedScopeGuard.Unclassified, (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(), new FxScopeFacts(UnclassifiedAccountRemeasurement: true), None, default)).Codes);
+     }
+ 
+     [Fact]
+     public async Task A_remainder_with_no_foreign_balance_is_a_typed_rounding_residual_not_a_gain_or_loss()
+     {
+         await Confirm();
+-        var r = (await Svc().PrepareAsync(In(foreign: 0m, carrying: 0.02m), new FxScopeFacts(), None, default)).Preparation!;
++        var r = (await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(foreign: 0m, carrying: 0.02m), new FxScopeFacts(), None, default)).Preparation!;
+         Assert.Equal(FxRemainderClass.RoundingResidual, r.ResidualClass); Assert.Equal(-0.02m, r.RoundingResidual); Assert.Equal(0m, r.Delta.Gain);
+     }
+ 
+@@ -75,7 +75,7 @@ public class MasterFxRemeasurementPreparationTests
+         var p = (await _decisions.ProposeAsync(FxF.Co, FxF.Maker, "USD", FxRateKind.Estimated, 52m, FxF.Day, _src.Id, null, "ev", "method", default)).Rate;
+         if (p is null) return;   // proposal itself refused by the service: also closed
+         await _decisions.ConfirmAsync(FxF.Co, p.Id, FxF.Checker, true, null, default);
+-        var r = await Svc().PrepareAsync(In(), new FxScopeFacts(), None, default);
++        var r = await Svc().PrepareAsync(new Hasm.Infrastructure.Master.CompanyReadGrant(FxF.Co), In(), new FxScopeFacts(), None, default);
+         Assert.False(r.Accepted);
+     }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Master/MasterAccessScopesTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Master/MasterAccessScopesTests.cs
+new file mode 100644
+index 000000000..c088a7a23
+--- /dev/null
++++ b/tests/unit/Hasm.Infrastructure.Tests/Master/MasterAccessScopesTests.cs
+@@ -0,0 +1,28 @@
++using Hasm.Infrastructure.Master;
++
++namespace Hasm.Infrastructure.Tests.Master;
++
++/// <summary>F7: the explicit scope and grant types. Mutation: make <c>None</c> or <c>Only([])</c> behave like <c>All</c> (the first test fails); make a grant cover Guid.Empty (the second fails).</summary>
++public class MasterAccessScopesTests
++{
++    [Fact]
++    public void All_is_explicit_none_and_only_restrict()
++    {
++        var a = Guid.NewGuid(); var b = Guid.NewGuid();
++        Assert.True(IdScope.All.IsAll); Assert.True(IdScope.All.Contains(a));
++        Assert.False(IdScope.None.IsAll); Assert.True(IdScope.None.IsEmpty); Assert.False(IdScope.None.Contains(a));
++        var only = IdScope.Only([a]);
++        Assert.False(only.IsAll); Assert.False(only.IsEmpty); Assert.True(only.Contains(a)); Assert.False(only.Contains(b));
++        Assert.True(IdScope.Only([]).IsEmpty); Assert.False(IdScope.Only([]).Contains(a));
++        Assert.Throws<ArgumentNullException>(() => IdScope.Only(null!));
++    }
++
++    [Fact]
++    public void A_grant_covers_exactly_its_own_non_empty_company_and_an_approval_grant_needs_an_actor()
++    {
++        var c = Guid.NewGuid();
++        Assert.True(new CompanyReadGrant(c).Covers(c)); Assert.False(new CompanyReadGrant(c).Covers(Guid.NewGuid()));
++        Assert.False(new CompanyReadGrant(Guid.Empty).Covers(Guid.Empty));
++        Assert.True(new ApprovalCodeGrant(Guid.NewGuid()).IsValid); Assert.False(new ApprovalCodeGrant(Guid.Empty).IsValid);
++    }
++}
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterGrniReadServiceTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterGrniReadServiceTests.cs
+index 6f497b561..e689d36f5 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterGrniReadServiceTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/Purchasing/MasterGrniReadServiceTests.cs
+@@ -1,3 +1,4 @@
++using Hasm.Infrastructure.Master;
+ using Hasm.Infrastructure.CompanyConfiguration;
+ using Hasm.Infrastructure.Purchasing;
+ 
+@@ -9,7 +10,7 @@ public class MasterGrniReadServiceTests
+     private static readonly Guid Co = Guid.NewGuid(), S1 = Guid.NewGuid(), S2 = Guid.NewGuid();
+     private sealed class Src(GrniReadFacts f) : IGrniReadSource { public int Reads; public Task<GrniReadFacts> ReadAsync(Guid c, CancellationToken ct = default) { Reads++; return Task.FromResult(f); } }
+     private static GrniReceiptLine L(Guid sup, decimal val, string cur = "USD") => new(Guid.NewGuid(), 1, sup, cur, 10m, val, 0m, 0m);
+-    private static readonly GrniReadScope All = new(true, null);
++    private static readonly GrniReadScope All = new(true, IdScope.All);
+ 
+     [Fact]
+     public async Task Open_sum_reconciles_to_the_supplied_ledger_balance()
+@@ -32,7 +33,7 @@ public class MasterGrniReadServiceTests
+     {
+         var src = new Src(new([L(S1, 100m), L(S2, 50m)], 150m, 0));
+         var svc = new MasterGrniReadService(src, "USD");
+-        var scoped = new GrniReadScope(true, new HashSet<Guid> { S1 });
++        var scoped = new GrniReadScope(true, IdScope.Only([S1]));
+         var r = (await svc.OpenItemsAsync(Co, scoped, null, 0, 1)).Value!;
+         Assert.Equal(1, r.Page.Total); Assert.Equal(100m, Assert.Single(r.Page.SupplierTotals).OpenValue);
+         Assert.True(r.Close.Clear);   // company identity is not narrowed by the supplier scope
+@@ -45,7 +46,7 @@ public class MasterGrniReadServiceTests
+     {
+         var src = new Src(new([L(S1, 100m), L(S2, 50m)], 140m, 3));
+         var svc = new MasterGrniReadService(src, "USD");
+-        var scoped = (await svc.OpenItemsAsync(Co, new GrniReadScope(true, new HashSet<Guid> { S1 }), null, 0, 10)).Value!.Close;
++        var scoped = (await svc.OpenItemsAsync(Co, new GrniReadScope(true, IdScope.Only([S1])), null, 0, 10)).Value!.Close;
+         Assert.False(scoped.Clear); Assert.Contains(GrniCloseCodes.IdentityBroken, scoped.Codes);   // the verdict and codes are still reported
+         Assert.Equal((0m, 0m, 0m, 0), (scoped.Reconciliation.LedgerBalance, scoped.Reconciliation.RegisterOpenValue, scoped.Reconciliation.Difference, scoped.PendingEntries));
+         var full = (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!.Close;               // a company-wide caller keeps the figures
+@@ -57,11 +58,23 @@ public class MasterGrniReadServiceTests
+     {
+         var src = new Src(new([L(S1, 100m, "EUR")], 0m, 0));
+         var svc = new MasterGrniReadService(src, "USD");
+-        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, new(false, null), null, 0, 10)).Status);
++        Assert.Equal(ConfigStatus.Forbidden, (await svc.OpenItemsAsync(Co, new(false, IdScope.All), null, 0, 10)).Status);
+         Assert.Equal(0, src.Reads);
+         Assert.Equal(ConfigStatus.Invalid, (await svc.OpenItemsAsync(Co, All, null, 0, 0)).Status);
+         Assert.Equal(ConfigStatus.Invalid, (await svc.OpenItemsAsync(Co, All, null, -1, 10)).Status);
+         var r = (await svc.OpenItemsAsync(Co, All, null, 0, 10)).Value!;
+         Assert.False(r.Close.Clear); Assert.False(r.Close.Reconciliation.Holds);   // foreign-currency line: reported, never converted
+     }
++
++    [Fact]
++    public async Task F7_a_null_supplier_scope_is_denied_without_reading_and_all_must_be_explicit()
++    {
++        var src = new Src(new([L(S1, 100m)], 100m, 0));
++        var svc = new MasterGrniReadService(src, "USD");
++        var denied = await svc.OpenItemsAsync(Co, new GrniReadScope(true, null), null, 0, 10);
++        Assert.Equal((ConfigStatus.Forbidden, MasterGrniReadService.ForbiddenCode), (denied.Status, denied.Code)); Assert.Equal(0, src.Reads);
++        Assert.Equal(ConfigStatus.Ok, (await svc.OpenItemsAsync(Co, new GrniReadScope(true, IdScope.All), null, 0, 10)).Status);
++        var none = (await svc.OpenItemsAsync(Co, new GrniReadScope(true, IdScope.None), null, 0, 10)).Value!;
++        Assert.Equal(0, none.Page.Total);
++    }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringReadServiceTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringReadServiceTests.cs
+index 0171399c7..3c0871073 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringReadServiceTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/Recurring/MasterRecurringReadServiceTests.cs
+@@ -1,4 +1,5 @@
+ using Hasm.Infrastructure.CompanyConfiguration;
++using Hasm.Infrastructure.Master;
+ using Hasm.Infrastructure.Recurring;
+ using Hasm.Infrastructure.Recurring.History;
+ using Hasm.Infrastructure.Recurring.Template;
+@@ -15,6 +16,7 @@ public class MasterRecurringReadServiceTests
+     private readonly TplRunStore _runs;
+     private readonly RecurringTemplateService _svc;
+     private readonly MasterRecurringReadService _read;
++    private CompanyReadGrant Grant => new(_company);
+ 
+     public MasterRecurringReadServiceTests()
+     {
+@@ -28,20 +30,20 @@ public class MasterRecurringReadServiceTests
+     [Fact] public async Task Gate_off_refuses_and_unknown_or_empty_ids_are_not_found()
+     {
+         var off = new MasterRecurringReadService(_store, _runs, new RecurringTemplateGate(), _clock);
+-        Assert.Equal(RecurringTemplateCodes.NotEnabled, (await off.HistoryAsync(_company, Guid.NewGuid(), 0, 10)).Code);
+-        Assert.Equal(RecurringTemplateCodes.NotEnabled, (await off.ForecastAsync(_company, Guid.NewGuid(), 3)).Code);
+-        Assert.Equal(ConfigStatus.NotFound, (await _read.HistoryAsync(_company, Guid.NewGuid(), 0, 10)).Status);
+-        Assert.Equal(ConfigStatus.NotFound, (await _read.HistoryAsync(Guid.Empty, Guid.NewGuid(), 0, 10)).Status);
+-        Assert.Equal(ConfigStatus.NotFound, (await _read.ForecastAsync(_company, Guid.Empty, 3)).Status);
++        Assert.Equal(RecurringTemplateCodes.NotEnabled, (await off.HistoryAsync(Grant, _company, Guid.NewGuid(), 0, 10)).Code);
++        Assert.Equal(RecurringTemplateCodes.NotEnabled, (await off.ForecastAsync(Grant, _company, Guid.NewGuid(), 3)).Code);
++        Assert.Equal(ConfigStatus.NotFound, (await _read.HistoryAsync(Grant, _company, Guid.NewGuid(), 0, 10)).Status);
++        Assert.Equal(ConfigStatus.NotFound, (await _read.HistoryAsync(Grant, Guid.Empty, Guid.NewGuid(), 0, 10)).Status);
++        Assert.Equal(ConfigStatus.NotFound, (await _read.ForecastAsync(Grant, _company, Guid.Empty, 3)).Status);
+     }
+ 
+     [Fact] public async Task Template_binding_is_checked_before_paging_so_bad_paging_on_an_unknown_template_is_not_found()
+     {
+-        var r = await _read.HistoryAsync(_company, Guid.NewGuid(), -5, 9999);
++        var r = await _read.HistoryAsync(Grant, _company, Guid.NewGuid(), -5, 9999);
+         Assert.Equal(ConfigStatus.NotFound, r.Status);
+         var t = await Make(new DateOnly(2026, 10, 1));
+-        Assert.Equal(RecurringRunHistoryProjection.InvalidPaging, (await _read.HistoryAsync(_company, t.Id, 0, RecurringRunHistoryProjection.MaxLimit + 1)).Code);
+-        Assert.Equal(RecurringRunHistoryProjection.InvalidPaging, (await _read.HistoryAsync(_company, t.Id, -1, 10)).Code);
++        Assert.Equal(RecurringRunHistoryProjection.InvalidPaging, (await _read.HistoryAsync(Grant, _company, t.Id, 0, RecurringRunHistoryProjection.MaxLimit + 1)).Code);
++        Assert.Equal(RecurringRunHistoryProjection.InvalidPaging, (await _read.HistoryAsync(Grant, _company, t.Id, -1, 10)).Code);
+     }
+ 
+     [Fact] public async Task History_reads_the_real_ledger_and_only_for_the_bound_template()
+@@ -49,22 +51,22 @@ public class MasterRecurringReadServiceTests
+         var a = await Make(new DateOnly(2026, 10, 1)); var b = await Make(new DateOnly(2026, 10, 1));
+         var today = new DateOnly(2026, 12, 15);
+         await _svc.ClaimAsync(_actor, _company, a.Id, 0, today); await _svc.ClaimAsync(_actor, _company, a.Id, 1, today); await _svc.ClaimAsync(_actor, _company, b.Id, 0, today);
+-        var h = (await _read.HistoryAsync(_company, a.Id, 0, 1)).Value!;
++        var h = (await _read.HistoryAsync(Grant, _company, a.Id, 0, 1)).Value!;
+         Assert.Equal(2, h.Total); Assert.Equal(2, h.Claimed); Assert.Single(h.Page); Assert.Equal(0, h.Page[0].CycleIndex);
+-        Assert.Equal(1, (await _read.HistoryAsync(_company, a.Id, 1, 10)).Value!.Page[0].CycleIndex);
+-        Assert.Equal(1, (await _read.HistoryAsync(_company, b.Id, 0, 10)).Value!.Total);
++        Assert.Equal(1, (await _read.HistoryAsync(Grant, _company, a.Id, 1, 10)).Value!.Page[0].CycleIndex);
++        Assert.Equal(1, (await _read.HistoryAsync(Grant, _company, b.Id, 0, 10)).Value!.Total);
+     }
+ 
+     [Fact] public async Task Forecast_excludes_recorded_runs_and_skipped_cycles_and_is_bounded()
+     {
+         var t = await Make(new DateOnly(2026, 12, 1));   // cycles: 12-01, 01-01, 02-01 ...; today is 2026-12-15
+         await _svc.SkipAsync(_actor, _company, t.Id, 1, "holiday");
+-        var f = (await _read.ForecastAsync(_company, t.Id, 2)).Value!;
++        var f = (await _read.ForecastAsync(Grant, _company, t.Id, 2)).Value!;
+         Assert.Equal(new DateOnly(2026, 12, 15), f.Today);
+         Assert.Equal([2, 3], f.Upcoming.Select(c => c.CycleIndex));   // cycle 0 is in the past, cycle 1 is skipped
+         Assert.Equal([1], f.Excluded.Select(c => c.CycleIndex));
+-        Assert.Equal(RecurringForecast_InvalidCount, (await _read.ForecastAsync(_company, t.Id, 0)).Code);
+-        Assert.Equal(RecurringForecast_InvalidCount, (await _read.ForecastAsync(_company, t.Id, 367)).Code);
++        Assert.Equal(RecurringForecast_InvalidCount, (await _read.ForecastAsync(Grant, _company, t.Id, 0)).Code);
++        Assert.Equal(RecurringForecast_InvalidCount, (await _read.ForecastAsync(Grant, _company, t.Id, 367)).Code);
+     }
+ 
+     private const string RecurringForecast_InvalidCount = "recurring_forecast_invalid_count";
+@@ -73,14 +75,26 @@ public class MasterRecurringReadServiceTests
+     {
+         var req = RecurringTemplateServiceTests.Req(new DateOnly(2026, 12, 1)) with { TimeZoneId = "Pacific/Kiritimati" };   // UTC+14: local date is 12-16 at 10:00 UTC on 12-15
+         var t = (await _svc.CreateAsync(_actor, req)).Value!;
+-        var f = (await _read.ForecastAsync(_company, t.Id, 1)).Value!;
++        var f = (await _read.ForecastAsync(Grant, _company, t.Id, 1)).Value!;
+         Assert.Equal(new DateOnly(2026, 12, 16), f.Today);
+     }
+ 
+     [Fact] public async Task Read_service_never_writes()
+     {
+         var t = await Make(new DateOnly(2026, 10, 1));
+-        await _read.HistoryAsync(_company, t.Id, 0, 10); await _read.ForecastAsync(_company, t.Id, 5);
++        await _read.HistoryAsync(Grant, _company, t.Id, 0, 10); await _read.ForecastAsync(Grant, _company, t.Id, 5);
+         Assert.Equal(0, _runs.ClaimCalls); Assert.Empty(_runs.All); Assert.Empty(await _store.ListSkipsAsync(t.Id, default));
+     }
++
++    [Fact] public async Task F7_a_missing_or_foreign_company_grant_is_denied_before_any_read()
++    {
++        var t = await Make(new DateOnly(2026, 10, 1));
++        foreach (var g in new CompanyReadGrant?[] { null, new CompanyReadGrant(Guid.NewGuid()), new CompanyReadGrant(Guid.Empty) })
++        {
++            var h = await _read.HistoryAsync(g, _company, t.Id, 0, 10); var f = await _read.ForecastAsync(g, _company, t.Id, 3);
++            Assert.Equal((ConfigStatus.Forbidden, MasterRecurringReadService.GrantRequired), (h.Status, h.Code));
++            Assert.Equal((ConfigStatus.Forbidden, MasterRecurringReadService.GrantRequired), (f.Status, f.Code));
++        }
++        Assert.True((await _read.HistoryAsync(Grant, _company, t.Id, 0, 10)).IsOk);
++    }
+ }
+diff --git a/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesFulfilmentServiceTests.cs b/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesFulfilmentServiceTests.cs
+index 61cecf855..427881cdf 100644
+--- a/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesFulfilmentServiceTests.cs
++++ b/tests/unit/Hasm.Infrastructure.Tests/Sales/MasterSalesFulfilmentServiceTests.cs
+@@ -1,3 +1,4 @@
++using Hasm.Infrastructure.Master;
+ using Hasm.Infrastructure.Commercial;
+ using Hasm.Infrastructure.CompanyConfiguration;
+ using Hasm.Infrastructure.Sales;
+@@ -24,7 +25,7 @@ public class MasterSalesFulfilmentServiceTests
+     public async Task Remaining_quantities_come_from_the_links_not_from_the_caller()
+     {
+         var r = new Reader(Doc(), [Link(1, CommercialLinkKind.Fulfils, 4m), Link(1, CommercialLinkKind.Fulfils, 2m), Link(1, CommercialLinkKind.Invoices, 3m), Link(2, CommercialLinkKind.Fulfils, 5m)]);
+-        var res = await new MasterSalesFulfilmentService(r).ProgressAsync(Co, Order, null);
++        var res = await new MasterSalesFulfilmentService(r).ProgressAsync(Co, Order, IdScope.All);
+         var l1 = res.Value!.Lines[0]; var l2 = res.Value.Lines[1];
+         Assert.Equal((6m, 3m, 4m, 7m, false), (l1.Delivered, l1.Invoiced, l1.RemainingToDeliver, l1.RemainingToInvoice, l1.FinalDelivery));
+         Assert.True(l2.FinalDelivery); Assert.Equal(0m, l2.RemainingToDeliver);
+@@ -34,16 +35,16 @@ public class MasterSalesFulfilmentServiceTests
+     public async Task Links_from_other_documents_are_ignored_and_unknown_lines_are_inconsistent()
+     {
+         var svc = (List<DocumentLinkView> l) => new MasterSalesFulfilmentService(new Reader(Doc(), l));
+-        var ok = await svc([Link(1, CommercialLinkKind.Fulfils, 3m, Guid.NewGuid())]).ProgressAsync(Co, Order, null);
++        var ok = await svc([Link(1, CommercialLinkKind.Fulfils, 3m, Guid.NewGuid())]).ProgressAsync(Co, Order, IdScope.All);
+         Assert.Equal(0m, ok.Value!.Lines[0].Delivered);
+-        var bad = await svc([Link(9, CommercialLinkKind.Fulfils, 3m)]).ProgressAsync(Co, Order, null);
++        var bad = await svc([Link(9, CommercialLinkKind.Fulfils, 3m)]).ProgressAsync(Co, Order, IdScope.All);
+         Assert.Equal(MasterSalesFulfilmentService.LinkLineUnknown, bad.Code);
+     }
+ 
+     [Fact]
+     public async Task Over_delivery_over_invoice_and_invoiced_above_delivered_refuse_instead_of_clamping()
+     {
+-        Task<ConfigResult<SalesOrderFulfilment>> Run(CommercialMode m, params DocumentLinkView[] l) => new MasterSalesFulfilmentService(new Reader(Doc(m), [.. l])).ProgressAsync(Co, Order, null);
++        Task<ConfigResult<SalesOrderFulfilment>> Run(CommercialMode m, params DocumentLinkView[] l) => new MasterSalesFulfilmentService(new Reader(Doc(m), [.. l])).ProgressAsync(Co, Order, IdScope.All);
+         Assert.Equal(SalesFulfilmentProgress.DeliveredExceedsOrdered, (await Run(CommercialMode.Separate, Link(1, CommercialLinkKind.Fulfils, 11m))).Code);
+         Assert.Equal(SalesFulfilmentProgress.InvoicedExceedsDelivered, (await Run(CommercialMode.Separate, Link(1, CommercialLinkKind.Fulfils, 2m), Link(1, CommercialLinkKind.Invoices, 3m))).Code);
+         Assert.Equal(ConfigStatus.Ok, (await Run(CommercialMode.Direct, Link(1, CommercialLinkKind.Invoices, 3m))).Status);
+@@ -53,10 +54,21 @@ public class MasterSalesFulfilmentServiceTests
+     public async Task Other_company_other_type_and_out_of_scope_branch_are_all_plain_not_found()
+     {
+         var svc = new MasterSalesFulfilmentService(new Reader(Doc(), []));
+-        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await svc.ProgressAsync(Guid.NewGuid(), Order, null)).Code);
+-        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await svc.ProgressAsync(Co, Guid.NewGuid(), null)).Code);
+-        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await new MasterSalesFulfilmentService(new Reader(Doc(type: SalesDocumentTypes.Quotation), [])).ProgressAsync(Co, Order, null)).Code);
+-        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await svc.ProgressAsync(Co, Order, new HashSet<Guid> { Guid.NewGuid() })).Code);
+-        Assert.Equal(ConfigStatus.Ok, (await svc.ProgressAsync(Co, Order, new HashSet<Guid> { Branch })).Status);
++        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await svc.ProgressAsync(Guid.NewGuid(), Order, IdScope.All)).Code);
++        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await svc.ProgressAsync(Co, Guid.NewGuid(), IdScope.All)).Code);
++        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await new MasterSalesFulfilmentService(new Reader(Doc(type: SalesDocumentTypes.Quotation), [])).ProgressAsync(Co, Order, IdScope.All)).Code);
++        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await svc.ProgressAsync(Co, Order, IdScope.Only([Guid.NewGuid()]))).Code);
++        Assert.Equal(ConfigStatus.Ok, (await svc.ProgressAsync(Co, Order, IdScope.Only([Branch]))).Status);
++    }
++
++    [Fact]
++    public async Task F7_a_null_branch_scope_is_denied_without_reading_and_none_sees_nothing()
++    {
++        var r = new Reader(Doc(), []);
++        var svc = new MasterSalesFulfilmentService(r);
++        var denied = await svc.ProgressAsync(Co, Order, null);
++        Assert.Equal((ConfigStatus.Forbidden, MasterSalesFulfilmentService.ScopeRequired), (denied.Status, denied.Code)); Assert.Null(r.Company);
++        Assert.Equal(MasterSalesFulfilmentService.NotFound, (await svc.ProgressAsync(Co, Order, IdScope.None)).Code);
++        Assert.Equal(ConfigStatus.Ok, (await svc.ProgressAsync(Co, Order, IdScope.All)).Status);
+     }
+ }

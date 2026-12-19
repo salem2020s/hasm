@@ -1,0 +1,40 @@
+ok   alive and ready exits 0
+ok   ready message printed
+ok   alive but not ready exits 3 (health and readiness are distinguished)
+ok   readiness error body is never echoed
+ok   not alive exits 2 even if readiness would pass
+ok   liveness error body is never echoed
+ok   unexpected readiness status exits 2
+ok   connection refused exits 2
+ok   non-loopback target is refused (4) before any request
+ok   unknown option is refused (4)
+ok   non-http scheme is refused (4)
+ok   liveness status "unhealthy" (contains healthy) exits 2
+ok   liveness without a status field exits 2
+ok   liveness non-JSON body exits 2
+ok   liveness JSON array exits 2
+ok   readiness 200 with status degraded exits 2
+ok   readiness 200 with status not-ready exits 2
+ok   readiness 200 non-JSON exits 2
+ok   a redirect is not followed and is not alive (2)
+ok   proxy environment variables are ignored
+ok   curlrc is ignored
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:80@example.invalid/'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1.example.invalid:5000'
+ok   malformed or lookalike URL refused: 'http://localhost.example.invalid:5000'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:5000/path'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:5000?x=1'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:5000#f'
+ok   malformed or lookalike URL refused: 'http://user@127.0.0.1:5000'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:99999'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:0'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:'
+ok   malformed or lookalike URL refused: 'http:// 127.0.0.1:5000'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:5000 '
+ok   malformed or lookalike URL refused: ''
+ok   malformed or lookalike URL refused: '127.0.0.1:5000'
+ok   malformed or lookalike URL refused: 'http://[::1'
+ok   malformed or lookalike URL refused: 'http://127.0.0.1:5000\evil'
+ok   trailing slash accepted
+ok   extra argument refused (4)
+passed=39 failed=0

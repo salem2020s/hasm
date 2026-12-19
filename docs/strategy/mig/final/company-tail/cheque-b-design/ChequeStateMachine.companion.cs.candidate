@@ -1,0 +1,15 @@
+// CANDIDATE companion change for src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs (NOT applied, NOT compiled: NOT VERIFIED). Lead decision (review M-2): the existing 3-argument CanTransition keeps TODAY'S meaning unchanged
+// (no outgoing Returned, no re-presentation), so ChequeRegisterService (line 138, 3-argument call) and every test that calls it behave exactly as before; the new capability lives ONLY in a NEW 4-argument overload with no default value.
+// The 4-argument overload is the C# twin of the SQL rule function of 0084 (CanTransition(..., representationEnabled: true) equals the SQL function over every triple). A later service slice adopts the 4-argument overload together with the setting.
+//
+//   // NOTE (review N-L2): `Extended` must be declared textually AFTER `Table` in the class; static field initialisers run in textual order, so `new(Table)` before `Table` would pass null and the type initializer would throw.
+//   private static readonly Dictionary<(ChequeDirection, ChequeState), ChequeState[]> Extended = new(Table)
+//   {
+//       [(ChequeDirection.Outgoing, ChequeState.Portfolio)] = [ChequeState.Collected, ChequeState.Returned, ChequeState.Cancelled],   // 0084: outgoing Returned (bank refused)
+//   };
+//   /// <summary>The one backward edge, Returned to Portfolio of an INCOMING cheque (Q-CASH-005), allowed only when the company setting is on.</summary>
+//   public static bool IsRepresentation(ChequeDirection d, ChequeState from, ChequeState to) => d == ChequeDirection.Incoming && from == ChequeState.Returned && to == ChequeState.Portfolio;
+//   /// <summary>Twin of the SQL rule function of 0084. No default value: the 3-argument overload above is untouched.</summary>
+//   public static bool CanTransition(ChequeDirection direction, ChequeState from, ChequeState to, bool representationEnabled) =>
+//       to != ChequeState.Endorsed && ((Extended.TryGetValue((direction, from), out var t) && t.Contains(to)) || (representationEnabled && IsRepresentation(direction, from, to)));
+//   // Stopped is NOT a state: it is an outgoing Portfolio to Cancelled transition plus the stop mark (SQL table ChequeStopMark); the service writes both in one transaction with a mandatory reason.

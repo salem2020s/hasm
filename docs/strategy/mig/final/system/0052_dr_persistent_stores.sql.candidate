@@ -1,0 +1,116 @@
+-- Migration 0052 (CANDIDATE, final number per D-659 docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md, NOT authorized, NOT applied; renumbered from the superseded 0055 draft, so its hash is new): Phase 4.1 S7 disaster-recovery persistent stores (identity R-1; docs/strategy/mig/0055-DESIGN-RESOLUTION.md, D-641).
+-- Forward-only and ADDITIVE: FOUR new tables (installation id, DR signing-key registry, used-nonce store, clock high-water) with check constraints and guard triggers. Nothing existing is altered, dropped or disabled; no row is seeded; no grant is in this file (runtime grants are code: SystemRuntimePrivileges, a companion change).
+-- INERT: no code reads or writes these tables until PersistentDrKeyRegistry / PersistentDrNonceStore and the composition point are reviewed and registered; UnavailableDrTokenVerifier stays the only verifier until then (fail-closed).
+-- DECIDED (not open): the signature algorithm is ECDSA P-256 (D-557); the restore-epoch link is code (the existing restore marker, mandatory on every restore); the clock high-water mark is a DATABASE-ENFORCED single-row monotonic store (this file), the clock skew (60 s) is code; the nonce retention is 25 h.
+-- OWNER-RESERVED and NOT activated by this file: first-registration trust-on-first-use, custodian designation and the key ceremony (Q-IDN-005). The secret-store backup rule needs no entry: none of the four tables is a secret store (resolution Q5).
+-- Guards are NOT SECURITY DEFINER and use no dynamic SQL. Every guard also refuses TRUNCATE. The high-water row is inserted by the installation admin command (owner account), never by this file and never by the runtime role.
+
+CREATE TABLE t_a38cb6e8 (
+    c_89eada9e smallint NOT NULL,
+    c_f3f65e0c uuid NOT NULL,
+    c_66565716 timestamptz NOT NULL,
+    CONSTRAINT k_3c469ced PRIMARY KEY (c_89eada9e),
+    CONSTRAINT k_7e3ebf04 CHECK (c_89eada9e = 1)
+);
+
+CREATE TABLE t_91ce3a91 (
+    c_0e9c8643 text NOT NULL,
+    c_ff191868 bytea NOT NULL,
+    c_83b161b1 text NOT NULL,
+    c_6bef4adf timestamptz NOT NULL,
+    c_6ecd2e10 timestamptz NULL,
+    CONSTRAINT k_7e6cd62e PRIMARY KEY (c_0e9c8643),
+    CONSTRAINT k_f8b2b24d CHECK (c_0e9c8643 ~ '^[a-z0-9][a-z0-9-]{0,63}$'),
+    CONSTRAINT k_78a000eb CHECK (octet_length(c_ff191868) BETWEEN 32 AND 512),
+    CONSTRAINT k_2e17b4e2 CHECK (char_length(c_83b161b1) BETWEEN 1 AND 200),
+    CONSTRAINT k_fa26ea9d CHECK (c_6ecd2e10 IS NULL OR c_6ecd2e10 >= c_6bef4adf)
+);
+
+CREATE TABLE t_83041ff6 (
+    c_247c0fa6 bytea NOT NULL,
+    c_c9148926 timestamptz NOT NULL,
+    c_25106141 timestamptz NOT NULL,
+    c_11aba262 text NOT NULL,
+    c_4993a078 text NOT NULL,
+    CONSTRAINT k_544399d8 PRIMARY KEY (c_247c0fa6),
+    CONSTRAINT k_c94084dd CHECK (octet_length(c_247c0fa6) BETWEEN 16 AND 64),
+    CONSTRAINT k_1679bfe9 CHECK (char_length(c_11aba262) BETWEEN 1 AND 64),
+    CONSTRAINT k_6a74580f CHECK (char_length(c_4993a078) BETWEEN 1 AND 1024)
+);
+
+-- clock high-water: ONE row, never decreases, never deleted (Q3, reviews H-1, H-2, M-3, M-4).
+CREATE TABLE t_66c6959c (
+    c_f56a8c72 smallint NOT NULL,
+    c_05df1153 timestamptz NOT NULL,
+    CONSTRAINT k_8247e263 PRIMARY KEY (c_f56a8c72),
+    CONSTRAINT k_085ed25d CHECK (c_f56a8c72 = 1)
+);
+
+-- installation: one immutable row; no UPDATE, no DELETE, no TRUNCATE.
+CREATE FUNCTION f_49ea0536() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'dr_installation_immutable';
+END;
+$$;
+CREATE TRIGGER r_170a7381 BEFORE UPDATE OR DELETE ON t_a38cb6e8 FOR EACH ROW EXECUTE FUNCTION f_49ea0536();
+CREATE TRIGGER r_bf489afb BEFORE TRUNCATE ON t_a38cb6e8 FOR EACH STATEMENT EXECUTE FUNCTION f_49ea0536();
+
+-- key registry: rows are never deleted; an UPDATE may only retire a key (retired_at NULL to a value); every other column is immutable.
+CREATE FUNCTION f_0f436b57() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND NEW.c_0e9c8643 = OLD.c_0e9c8643
+       AND NEW.c_ff191868 = OLD.c_ff191868
+       AND NEW.c_83b161b1 = OLD.c_83b161b1
+       AND NEW.c_6bef4adf = OLD.c_6bef4adf
+       AND OLD.c_6ecd2e10 IS NULL AND NEW.c_6ecd2e10 IS NOT NULL THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'dr_key_append_only';
+END;
+$$;
+CREATE TRIGGER r_ba22828f BEFORE UPDATE OR DELETE ON t_91ce3a91 FOR EACH ROW EXECUTE FUNCTION f_0f436b57();
+CREATE TRIGGER r_1bceee55 BEFORE TRUNCATE ON t_91ce3a91 FOR EACH STATEMENT EXECUTE FUNCTION f_0f436b57();
+
+-- high-water guard: UPDATE only; never decreases; never above GREATEST(old value, the database transaction clock, the largest stored nonce expiry + 25 h); no DELETE, no TRUNCATE (an INSERT is limited to one row by the key and the check).
+CREATE FUNCTION f_a057c853() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.c_f56a8c72 = OLD.c_f56a8c72 AND NEW.c_05df1153 >= OLD.c_05df1153
+       AND NEW.c_05df1153 <= GREATEST(OLD.c_05df1153, transaction_timestamp(),
+                                   COALESCE((SELECT max(c_c9148926) FROM t_83041ff6), '-infinity'::timestamptz) + interval '25 hours') THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'dr_high_water_monotonic';
+END;
+$$;
+CREATE TRIGGER r_f3b561fd BEFORE UPDATE OR DELETE ON t_66c6959c FOR EACH ROW EXECUTE FUNCTION f_a057c853();
+CREATE TRIGGER r_dd256b20 BEFORE TRUNCATE ON t_66c6959c FOR EACH STATEMENT EXECUTE FUNCTION f_a057c853();
+
+-- nonce store: never updated; a row may be deleted only when the high-water row shows the clock reached its expiry + 25 h (no row = refused, fail closed); never truncated.
+CREATE FUNCTION f_390545f2() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE'
+       AND (SELECT c_05df1153 FROM t_66c6959c) >= OLD.c_c9148926 + interval '25 hours' THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'dr_nonce_append_only';
+END;
+$$;
+CREATE FUNCTION f_05e64a06() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'dr_nonce_append_only';
+END;
+$$;
+CREATE TRIGGER r_d723b626 BEFORE UPDATE OR DELETE ON t_83041ff6 FOR EACH ROW EXECUTE FUNCTION f_390545f2();
+CREATE TRIGGER r_790cbe5b BEFORE TRUNCATE ON t_83041ff6 FOR EACH STATEMENT EXECUTE FUNCTION f_05e64a06();
+
+-- nonce expiry bound (review M-5): a stored expiry may be at most the 24 h token maximum + 60 s skew ahead of the database clock, so a runtime insert cannot push the high-water cap and lock DR out.
+CREATE FUNCTION f_265a5322() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.c_c9148926 > now() + interval '24 hours 1 minute' THEN
+        RAISE EXCEPTION 'dr_nonce_expiry_too_far';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER r_b2a15512 BEFORE INSERT ON t_83041ff6 FOR EACH ROW EXECUTE FUNCTION f_265a5322();

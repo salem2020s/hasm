@@ -1,0 +1,3 @@
+branch	listed_head	live_head	coverage	open_pr	worktree	reservation	verdict
+codex/rm8-frontend	baa40a412c1016372e06e4dde35d7686d7eb391f	baa40a412c1016372e06e4dde35d7686d7eb391f	ancestor-of-main	-	-	-	PASS
+codex/ui-f1-f6	aa4f4ef69be5c1b022a0db6f6e144697a00db1de	aa4f4ef69be5c1b022a0db6f6e144697a00db1de	ancestor-of-main	-	-	-	PASS

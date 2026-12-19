@@ -1,0 +1,13 @@
+# Single continuation package (MASTER-01 remainder + reconciled MASTER-02 + review corrections), plan 2026-12-16
+
+Constraint (read from the existing `hasm_console_lb_next.manifest_error` and `Prepare-HasmLBNext.sh` on `chatgpt/console-v08`, no tool changed): the admission must contain ALL seven phases P-REC, P-RPT, P-RES, P-FXS, P-PUR, P-SAL, P-QA; every non-QA phase needs real production paths in its own module prefix plus test paths; P-QA is new files only under `tests/integration/Hasm.Database.IntegrationTests/Invariants/`; paths are exact, `.cs`, disjoint across phases; `edit_existing` must exist on the base and every other scope path must NOT exist on it; no `*Gate.cs`/`*Foundation.cs`/`*Setup.cs`; an existing worker workspace is never replaced (owner moves it aside, outside Cloud's control).
+
+Finding: the prepared MASTER-02 admission already passes the real `manifest_error` (status flipped only) and the base-existence checks against the candidate continuation base `fcb63d5a` (see `validate-continuation.py`). A MASTER-01B admission with only P-REC and P-QA would be rejected, so the remaining MASTER-01 work is MERGED INTO the MASTER-02 package, never launched alone.
+
+Composition (computed after Phase A delivery and the reviewed N-6 corrections; nothing is invented to fill a phase):
+1. Base = single-parent commit on Local's final reviewed head, containing the approved N-3 contract and the reviewed N-6 corrections.
+2. MASTER-01 remainder first (completion boundary preserved, evidence of both assignments kept under separate evidence subfolders): P-REC SqlRecurringTemplateStore + contract/PG tests (SPEC facts 1-4, 4a-4c), M-REC-05 completion, M-REC-07 PG; P-QA M-QA-01; and any review correction Local could not execute in Phase A (existing files go to `edit_existing`).
+3. MASTER-02 READY slices (34 of 48 after reconciliation), re-reconciled at the final base: dependent slices are ordered after their MASTER-01 prerequisite inside the assignment; BLOCKED (REC-04, FXS-01, FXS-06, PUR-05) and CLOUD-OWNED (REC-03) stay out.
+4. The assignment states the completion boundaries per original assignment: MASTER-01 is complete only when its own acceptance list (including every F1-F13 disposition) is evidenced; MASTER-02 work never marks MASTER-01 complete.
+5. Validate with `validate-continuation.py <console-module-dir> <admission> <base> <assignment>`; must print PREFLIGHT OK. Status stays `PREPARED_NOT_ADMITTED` until the owner instruction.
+If a genuine seven-phase continuation cannot be formed after the above (a phase would have no real production path), report that and propose finishing the remainder on Cloud instead; no artificial tasks or paths.

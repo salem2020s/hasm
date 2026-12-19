@@ -1,0 +1,7 @@
+# Single launch prompt — template, NOT READY TO SEND
+
+Status: PREPARATION / NOT RELEASED / no authorization. Prepared by ChatGPT technical management, 2026-12-15. Cloud evidence pinned to 38cd835d0866105c527a7edb7addad3bced6aae0. Local evidence is owner-relayed Result 17, not a verified remote tree. These documents do not change production code, permissions, gates, migrations, console or the V2 workspace.
+
+Release manager fills the exact approved base, final Local HEAD, console hash and assignment ledger SHA only after all readiness checks. The final prompt is one line, uses existing console and restrictions, no new privileges. Do not send this template now.
+
+Resume HASM Local V3 from the verified owner-approved base and existing Local work recorded in the final V3 release ledger; execute the entire remaining authorized Local scope across Batch 1 and Batch 2 in dependency-ready order using the existing assignment, approved amendments, exact path reservations, security and accounting safeguards; verify each prerequisite and test count, avoid duplicate work, commit checkpoints every 15 productive minutes and milestones, continue immediately with independent tasks when blocked, record precise Cloud requests and genuine stop reasons, never modify protected or Cloud-owned files or activate production gates, and emit the completion marker only when the reconciled authorized scope is actually complete and evidence is committed.

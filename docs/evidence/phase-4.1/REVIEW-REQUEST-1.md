@@ -1,0 +1,13 @@
+# Review request 1 (Phase 4.1: S-2c part 2 reviewed tagging, S-4 rotation, L-6)
+
+Branch `claude/phase-4.1-owner`, base `origin/feature/batch-1-2-cloud` 48e77c73e; range `48e77c73e..HEAD` (git log on the branch). Security-critical (identity records): independent Opus security review requested. No migration, no SQL, no protected file.
+
+Files: `src/backend/Hasm.Infrastructure/Identity/{IdentityReviewedTagging,IdentityDispositions,IdentityRotation}.cs` (new), `IdentityAuditReport.cs` (entry gains `Digest`), `IdentityTagging.cs` (unchanged behaviour, stays internal), `Approvals/EmergencyAccount.cs` (L-6), `Approvals/ApprovalRouting.cs`, `Updates/UpdateOpenMarkerGuard.cs` (classification of `identity-verify` read-only, `identity-retag` guarded), `Hasm.Admin/Program.cs` (commands), `docs/IDENTITY-INTEGRITY-PLAN.md` section 17. Tests: unit `IdentityDispositionsTests` (14 cases incl. theory rows); PG `IdentityReviewedTaggingTests` (5 facts) and `IdentityRotationTests` (3 facts), compiled, NOT RUN.
+
+What to attack:
+1. Reviewed tagging: can any user be tagged without (a) a fresh report whose hash equals the operator's, (b) a recorded accept line, (c) matched disposition, (d) non-admin, non-emergency, (e) unchanged covered digest under the row lock? TOCTOU between report build (read connection) and write (admin tx, row locks, digest recheck): is the digest enough (it covers every tag-covered field; audit events appended in between are not rechecked, hash was current at start)? Can a disposition file make the run half-apply (all validation precedes writes; one transaction)? Can the audit chain refuse mid-way after row updates (rollback with the transaction)?
+2. `identity-tag` bare/`--confirm-reviewed` still refused (existing `AuditApiAndToolTests` pin); the unreviewed bulk tagger is not reachable from a command.
+3. Retag: never blesses an untagged/invalid row; CAS on old tag; no revision change; correct under concurrent `UserRow.ChangeAsync`; a previous key id typo cannot weaken anything (accepted keys must exist in the ring); retag audit uses code 1340 (no new code). Anchor story (plan section 17): is leaving old-key anchors acceptable, or must re-anchoring exist before key retirement?
+4. `identity-verify` reads with the runtime account: confirm it needs no privilege beyond existing SELECTs (NOT VERIFIED against the real role: the PG facts use the owner account).
+5. L-6: re-read under lock; a `window_open` result is un-audited by design; confirm nothing else changes on that path.
+6. Classification pins (UpdateOpenMarkerGuard, ApprovalRouting) and the open-update-window gate behaviour for the two new commands.

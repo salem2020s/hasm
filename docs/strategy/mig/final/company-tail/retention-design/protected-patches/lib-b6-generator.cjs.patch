@@ -1,0 +1,10 @@
+--- a/tools/schema/lib-b6-generator.cjs
++++ b/tools/schema/lib-b6-generator.cjs
+@@ -45,6 +45,7 @@
+         if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
+         if (!/\.(sql|cs)$/.test(e.name)) continue;
+         if (new RegExp(`_company_${spec.slug}\\.sql$|CompanySchema\\.${spec.csName}\\.cs$`).test(p)) continue;
++        if ((spec.referencedBy || []).some((re) => re.test(p))) continue;   // a later migration that REFERENCES the names of this one (optional; the 0024 generator carries the same kind of exclusion lines)
+         for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
+       }
+     };

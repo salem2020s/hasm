@@ -1,0 +1,2 @@
+# n3b P-RES plan (Batch 2)
+Six pure components under Hasm.Infrastructure/Inventory/Reservations: ReservationAvailability, ReservationExpiryPlanner, ReservationWarehouseDeactivationCheck, ReservationQuerySpec, ReservationAuditDetails, ReservationSummaryProjection, with unit tests in tests/unit/Hasm.Infrastructure.Tests/Reservations. REQUEST for the WarehouseManagementService wiring. New files only.

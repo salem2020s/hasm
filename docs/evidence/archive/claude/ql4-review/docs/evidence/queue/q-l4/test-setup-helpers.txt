@@ -1,0 +1,1 @@
+[PASS] setup helpers: all verdicts as expected

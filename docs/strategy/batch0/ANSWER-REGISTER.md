@@ -15,6 +15,8 @@ Generated-style index: every row is derived from the entry of the same id in [QU
 - By area: ACC 21; CDF 18; SAL 9; PUR 13; INV 16; AR 9; CASH 14; FX 11; TAX 8; RPT 10; PRT 8; MIG 10; ADM 11; IDN 6; SEC 9; LIC 11; BKP 7; UPD 4; WIN 6; LNX 4; DSK 4; UI 5; QA 9
 - Owner-needed AND not yet APPROVED (the owner's agenda): 112
 
+- **Final resolution 2026-12-14/15 (D-637):** every non-approved entry now carries a "Final resolution" line in the register; Q-AR-002 and Q-UI-005 and the 24 formerly OPEN policies are answered as implementation policies; evidence/authorizations/gates are in `../RESIDUAL-QUESTIONS-RESOLUTION.md`. The "Reconciled disposition" column below is the 2026-12-14 history.
+
 ## Index
 
 | Id | Short title | Status | Reconciled disposition | Owner decision needed | Class | Blocks | Batch | DP / audit | Link |

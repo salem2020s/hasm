@@ -19,7 +19,7 @@ Sources: `docs/VERIFICATION-BACKLOG.md` (V-10, V-11), `docs/CI-GATE-HARDENING.md
 | Ruleset 27403223 `ProtectMain` | active (the live ruleset also carries `require_extra_approval_for_unattributed_changes: true`), target `~DEFAULT_BRANCH`, `bypass_actors: []`, `current_user_can_bypass: never`; rules: deletion, non_fast_forward, pull_request (`required_approving_review_count: 0`, `require_code_owner_review: false`, `require_last_push_approval: false`, `dismiss_stale_reviews_on_push: false`), required_status_checks (six contexts pinned to `integration_id: 15368` GitHub Actions, strict) |
 | Classic branch protection on `main` | none (404 "Branch not protected"); the ruleset is the only control |
 | Last 40 closed PRs | ALL authored and merged by `salem2020s` (type User), including `codex/*` PRs 744, 751, 755 |
-| Commits | Claude Cloud commits: git author `Claude <noreply@anthropic.com>`, which GitHub links to user `claude` (attribution only, not the pusher). Codex commits: author `Salem Tayan`, unsigned |
+| Commits | Claude Cloud commits: git author `Claude <noreply@anthropic.com>`, which GitHub links to user `claude` (attribution only, not the pusher). Codex commits: author `<owner name>`, unsigned |
 | Check runs on PR 769 head | only `github-actions` (app id 15368) |
 | `.github/CODEOWNERS` | exists, owns `/.github/`, `/tools/verify/`, `/tools/roadmap/`, `/docs/SRS.md`, `/docs/DECISIONS.md`, `/CLAUDE.md` with `@salem2020s`; NOT enforced (ruleset has `require_code_owner_review: false`) |
 

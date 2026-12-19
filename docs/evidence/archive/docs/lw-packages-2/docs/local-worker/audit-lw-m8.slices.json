@@ -1,0 +1,7 @@
+{"package":"LW-M8","slices":[
+{"id":"P1","title":"3.26 page layout and PDF engine A4/A5/thermal","symbols":["PrintTemplateRenderer","PrintLayoutEngine","PrintPdfRenderer","ThermalPage"],"endpoints":[],"tests":["PrintTemplateRenderingTests","PrintLayoutEngineTests"],"paths":["src/backend/**/PrintTemplates/Layout/**"]},
+{"id":"P2","title":"3.26 barcode (Code 128, EAN-13, QR)","symbols":["Code128Encoder","Ean13Encoder","QrEncoder","BarcodeEncoder"],"tests":["Code128EncoderTests"]},
+{"id":"P3a","title":"3.26 document print service and sealed reprint","symbols":["DocumentPrintService","PrintDataDictionary","PrintTemplateService","PrintTemplateLifecycle"],"tests":["DocumentPrintServiceTests","PrintTemplateLifecycleIntegrationTests"]},
+{"id":"P3b","title":"3.26 print and template HTTP endpoints","symbols":["PrintEndpoints","PrintTemplateEndpoints","AddHasmPrintTemplates","print_not_enabled"],"endpoints":["print-templates"],"tests":["PrintEndpointTests"],"requireApi":true},
+{"id":"P4","title":"3.26 hostile input and historic reproduction suite","tests":["PrintHostileInputTests","PrintHistoricReproductionTests"]}
+]}

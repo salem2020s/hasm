@@ -1,0 +1,27 @@
+# check-postgres.sh fail-closed paths only (no database exists or is contacted; port 5432 never used); packaged Hasm.Admin.dll
+### SslMode Disable (expect 3, no network)
+  refusing: Hasm__Database__SslMode is 'Disable' (VerifyFull or VerifyCA required)
+  EXIT 3
+### AllowInsecureTransport=true (expect 3)
+  refusing: AllowInsecureTransport is enabled
+  EXIT 3
+### empty settings, packaged admin dll present (observed: configuration FAIL, exit 3)
+  [FAIL] configuration: Database settings are missing or invalid (check the Hasm__Database__* variables; SslMode must be VerifyCA or VerifyFull unless AllowInsecureTransport is enabled for a disposable test environment).
+  [SKIP] reachability: Not checked because an earlier check failed.
+  [SKIP] server_version: Not checked because an earlier check failed.
+  [SKIP] tls: Not checked because an earlier check failed.
+  [SKIP] admin_privileges: Not checked because an earlier check failed.
+  [SKIP] role_admin_privileges: Not checked because an earlier check failed.
+  [SKIP] system_database: Not checked because an earlier check failed.
+  Result: NOT ready (nothing was changed).
+  EXIT 3
+### partial settings (Host, Port=1, SslMode=VerifyFull, sentinel password): observed configuration FAIL, exit 3; reachability NOT reached; sentinel not printed (0 occurrences)
+  [FAIL] configuration: Database settings are missing or invalid (check the Hasm__Database__* variables; SslMode must be VerifyCA or VerifyFull unless AllowInsecureTransport is enabled for a disposable test environment).
+  [SKIP] reachability: Not checked because an earlier check failed.
+  [SKIP] server_version: Not checked because an earlier check failed.
+  [SKIP] tls: Not checked because an earlier check failed.
+  [SKIP] admin_privileges: Not checked because an earlier check failed.
+  [SKIP] role_admin_privileges: Not checked because an earlier check failed.
+  [SKIP] system_database: Not checked because an earlier check failed.
+  Result: NOT ready (nothing was changed).
+  EXIT 3
