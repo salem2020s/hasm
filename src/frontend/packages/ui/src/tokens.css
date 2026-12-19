@@ -148,3 +148,11 @@
 
 /* Mixed-direction values that must never be reordered or mirrored (codes, emails, URLs, numbers, currency codes, dates). */
 .ltr-value { direction: ltr; white-space: nowrap; unicode-bidi: isolate; display: inline-block; text-align: start; }
+/* QA-023: a monetary or numeric value never wraps or splits (not between digits, not before its currency code) and never reorders inside Arabic text. `:root` raises the specificity above the
+   surrounding `overflow-wrap: anywhere` of panels and grids. A too-narrow cell scrolls or grows; digits are never clipped (no overflow:hidden here). Use `.money` on a value; `.num` cells, `.amount` and
+   the left-to-right isolates (`bdi dir="ltr"`) inside panels, tables, record heads and dialogs get the same behaviour. */
+:root :is(.money, .ltr-value, .num, .amount),
+:root :is(.info-panel, .learning-panel, .data-table, .report-table, .jrn-grid, .record-head, .read-detail-body, .metric-value, dialog) bdi[dir="ltr"] {
+  white-space: nowrap; overflow-wrap: normal; word-break: keep-all; unicode-bidi: isolate; font-variant-numeric: tabular-nums;
+}
+:root .money { direction: ltr; display: inline-block; text-align: start; }
