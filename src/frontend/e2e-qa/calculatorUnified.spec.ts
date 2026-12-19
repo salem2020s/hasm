@@ -122,7 +122,11 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     const widest = Number(await splitter.getAttribute("aria-valuenow"));
     expect(widest, "End makes the panel at least as wide as Home").toBeGreaterThanOrEqual(narrowest);
     await splitter.press("Escape");
-    expect(Number(await splitter.getAttribute("aria-valuenow")), "Escape resets to the default size").toBeLessThanOrEqual(widest);
+    expect(Number(await splitter.getAttribute("aria-valuenow")), "Escape resets to the default size (REGION_LIMITS.secondary.initial)").toBe(320);
+    await splitter.press("End");
+    expect(Number(await splitter.getAttribute("aria-valuenow")), "End moves away from the default again").toBe(widest);
+    await splitter.dblclick();
+    expect(Number(await splitter.getAttribute("aria-valuenow")), "double-click resets to the default size").toBe(320);
     await expect(page.getByTestId("calc-display")).toBeInViewport();
 
     const axe = await new AxeBuilder({ page }).include("[data-testid=calculator]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
