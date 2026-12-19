@@ -109,6 +109,9 @@
   /* Arabic keeps a little more line height so diacritics and tall glyphs stay clear at the compact sizes. */
   --leading-body: 1.65;
   --leading-tight: 1.4;
+  /* QA-013 / QA-006: Arabic glyphs have a smaller x-height than Latin ones at the same size, so the small and body steps are one pixel larger in Arabic (2xs..md; headings and larger steps are unchanged).
+     The English default scale stays the approved compact one. The text-size preference blocks below add the same pixel for Arabic. Tokens only: every component follows. */
+  --text-2xs: 0.7625rem; --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-ui: 0.9375rem; --text-md: 1rem;
 }
 
 /* German (Revision 6, D-426): long compound words wrap at dictionary hyphenation points instead of breaking mid-word or clipping (PR 503 reviewer L-1, labels at 960x600).
@@ -133,6 +136,8 @@
   --text-2xs: 0.825rem; --text-xs: 0.875rem; --text-sm: 0.9375rem; --text-ui: 1rem; --text-md: 1.0625rem; --text-heading: 1.125rem; --text-lg: 1.1875rem; --text-xl: 1.375rem; --text-2xl: 1.625rem;
   --control-height: 2.625rem; --touch-target: 2.5rem;
 }
+:root:lang(ar)[data-text-size="large"] { --text-2xs: 0.825rem; --text-xs: 0.875rem; --text-sm: 0.9375rem; --text-ui: 1rem; --text-md: 1.0625rem; }
+:root:lang(ar)[data-text-size="xlarge"] { --text-2xs: 0.8875rem; --text-xs: 0.9375rem; --text-sm: 1rem; --text-ui: 1.0625rem; --text-md: 1.125rem; }
 :root[data-density="comfortable"] {
   --table-pad-y: 0.75rem;
   --touch-target: 2.75rem; --control-height: 2.75rem;
