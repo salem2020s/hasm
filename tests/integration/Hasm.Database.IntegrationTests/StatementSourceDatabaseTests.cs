@@ -48,7 +48,7 @@ public class StatementSourceDatabaseTests : B6TestBase
         await base.DisposeAsync();
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_retained_original_hash_equals_the_stored_import_hash_and_the_format_and_parser_version_agree()
     {
         var store = Store();
@@ -64,7 +64,7 @@ public class StatementSourceDatabaseTests : B6TestBase
         Assert.Equal(StatementSourceStatus.Ok, (await store.VerifyAsync(Company.Id, expected, default)).Status);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_pipeline_lines_import_under_the_hash_of_the_retained_original()
     {
         var store = Store();
@@ -78,7 +78,7 @@ public class StatementSourceDatabaseTests : B6TestBase
         Assert.Equal(2, await Sql<int>($"SELECT {Bi.LineCount} FROM {Bi.Table} WHERE {Bi.BankAccountId} = '{account}'"));
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_tampered_retained_file_is_detected_while_the_database_hash_stays_the_anchor()
     {
         var store = Store();
@@ -92,7 +92,7 @@ public class StatementSourceDatabaseTests : B6TestBase
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Bi.Table}"));
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task Retention_is_per_company_another_company_cannot_retrieve_the_original()
     {
         var store = Store();
@@ -104,7 +104,7 @@ public class StatementSourceDatabaseTests : B6TestBase
         Assert.Equal("source_not_found", (await Assert.ThrowsAsync<StatementSourceException>(() => store.RetrieveAsync(other, hash, default))).Code);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_failing_store_refuses_the_import_and_no_import_row_is_written()
     {
         var m = await Arrange(new FailingStore());
