@@ -113,7 +113,7 @@ describe("chart template then classification (QA-21)", () => {
     const client = render(list, { applyChartTemplate, saveStatementMapping: vi.fn() }, permissions);
     await go("#/company/accounts");
     await userEvent.click(await screen.findByRole("button", { name: A("accounts.template_apply") }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "تأكيد" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "تطبيق القالب" }));
     await screen.findByTestId("saved");
     return client;
   };

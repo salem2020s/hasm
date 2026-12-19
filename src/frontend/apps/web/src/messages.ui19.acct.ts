@@ -30,6 +30,13 @@ const rows: readonly (readonly [string, string, string])[] = [
   // QA-012 localized file input
   ["file_choose", "اختيار ملف", "Choose file"],
   ["file_none", "لم يُختر أي ملف", "No file chosen"],
+  // QA-S02 chart template preview
+  ["template_confirm", "تطبيق القالب", "Apply template"],
+  ["template_preview", "معاينة القالب", "Template preview"],
+  ["template_preview_name", "القالب", "Template"],
+  ["template_preview_count", "عدد الحسابات التي ستُنشأ", "Accounts that will be created"],
+  ["template_preview_current", "عدد الحسابات الحالية في الدليل", "Accounts currently in the chart"],
+  ["template_not_applied", "لن يُطبَّق شيء قبل الضغط على «تطبيق القالب»؛ الإلغاء لا يغيّر الدليل.", "Nothing is applied until you press “Apply template”; cancelling leaves the chart unchanged."],
 ];
 
 export const ui19AcctAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19acct.${key}`, ar]));
