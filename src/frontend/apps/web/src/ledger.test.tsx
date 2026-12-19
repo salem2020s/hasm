@@ -640,6 +640,16 @@ describe("journal screen", () => {
     await open();
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.reverse") }));
     const dialog = screen.getByRole("dialog");
+    // QA-037: the original entry, the swapped preview and the "independent entry" text are shown before confirming.
+    expect(within(dialog).getByTestId("jrn-reverse-original")).toHaveTextContent("JV-2026-000001");
+    expect(within(dialog).getByTestId("jrn-reverse-original")).toHaveTextContent("Rent");
+    const preview = within(dialog).getByTestId("jrn-reverse-preview");
+    const rows = within(preview).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("1101");
+    expect(rows[1].querySelectorAll("td")[1]).toHaveTextContent("0"); // original debit 100 becomes the credit side
+    expect(rows[1].querySelectorAll("td")[2]).toHaveTextContent("100");
+    expect(within(dialog).getByTestId("jrn-reverse-note")).toHaveTextContent(catalog.ar["u19acct.reverse_note"]!);
+    expect(client.reverseJournalEntry).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText(lbl("jrn.reverse_date")), { target: { value: "2026-04-02" } });
     await userEvent.click(within(dialog).getByRole("button", { name: A("jrn.reverse") }));
     await waitFor(() => expect(client.reverseJournalEntry).toHaveBeenCalledWith("j1", "2026-04-02", null, 1));

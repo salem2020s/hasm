@@ -17,6 +17,7 @@ import { useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { journalEventDetail } from "../journalEventDetail";
 import { balanceCode, failureBody, nextJournalRequestId, problemCode, useJournalAssist } from "../journalAssist";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { JournalReverseDialog } from "./JournalReverseDialog";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { JOURNAL_PAGE, type JournalInfo } from "../infoPanel/providers";
 
@@ -396,7 +397,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           {entry && h && (status === "draft" || status === "pending_approval" || status === "approved") && can.create && <button type="button" className="danger" disabled={runner.busy} onClick={() => void step((e) => auth.api.cancelJournalEntry(e.entry.id, e.entry.revision), t("jrn.cancelled"))}>{t("jrn.cancel_entry")}</button>}
         </div>
       </form>
-      {prompt === "reverse" && entry && <Prompt title={t("jrn.reverse")} label={t("jrn.reverse_date")} confirm={t("jrn.reverse")} required kind="date" onCancel={() => setPrompt(null)}
+      {prompt === "reverse" && entry && <JournalReverseDialog entry={entry} accountLabel={(id) => { const a = accountById.get(id); return a ? `${a.code} — ${localName(a, locale)}` : id; }} money={money} onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void runner.run(async () => { const r = await auth.api.reverseJournalEntry(entry.entry.id, v, null, entry.entry.revision); onOpen(r.entry.id); return r; }, t("jrn.reversal_drafted")); }} />}
       {prompt === "approve" && entry && <Prompt title={t("jrn.approve")} label={t("jrn.comment_optional")} confirm={t("jrn.approve")} required={false} kind="text" onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, true, v || null, e.entry.revision), t("jrn.decision_recorded")); }} />}
