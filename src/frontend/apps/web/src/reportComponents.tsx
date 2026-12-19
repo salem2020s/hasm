@@ -132,15 +132,24 @@ export function visibleStatementLines<T extends LineLike>(lines: T[], hideEmpty:
   if (!hideEmpty) return { lines, hidden: 0 };
   const dropped = new Set<number>();
   lines.forEach((l, i) => { if (l.kind === "account" && allZero(l.current, l.comparative, l.change)) dropped.add(i); });
-  lines.forEach((l, i) => {
-    if (l.kind !== "header") return;
-    let accounts = 0, hiddenAccounts = 0;
-    for (let j = i + 1; j < lines.length && lines[j]!.kind === "account"; j++) { accounts++; if (dropped.has(j)) hiddenAccounts++; }
-    if (accounts === 0 || hiddenAccounts !== accounts) return;
+  // QA-033: groups are judged innermost first (reverse order) so a parent whose sub-groups were all hidden is itself empty. Amount tests are exact decimal-string tests (isZeroAmount), a row that
+  // is non-zero in either period stays, and no total is ever recomputed: only the rows are filtered.
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]!;
+    if (l.kind !== "header") continue;
     const sub = lines.findIndex((s, j) => j > i && s.kind === "subtotal" && s.key === `total_${l.key}`);
-    if (sub >= 0 && !allZero(lines[sub]!.current, lines[sub]!.comparative, lines[sub]!.change)) return;
-    dropped.add(i);
-    if (sub >= 0) dropped.add(sub);
-  });
+    if (sub >= 0) {
+      if (!allZero(lines[sub]!.current, lines[sub]!.comparative, lines[sub]!.change)) continue;
+      let empty = true;
+      for (let j = i + 1; j < sub && empty; j++) empty = dropped.has(j);
+      if (!empty) continue;
+      dropped.add(i); dropped.add(sub);
+    } else {
+      let j = i + 1;
+      while (j < lines.length && lines[j]!.kind === "account" && dropped.has(j)) j++;
+      const next = lines[j];
+      if (next === undefined || next.kind === "header") dropped.add(i);
+    }
+  }
   return { lines: lines.filter((_, i) => !dropped.has(i)), hidden: dropped.size };
 }

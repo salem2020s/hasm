@@ -166,6 +166,19 @@ describe("ReportTable rows and hide-empty (QA-19)", () => {
     const sec = [L("header", "x"), L("account", "x", "0.0000"), L("subtotal", "total_x", "9.0000")];
     expect(visibleStatementLines(sec, true).lines.map((l) => l.kind)).toEqual(["header", "subtotal"]);
   });
+  it("QA-033: hides an empty group (header + zero subtotal, no children), a parent whose sub-groups are all empty, keeps comparative-only and note rows, compares decimals as text", () => {
+    const l = [
+      L("header", "empty_group"), L("subtotal", "total_empty_group", "0.00"),
+      L("header", "parent"), L("header", "child"), L("account", "child", "0.0000"), L("subtotal", "total_child", "0.0000"), L("subtotal", "total_parent", "0.0000"),
+      L("header", "cmp"), L("account", "cmp", "0.0000", "0.0001"), L("subtotal", "total_cmp", "0.0000", "0.0001"),
+      L("header", "noted"), L("note", "noted_note", "0.0000"), L("subtotal", "total_noted", "0.0000"),
+      L("header", "tiny"), L("account", "tiny", "0.0001"), L("subtotal", "total_tiny", "0.0001"),
+      L("header", "dangling"),
+      L("total", "net_result", "0.0000"),
+    ];
+    const { lines: v } = visibleStatementLines(l, true);
+    expect(v.map((x) => x.key)).toEqual(["cmp", "cmp", "total_cmp", "noted", "noted_note", "total_noted", "tiny", "tiny", "total_tiny", "dangling", "net_result"]); // a bare heading directly above a total is kept (ambiguous, conservative)
+  });
   it("states how many rows are hidden", async () => {
     function H() { const [on, setOn] = useState(false); return <HideEmptyToggle checked={on} onChange={setOn} hiddenCount={3} />; }
     setup("en", <H />);
