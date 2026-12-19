@@ -191,6 +191,23 @@ describe("ReportTable rows and hide-empty (QA-19)", () => {
     // with-subtotal branch unchanged
     expect(keys([L("header", "p"), L("account", "p", "0.00"), L("subtotal", "total_p", "0.00")])).toEqual([]);
   });
+  it("H-4 follow-up: zero total_unclassified_* subtotals hide with their section; a non-zero variant, a nested header's subtotal and grand totals stay; an unrelated subtotal ends the scope", () => {
+    const keys = (l: ReturnType<typeof L>[]) => visibleStatementLines(l, true).lines.map((x) => `${x.key}:${x.current}`);
+    // real shape of the profit-and-loss unclassified block, everything zero: header, accounts and both subtotals go, the grand total stays
+    expect(keys([L("header", "unclassified"), L("account", "unclassified", "0.00"), L("account", "unclassified", "0.00"),
+      L("subtotal", "total_unclassified_revenue", "0.00"), L("subtotal", "total_unclassified_expenses", "0.00"), L("total", "net_profit", "0.00")])).toEqual(["net_profit:0.00"]);
+    // one non-zero variant keeps the header and both subtotals (conservative: a surviving section is shown whole), only the zero accounts go
+    expect(keys([L("header", "unclassified"), L("account", "unclassified", "0.00"), L("account", "unclassified", "0.00"),
+      L("subtotal", "total_unclassified_revenue", "0.00"), L("subtotal", "total_unclassified_expenses", "0.01"), L("total", "net_profit", "-0.01")]))
+      .toEqual(["unclassified:0.0000", "total_unclassified_revenue:0.00", "total_unclassified_expenses:0.01", "net_profit:-0.01"]);
+    // offsetting comparative keeps the zero-net subtotal
+    expect(visibleStatementLines([L("header", "unclassified"), L("subtotal", "total_unclassified_assets", "0.00", "2.00")], true).lines).toHaveLength(2);
+    // an unrelated subtotal ends the scope: the later non-zero row belongs to something else and does not keep the bare header
+    expect(keys([L("header", "orphan"), L("subtotal", "total_other", "0.00"), L("account", "z", "5.00")])).toEqual(["total_other:0.00", "z:5.00"]);
+    // a nested header's own subtotal does not end the parent's scope
+    expect(keys([L("header", "p"), L("header", "c"), L("account", "a", "3.00"), L("subtotal", "total_c", "3.00"), L("account", "b", "0.00")]))
+      .toEqual(["p:0.0000", "c:0.0000", "a:3.00", "total_c:3.00"]);
+  });
   it("H-4: bare headers above a total or above only hidden rows go; levels bound a header's scope; nested content keeps parents; offsetting rows and grand totals stay; off restores all", () => {
     const LV = (kind: string, key: string, level: number, current = "0.0000", comparative: string | null = null) => ({ ...L(kind, key, current, comparative), level });
     const keys = (l: ReturnType<typeof LV>[]) => visibleStatementLines(l, true).lines.map((x) => x.key);
