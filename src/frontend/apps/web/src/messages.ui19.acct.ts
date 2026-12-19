@@ -16,6 +16,11 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["adjust_source_automatic", "تلقائي", "Automatic"],
   ["adjust_suggested", "تسوية للقيد {number}", "Adjustment of entry {number}"],
   ["adjust_note", "قيد التسوية قيد مستقل يرجع إلى الأصل؛ لا يُعدَّل القيد الأصلي.", "An adjustment is an independent entry that refers to the original; the original is not changed."],
+  // QA-024 information panel totals follow the document state
+  ["info_totals_title", "إجماليات أسطر القيد ({status})", "Entry line totals ({status})"],
+  ["info_totals_hint", "مجموع أسطر القيد كما هي محفوظة، للعرض فقط؛ إجماليات الخادم أدناه هي المرجع.", "The sum of the entry's lines as recorded: display only; the server totals below are authoritative."],
+  // QA-S03 unbalanced entry explanation
+  ["unbalanced_why", "القيد غير متوازن: الفرق بين المدين والدائن {difference} {currency}. يمكن حفظه مسودة، لكن لا يُقدَّم للاعتماد ولا يُرحَّل قبل أن يتساوى الجانبان.", "The entry is not balanced: debit and credit differ by {difference} {currency}. It can be saved as a draft, but it cannot be submitted or posted until both sides are equal."],
 ];
 
 export const ui19AcctAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19acct.${key}`, ar]));

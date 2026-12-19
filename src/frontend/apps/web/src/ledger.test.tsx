@@ -678,6 +678,7 @@ describe("journal screen", () => {
     render({ ...entry("draft"), balanced: false, baseDebitTotal: "100.0000", baseCreditTotal: "90.0000", approvals: [{ id: 1, documentRevision: 1, approver: "abcdefgh-0000", approved: true, decidedAtUtc: "2026-03-11T00:00:00Z", comment: "ok" }] });
     await open();
     expect(await screen.findByTestId("jrn-balance")).toHaveTextContent(A("jrn.unbalanced"));
+    expect(screen.getByTestId("jrn-unbalanced-why")).toHaveTextContent("10");   // QA-S03: exact base difference of the server totals (100 vs 90)
     expect(screen.getByTestId("jrn-events")).not.toBeVisible();
     await userEvent.click(screen.getByRole("tab", { name: A("jrn.history") }));
     expect(screen.getByTestId("jrn-events")).toBeVisible();

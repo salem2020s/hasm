@@ -77,8 +77,11 @@ describe("journal editor Option A (UI roadmap 3a)", () => {
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10");
     expect(screen.getByTestId("jrn-diff-chip")).toHaveTextContent(A("jrn.diff_unequal"));
     expect(screen.getByTestId("jrn-diff-JOD")).toHaveTextContent("10");
+    // QA-S03: a visible explanation with the exact difference, not only a disabled button
+    expect(screen.getByTestId("jrn-unbalanced-why")).toHaveTextContent("10");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "10");
     expect(screen.getByTestId("jrn-diff-chip")).toHaveTextContent(A("jrn.diff_equal"));
+    expect(screen.queryByTestId("jrn-unbalanced-why")).toBeNull();
   });
 
   it("keeps typed input when lines are added (no remount) and keeps Save in a sticky action bar", async () => {

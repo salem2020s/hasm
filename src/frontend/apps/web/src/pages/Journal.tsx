@@ -256,6 +256,14 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const openStage = entry?.plan?.find((s) => s.approved < s.required);
   const touchedBranches = entry ? [entry.entry.branchId, ...entry.lines.map((l) => l.branchId)].filter((b): b is string => !!b) : [];
   const stageRoleMissing = !!openStage?.roleId && !(touchedBranches.every((b) => auth.hasRoleOnBranch(openStage.roleId!, b)) || auth.hasRoleOnCostCenter(openStage.roleId));
+  // QA-S03: why an unbalanced entry cannot be submitted or posted, with the exact difference (scaled integers, display only; the server stays authoritative). Typed sums are used while the form
+  // has edits or is new (single base currency only: with foreign currencies the base balance is the server's), the server's own base totals otherwise. Saving a draft stays allowed.
+  const typedBase = base ? sums.get(base) : undefined;
+  const typedActive = (!entry || dirty) && sums.size === 1 && !!typedBase && (Number(typedBase.debit) > 0 || Number(typedBase.credit) > 0);
+  const typedDiff = typedActive && typedBase ? sumDifference(typedBase.debit, typedBase.credit) : null;
+  const serverDiff = entry && !dirty && !entry.balanced && (status === "draft" || status === "pending_approval" || status === "approved") ? sumDifference(entry.baseDebitTotal, entry.baseCreditTotal) : null;
+  const shownDiff = typedDiff && !typedDiff.zero ? typedDiff : serverDiff && !serverDiff.zero ? serverDiff : null;
+  const unbalancedWhy = shownDiff ? { text: money(shownDiff.text, base), currency: h?.baseCurrency ?? base ?? "" } : null;
   const lineView = (l: LineDraft, i: number) => {
     const acc = accountById.get(l.accountId);
     const foreign = l.currency && l.currency !== base;
@@ -347,6 +355,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{money(entry.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(entry.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi>
         </p>
       )}
+      {unbalancedWhy && <p className="field-error" role="status" data-testid="jrn-unbalanced-why">{t("u19acct.unbalanced_why", { difference: unbalancedWhy.text, currency: unbalancedWhy.currency })}</p>}
       {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
       {entry && h && status === "pending_approval" && can.approve && stageRoleMissing && <p className="hint" data-testid="jrn-stage-role-missing">{t("jrn.stage_role_missing")}</p>}
     </Card>
