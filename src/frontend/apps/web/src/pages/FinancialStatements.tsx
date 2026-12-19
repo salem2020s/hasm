@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { Branch, CostCenter, FiscalYear, ReportComparison, ReportDefinitionInfo, ReportFormat, StatementKind, StatementMappingVersionInfo, StatementQuery, StatementResponse } from "@hasm/api-client";
-import { ColumnChooser, Combobox, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
+import { ColumnChooser, Combobox, DateInput, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
@@ -8,6 +8,7 @@ import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from ".
 import { useDateDefault } from "../useCompanyToday";
 import { localName } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
+import { isIsoDate } from "./Lw16/kit/reportSpec";
 import { navigate, useRouteSearch } from "../router";
 import { branchPickerOptions, costCenterPickerOptions } from "../reportPickers";
 import { BackButton } from "../navHistory";
@@ -86,7 +87,7 @@ function FinancialStatementsScreen() {
   const centerOptions = useMemo(() => costCenterPickerOptions(centers, locale), [centers, locale]);
   const formats = (defs.find((d) => d.id === kind)?.formats ?? ["csv"]) as ReportFormat[];
   const selectedYear = years.find((y) => y.id === f.fiscalYearId);
-  const periodValid = f.mode === "custom" ? !!f.from && !!f.to && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
+  const periodValid = f.mode === "custom" ? (kind === "balance-sheet" || isIsoDate(f.from)) && isIsoDate(f.to) && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
   const asOf = kind === "balance-sheet";
 
   const query = (): StatementQuery => {
@@ -147,8 +148,8 @@ function FinancialStatementsScreen() {
             )}
             {f.mode === "custom" && (
               <>
-                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => { fromDef.touch(); setF({ ...f, from: x.target.value }); }} />}</Field>}
-                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => { toDef.touch(); setF({ ...f, to: x.target.value }); }} />}</Field>
+                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>}
+                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
               </>
             )}
             <Field id="st-comparison" size="M" label={t("rep.comparison")}>

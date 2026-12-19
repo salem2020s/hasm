@@ -1,8 +1,9 @@
 import { ApiError } from "@hasm/api-client";
 import type { Account, Branch, CostCenter, FiscalYear, GeneralLedgerResponse, ReconciliationResponse, ReportComparison, ReportDefinitionInfo, ReportFormat, ReportQuery, TrialBalanceResponse } from "@hasm/api-client";
-import { ColumnChooser, Combobox, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
+import { ColumnChooser, Combobox, DateInput, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useRouteSearch } from "../router";
+import { isIsoDate } from "./Lw16/kit/reportSpec";
 import { BackButton } from "../navHistory";
 import { accountPickerOptions, branchPickerOptions, costCenterPickerOptions } from "../reportPickers";
 import { useAuth } from "../auth";
@@ -126,7 +127,7 @@ function LedgerReportsScreen() {
   /** Export columns: the on-screen choice of optional columns is kept in the export (required columns are always present). */
   const exportColumns = (keys: readonly string[], vis: { isSelected(k: string): boolean }) => keys.filter((k) => vis.isSelected(k)).flatMap((k) => SERVER_KEYS[k] ?? []);
 
-  const periodValid = f.mode === "custom" ? !!f.from && !!f.to && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
+  const periodValid = f.mode === "custom" ? isIsoDate(f.from) && isIsoDate(f.to) && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
   const valid = periodValid && (tab === "tb" || !!f.accountId);
 
   const run = async (action: () => Promise<void>) => {
@@ -205,8 +206,8 @@ function LedgerReportsScreen() {
             )}
             {f.mode === "custom" && (
               <>
-                <Field id="rep-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => { fromDef.touch(); setF({ ...f, from: x.target.value }); }} />}</Field>
-                <Field id="rep-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => { toDef.touch(); setF({ ...f, to: x.target.value }); }} />}</Field>
+                <Field id="rep-from" size="S" label={t("rep.from")} required>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>
+                <Field id="rep-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
               </>
             )}
             {tab === "tb" && (
