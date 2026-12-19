@@ -145,17 +145,31 @@ export function visibleStatementLines<T extends LineLike>(lines: T[], hideEmpty:
       if (!empty) continue;
       dropped.add(i); dropped.add(sub);
     } else {
-      // H-4 (owner-decided): no subtotal. The header's scope ends at the next header whose level is not deeper (levels from the server; without levels every later header counts as nested) or at a
-      // report-level total. It stays only while a row or a surviving nested header remains in its scope: a bare heading directly above a total, or above only hidden rows, is hidden.
+      // H-4 (owner-decided): no `total_<key>` subtotal. The header's scope ends at the next header whose level is not deeper (levels from the server; without levels every later header counts as
+      // nested), at a report-level total, or at an unrelated subtotal (one whose `total_<x>` header is not this header, a nested one or a variant such as `total_unclassified_revenue` for the
+      // header `unclassified`). Subtotals of this header's own variants are zero-hidden together with it; a non-zero one, a surviving row or a surviving nested header keeps it. No total is recomputed.
       const lv = l.level;
+      const own = `total_${l.key}`;
+      const nested = new Set<string>();
+      const variants: number[] = [];
       let keep = false;
       for (let j = i + 1; j < lines.length && !keep; j++) {
         const s = lines[j]!;
         if (s.kind === "total") break;
-        if (s.kind === "header" && lv !== undefined && s.level !== undefined && s.level <= lv) break;
+        if (s.kind === "header") {
+          if (lv !== undefined && s.level !== undefined && s.level <= lv) break;
+          nested.add(s.key);
+        }
+        if (s.kind === "subtotal") {
+          if (s.key.startsWith(own)) {
+            if (allZero(s.current, s.comparative, s.change)) variants.push(j); else keep = true;
+            continue;
+          }
+          if (![...nested].some((k) => s.key === `total_${k}`)) break;
+        }
         if (!dropped.has(j)) keep = true;
       }
-      if (!keep) dropped.add(i);
+      if (!keep) { dropped.add(i); variants.forEach((v) => dropped.add(v)); }
     }
   }
   return { lines: lines.filter((_, i) => !dropped.has(i)), hidden: dropped.size };
