@@ -149,7 +149,7 @@ public class AggregationEndpointTests : JournalTestBase
         var cookie = await SignIn(viewer, selectCompany: false);
         var reversed = await Get(Path + "?from=2026-12-31&to=2026-01-01", cookie);
         Assert.Equal(HttpStatusCode.BadRequest, reversed.Status);
-        Assert.Equal("invalid_range", reversed.Json.GetProperty("fields")[0].GetProperty("code").GetString());
+        Assert.Equal("invalid_range", reversed.Error);   // QA-026: the stable code is the top-level error (was fields[0].code before the named mapping)
         Assert.Equal(HttpStatusCode.BadRequest, (await Get(Path, cookie)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get(Path + Range, null)).Status);
     }
