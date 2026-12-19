@@ -1,6 +1,6 @@
 import type { CustomerGroup, CustomerGroupAssignment, DiscountRule, DiscountRulesResponse, InventoryGroup, InventoryItem, InventoryUnit, PartyRole, PriceEntry, PriceList, PriceListsResponse, PricingPolicyResponse, PricingQuote } from "@hasm/api-client";
 import { ApiError } from "@hasm/api-client";
-import { TableViewport, SearchPicker, Tabs, fieldSizeAttrs, useI18n, type FieldSize, type TabItem } from "@hasm/ui";
+import { TableViewport, SearchPicker, Tabs, fieldSizeAttrs, useI18n, type FieldSize, type TabItem, DateInput } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -495,8 +495,8 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
           <Field id="pl-name-en" size="L" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
           <Field id="pl-priority" size="S" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
           <Field id="pl-currency" size="S" label={t("pricing.currency")} required error={runner.fields.currency}>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
-          <Field id="pl-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => { listDate.touch(); setForm({ ...form, validFrom: e.target.value }); }} />}</Field>
-          <Field id="pl-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          <Field id="pl-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={form.validFrom} onChange={(v) => { listDate.touch(); setForm({ ...form, validFrom: v }); }} />}</Field>
+          <Field id="pl-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={form.validTo} onChange={(v) => setForm({ ...form, validTo: v })} />}</Field>
           </div>
           <CustomerSelect id="pl-customer" value={form.customerId} onChange={(v) => setForm({ ...form, customerId: v })} pickers={data.pickers} error={runner.fields.customerId} disabled={form.customerGroupId !== ""} />
           <CustomerGroupSelect id="pl-group" value={form.customerGroupId} onChange={(v) => setForm({ ...form, customerGroupId: v })} pickers={data.pickers} error={runner.fields.customerGroupId} disabled={form.customerId !== ""} />
@@ -596,8 +596,8 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
           <Field id="pd-percent" size="S" label={t("pricing.percent")} required error={bad(form.percent) ? t("field.invalid") : runner.fields.percent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} />}</Field>
           <Field id="pd-min" size="S" label={t("pricing.min_quantity")} error={bad(form.minQuantity) ? t("field.invalid") : runner.fields.minQuantity}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.minQuantity} onChange={(e) => setForm({ ...form, minQuantity: e.target.value })} />}</Field>
           <Field id="pd-priority" size="S" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="pd-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => { discDate.touch(); setForm({ ...form, validFrom: e.target.value }); }} />}</Field>
-          <Field id="pd-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          <Field id="pd-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={form.validFrom} onChange={(v) => { discDate.touch(); setForm({ ...form, validFrom: v }); }} />}</Field>
+          <Field id="pd-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={form.validTo} onChange={(v) => setForm({ ...form, validTo: v })} />}</Field>
           <CustomerSelect id="pd-customer" value={form.customerId} onChange={(v) => setForm({ ...form, customerId: v })} pickers={data.pickers} error={runner.fields.customerId} disabled={form.customerGroupId !== ""} />
           <CustomerGroupSelect id="pd-group" value={form.customerGroupId} onChange={(v) => setForm({ ...form, customerGroupId: v })} pickers={data.pickers} error={runner.fields.customerGroupId} disabled={form.customerId !== ""} />
           <Field id="pd-scope" size="M" label={t("pricing.scope")} hint={t("pricing.scope_combine_hint")} error={runner.fields.itemId}>
@@ -655,7 +655,7 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
       {error && <Banner kind="error" testId="pricing-quote-error">{error}</Banner>}
       <fieldset disabled={busy} data-testid="pricing-quote-form">
         <legend>{t("pricing.quote.form")}</legend>
-        <Field id="pq-date" size="S" label={t("pricing.quote.date")} required>{(a) => <input {...a} type="date" value={form.date} onChange={(e) => { quoteDate.touch(); setForm({ ...form, date: e.target.value }); }} />}</Field>
+        <Field id="pq-date" size="S" label={t("pricing.quote.date")} required>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={form.date} onChange={(v) => { quoteDate.touch(); setForm({ ...form, date: v }); }} />}</Field>
         <Field id="pq-currency" size="XS" label={t("pricing.currency")} required>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
         <ItemPicker id="pq-item" label={t("pricing.kind_item")} value={form.itemId} onChange={(v, picked) => { setPickedItem(picked); setForm({ ...form, itemId: v }); }} />
         <UnitPicker id="pq-unit" value={form.unitId} onChange={(v) => setForm({ ...form, unitId: v })} pickers={data.pickers} />

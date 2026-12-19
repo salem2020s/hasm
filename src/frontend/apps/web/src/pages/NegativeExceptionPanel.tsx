@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { Banner, errorText, Field } from "../components";
 import { invName, stockCost, stockQty } from "./inventoryCommon";
+import { AmountInput, keepAmount } from "../AmountInput";
 
 /**
  * The negative-stock exception of an approved, not executed ISSUE document (Phase 3.8B-3), shown in the posting tab of the stock document screen. ONE implementation for Web and Windows Desktop. It shows the plan the
@@ -102,7 +103,7 @@ export function NegativeExceptionPanel({ doc, onApproved }: { doc: StockDocument
           {needsManual.map((l) => (
             <div key={l.lineNo} className="fields">
               <Field id={`neg-amount-${l.lineNo}`} size="M" label={`${t("neg.manual_total")} #${l.lineNo}`} error={errors[`amount-${l.lineNo}`]}>
-                {(aria) => <input {...aria} inputMode="decimal" dir="ltr" value={manual[l.lineNo]?.amount ?? ""} onChange={(e) => setManual((m) => ({ ...m, [l.lineNo]: { amount: e.target.value, justification: m[l.lineNo]?.justification ?? "" } }))} />}
+                {(aria) => <AmountInput {...aria} value={manual[l.lineNo]?.amount ?? ""} maxFraction={6} onAmountChange={(v) => setManual((m) => ({ ...m, [l.lineNo]: { amount: keepAmount(v), justification: m[l.lineNo]?.justification ?? "" } }))} />}
               </Field>
               <Field id={`neg-just-${l.lineNo}`} size="Fluid" label={`${t("neg.manual_justification")} #${l.lineNo}`} error={errors[`just-${l.lineNo}`]}>
                 {(aria) => <input {...aria} maxLength={500} value={manual[l.lineNo]?.justification ?? ""} onChange={(e) => setManual((m) => ({ ...m, [l.lineNo]: { amount: m[l.lineNo]?.amount ?? "", justification: e.target.value } }))} />}

@@ -1,5 +1,5 @@
 import { ApiError, type LegalHold, type RetentionCapabilities, type RetentionPolicyVersion, type RetentionPreview, type RetentionRuleInfo } from "@hasm/api-client";
-import { TableViewport, SearchPicker, Tabs, fieldSizeAttrs, useI18n, contentLanguageOf } from "@hasm/ui";
+import { TableViewport, SearchPicker, Tabs, fieldSizeAttrs, useI18n, contentLanguageOf, DateInput } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -223,7 +223,7 @@ export function AttachmentRetentionPage() {
         <Card title={t("ret.policy.draft")}>
           <form onSubmit={(e) => { e.preventDefault(); void saveDraft(); }} noValidate>
             <Field id="ret-effective" size="S" label={t("ret.effective_from")} required error={f.effectiveFrom}>
-              {(p) => <input {...p} type="date" value={effective} onChange={(e) => setEffective(e.target.value)} />}
+              {(p) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...p} value={effective} onChange={(v) => setEffective(v)} />}
             </Field>
             <Field id="ret-note" size="Fluid" label={t("ret.note")} error={f.note}>
               {(p) => <input {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}

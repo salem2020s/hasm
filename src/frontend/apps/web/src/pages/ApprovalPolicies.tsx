@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { blankToNull, isDecimal, localName, toLatinDigits, useRunner } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { AmountInput, keepAmount } from "../AmountInput";
 
 /**
  * Approval policies (Phase 3.2B S4). A policy says how many DISTINCT approvers a document needs when its base-currency amount reaches a threshold (optionally per branch and per
@@ -64,7 +65,7 @@ function Form({ editor, docTypes, branches, onDone, reload }: { editor: Editor; 
               {(a) => <select {...a} value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })}><option value="">{t("pol.all_branches")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
             </Field>
             <Field id="pol-min" size="M" label={t("pol.min_amount")} hint={t("pol.min_hint")} required error={runner.fields.minAmount ?? (f.minAmount && !isDecimal(min, 4) ? t("pol.min_invalid") : undefined)}>
-              {(a) => <input {...a} inputMode="decimal" dir="ltr" value={f.minAmount} onChange={(e) => setF({ ...f, minAmount: e.target.value })} />}
+              {(a) => <AmountInput {...a} value={f.minAmount} maxFraction={4} onAmountChange={(v) => setF({ ...f, minAmount: keepAmount(v) })} />}
             </Field>
           </div>
           <div className="field-row">

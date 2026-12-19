@@ -5,7 +5,8 @@ import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type StockAdjustment, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
-import { ListToolbar, Pagination, TableViewport, Tabs, useI18n, useLatestRequest, usePagination, type TabItem } from "@hasm/ui";
+import { ListToolbar, Pagination, TableViewport, Tabs, useI18n, useLatestRequest, usePagination, type TabItem, DateInput } from "@hasm/ui";
+import { FilterDateInput } from "../FilterDateInput";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -79,6 +80,7 @@ export function StocktakesPage() {
   const [status, setStatus] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [from, setFrom] = useState("");
+  const [dateReset, setDateReset] = useState(0);
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const pager = usePagination([status, warehouse, from, to, search], PAGE);
@@ -133,7 +135,7 @@ export function StocktakesPage() {
         <ListToolbar pager={pager}
           search={{ testId: "stk-search", label: t("stk.search"), hint: t("stk.search_hint"), value: search, onChange: setSearch }}
           dirty={!!(search || status || warehouse || from || to)}
-          onClear={() => { setSearch(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); }}
+          onClear={() => { setSearch(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); setDateReset((n) => n + 1); }}
           filters={{ children: <div className="field-row">
             <Field id="stk-status" size="M" label={t("stk.status")}>
               {(aria) => <select {...aria} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("inv.filter_all")}</option>{STATUSES.map((x) => <option key={x} value={x}>{t(`stk.status.${x}`)}</option>)}</select>}
@@ -141,8 +143,8 @@ export function StocktakesPage() {
             <Field id="stk-warehouse" size="M" label={t("stk.warehouse")}>
               {(aria) => <select {...aria} value={warehouse} onChange={(e) => setWarehouse(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
             </Field>
-            <Field id="stk-from" size="S" label={t("stk.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => setFrom(e.target.value)} dir="ltr" />}</Field>
-            <Field id="stk-to" size="S" label={t("stk.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => setTo(e.target.value)} dir="ltr" />}</Field>
+            <Field id="stk-from" size="S" label={t("stk.from")}>{(aria) => <FilterDateInput resetKey={dateReset} pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onCommit={(v) => setFrom(v)} />}</Field>
+            <Field id="stk-to" size="S" label={t("stk.to")}>{(aria) => <FilterDateInput resetKey={dateReset} pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onCommit={(v) => setTo(v)} />}</Field>
           </div> }} />
         <TableViewport label={t("stk.list")}>
           <table className="data-table">
@@ -404,7 +406,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
             ? <select {...aria} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.filter((w) => w.isActive && caps.create.includes(w.id)).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>
             : <input {...aria} readOnly value={whName(warehouses.find((w) => w.id === warehouseId), locale)} />}
         </Field>
-        <Field id="stk-date" size="S" label={t("stk.count_date")} error={errors.countDate} required help={t("stk.count_date_hint")}>{(aria) => <input {...aria} type="date" value={form.countDate} readOnly={!canEdit} onChange={(e) => { setDateTouched(true); setForm((f) => ({ ...f, countDate: e.target.value })); }} dir="ltr" />}</Field>
+        <Field id="stk-date" size="S" label={t("stk.count_date")} error={errors.countDate} required help={t("stk.count_date_hint")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={form.countDate} readOnly={!canEdit} onChange={(v) => { setDateTouched(true); setForm((f) => ({ ...f, countDate: v })); }} />}</Field>
         <Field id="stk-ref" size="S" label={t("stk.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} autoComplete="off" />}</Field>
         {doc && <Field id="stk-snap" size="L" label={t("stk.snapshot_at")}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.snapshotAtUtc.slice(0, 19).replace("T", " ")} />}</Field>}
         {doc && (doc.decisionNote || doc.cancelReason) && <Field id="stk-decision" size="L" label={doc.cancelReason ? t("stk.cancel_reason") : t("stk.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}

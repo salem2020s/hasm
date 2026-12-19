@@ -1,5 +1,5 @@
 import { ApiError, type ChequeDirection, type ChequeRecord, type ChequeState } from "@hasm/api-client";
-import { DataTable, Pagination, Tabs, useI18n, usePagination } from "@hasm/ui";
+import { DataTable, Pagination, Tabs, useI18n, usePagination, DateInput } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth";
 import { Field, Loading, PageHeader, RowAction, requireTotal } from "../../components";
@@ -106,7 +106,7 @@ function ChequeList({ kind, active, lookups, onOpen, onForbidden }: {
   function apply(value: Filters) { pager.reset(); setApplied({ ...value }); }
   function dateField(field: "asOf" | "dueFrom" | "dueTo", label: string) {
     return <Field id={`${kind}-${field}`} size="S" label={t(label)} error={errors[field]}>
-      {(aria) => <input {...aria} type="date" dir="ltr" value={draft[field]} onChange={(event) => update(field, event.target.value)} />}
+      {(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={draft[field]} onChange={(v) => update(field, v)} />}
     </Field>;
   }
   const label = t(`cr.${kind}`);

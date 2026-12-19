@@ -1,5 +1,5 @@
 import { ApiError, type NegativeCloseReport, type NegativeItemFlag, type NegativeObligation, type NegativeStockSettings } from "@hasm/api-client";
-import { TableViewport, Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { TableViewport, Tabs, useI18n, type TabItem, DateInput } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -231,7 +231,7 @@ function CloseTab() {
     <div data-testid="neg-close">
       <p className="hint">{t("neg.close_hint")}</p>
       <form onSubmit={show} noValidate className="fields">
-        <Field id="neg-end" size="S" label={t("neg.period_end")}>{(aria) => <input {...aria} type="date" dir="ltr" value={end} onChange={(e) => { endDef.touch(); setEnd(e.target.value); }} />}</Field>
+        <Field id="neg-end" size="S" label={t("neg.period_end")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={end} onChange={(v) => { endDef.touch(); setEnd(v); }} />}</Field>
         <div className="actions"><button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("neg.show_report")}</button></div>
       </form>
       {error && <Banner kind="error" testId="neg-close-error">{error}</Banner>}

@@ -1,5 +1,5 @@
 import type { Account, ExchangeRate, ExchangeRatesOverview, LedgerSettings } from "@hasm/api-client";
-import { TableViewport, Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { TableViewport, Combobox, useI18n, type ComboboxOption, DateInput } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -7,6 +7,7 @@ import { isDecimal, localName, toLatinDigits, useRunner } from "../ledgerCommon"
 import { useReportUnsaved } from "../unsaved";
 import { companyToday, formatDateTime, formatRateText } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { AmountInput, keepAmount } from "../AmountInput";
 
 /**
  * Exchange rates (Phase 3.2B S2). A rate is the number of BASE-currency units for ONE unit of the foreign currency. Rates are entered manually, are append-only (a correction is
@@ -46,10 +47,10 @@ function RateForm({ overview, onSaved }: { overview: ExchangeRatesOverview; onSa
             {(a) => <Combobox id={a.id} invalid={a["aria-invalid"]} describedBy={a["aria-describedby"]} required={a["aria-required"]} value={f.currency} options={overview.currencies.map((c): ComboboxOption => ({ value: c.currencyCode, code: c.currencyCode, label: c.nameEn ?? "", labelEn: c.nameEn ?? undefined }))} onChange={(v) => set({ currency: v })} />}
           </Field>
           <Field id="fx-rate" size="M" label={t("fx.rate")} required hint={t("fx.rate_hint").replace("{base}", overview.baseCurrency).replace("{foreign}", f.currency)} error={runner.fields.rate ?? (f.rate && !rateValid ? t("fx.rate_invalid") : undefined)}>
-            {(a) => <input {...a} inputMode="decimal" dir="ltr" value={f.rate} onChange={(e) => set({ rate: e.target.value })} />}
+            {(a) => <AmountInput {...a} value={f.rate} minFraction={0} maxFraction={10} onAmountChange={(v) => set({ rate: keepAmount(v) })} />}
           </Field>
           <Field id="fx-from" size="S" label={t("fx.valid_from")} required error={runner.fields.validFrom}>
-            {(a) => <input {...a} type="date" value={f.validFrom} onChange={(e) => { setDateTouched(true); set({ validFrom: e.target.value }); }} />}
+            {(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={f.validFrom} onChange={(v) => { setDateTouched(true); set({ validFrom: v }); }} />}
           </Field>
           <Field id="fx-note" size="Fluid" label={t("fx.note")} error={runner.fields.note}>
             {(a) => <input {...a} maxLength={200} value={f.note} onChange={(e) => set({ note: e.target.value })} />}

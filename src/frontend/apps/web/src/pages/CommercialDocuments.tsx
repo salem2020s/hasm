@@ -3,7 +3,7 @@ import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
-import { TableViewport, ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
+import { TableViewport, ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem, DateInput } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -445,7 +445,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
         <Field id="cd-currency" size="S" label={t("commdoc.currency")} error={errors.currency} required help={t("commdoc.currency_hint")}>
           {(aria) => <input {...aria} value={form.currency} readOnly={!canEdit} maxLength={3} dir="ltr" autoComplete="off" onChange={(e) => set("currency", e.target.value.toUpperCase())} />}
         </Field>
-        <Field id="cd-date" size="S" label={t("commdoc.date")} error={errors.documentDate} required>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}</Field>
+        <Field id="cd-date" size="S" label={t("commdoc.date")} error={errors.documentDate} required>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={form.date} readOnly={!canEdit} onChange={(v) => set("date", v)} />}</Field>
         <Field id="cd-mode" size="M" label={t("commdoc.mode")} error={errors.mode} {...(modeLocked ? { help: t("commdoc.mode_hint") } : { hint: t("commdoc.mode_hint") })}>
           {(aria) => <select {...aria} value={form.mode} disabled={!canEdit || modeLocked} onChange={(e) => set("mode", Number(e.target.value) as 1 | 2)}><option value={1}>{t("commdoc.mode.1")}</option><option value={2}>{t("commdoc.mode.2")}</option></select>}
         </Field>

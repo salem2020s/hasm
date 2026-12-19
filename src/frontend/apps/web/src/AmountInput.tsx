@@ -19,12 +19,17 @@ export interface AmountInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
   maxFraction?: number;
 }
 
+/** Only "" or a canonical decimal string is ever shown: a screen that must remember "typed but not a valid amount" stores any other text (see {@link keepAmount}); it never rewrites what the user is typing. */
+const isShowable = (v: string) => v === "" || /^\d+(\.\d+)?$/.test(v);
+/** For screens whose state is one text per field and whose validation reads it: a refused entry is kept as this marker (never a valid amount, so the screen's own validation message shows). */
+export const keepAmount = (value: string | null): string => value ?? "?";
+
 export function AmountInput({ value, onAmountChange, minFraction = 2, maxFraction = 4, onBlur, ...rest }: AmountInputProps) {
   const { format } = useDisplayFormat();
   const show = (canonical: string) => (canonical === "" ? "" : formatAmount(canonical, { minFraction, numeralSystem: format.numeralSystem }));
   const [text, setText] = useState(() => show(value));
   const typed = useRef<string | null>(null);   // the canonical value of what the user typed: an echo of it from the parent must not overwrite the text mid-typing
-  useEffect(() => { if (value !== typed.current) { typed.current = value; setText(show(value)); } }, [value, minFraction, format.numeralSystem]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (value !== typed.current && isShowable(value)) { typed.current = value; setText(show(value)); } }, [value, minFraction, format.numeralSystem]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const report = (raw: string) => {
     if (raw.trim() === "") { typed.current = ""; onAmountChange(""); return; }

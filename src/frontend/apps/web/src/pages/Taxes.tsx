@@ -1,5 +1,5 @@
 import type { Tax, TaxClass, TaxClassesResponse, TaxPolicyResponse, TaxRule, TaxRulesResponse, TaxesResponse } from "@hasm/api-client";
-import { TableViewport, Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { TableViewport, Tabs, useI18n, type TabItem, DateInput } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -151,7 +151,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
             <fieldset disabled={runner.busy} data-testid="tax-add-rate">
               <legend>{t("tax.add_rate")}</legend>
               <div className="field-row">
-              <Field id="tax-rate-from" size="S" label={t("tax.effective_from")} required error={runner.fields.effectiveFrom}>{(a) => <input {...a} type="date" value={rate.effectiveFrom} onChange={(e) => { rateDate.touch(); setRate({ ...rate, effectiveFrom: e.target.value }); }} />}</Field>
+              <Field id="tax-rate-from" size="S" label={t("tax.effective_from")} required error={runner.fields.effectiveFrom}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={rate.effectiveFrom} onChange={(v) => { rateDate.touch(); setRate({ ...rate, effectiveFrom: v }); }} />}</Field>
               <Field id="tax-rate-treatment" size="M" label={t("tax.treatment")} error={runner.fields.treatment}>
                 {(a) => <select {...a} value={rate.treatment} onChange={(e) => setRate({ ...rate, treatment: e.target.value })}>{TREATMENTS.map((n) => <option key={n} value={n}>{t(`tax.treatment.${n}`)}</option>)}</select>}
               </Field>
@@ -280,8 +280,8 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
             {(a) => <select {...a} value={form.partyClassId} onChange={(e) => setForm({ ...form, partyClassId: e.target.value })}><option value="">{t("tax.any")}</option>{partyClasses.map((c) => <option key={c.id} value={c.id}>{localName(c, locale)}</option>)}</select>}
           </Field>
           <Field id="tax-rule-priority" size="S" label={t("tax.rule.priority")} required error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="tax-rule-from" size="S" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => { ruleDate.touch(); setForm({ ...form, validFrom: e.target.value }); }} />}</Field>
-          <Field id="tax-rule-to" size="S" label={t("tax.rule.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          <Field id="tax-rule-from" size="S" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={form.validFrom} onChange={(v) => { ruleDate.touch(); setForm({ ...form, validFrom: v }); }} />}</Field>
+          <Field id="tax-rule-to" size="S" label={t("tax.rule.valid_to")} error={runner.fields.validTo}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={form.validTo} onChange={(v) => setForm({ ...form, validTo: v })} />}</Field>
           <Field id="tax-rule-override" size="M" label={t("tax.rule.override")} error={runner.fields.treatmentOverride}>
             {(a) => <select {...a} value={form.override} onChange={(e) => setForm({ ...form, override: e.target.value })}><option value="">{t("tax.none")}</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{t(`tax.treatment.${n}`)}</option>)}</select>}
           </Field>

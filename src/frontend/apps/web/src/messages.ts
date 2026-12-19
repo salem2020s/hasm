@@ -52,6 +52,7 @@ import { backendAr, backendEn } from "./messages.backend";
 import { ui19ShellAr, ui19ShellEn } from "./messages.ui19.shell";
 import { ui19AcctAr, ui19AcctEn } from "./messages.ui19.acct";
 import { ui19RepAr, ui19RepEn } from "./messages.ui19.rep";
+import { ui19AdoptAr, ui19AdoptEn } from "./messages.ui19.adopt";
 import { lwb1Ar, lwb1En } from "./pages/Lw16/kit/catalog";
 
 export const catalog: Catalog = {
@@ -162,5 +163,5 @@ Object.assign(catalog.en, backendEn);
 Object.assign(catalog.ar, lwb1Ar);
 Object.assign(catalog.en, lwb1En);
 // UI-19 sprint: per-track catalogs (shell, accounting, reports); one file per agent so concurrent work never conflicts.
-Object.assign(catalog.ar, ui19ShellAr, ui19AcctAr, ui19RepAr);
-Object.assign(catalog.en, ui19ShellEn, ui19AcctEn, ui19RepEn);
+Object.assign(catalog.ar, ui19ShellAr, ui19AcctAr, ui19RepAr, ui19AdoptAr);
+Object.assign(catalog.en, ui19ShellEn, ui19AcctEn, ui19RepEn, ui19AdoptEn);

@@ -289,6 +289,25 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     await waitFor(() => expect(client.listStockBalances).toHaveBeenLastCalledWith(expect.objectContaining({ asOf: "2026-03-31" })));
     expect(screen.getByTestId("report-filters-summary")).toHaveTextContent("2026-03-31");
   });
+
+  it("M1: a partial as-of date sends no request; a complete valid date does; clearing it returns to no as-of", async () => {
+    const client = setup();
+    await go("#/inventory/stock-balances");
+    await screen.findByTestId("bal-APPLE-W1");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    const el = screen.getAllByLabelText(catalog.ar["stockbal.as_of"]!)[0]! as HTMLInputElement;
+    const calls = () => (client.listStockBalances as unknown as { mock: { calls: unknown[][] } }).mock.calls.length;
+    const before = calls();
+    fireEvent.change(el, { target: { value: "2026-0" } });
+    fireEvent.change(el, { target: { value: "2026-03-3x" } });
+    expect(el.value).toBe("2026-03-3x");
+    await new Promise((r) => setTimeout(r, 450));   // longer than the screen's 250 ms debounce, so a request caused by a partial date would already have been sent
+    expect(calls()).toBe(before);
+    fireEvent.change(el, { target: { value: "2026-03-31" } });
+    await waitFor(() => expect(client.listStockBalances).toHaveBeenLastCalledWith(expect.objectContaining({ asOf: "2026-03-31" })));
+    fireEvent.change(el, { target: { value: "" } });
+    await waitFor(() => expect(client.listStockBalances).toHaveBeenLastCalledWith(expect.not.objectContaining({ asOf: "2026-03-31" })));
+  });
 });
 
 
@@ -323,6 +342,23 @@ describe("stock tracking balances tab (S5)", () => {
     expect(within(row).getByText("2026-12-19")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("حالة الصلاحية"), "expired");
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ state: "expired", skip: 0 })));
+  });
+
+  it("M1: a partial tracking date sends no request; a complete valid date does", async () => {
+    const list = vi.fn().mockResolvedValue(trackingPage);
+    setup({ listStockTrackingBalances: list }, [...PERMS, view]);
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: "أرصدة التتبع" }));
+    await screen.findByText("LOT-0001");
+    const el = screen.getByLabelText("تاريخ احتساب الحالة") as HTMLInputElement;
+    const before = list.mock.calls.length;
+    fireEvent.change(el, { target: { value: "2026-1" } });
+    fireEvent.change(el, { target: { value: "2026-12-3x" } });
+    expect(el.value).toBe("2026-12-3x");
+    await new Promise((r) => setTimeout(r, 450));
+    expect(list.mock.calls.length).toBe(before);
+    fireEvent.change(el, { target: { value: "2026-12-31" } });
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ asOf: "2026-12-31" })));
   });
 
   it("opens a lot trace with its exact identifier and preserves the server's movement direction", async () => {

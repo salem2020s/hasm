@@ -1,5 +1,5 @@
 import { ApiError, type StockAdjustment } from "@hasm/api-client";
-import { TableViewport, useI18n } from "@hasm/ui";
+import { TableViewport, useI18n, DateInput } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -134,7 +134,7 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
       {p?.reversal && <Banner kind="info" testId="adj-reversed">{`${t("stock.posting.reversed")}: ${p.reversal.effectiveDate} — ${p.reversal.reason}`}</Banner>}
       {p && !p.reversal && canReverse && (
         <div className="fields" data-testid="adj-reverse">
-          <Field id="adj-rev-date" size="S" label={t("stock.reverse_date")} required error={errors.effectiveDate}>{(aria) => <input {...aria} type="date" dir="ltr" value={revDate} onChange={(e) => { revDefault.touch(); setRevDate(e.target.value); }} />}</Field>
+          <Field id="adj-rev-date" size="S" label={t("stock.reverse_date")} required error={errors.effectiveDate}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={revDate} onChange={(v) => { revDefault.touch(); setRevDate(v); }} />}</Field>
           <Field id="adj-rev-reason" size="Fluid" label={t("stock.reverse_reason")} required error={errors.reason}>{(aria) => <input {...aria} value={revReason} maxLength={500} onChange={(e) => setRevReason(e.target.value)} />}</Field>
           <div className="actions"><button type="button" className="danger" data-testid="adj-reverse-button" disabled={busy} onClick={() => void reverse()}>{t("stock.reverse")}</button></div>
         </div>

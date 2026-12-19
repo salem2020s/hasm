@@ -7,7 +7,8 @@ import {
 import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
-import { TableViewport, ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
+import { TableViewport, ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem, DateInput } from "@hasm/ui";
+import { FilterDateInput } from "../FilterDateInput";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -65,6 +66,7 @@ export function StockDocumentsPage() {
   const [status, setStatus] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [from, setFrom] = useState("");
+  const [dateReset, setDateReset] = useState(0);
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const cols = useColumnVisibility("stock.documents", DOC_COLUMNS);
@@ -125,7 +127,7 @@ export function StockDocumentsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stock.list")}>
         <ListToolbar pager={pager} testId="stockdocs-toolbar" search={{ testId: "sd-search", label: t("stock.search"), hint: t("stock.search_hint"), value: search, onChange: setSearch }}
-          dirty={!!(search || type || status || warehouse || from || to)} onClear={() => { setSearch(""); setType(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); }}
+          dirty={!!(search || type || status || warehouse || from || to)} onClear={() => { setSearch(""); setType(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); setDateReset((n) => n + 1); }}
           tools={<ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" />}
           filters={{ persistId: "stock.documents", summary: filterSummary, children: <>
           <Field id="sd-type" size="M" label={t("stock.type")}>
@@ -137,8 +139,8 @@ export function StockDocumentsPage() {
           <Field id="sd-warehouse" size="L" label={t("stock.warehouse")}>
             {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
           </Field>
-          <Field id="sd-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setFrom(e.target.value); }} dir="ltr" />}</Field>
-          <Field id="sd-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setTo(e.target.value); }} dir="ltr" />}</Field>
+          <Field id="sd-from" size="S" label={t("stock.from")}>{(aria) => <FilterDateInput resetKey={dateReset} pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onCommit={(v) => { setFrom(v); }} />}</Field>
+          <Field id="sd-to" size="S" label={t("stock.to")}>{(aria) => <FilterDateInput resetKey={dateReset} pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onCommit={(v) => { setTo(v); }} />}</Field>
         </> }} />
         <DataTable label={t("stock.list")} testId="stockdocs-table" density="compact" isEmpty={docs.length === 0} empty={total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")} columns={[
           { key: "number", header: t("stock.number") }, { key: "type", header: t("stock.type") }, { key: "date", header: t("stock.date") },
@@ -499,7 +501,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
             {(aria) => <select {...aria} value={form.target} disabled={!canEdit} onChange={(e) => set("target", e.target.value)}><option value="">{t("form.select")}</option>{choices(isNew ? caps.create : caps.update).concat(warehouses.filter((w) => w.id === form.target && !caps.update.includes(w.id) && !caps.create.includes(w.id))).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
           </Field>
         )}
-        <Field id="sd-date" size="S" label={t("stock.date")} error={errors.documentDate} required help={t("stock.date_hint")}>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} onChange={(e) => { setDateTouched(true); set("date", e.target.value); }} dir="ltr" />}</Field>
+        <Field id="sd-date" size="S" label={t("stock.date")} error={errors.documentDate} required help={t("stock.date_hint")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={form.date} readOnly={!canEdit} onChange={(v) => { setDateTouched(true); set("date", v); }} />}</Field>
         <Field id="sd-reference" size="S" label={t("stock.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => set("reference", e.target.value)} autoComplete="off" />}</Field>
         {doc && (doc.decisionNote || doc.cancelReason) && <Field id="sd-decision" size="L" label={doc.cancelReason ? t("stock.cancel_reason") : t("stock.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}
       </div>
@@ -542,7 +544,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       {dialog === "reverse" && doc && (
         <ConfirmDialog title={t("stock.reverse")} message={t("stock.reverse_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)}
           onConfirm={() => { if (!reason.trim() || !reverseDate) { setError(t("stock.reverse_required")); setDialog(null); return; } void act(() => auth.api.reverseStockDocument(doc.id, reverseDate, reason.trim()), t("stock.reversed"), true); }}>
-          <Field id="sd-reverse-date" size="S" label={t("stock.reverse_date")} required>{(aria) => <input {...aria} type="date" value={reverseDate} onChange={(e) => setReverseDate(e.target.value)} dir="ltr" />}</Field>
+          <Field id="sd-reverse-date" size="S" label={t("stock.reverse_date")} required>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={reverseDate} onChange={(v) => setReverseDate(v)} />}</Field>
           <Field id="sd-reverse-reason" size="Fluid" label={t("stock.reverse_reason")} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => setReason(e.target.value)} />}</Field>
         </ConfirmDialog>
       )}
