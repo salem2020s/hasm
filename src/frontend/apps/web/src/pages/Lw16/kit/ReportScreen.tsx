@@ -3,6 +3,7 @@ import { DataTable, DateInput, Field, Pagination, useI18n, usePagination, type D
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BackButton } from "../../../navHistory";
 import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
+import { EntityPicker, hasLookup, useEntityLookups } from "./EntityPicker";
 import { buildQuery, classify, emptyValues, invalidDates, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
 
 /**
@@ -144,11 +145,13 @@ function FilterField<Resp, Row>({ spec, def, value, error, onChange }: { spec: R
   const { t } = useI18n();
   const id = `${spec.id}-${def.key}`;
   const label = t(def.labelKey);
+  const lookups = useEntityLookups();
   return <Field id={id} size={def.kind === "date" ? "S" : "M"} label={def.required ? `${label} *` : label} error={error} hint={def.kind === "date" ? t("lwb1.date.hint") : undefined}>
     {(aria) => {
       if (def.kind === "select") return <select {...aria} value={value} onChange={(e) => onChange(e.target.value)}>{!def.required && <option value="">{t("lwb1.all")}</option>}{def.options?.map((o) => <option key={o} value={o}>{t(`${def.optionKeyPrefix ?? `lwb1.opt.${def.key}.`}${o}`)}</option>)}</select>;
       if (def.kind === "checkbox") return <input {...aria} type="checkbox" checked={value === "true"} onChange={(e) => onChange(e.target.checked ? "true" : "")} />;
       if (def.kind === "date") return <DateInput {...aria} value={value} onChange={onChange} />   /* the placeholder is the locale-neutral pattern "yyyy-mm-dd" of DateInput (identical in both languages, so it is not a catalogue text; languageQa forbids an untranslated duplicate) */;
+      if (def.entity && hasLookup(lookups, def.entity)) return <EntityPicker kind={def.entity} id={aria.id} label={label} value={value} onChange={onChange} describedBy={aria["aria-describedby"]} invalid={aria["aria-invalid"]} />;
       return <input {...aria} type="text" dir="ltr" maxLength={def.maxLength} inputMode={def.kind === "number" ? "numeric" : undefined} value={value} onChange={(e) => onChange(e.target.value)} />;
     }}
   </Field>;

@@ -7,6 +7,7 @@ export interface ReportTransport {
   download?(path: string): Promise<Blob>;
 }
 
+export type EntityKind = "party" | "branch" | "warehouse" | "item" | "costCenter";
 export type FilterKind = "text" | "date" | "select" | "checkbox" | "number";
 
 export interface FilterDef {
@@ -24,6 +25,8 @@ export interface FilterDef {
   /** Comma-separated input becomes one repeated query key per value (for example several warehouses). */
   repeatable?: boolean;
   defaultValue?: string;
+  /** QA-L34-M5: a text filter that holds a record id is offered as a searchable picker when the host supplies lookups (`EntityLookupProvider`); without lookups it stays a plain id field. */
+  entity?: EntityKind;
 }
 
 export type FilterValues = Record<string, string>;

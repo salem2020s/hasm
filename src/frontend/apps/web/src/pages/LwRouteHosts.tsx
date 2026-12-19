@@ -1,8 +1,9 @@
 import { ApiError, createReportTransport, type LwReportTransport } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { contentLanguageOf, useI18n } from "@hasm/ui";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useAuth } from "../auth";
 import { cashAccountName } from "./CashAccounts";
+import { EntityLookupProvider, type EntityLookups } from "./Lw16/kit/EntityPicker";
 import { OperationalReportsPage } from "./Lw16/operational-reports/OperationalReportsPage";
 import { ReceivablesStatementPage, AgeingExportPage } from "./Lw16/receivables-statement/ReceivablesStatementPage";
 import { ChequeReportPage, StockValuationExportPage } from "./Lw16/export-reports/ExportReportPages";
@@ -34,11 +35,32 @@ function useTransport(): LwReportTransport {
   return useMemo(() => createReportTransport(api), [api]);
 }
 
+/** QA-L34-M5: record lookups for the id filters of the report screens, built on the existing authenticated loaders only (a viewer who may not list a kind simply gets the plain id field because that loader fails closed to an empty list). */
+function useReportLookups(): EntityLookups {
+  const { api } = useAuth();
+  const { locale } = useI18n();
+  return useMemo<EntityLookups>(() => {
+    const line = (code: string, a: string | null, b: string | null) => `${code} — ${(contentLanguageOf(locale) === "en" ? b || a : a || b) ?? code}`;
+    return {
+      list: {
+        branch: async () => (await api.listBranches()).branches.map((x) => ({ id: x.id, label: line(x.code, x.nameAr, x.nameEn) })),
+        warehouse: async () => (await api.listWarehouses()).warehouses.map((x) => ({ id: x.id, label: line(x.code, x.nameAr, x.nameEn) })),
+        costCenter: async () => (await api.listCostCenters()).costCenters.map((x) => ({ id: x.id, label: line(x.code, x.nameAr, x.nameEn) })),
+      },
+      search: {
+        party: async (text) => { const r = await api.listParties({ search: text || undefined, limit: 50, offset: 0 }); return { items: r.parties.map((x) => ({ id: x.id, label: `\u2068${x.code}\u2069 — \u2068${x.displayName}\u2069` })), total: r.total }; },
+        item: async (text) => { const r = await api.listInventoryItems({ search: text || undefined, limit: 50 }); return { items: r.items.map((x) => ({ id: x.id, label: line(x.code, x.nameAr, x.nameEn) })), total: r.total }; },
+      },
+    };
+  }, [api, locale]);
+}
+
 function reportHost(Page: ReportPage, displayName: string): ComponentType {
   const Host = () => {
     const transport = useTransport();
     const { can } = useAuth();
-    return <Page transport={transport} can={can} />;
+    const lookups = useReportLookups();
+    return <EntityLookupProvider value={lookups}><Page transport={transport} can={can} /></EntityLookupProvider>;
   };
   Host.displayName = displayName;
   return Host;
