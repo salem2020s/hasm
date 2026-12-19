@@ -20,4 +20,13 @@ All items below have unit/component (jsdom) evidence only. Nothing was verified 
 | QA-025 | Aggregation date fields | invalid/inverted ranges refused locally |
 | Q-L34 | Title above tabs, picker replacements, file-control labels | per audit |
 | e2e specs | `e2e-qa/calculatorUnified.spec.ts`, `e2e-qa/toolColumn.spec.ts` (updated for the splitter, never run) | pass in CI |
-| QA-037/039/024/S03/020/040/007/008/010/012/S02 | (accounting track; appended after its review) | pending |
+| QA-037 | Journal reverse dialog (original entry card, swapped-sides preview, date edit) AR/EN, long descriptions, 960x600 | fits, scrolls inside the dialog, no clipping |
+| QA-039 | New adjustment entry: title, original card + link, suggested description, posted details | as specified |
+| QA-024 / QA-S03 | Info panel total labels per state; unbalanced journal explanation with exact difference | wording per state; difference exact |
+| QA-020 | History/approval tables show names or "Unavailable user" | no raw ids |
+| QA-040 | Parent-account statement: posting-account column and header | each row identifies the child account |
+| QA-007 | Import wizard: choose file then CANCEL the real OS chooser (Windows WebView2 and browser) | wizard stays open, step and data kept |
+| QA-012 | Import wizard and attachments: localized file button and label, keyboard | no English native text |
+| QA-008 / QA-010 | Note editor Back with/without unsaved text; internal navigation with a dirty form in the desktop app | in-app Stay/Discard, never a browser-style prompt (owner to give a repro if it still appears) |
+| QA-S02 | Chart template dialog preview and explicit Apply | nothing applied before Apply |
+| QA-019 tables | Column resizing on ledger, statements, report tables (drag, keyboard, RTL, reset) | (appended after the table-resizing review) |
