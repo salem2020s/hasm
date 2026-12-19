@@ -175,6 +175,24 @@ describe("personal notes screen", () => {
     await waitFor(() => expect(screen.getByTestId("note-body")).toHaveValue("ب"));
   });
 
+  it("QA-008: Back returns from the editor to the list; with unsaved text it asks first and never discards silently", async () => {
+    const api = notesApi([note()]);
+    await open(api);
+    await userEvent.click(await screen.findByTestId("note-n1"));
+    await userEvent.type(await screen.findByTestId("note-body"), " x");
+    await userEvent.click(screen.getByTestId("note-back"));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "البقاء في الصفحة" }));
+    expect(screen.getByTestId("note-body")).toHaveValue("سطر أول\nسطر ثان x");
+    await userEvent.click(screen.getByTestId("note-back"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تجاهل التغييرات" }));
+    await waitFor(() => expect(screen.getByTestId("notes-pick")).toBeInTheDocument());
+    // unchanged text: Back is immediate
+    await userEvent.click(screen.getByTestId("note-n1"));
+    await userEvent.click(await screen.findByTestId("note-back"));
+    expect(await screen.findByTestId("notes-pick")).toBeInTheDocument();
+  });
+
   it("leaving the page with unsaved text goes through the shell's Stay / Discard guard", async () => {
     const api = notesApi();
     await open(api);

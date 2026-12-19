@@ -1,4 +1,5 @@
 import { navigate } from "../router";
+import { journalStatusLabel } from "../journalStatusLabel";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
@@ -17,6 +18,8 @@ import { useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { journalEventDetail } from "../journalEventDetail";
 import { balanceCode, failureBody, nextJournalRequestId, problemCode, useJournalAssist } from "../journalAssist";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { UserName, useUserNames } from "../components/UserName";
+import { JournalReverseDialog } from "./JournalReverseDialog";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { JOURNAL_PAGE, type JournalInfo } from "../infoPanel/providers";
 
@@ -123,6 +126,7 @@ function Prompt({ title, label, confirm, required, kind, onConfirm, onCancel }: 
 function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: string | null; adjustsId: string | null; lookups: Lookups; can: JournalListResponse["can"]; onBack: () => void; onOpen: (id: string) => void }) {
   const { t, tp, locale } = useI18n();
   const auth = useAuth();
+  const { guard } = useUnsaved(); // opening another entry from here (the original link) is an unsaved-changes exit like Back
   const { format } = useDisplayFormat(); // business time zone and company date format (QA-12); display only
   const tRef = useRef(t);
   tRef.current = t;
@@ -160,6 +164,23 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   }, [auth.api, auth.handleError, id, apply, linked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   const runner = useRunner("jrn.error.", load);
+  const userNames = useUserNames(tab === "history" && !!entry && (entry.approvals.length > 0 || entry.events.length > 0));
+  // QA-039: the original entry an adjustment refers to (read-only context; nothing of it is changed or sent). The relationship comes only from `adjustsId` of the header the server returned.
+  const originalId = entry ? entry.entry.adjustsId : adjustsId;
+  const [original, setOriginal] = useState<JournalEntry | "unavailable" | null>(null);
+  const [descTouched, setDescTouched] = useState(false);
+  useEffect(() => {
+    setOriginal(null);                      // a different original never shows the previous one while it loads
+    if (!originalId) return;
+    let live = true;
+    auth.api.getJournalEntry(originalId).then((o) => { if (live) setOriginal(o); }, () => { if (live) setOriginal("unavailable"); });
+    return () => { live = false; };
+  }, [auth.api, originalId]);
+  // The suggested adjustment description is only a starting text for a NEW adjustment: it is editable and never overwrites typed text.
+  const suggestNumber = !entry && adjustsId && original && original !== "unavailable" ? original.entry.number : null;
+  useEffect(() => {
+    if (suggestNumber && !descTouched) setDescription((d) => d || tRef.current("u19acct.adjust_suggested", { number: suggestNumber }));
+  }, [suggestNumber, descTouched]);
   // The sticky action bar's height is added to the document's scroll padding while it is shown (see app.css), so keyboard focus never lands under it.
   const barRef = useRef<HTMLDivElement>(null);
   const barShown = !loadError && !(id && !entry);
@@ -240,6 +261,14 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const openStage = entry?.plan?.find((s) => s.approved < s.required);
   const touchedBranches = entry ? [entry.entry.branchId, ...entry.lines.map((l) => l.branchId)].filter((b): b is string => !!b) : [];
   const stageRoleMissing = !!openStage?.roleId && !(touchedBranches.every((b) => auth.hasRoleOnBranch(openStage.roleId!, b)) || auth.hasRoleOnCostCenter(openStage.roleId));
+  // QA-S03: why an unbalanced entry cannot be submitted or posted, with the exact difference (scaled integers, display only; the server stays authoritative). Typed sums are used while the form
+  // has edits or is new (single base currency only: with foreign currencies the base balance is the server's), the server's own base totals otherwise. Saving a draft stays allowed.
+  const typedBase = base ? sums.get(base) : undefined;
+  const typedActive = (!entry || dirty) && sums.size === 1 && !!typedBase && (Number(typedBase.debit) > 0 || Number(typedBase.credit) > 0);
+  const typedDiff = typedActive && typedBase ? sumDifference(typedBase.debit, typedBase.credit) : null;
+  const serverDiff = entry && !dirty && !entry.balanced && (status === "draft" || status === "pending_approval" || status === "approved") ? sumDifference(entry.baseDebitTotal, entry.baseCreditTotal) : null;
+  const shownDiff = typedDiff && !typedDiff.zero ? typedDiff : serverDiff && !serverDiff.zero ? serverDiff : null;
+  const unbalancedWhy = shownDiff ? { text: money(shownDiff.text, base), currency: h?.baseCurrency ?? base ?? "" } : null;
   const lineView = (l: LineDraft, i: number) => {
     const acc = accountById.get(l.accountId);
     const foreign = l.currency && l.currency !== base;
@@ -331,6 +360,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{money(entry.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(entry.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi>
         </p>
       )}
+      {unbalancedWhy && <p className="field-error" role="status" data-testid="jrn-unbalanced-why">{t("u19acct.unbalanced_why", { difference: unbalancedWhy.text, currency: unbalancedWhy.currency })}</p>}
       {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
       {entry && h && status === "pending_approval" && can.approve && stageRoleMissing && <p className="hint" data-testid="jrn-stage-role-missing">{t("jrn.stage_role_missing")}</p>}
     </Card>
@@ -338,10 +368,26 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
 
   return (
     <>
-      <PageHeader title={h ? `${t("jrn.entry")} ${h.number ?? t("jrn.no_number")}` : t("jrn.new")} description={h ? t(`jrn.status.${h.status}`) : t("jrn.new_hint")} actions={<button type="button" onClick={onBack}>{t("jrn.back")}</button>} />
+      <PageHeader title={h ? `${t("jrn.entry")} ${h.number ?? t("jrn.no_number")}` : adjustsId ? t("u19acct.adjust_new_title") : t("jrn.new")} description={h ? t(`jrn.status.${h.status}`) : t("jrn.new_hint")} actions={<button type="button" onClick={onBack}>{t("jrn.back")}</button>} />
       {lookups.accountsDenied && <Banner kind="warning" testId="jrn-no-accounts">{t("jrn.accounts_denied")}</Banner>}
       {h?.type === "reversal" && <Banner kind="info">{t("jrn.is_reversal")}</Banner>}
       {h?.type === "adjusting" && <Banner kind="info">{t("jrn.is_adjusting")}</Banner>}
+      {originalId && (
+        <Card title={t("u19acct.adjust_original")} className="jrn-card-original">
+          <div data-testid="jrn-original" aria-busy={original === null}>
+            {original === null ? <p className="hint">{t("loading")}</p> : original === "unavailable" ? <p className="hint" data-testid="jrn-original-unavailable">{t("u19acct.adjust_original_unavailable")}</p> : (
+              <>
+                <p>
+                  <RowAction onClick={() => guard(() => onOpen(original.entry.id))} data-testid="jrn-original-link">{t("jrn.entry")} <bdi dir="ltr">{original.entry.number ?? t("jrn.no_number")}</bdi></RowAction>
+                  {" — "}{journalStatusLabel(t, original.entry.status)}
+                </p>
+                <p className="hint">{t("jrn.date")}: <bdi dir="ltr">{original.entry.entryDate}</bdi> — {t("jrn.description")}: {original.entry.description || "—"} — {t("jrn.base_total")}: <bdi dir="ltr">{money(original.entry.baseTotal, original.entry.baseCurrency)}</bdi> <bdi dir="ltr">{original.entry.baseCurrency}</bdi> — {t("u19acct.adjust_source")}: {t(original.entry.source === "automatic" ? "u19acct.adjust_source_automatic" : "u19acct.adjust_source_manual")}</p>
+              </>
+            )}
+            {!entry && <p className="hint">{t("u19acct.adjust_note")}</p>}
+          </div>
+        </Card>
+      )}
       {h && h.status === "pending_approval" && entry && <Banner kind="info" testId="jrn-pending">{t("jrn.pending_note").replace("{n}", String(entry.requiredApprovals))}</Banner>}
       {h && h.status === "pending_approval" && entry?.plan && entry.plan.length > 1 && (
         <Card title={t("jrn.plan")}>
@@ -361,7 +407,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             <Field id="jrn-branch" size="M" fieldHelp="journal.branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
               {(a) => <select {...a} value={branchId} onChange={(e) => mark(() => setBranchId(e.target.value))}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
             </Field>
-            <Field id="jrn-desc" size="Fluid" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
+            <Field id="jrn-desc" size="Fluid" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => { setDescTouched(true); mark(() => setDescription(e.target.value)); }} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
           </fieldset>
         </RecordHead>
         {h ? <Tabs label={t("jrn.entry")} value={tab} onChange={setTab} testId="jrn-tabs" initialFocus={linked ? "history" : undefined} tabs={[
@@ -371,13 +417,13 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             {entry && entry.approvals.length > 0 && (
               <Card title={t("jrn.approvals")}>
                 <p className="hint">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-                <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
+                <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <UserName id={a.approver} names={userNames} /> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
               </Card>
             )}
             {entry && (
               <Card title={t("jrn.history")}>
                 <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-                <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
+                <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <UserName id={ev.actor} names={userNames} /> — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
               </Card>
             )}
           </> },
@@ -396,7 +442,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           {entry && h && (status === "draft" || status === "pending_approval" || status === "approved") && can.create && <button type="button" className="danger" disabled={runner.busy} onClick={() => void step((e) => auth.api.cancelJournalEntry(e.entry.id, e.entry.revision), t("jrn.cancelled"))}>{t("jrn.cancel_entry")}</button>}
         </div>
       </form>
-      {prompt === "reverse" && entry && <Prompt title={t("jrn.reverse")} label={t("jrn.reverse_date")} confirm={t("jrn.reverse")} required kind="date" onCancel={() => setPrompt(null)}
+      {prompt === "reverse" && entry && <JournalReverseDialog entry={entry} accountLabel={(id) => { const a = accountById.get(id); return a ? `${a.code} — ${localName(a, locale)}` : t("u19acct.account_unknown"); }} money={money} onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void runner.run(async () => { const r = await auth.api.reverseJournalEntry(entry.entry.id, v, null, entry.entry.revision); onOpen(r.entry.id); return r; }, t("jrn.reversal_drafted")); }} />}
       {prompt === "approve" && entry && <Prompt title={t("jrn.approve")} label={t("jrn.comment_optional")} confirm={t("jrn.approve")} required={false} kind="text" onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, true, v || null, e.entry.revision), t("jrn.decision_recorded")); }} />}

@@ -1,4 +1,5 @@
 import { ApiError, type FlowModeDraft, type FlowModeDraftInput, type FlowModePolicy } from "@hasm/api-client";
+import { UserName, useUserNames } from "../components/UserName";
 import { TableViewport, Tabs, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
@@ -153,8 +154,9 @@ function FlowModeScreen() {
     } catch { /* the notice stays; the list was already reloaded */ }
   };
 
+  const userNames = useUserNames(!!loaded && selected !== NEW);
   const whenText = (iso: string | null) => (iso ? formatDateTime(iso, format) : "");
-  const who = (id: string | null) => (id ? <bdi dir="ltr" title={id}>{id.slice(0, 8)}</bdi> : null);
+  const who = (id: string | null) => (id ? <UserName id={id} names={userNames} /> : null);
   const modesText = (d: { allowDirect: boolean; allowSeparate: boolean }) => (modeOf(d) ? t(`fm.mode.short.${modeOf(d)}`) : "\u2014");
   const flowText = (f: string) => { const k = `fm.flow.${f}`; return t(k) === k ? f : t(k); };
 

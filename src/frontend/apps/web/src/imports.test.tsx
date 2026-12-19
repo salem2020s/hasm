@@ -63,6 +63,11 @@ describe("imports screen", () => {
     expect(document.querySelector("b")).toBeNull();                                  // never interpreted as markup
     await newImport();
     expect(screen.getByLabelText(new RegExp(A("imp.file")), { selector: "input[type=file]" })).toBeInTheDocument();
+    expect(screen.getByText(A("u19acct.file_choose"))).toBeInTheDocument();         // localized chooser button and "no file" text (QA-012 via the shared FileInput)
+    expect(screen.getByText(A("u19acct.file_none"))).toBeInTheDocument();
+    await userEvent.upload(screen.getByLabelText(new RegExp(A("imp.file")), { selector: "input[type=file]" }), new File(["a"], "chart.csv", { type: "text/csv" }));
+    expect(screen.getByText("chart.csv")).toBeInTheDocument();
+    expect(screen.queryByText(A("u19acct.file_none"))).not.toBeInTheDocument();
   });
 
   it("announces a history error and retries the same batch without reloading it", async () => {

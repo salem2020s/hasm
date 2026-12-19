@@ -104,7 +104,7 @@ describe("chart of accounts screen: tree, search and filters", () => {
     expect(await screen.findByText("دليل الحسابات فارغ.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "تطبيق قالب" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("38 حساباً");
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "تأكيد" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "تطبيق القالب" }));
     await waitFor(() => expect(applyChartTemplate).toHaveBeenCalledWith("generic"));
     expect(await screen.findByTestId("saved")).toHaveTextContent("تم تطبيق القالب.");
     expect(screen.queryByTestId("empty-hint")).not.toBeInTheDocument();
@@ -132,8 +132,13 @@ describe("chart of accounts screen: template picker (shared Web/Desktop componen
     expect(Array.from(select.options).map((o) => o.textContent)).toContain("دليل حسابات التجزئة (66)");
     await userEvent.selectOptions(select, "retail");
     expect(dialog).toHaveTextContent("66 حساباً");
+    // QA-S02: a preview and an explicit statement that nothing is applied yet
+    expect(within(dialog).getByTestId("template-preview")).toHaveTextContent("دليل حسابات التجزئة");
+    expect(within(dialog).getByTestId("template-preview")).toHaveTextContent("66");
+    expect(within(dialog).getByTestId("template-not-applied")).toBeInTheDocument();
+    expect(applyChartTemplate).not.toHaveBeenCalled();
     expect(within(dialog).getByTestId("template-description")).toHaveTextContent("حسابات المخزون مبدئية");
-    await userEvent.click(within(dialog).getByRole("button", { name: "تأكيد" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "تطبيق القالب" }));
     await waitFor(() => expect(applyChartTemplate).toHaveBeenCalledWith("retail"));
     expect(applyChartTemplate).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId("saved")).toHaveTextContent("تم تطبيق القالب.");

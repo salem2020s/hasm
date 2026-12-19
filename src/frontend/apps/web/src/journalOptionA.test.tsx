@@ -77,8 +77,25 @@ describe("journal editor Option A (UI roadmap 3a)", () => {
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10");
     expect(screen.getByTestId("jrn-diff-chip")).toHaveTextContent(A("jrn.diff_unequal"));
     expect(screen.getByTestId("jrn-diff-JOD")).toHaveTextContent("10");
+    // QA-S03: a visible explanation with the exact difference, not only a disabled button
+    expect(screen.getByTestId("jrn-unbalanced-why")).toHaveTextContent("10");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "10");
     expect(screen.getByTestId("jrn-diff-chip")).toHaveTextContent(A("jrn.diff_equal"));
+    expect(screen.queryByTestId("jrn-unbalanced-why")).toBeNull();
+  });
+
+  it("QA-010: leaving a journal with unsaved input by in-app navigation asks with the in-app Stay / Discard dialog (not the browser's)", async () => {
+    renderNew();
+    await openNew();
+    await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10");
+    window.location.hash = "#/accounting/reports";
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: A("unsaved.discard") })).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/accounting/journal");   // the address is put back; the typed amount stays
+    expect(screen.getAllByLabelText(A("jrn.debit"))[0]).toHaveValue("10");
+    await userEvent.click(within(dialog).getByRole("button", { name: A("unsaved.stay") }));
+    expect(screen.getAllByLabelText(A("jrn.debit"))[0]).toHaveValue("10");
   });
 
   it("keeps typed input when lines are added (no remount) and keeps Save in a sticky action bar", async () => {

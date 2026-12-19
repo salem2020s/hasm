@@ -373,7 +373,7 @@ describe("journal screen", () => {
       submitJournalEntry: vi.fn().mockResolvedValue(entry("approved")), withdrawJournalEntry: vi.fn().mockResolvedValue(entry("draft", { revision: 2 })), cancelJournalEntry: vi.fn().mockResolvedValue(entry("cancelled")),
       decideJournalEntry: vi.fn().mockResolvedValue(entry("approved")), postJournalEntry: vi.fn().mockResolvedValue(entry("posted", { number: "JV-2026-000001" })), reverseJournalEntry: vi.fn().mockResolvedValue(entry("draft", { id: "j2", type: "reversal" })),
       ...extra,
-    }, [...base, "company.journal.view", "company.currencies.view", "company.costcenters.view"]);
+    }, [...base, "company.journal.view", "company.currencies.view", "company.costcenters.view", ...(extra.listAccessMemberNames ? ["access.members.view"] : [])]);
     renderApp(client);
     return client;
   };
@@ -641,20 +641,64 @@ describe("journal screen", () => {
     await open();
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.reverse") }));
     const dialog = screen.getByRole("dialog");
+    // QA-037: the original entry, the swapped preview and the "independent entry" text are shown before confirming.
+    expect(within(dialog).getByTestId("jrn-reverse-original")).toHaveTextContent("JV-2026-000001");
+    expect(within(dialog).getByTestId("jrn-reverse-original")).toHaveTextContent("Rent");
+    const preview = within(dialog).getByTestId("jrn-reverse-preview");
+    const rows = within(preview).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("1101");
+    expect(rows[1].querySelectorAll("td")[1]).toHaveTextContent("0"); // original debit 100 becomes the credit side
+    expect(rows[1].querySelectorAll("td")[2]).toHaveTextContent("100");
+    expect(within(dialog).getByTestId("jrn-reverse-note")).toHaveTextContent(catalog.ar["u19acct.reverse_note"]!);
+    expect(client.reverseJournalEntry).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText(lbl("jrn.reverse_date")), { target: { value: "2026-04-02" } });
     await userEvent.click(within(dialog).getByRole("button", { name: A("jrn.reverse") }));
     await waitFor(() => expect(client.reverseJournalEntry).toHaveBeenCalledWith("j1", "2026-04-02", null, 1));
     expect(await screen.findByText(A("jrn.is_reversal"))).toBeInTheDocument();
   });
 
+  it("QA-020: approvers and event actors show the member display name when the member names are readable", async () => {
+    const e = { ...entry("pending_approval"), approvals: [{ id: 1, documentRevision: 1, approver: "u-77", approved: true, decidedAtUtc: "2026-03-11T00:00:00Z", comment: null }], events: [{ id: 1, kind: "Created", actor: "u-77", atUtc: "2026-03-10T00:00:00Z", revision: 1, detail: null }] };
+    const client = render(e, jcan(), { listAccessMemberNames: vi.fn().mockResolvedValue([{ userId: "u-77", displayName: "Huda Saleh" }]) });
+    await open();
+    await userEvent.click(await screen.findByRole("tab", { name: A("jrn.history") }));
+    await waitFor(() => expect(screen.getByTestId("jrn-approvals")).toHaveTextContent("Huda Saleh"));
+    expect(screen.getByTestId("jrn-events")).toHaveTextContent("Huda Saleh");
+    expect(screen.getByTestId("jrn-approvals")).not.toHaveTextContent("u-77");
+    expect(client.listAccessMemberNames).toHaveBeenCalled();
+  });
+
+  it("QA-039: a new adjustment shows its title, the original entry with a link and an editable suggested description", async () => {
+    const client = render(entry("posted", { number: "JV-2026-000001" }));
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.adjust") }));
+    expect(await screen.findByRole("heading", { name: A("u19acct.adjust_new_title") })).toBeInTheDocument();
+    const orig = await screen.findByTestId("jrn-original");
+    expect(orig).toHaveTextContent("JV-2026-000001");
+    const desc = screen.getByLabelText(lbl("jrn.description"));
+    await waitFor(() => expect((desc as HTMLInputElement).value).toBe(A("u19acct.adjust_suggested").replace("{number}", "JV-2026-000001")));
+    await userEvent.clear(desc);
+    await userEvent.type(desc, "x");
+    expect((desc as HTMLInputElement).value).toBe("x");
+    expect(client.updateJournalEntry).not.toHaveBeenCalled();
+    // the link reopens the original
+    await userEvent.click(within(orig).getByTestId("jrn-original-link"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: A("unsaved.discard") }));   // typed text: the unsaved guard asks first
+    await waitFor(() => expect(screen.queryByRole("heading", { name: A("u19acct.adjust_new_title") })).toBeNull());
+  });
+
   it("shows approvals and the event history of an entry and flags an unbalanced one", async () => {
     render({ ...entry("draft"), balanced: false, baseDebitTotal: "100.0000", baseCreditTotal: "90.0000", approvals: [{ id: 1, documentRevision: 1, approver: "abcdefgh-0000", approved: true, decidedAtUtc: "2026-03-11T00:00:00Z", comment: "ok" }] });
     await open();
     expect(await screen.findByTestId("jrn-balance")).toHaveTextContent(A("jrn.unbalanced"));
+    expect(screen.getByTestId("jrn-unbalanced-why")).toHaveTextContent("10");   // QA-S03: exact base difference of the server totals (100 vs 90)
     expect(screen.getByTestId("jrn-events")).not.toBeVisible();
     await userEvent.click(screen.getByRole("tab", { name: A("jrn.history") }));
     expect(screen.getByTestId("jrn-events")).toBeVisible();
     expect(screen.getByTestId("jrn-approvals")).toHaveTextContent("ok");
+    // QA-020: never a raw identifier; the permission-less / unknown user gets the localized neutral label
+    expect(screen.getByTestId("jrn-approvals")).not.toHaveTextContent("abcdefgh");
+    expect(screen.getByTestId("jrn-approvals")).toHaveTextContent(A("u19acct.user_unavailable"));
     expect(screen.getByTestId("jrn-events")).toHaveTextContent(A("jrn.event.Created"));
   });
 
@@ -715,6 +759,10 @@ describe("ledger reports screen", () => {
     expect(row).toHaveTextContent("USD");
     expect(row).toHaveTextContent("0.7100000000");
     expect(row).toHaveTextContent("71.000");
+    // QA-040: the statement header and every movement row name their account (code and name), by default
+    expect(screen.getByTestId("rep-gl-account")).toHaveTextContent("1101");
+    expect(screen.getByTestId("rep-gl-account-0")).toHaveTextContent(/1101 — /);
+    expect(screen.getByRole("columnheader", { name: A("u19acct.col_posting_account") })).toBeInTheDocument();
     expect(client.getGeneralLedger).toHaveBeenCalledWith("a1", expect.objectContaining({ from: expect.any(String) }), 0);
   });
 

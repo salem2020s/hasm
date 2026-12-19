@@ -1,4 +1,5 @@
 import type { CashAccount, CashDocEvent, CashDocStatus, WarehouseBranchRef } from "@hasm/api-client";
+import { UserName, useUserNames } from "../components/UserName";
 import { TableViewport, useI18n } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
@@ -69,9 +70,10 @@ export function StatusChip({ status }: { status: CashDocStatus }) {
   return <span className={`chip ${status === "submitted" ? "chip-ok" : status === "cancelled" ? "chip-off" : ""}`} data-status={status}>{t(`cashd.status.${status}`)}</span>;
 }
 
-/** The append-only history of a document: who did what and when, and the reason of a cancellation. The actor is shown by a short id (the screen has no user directory). */
+/** The append-only history of a document: who did what and when, and the reason of a cancellation. The actor is shown by name where the member names may be read (QA-020), else a neutral label. */
 export function EventsTable({ events, format }: { events: CashDocEvent[]; format: DisplayFormat }) {
   const { t } = useI18n();
+  const names = useUserNames(events.length > 0);
   return (
     <TableViewport label={t("cashd.history")}>
       <table className="data-table" data-testid="cashd-history">
@@ -84,7 +86,7 @@ export function EventsTable({ events, format }: { events: CashDocEvent[]; format
               <td><bdi dir="ltr">{formatDateTime(e.atUtc, format)}</bdi></td>
               <td>{t(`cashd.event.${e.kind}`)}</td>
               <td>{e.fromStatus ? `${t(`cashd.status.${e.fromStatus}`)} → ` : ""}{t(`cashd.status.${e.toStatus}`)}</td>
-              <td><bdi dir="ltr">{shortId(e.actorUserId)}</bdi></td>
+              <td><UserName id={e.actorUserId} names={names} /></td>
               <td>{e.reason ? <bdi>{e.reason}</bdi> : "—"}</td>
             </tr>
           ))}

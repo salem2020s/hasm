@@ -55,7 +55,11 @@ export function WizardDialog<S extends string>({ config, step, title, busy, onCl
   const position = t(config.positionKey, { current, total: steps.length });
 
   return <dialog ref={dialog} className="import-wizard" aria-label={t(config.labelKey)} data-testid={config.testId}
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
+    onCancel={(event) => {
+      // QA-007: a file input fires a bubbling `cancel` event when its native chooser is dismissed; only the dialog's own cancel (Escape) may close the wizard.
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault(); if (!busy) onClose();
+    }}
     onKeyDown={(event) => {
       // The confirmation's own Escape handler dismisses it without closing the outer wizard.
       if (event.key === "Escape" && event.currentTarget.querySelector(".dialog-backdrop")) event.preventDefault();

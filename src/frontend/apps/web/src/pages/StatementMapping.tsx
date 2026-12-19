@@ -1,4 +1,5 @@
 import { ApiError } from "@hasm/api-client";
+import { UserName, useUserNames } from "../components/UserName";
 import type { StatementMappingAccount, StatementMappingResponse, StatementMappingVersionInfo } from "@hasm/api-client";
 import { TableViewport, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -108,6 +109,7 @@ export function StatementMappingPage() {
   const unclassified = counts.unclassified;
   const current = viewing === null || viewing === versions[0]?.versionNo;
   const expected = versions[0]?.versionNo ?? 0;
+  const userNames = useUserNames(versions.length > 0);
   const filtering = search.trim() !== "" || onlyUnclassified;
   const visibleIds = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -246,7 +248,7 @@ export function StatementMappingPage() {
                       {viewing === v.versionNo && i !== 0 && <>{" "}<span className="chip chip-off">{t("sm.h.viewing")}</span></>}
                     </td>
                     <td><bdi dir="ltr">{formatDateTime(v.createdAtUtc, format)}</bdi></td>
-                    <td><bdi dir="ltr" title={v.createdBy}>{v.createdBy.slice(0, 8)}</bdi></td>
+                    <td><UserName id={v.createdBy} names={userNames} /></td>
                     <td>{t(`sm.source.${v.source}`)}</td>
                     <td className="num">{v.entryCount}</td>
                     <td>{v.note ? <bdi dir="auto">{v.note}</bdi> : "—"}</td>

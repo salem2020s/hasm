@@ -87,6 +87,10 @@ describe("Information panel (W2-S2)", () => {
     expect(within(panel).getByTestId("info-number")).toHaveTextContent("JV-0001");
     expect(within(panel).getByTestId("info-base-totals")).toHaveTextContent("123.456 / 123.456 JOD");
     expect(within(panel).getByTestId("info-total-JOD")).toHaveTextContent("123.456");
+    // QA-024: a posted entry's totals are not called a draft
+    const totals = within(panel).getByTestId("info-draft-totals");
+    expect(totals).toHaveTextContent("مرحّل");
+    expect(totals).not.toHaveTextContent("مسودة");
     expect(within(panel).getByTestId("info-approval")).toHaveTextContent("2");
     expect(within(panel).getByTestId("info-plan-2")).toHaveTextContent("0/1");
     expect(within(panel).getByTestId("info-balanced")).toBeInTheDocument();

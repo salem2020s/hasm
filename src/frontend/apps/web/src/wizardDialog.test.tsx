@@ -50,6 +50,19 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("WizardDialog %s", (local
     expect(document.activeElement?.tagName).toBe("H3");
   });
 
+  it("QA-007: a cancelled native file chooser (a bubbling `cancel` event of the file input) never closes the wizard", () => {
+    const onClose = vi.fn();
+    render(<I18nProvider defaultLocale={locale} catalog={catalog}><div dir={dir}>
+      <WizardDialog config={CONFIG} step="one" title="Demo" onClose={onClose} footer={null}>
+        <WizardStage config={CONFIG} step="one" current="one"><input type="file" data-testid="demo-file" /></WizardStage>
+      </WizardDialog></div></I18nProvider>);
+    screen.getByTestId("demo-file").dispatchEvent(new Event("cancel", { bubbles: true, cancelable: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    // the dialog's own cancel (Escape on the dialog) still closes it
+    screen.getByTestId("demo-wizard").dispatchEvent(new Event("cancel", { cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("closes through the Close button unless busy, and Escape only when not busy", async () => {
     const onClose = vi.fn();
     const { unmount } = view(<Demo onClose={onClose} />);

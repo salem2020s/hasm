@@ -79,6 +79,9 @@ export function NotesPage() {
     setTimeout(() => titleRef.current?.focus(), 0);
   });
 
+  /** QA-008: leave the editor and return to the list; unsaved text is never discarded silently (the same confirmation as switching notes). */
+  const back = () => guardLeave(() => { setError(null); setTitleError(null); setConflict(false); setNotice(null); setLoaded(null); setDraft(blank()); setSelected(null); });
+
   const discard = () => { setError(null); setTitleError(null); setConflict(false); setDraft(loaded ? { title: loaded.title, body: loaded.body, scope: loaded.companyId ? "company" : "personal" } : blank()); };
 
   const save = async (e: FormEvent) => {
@@ -180,6 +183,7 @@ export function NotesPage() {
                 loaded && <p className="hint" data-testid="note-scope-text">{scopeText(loaded.companyId)} · {t("notes.updated")}: <bdi dir="ltr">{whenText(loaded.updatedAtUtc)}</bdi></p>
               )}
               <div className="actions">
+                <button type="button" data-testid="note-back" disabled={busy} onClick={back}>{t("u19acct.back")}</button>
                 <button type="submit" className="primary" data-testid="note-save" disabled={busy}>{t("notes.save")}</button>
                 <button type="button" data-testid="note-discard" disabled={busy || !dirty} onClick={discard}>{t("notes.cancel")}</button>
                 {selected !== NEW && <button type="button" className="danger" data-testid="note-delete" disabled={busy} onClick={() => setAskDelete(true)}>{t("notes.delete")}</button>}

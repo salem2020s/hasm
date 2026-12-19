@@ -389,7 +389,7 @@ export function ChartOfAccountsPage() {
         <ConfirmDialog
           title={t("accounts.template_title")}
           message={t("accounts.template_message", { name: contentLanguageOf(locale) === "en" ? template.nameEn : template.nameAr, count: String(template.accounts) })}
-          confirmLabel={t("form.confirm")}
+          confirmLabel={t("u19acct.template_confirm")}
           onCancel={() => setDialog(null)}
           onConfirm={() => { setDialog(null); void run(() => auth.api.applyChartTemplate(template.key), t("accounts.template_applied")).then((ok) => { if (ok) setOfferClassification(true); }); }}
         >
@@ -402,7 +402,13 @@ export function ChartOfAccountsPage() {
               )}
             </Field>
           )}
+          <dl className="detail-list" data-testid="template-preview" aria-label={t("u19acct.template_preview")}>
+            <dt>{t("u19acct.template_preview_name")}</dt><dd><bdi>{contentLanguageOf(locale) === "en" ? template.nameEn : template.nameAr}</bdi></dd>
+            <dt>{t("u19acct.template_preview_count")}</dt><dd><bdi dir="ltr">{template.accounts}</bdi></dd>
+            <dt>{t("u19acct.template_preview_current")}</dt><dd><bdi dir="ltr">{data.accounts.length}</bdi></dd>
+          </dl>
           <p className="hint" data-testid="template-description">{t(`accounts.template_desc.${template.key}`) === `accounts.template_desc.${template.key}` ? "" : t(`accounts.template_desc.${template.key}`)}</p>
+          <p className="hint" data-testid="template-not-applied">{t("u19acct.template_not_applied")}</p>
         </ConfirmDialog>
       )}
     </section>
