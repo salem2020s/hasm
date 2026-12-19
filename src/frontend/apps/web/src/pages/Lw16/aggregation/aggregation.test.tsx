@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { aggAr, aggEn } from "../../../messages.lwb1.aggregation";
 import { reportsEn } from "../../../messages.lwb1.reports";
+import { ui19RepEn } from "../../../messages.ui19.rep";
 import { createReportTransport } from "../../../../../../packages/api-client/src/lw/reportTransport";
 import { matchLwPath } from "../../../../../../packages/api-client/src/lw/routes";
 import { apiError, fakeTransport, sameKeys } from "../kit/testKit";
@@ -101,6 +102,26 @@ describe("LW-V4 aggregation trial balance screen", () => {
     expect(transport.getJson).not.toHaveBeenCalled();
     expect(screen.getByText(catalog.en["lwb1.field.required"]!)).toBeInTheDocument();
     expect(byLbl(aggEn["lwb1.agg.from"]!)).toHaveValue("2026-01-01");
+  });
+
+  it("QA-025: rejects an end date before the start and a non-existent date, keeps the input, sends nothing", async () => {
+    const transport = fakeTransport(() => body);
+    renderAgg(<AggregationTrialBalancePage transport={transport} />);
+    await userEvent.type(byLbl(aggEn["lwb1.agg.from"]!), "2026-02-01");
+    await userEvent.type(byLbl(aggEn["lwb1.agg.to"]!), "2026-01-01");
+    await userEvent.click(screen.getByRole("button", { name: "Run report" }));
+    expect(transport.getJson).not.toHaveBeenCalled();
+    expect(screen.getByText(ui19RepEn["u19rep.date.range"]!)).toBeInTheDocument();
+    expect(byLbl(aggEn["lwb1.agg.to"]!)).toHaveValue("2026-01-01");
+    await userEvent.clear(byLbl(aggEn["lwb1.agg.to"]!));
+    await userEvent.type(byLbl(aggEn["lwb1.agg.to"]!), "2026-02-30");
+    await userEvent.click(screen.getByRole("button", { name: "Run report" }));
+    expect(transport.getJson).not.toHaveBeenCalled();
+    expect(screen.getByText(ui19RepEn["u19rep.date.invalid"]!)).toBeInTheDocument();
+    await userEvent.clear(byLbl(aggEn["lwb1.agg.to"]!));
+    await userEvent.type(byLbl(aggEn["lwb1.agg.to"]!), "2026-02-28");
+    await userEvent.click(screen.getByRole("button", { name: "Run report" }));
+    expect(transport.getJson).toHaveBeenCalledTimes(1);
   });
 
   it("403 forbidden shows the forbidden state, never data", async () => {

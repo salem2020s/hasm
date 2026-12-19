@@ -2,7 +2,7 @@ import { ApiError } from "@hasm/api-client";
 import { DataTable, DateInput, Field, Pagination, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
-import { buildQuery, classify, emptyValues, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
+import { buildQuery, classify, emptyValues, invalidDates, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
 
 /**
  * LW-M16 declarative read-only report screen (one vertical slice per contract, all states of DS-00 section 3). The server decides everything: the screen sends the filters it was given,
@@ -29,6 +29,7 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
   const [draft, setDraft] = useState<FilterValues>(() => ({ ...emptyValues(spec.filters), ...initial }));
   const [applied, setApplied] = useState<FilterValues | null>(() => (spec.autoRun === false || missingRequired(spec.filters, { ...emptyValues(spec.filters), ...initial }).length > 0 ? null : { ...emptyValues(spec.filters), ...initial }));
   const [clientErrors, setClientErrors] = useState<string[]>([]);
+  const [dateErrors, setDateErrors] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<Phase<Resp>>({ state: "idle" });
   const [attempt, setAttempt] = useState(0);
   const [exportState, setExportState] = useState<{ kind: "busy" | "done" | "error"; key?: string } | null>(null);
@@ -55,12 +56,14 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
   const apply = () => {
     const missing = missingRequired(spec.filters, draft);
     setClientErrors(missing);
-    if (missing.length > 0) return;
+    const bad = invalidDates(spec.filters, draft);
+    setDateErrors(bad);
+    if (missing.length > 0 || Object.keys(bad).length > 0) return;
     pager.reset();
     setApplied({ ...draft });
     setAttempt((n) => n + 1);
   };
-  const clear = () => { const blank = emptyValues(spec.filters); setDraft(blank); setClientErrors([]); setApplied(spec.autoRun === false || missingRequired(spec.filters, blank).length > 0 ? null : blank); pager.reset(); };
+  const clear = () => { const blank = emptyValues(spec.filters); setDraft(blank); setClientErrors([]); setDateErrors({}); setApplied(spec.autoRun === false || missingRequired(spec.filters, blank).length > 0 ? null : blank); pager.reset(); };
 
   const failure = phase.state === "failed" ? classify(phase.error) : null;
   const fieldErr: Record<string, string> = failure?.kind === "validation"
@@ -74,7 +77,9 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     if (!source) return;
     const missing = missingRequired(spec.filters, source);
     setClientErrors(missing);
-    if (missing.length > 0) return;
+    const bad = invalidDates(spec.filters, source);
+    setDateErrors(bad);
+    if (missing.length > 0 || Object.keys(bad).length > 0) return;
     const exportPath = buildQuery(spec, source, undefined, { path: spec.exports.path ?? spec.path, format, lang: locale });
     setExportState({ kind: "busy", key: format });
     try {
@@ -107,7 +112,7 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     <Head description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     {spec.preludeKey && <p className="hint" role="note" data-testid={`${spec.id}-prelude`}>{t(spec.preludeKey)}</p>}
     <form className="report-filters" aria-label={`${title} · ${t("lwb1.filters")}`} onSubmit={(event) => { event.preventDefault(); apply(); }} noValidate>
-      <div className="field-row">{spec.filters.map((f) => <FilterField key={f.key} spec={spec} def={f} value={draft[f.key] ?? ""} error={clientErrors.includes(f.key) ? t("lwb1.field.required") : fieldErr[f.key]} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />)}</div>
+      <div className="field-row">{spec.filters.map((f) => <FilterField key={f.key} spec={spec} def={f} value={draft[f.key] ?? ""} error={clientErrors.includes(f.key) ? t("lwb1.field.required") : dateErrors[f.key] ? t(dateErrors[f.key]!) : fieldErr[f.key]} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />)}</div>
       <div className="actions">
         <button type="submit" className="primary">{t("lwb1.run")}</button>
         <button type="button" className="ghost" onClick={clear}>{t("lwb1.clear")}</button>

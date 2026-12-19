@@ -67,6 +67,35 @@ export const emptyValues = (filters: readonly FilterDef[]): FilterValues => Obje
 
 export const missingRequired = (filters: readonly FilterDef[], values: FilterValues): string[] => filters.filter((f) => f.required && !(values[f.key] ?? "").trim()).map((f) => f.key);
 
+/** True for a real calendar date in the ISO form `yyyy-MM-dd` (no time zone maths; leap years honoured). */
+export function isIsoDate(text: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return false;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1) return false;
+  const days = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1]!;
+  return d <= days;
+}
+
+const RANGE_PAIRS: readonly (readonly [string, string])[] = [["from", "to"], ["dueFrom", "dueTo"], ["fromDate", "toDate"]];
+
+/** QA-025: client-side date checks (format, then start <= end for the known range pairs). Returns filter key -> catalogue key. The server stays the validator; this only stops an obviously wrong request and keeps the user's input. */
+export function invalidDates(filters: readonly FilterDef[], values: FilterValues): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of filters) {
+    if (f.kind !== "date") continue;
+    const v = (values[f.key] ?? "").trim();
+    if (v && !isIsoDate(v)) out[f.key] = "u19rep.date.invalid";
+  }
+  for (const [a, b] of RANGE_PAIRS) {
+    const fa = filters.find((f) => f.key === a && f.kind === "date"), fb = filters.find((f) => f.key === b && f.kind === "date");
+    if (!fa || !fb || out[a] || out[b]) continue;
+    const va = (values[a] ?? "").trim(), vb = (values[b] ?? "").trim();
+    if (va && vb && va > vb) out[b] = "u19rep.date.range";
+  }
+  return out;
+}
+
 /** Builds the request path: placeholders, filters (empty ones omitted, repeatable ones repeated), paging, and for an export the format and language. */
 export function buildQuery<Resp, Row>(spec: ReportSpec<Resp, Row>, values: FilterValues, paging?: { offset: number; limit: number }, exp?: { path: string; format: string; lang: string }): string {
   let path = exp?.path ?? spec.path;
