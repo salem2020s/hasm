@@ -93,3 +93,16 @@ The two revised documents were re-checked (same files as read above: identical s
 | Frontend-only (14) | FRONTEND DEPENDENCY | Cloud |
 
 Misunderstandings the revision corrected: QA-032 covers the account header, not only company names; QA-029 is blank downloadable workbooks, not mapping templates; QA-033 is a malfunctioning reversible checkbox (no policy question left); QA-001 indexing was a hypothesis in the report and is now a diagnosed root cause; QA-004 must not be "fixed" by deleting seeded companies.
+
+## Update: Agent 3 delivery (local/qa-p17-backend @ ed33693c5, not yet independently reviewed or integrated)
+
+| QA | Category now | Contract for Cloud / remaining |
+|---|---|---|
+| QA-004 | IMPLEMENTED — VALIDATION PENDING (registration layer) | One-company limit enforced atomically in `CompanyRegistry.RegisterPendingWithinLimitAsync` (8 concurrent attempts: exactly one registered; LOCAL PG EVIDENCE); `register-company` exits `company_limit_reached`; explicit `--test-fixture-limit 2|3` labels a test fixture. REQUEST TO CLOUD: `src/frontend/e2e-fullstack/harness/orchestrate.mjs` second `register-company` call must pass `--test-fixture-limit 2` (Cloud is actively editing that file; QA-004 integrates together with that change). Local: setup script passes the flag when `-CompanyCount` > 1, after QA-001 is integrated. No company-creation API exists (QA-028), so the UI/API acceptance path waits for it. |
+| QA-009 | IMPLEMENTED — VALIDATION PENDING (backend contract) | `POST /api/v1/auth/mfa/enrol/begin` adds `manualEntry` (issuer, account, secret, grouped key, type, algorithm, digits, period). Cloud: local QR generation, manual key block always visible, never an `otpauth://` link as the only path, no secret in logs/storage. NEEDS WINDOWS PREVIEW VERIFICATION. |
+| QA-015 | GENUINE OWNER DECISION REQUIRED | Behaviour follows recorded decisions D-165 (c) and D-161: a mandatory user in state `none` still gets a password-only session; 6 PG tests pin today's behaviour. |
+| QA-017 | IMPLEMENTED AND VERIFIED (GL lock, LOCAL EVIDENCE) + GENUINE OWNER DECISION REQUIRED | The base-currency lock sees the general ledger only; stock movements and opening balances do not lock it today. |
+| QA-022 | IMPLEMENTED — VALIDATION PENDING | `GET /company/journal` default hides cancelled; `status=cancelled` and `status=all`; `total` follows the filter. Cloud: All/Cancelled filter. Physical purge, retention and licence counting: GENUINE OWNER DECISION REQUIRED. |
+| QA-026 | IMPLEMENTED — VALIDATION PENDING | 409 `base_currency_not_set` / `mixed_base_currency` with `fields` `company:<id>` for authorized offending companies only; 400 `invalid_range`. Full code table for Cloud (H-3): `docs/evidence/qa-p17/QA-026.md` on that branch. |
+
+Next (A3, local/qa-p17-backend-2): HTTP-level guard tests for QA-S03/QA-037 if missing, an `invalid_range` test, QA-029 blank XLSX templates derived from the real parsers.
