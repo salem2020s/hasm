@@ -45,6 +45,44 @@ public sealed class CompanyRegistry(string connectionString, Func<string>? nameG
         }
     }
 
+    /// <summary>
+    /// QA-004: registers a Pending company ONLY while fewer than <paramref name="maxCompanies"/> companies exist (every registry row counts, whatever its provisioning state: a Failed or Pending registration holds its slot,
+    /// nothing is ever deleted here). The count and the insert run in ONE transaction under a transaction-scoped advisory lock, so concurrent attempts (two operators, a retried script) can never both pass the check.
+    /// The Trial maximum is <see cref="Hasm.Infrastructure.Licensing.TrialLimits.Companies"/> (D-036); a larger number is for an explicitly labelled test fixture only (the caller decides, never this method).
+    /// </summary>
+    public async Task<CompanyRegistration> RegisterPendingWithinLimitAsync(int maxCompanies, CancellationToken ct = default)
+    {
+        if (maxCompanies < 1) throw new ArgumentOutOfRangeException(nameof(maxCompanies));
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended('hasm-company-registration-limit', 4))", conn, tx)) await lk.ExecuteNonQueryAsync(ct);
+            long existing;
+            await using (var count = new NpgsqlCommand($"SELECT count(*) FROM {S.Table}", conn, tx)) existing = (long)(await count.ExecuteScalarAsync(ct))!;
+            if (existing >= maxCompanies) return new CompanyRegistration(null, (int)Math.Min(existing, int.MaxValue));
+            var record = CompanyRecord.CreatePending(DateTimeOffset.UtcNow, nameGenerator);
+            await using var cmd = new NpgsqlCommand(
+                $"INSERT INTO {S.Table} ({Columns}) VALUES (@id, @name, @state, @created, @changed, 0, NULL)", conn, tx);
+            cmd.Parameters.AddWithValue("id", record.Id);
+            cmd.Parameters.AddWithValue("name", record.PhysicalDatabaseName);
+            cmd.Parameters.AddWithValue("state", (short)record.State);
+            cmd.Parameters.AddWithValue("created", record.CreatedAtUtc.UtcDateTime);
+            cmd.Parameters.AddWithValue("changed", record.StateChangedAtUtc.UtcDateTime);
+            try
+            {
+                await cmd.ExecuteNonQueryAsync(ct);
+                await tx.CommitAsync(ct);
+                return new CompanyRegistration(record, (int)existing);
+            }
+            catch (PostgresException ex) when (ex.SqlState == UniqueViolation && attempt < MaxNameAttempts)
+            {
+                await tx.RollbackAsync(ct);   // a generated-name collision: retry in a fresh transaction
+            }
+        }
+    }
+
     public Task<CompanyRecord?> GetAsync(Guid id, CancellationToken ct = default) => GetCoreAsync(id, ct, null);
     internal Task<CompanyRecord?> GetAsync(Guid id, Action reserveCommand, CancellationToken ct) => GetCoreAsync(id, ct, reserveCommand);
     private async Task<CompanyRecord?> GetCoreAsync(Guid id, CancellationToken ct, Action? reserveCommand)
@@ -133,4 +171,10 @@ public sealed class CompanyRegistry(string connectionString, Func<string>? nameG
         new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(4), DateTimeKind.Utc)),
         r.GetInt32(5),
         r.IsDBNull(6) ? null : r.GetString(6));
+}
+
+/// <summary><see cref="Record"/> is null when the limit was reached (nothing was written); <see cref="ExistingBefore"/> is the number of companies that existed when the decision was made.</summary>
+public sealed record CompanyRegistration(CompanyRecord? Record, int ExistingBefore)
+{
+    public bool Registered => Record is not null;
 }

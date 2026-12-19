@@ -105,7 +105,13 @@ public static class AuthEndpoints
         switch (outcome)
         {
             case MfaEnrolOutcome.Started s:
-                return Results.Json(new { otpauthUri = s.OtpauthUri, secret = s.SecretBase32 });                  // shown once; never returned again
+                // shown once; never returned again. QA-009: "manualEntry" is the fallback for a device whose authenticator app does not handle the otpauth link and for a user who cannot scan a QR code.
+                return Results.Json(new
+                {
+                    otpauthUri = s.OtpauthUri,
+                    secret = s.SecretBase32,
+                    manualEntry = s.Manual is null ? null : new { issuer = s.Manual.Issuer, account = s.Manual.Account, secret = s.Manual.SecretBase32, secretGrouped = s.Manual.SecretGrouped, type = s.Manual.Type, algorithm = s.Manual.Algorithm, digits = s.Manual.Digits, periodSeconds = s.Manual.PeriodSeconds },
+                });
             case MfaEnrolOutcome.Confirmed { NewSession: { } session }:
                 return LoginResult(session, client, http);                                                          // BOTH modes end in a NEW session exactly like a login (a new cookie or bearer token; the old token is revoked)
             case MfaEnrolOutcome.Throttled t:

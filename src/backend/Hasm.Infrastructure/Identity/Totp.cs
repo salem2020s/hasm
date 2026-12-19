@@ -125,4 +125,17 @@ public static class Totp
         var i = Uri.EscapeDataString(issuer);
         return $"otpauth://totp/{i}:{Uri.EscapeDataString(account)}?secret={ToBase32(secret)}&issuer={i}&algorithm=SHA1&digits={Digits}&period={StepSeconds}";
     }
+
+    /// <summary>
+    /// QA-009: everything an authenticator app needs to enrol WITHOUT the otpauth link or a QR code (the link only works when an app has registered the otpauth scheme on the device; a QR code needs a camera).
+    /// The key is shown in groups of four for reading aloud or typing; the app ignores the spaces. The value carries the secret, so it is shown once to the owner of the enrolment and never logged.
+    /// </summary>
+    public sealed record ManualEntry(string Issuer, string Account, string SecretBase32, string SecretGrouped, string Type, string Algorithm, int Digits, int PeriodSeconds);
+
+    public static ManualEntry DescribeManualEntry(string issuer, string account, string secretBase32)
+    {
+        if (string.IsNullOrWhiteSpace(secretBase32)) throw new ArgumentException("The secret must not be empty.", nameof(secretBase32));
+        var grouped = string.Join(' ', Enumerable.Range(0, (secretBase32.Length + 3) / 4).Select(i => secretBase32.Substring(i * 4, Math.Min(4, secretBase32.Length - i * 4))));
+        return new ManualEntry(issuer, account, secretBase32, grouped, "time-based", "SHA1", Digits, StepSeconds);
+    }
 }

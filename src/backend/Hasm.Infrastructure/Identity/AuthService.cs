@@ -32,7 +32,7 @@ public sealed record MfaLoginServices(MfaChallengeStore Challenges, MfaVerifier 
 public abstract record MfaEnrolOutcome
 {
     /// <summary>The new secret, to be shown ONCE (QR code from the provisioning URI, the Base32 text as a fallback).</summary>
-    public sealed record Started(string OtpauthUri, string SecretBase32) : MfaEnrolOutcome;
+    public sealed record Started(string OtpauthUri, string SecretBase32, Totp.ManualEntry? Manual = null) : MfaEnrolOutcome;
     /// <summary>The enrolment is complete. <see cref="NewSession"/> is set for an enrolment that came from a challenge (a session is created now); null when the caller's own session was upgraded.</summary>
     public sealed record Confirmed(LoginOutcome.Success? NewSession) : MfaEnrolOutcome;
     public sealed record Refused : MfaEnrolOutcome;
@@ -247,7 +247,8 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
         try
         {
             await mfa!.State.CreatePendingAsync(user.Id, secret, null, ct);
-            return new MfaEnrolOutcome.Started(Totp.ProvisioningUri(Issuer, user.Login, secret), Totp.ToBase32(secret));
+            var base32 = Totp.ToBase32(secret);
+            return new MfaEnrolOutcome.Started(Totp.ProvisioningUri(Issuer, user.Login, secret), base32, Totp.DescribeManualEntry(Issuer, user.Login, base32));
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(secret); }
     }

@@ -65,8 +65,10 @@ public sealed record JournalEntryView(
 public sealed record LedgerSettingsView(Guid? RoundingAccountId, long Revision, bool Exists);
 public sealed record LedgerSettingsInput(Guid? RoundingAccountId);
 
+/// <summary>QA-022: with no <c>Status</c> the list hides Cancelled drafts (they are non-posting, have no balance effect and stay stored for audit); <c>Status = Cancelled</c> lists only them, <c>IncludeCancelled</c> (API <c>status=all</c>) lists everything.</summary>
 public sealed record JournalFilter(JournalStatus? Status, DateOnly? From, DateOnly? To, Guid? BranchId, string? Text, int Limit = 100, int Offset = 0,
-    IReadOnlyList<Guid>? AllowedBranches = null, IReadOnlyList<Guid>? AllowedCostCenters = null);
+    IReadOnlyList<Guid>? AllowedBranches = null, IReadOnlyList<Guid>? AllowedCostCenters = null,
+    bool IncludeCancelled = false);
 
 public sealed record ApprovalDecisionInput(bool? Approve, string? Comment);
 public sealed record ReversalInput(DateOnly? EntryDate, string? Description);

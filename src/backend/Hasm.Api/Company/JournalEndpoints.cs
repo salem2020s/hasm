@@ -86,8 +86,10 @@ public static class JournalEndpoints
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
-        if (!string.IsNullOrWhiteSpace(status) && ParseStatus(status) is null) return CompanyConfigurationEndpoints.Error(400, "invalid_status");
-        var r = await svc.ListPagedAsync(actor!.UserId, actor.CompanyId, new JournalFilter(ParseStatus(status), from, to, branchId, q, limit ?? 100, offset ?? 0), http.RequestAborted);
+        // QA-022: no status = every status except Cancelled; status=cancelled = only Cancelled; status=all = every status including Cancelled
+        var all = string.Equals(status?.Trim(), "all", StringComparison.OrdinalIgnoreCase);
+        if (!all && !string.IsNullOrWhiteSpace(status) && ParseStatus(status) is null) return CompanyConfigurationEndpoints.Error(400, "invalid_status");
+        var r = await svc.ListPagedAsync(actor!.UserId, actor.CompanyId, new JournalFilter(all ? null : ParseStatus(status), from, to, branchId, q, limit ?? 100, offset ?? 0, IncludeCancelled: all), http.RequestAborted);
         if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
         var eff = await access.GetEffectivePermissionsAsync(actor.UserId, actor.CompanyId, http.RequestAborted);
         return Results.Json(new

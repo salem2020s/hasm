@@ -101,6 +101,7 @@ UpdateTrialAuditVerifyCommand.Parsed? trialAuditVerify = null;
 string? checkpointDirOverride = null;
 Guid? onlyCompany = null;
 var rotateCredential = false;
+var fixtureCompanyLimit = 0;   // QA-004: 0 = the Trial maximum applies; 2 or 3 only through the explicit, labelled --test-fixture-limit
 Guid? approvalRequestId = null;
 string? approvalConfirmHash = null;
 byte[]? confirmedHashBytes = null;
@@ -137,7 +138,8 @@ if (command is "init-system-db" or "provision-company" or "migrate-companies" &&
 }
 var validUsage = command switch
 {
-    "init-system-db" or "register-company" or "grant-system-runtime" => args.Length == 1,
+    "init-system-db" or "grant-system-runtime" => args.Length == 1,
+    "register-company" => args.Length == 1 || (args.Length == 3 && args[1] == "--test-fixture-limit" && int.TryParse(args[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out fixtureCompanyLimit) && fixtureCompanyLimit is >= 2 and <= 3),
     "bootstrap-admin" => args.Length is 2 or 3,
     "bootstrap-second-admin" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[3]),
     // D-099 named-administrator commands of the approval framework: the operator names an identity administrator and proves that person's TOTP (HASM_OPERATOR_MFA_CODE or a hidden prompt, never an argument)
@@ -593,7 +595,17 @@ try
         }
         case "register-company":
         {
-            var company = await new CompanyRegistry(options.BuildSystemConnectionString(admin: true)).RegisterPendingAsync();
+            // QA-004: a Trial installation holds at most TrialLimits.Companies company (D-036). The check and the insert are one atomic step, so two concurrent registrations cannot both succeed.
+            // A larger number is possible ONLY for a labelled test fixture (--test-fixture-limit 2|3), never silently, and is announced on both output streams.
+            var limit = fixtureCompanyLimit == 0 ? Hasm.Infrastructure.Licensing.TrialLimits.Companies : fixtureCompanyLimit;
+            var registration = await new CompanyRegistry(options.BuildSystemConnectionString(admin: true)).RegisterPendingWithinLimitAsync(limit);
+            if (!registration.Registered)
+            {
+                Console.Error.WriteLine($"company_limit_reached: {registration.ExistingBefore} company(ies) already exist and the Trial limit is {limit}. No company was registered; existing companies are untouched.");
+                return Failed;
+            }
+            var company = registration.Record!;
+            if (fixtureCompanyLimit != 0) Console.Error.WriteLine($"TEST FIXTURE: the company limit was raised to {fixtureCompanyLimit} for this registration only; this is not normal Trial behaviour.");
             Console.WriteLine($"Registered company {company.Id} (Pending). Run: provision-company {company.Id}");
             return Ok;
         }

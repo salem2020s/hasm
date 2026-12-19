@@ -61,6 +61,8 @@ public static class AggregationEndpoints
         var r = await svc.TrialBalanceAsync(session.UserId, ids, from.Value, to.Value, http.RequestAborted);
         if (r.Status == ConfigStatus.Invalid && r.Code == "invalid_selection") return AccessEndpoints.Error(400, "invalid_selection");
         if (r.Status == ConfigStatus.Conflict && r.Code == AggregationReportService.UnavailableCode) return AccessEndpoints.Error(503, AggregationReportService.UnavailableCode);
+        // QA-026 / UI19 H-3: a reversed or oversized range is the stable code invalid_range (400), not the generic validation_failed
+        if (r.Status == ConfigStatus.Invalid && r.Fields?.Any(f => f.Code == "invalid_range") == true) return AccessEndpoints.Error(400, "invalid_range");
         return CompanyConfigurationEndpoints.Map(r, v => new
         {
             from = D(v.From), to = D(v.To), baseCurrency = v.BaseCurrency, hasPartialScope = v.HasPartialScope,

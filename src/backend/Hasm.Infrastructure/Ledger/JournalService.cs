@@ -73,7 +73,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         var whereSql =
-            $"WHERE (@st::smallint IS NULL OR e.{JE.Status} = @st) AND (@f::date IS NULL OR e.{JE.Date} >= @f) AND (@t::date IS NULL OR e.{JE.Date} <= @t) " +
+            $"WHERE (@st::smallint IS NULL OR e.{JE.Status} = @st) AND (@st::smallint IS NOT NULL OR @all OR e.{JE.Status} <> {(short)JournalStatus.Cancelled}) AND (@f::date IS NULL OR e.{JE.Date} >= @f) AND (@t::date IS NULL OR e.{JE.Date} <= @t) " +
             $"AND (@b::uuid IS NULL OR e.{JE.Branch} = @b) AND (@q::text IS NULL OR e.{JE.Number} ILIKE @q OR e.{JE.Desc} ILIKE @q) " +
             // Authorization is applied BEFORE ORDER/LIMIT/OFFSET (null @ab = company-wide, no restriction). An entry is visible through EITHER path (the same rule as opening it):
             // the branch path (the entry's branch and every line branch allowed) or the cost-center path (every line has allocations and all of them lie in the allowed cost centers, @ac = closure).
@@ -90,6 +90,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         cmd.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Text) { Value = string.IsNullOrEmpty(q) ? DBNull.Value : "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%" });
         cmd.Parameters.Add(new NpgsqlParameter("ab", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = filter.AllowedBranches is null ? DBNull.Value : filter.AllowedBranches.ToArray() });
         cmd.Parameters.Add(new NpgsqlParameter("ac", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = filter.AllowedCostCenters is null ? DBNull.Value : filter.AllowedCostCenters.ToArray() });
+        cmd.Parameters.Add(new NpgsqlParameter("all", NpgsqlDbType.Boolean) { Value = filter.IncludeCancelled });
         var lim = Math.Clamp(filter.Limit, 1, 500); var off = Math.Max(0, filter.Offset);
         cmd.Parameters.AddWithValue("l", lim);
         cmd.Parameters.AddWithValue("o", off);

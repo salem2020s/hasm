@@ -62,9 +62,13 @@ public sealed class AggregationReportService(Func<Guid, Guid, DateOnly, DateOnly
         }
         if (rows.Count == 0) return ConfigResult<AggregationView>.Fail(ConfigStatus.Forbidden, "forbidden");
         // a company without a base currency is never summed (fail closed, like mixed currencies; the code is the existing translated "base currency not set")
-        if (rows.Any(x => string.IsNullOrWhiteSpace(x.BaseCurrency))) return ConfigResult<AggregationView>.Fail(ConfigStatus.Conflict, "base_currency_not_set");
+        // QA-026: the refusal names the affected companies. Only companies the caller may report on are in <c>rows</c> (an unauthorized company was dropped above without a trace), so naming them reveals nothing new;
+        // the caller needs the id to fix the right company. Nothing is converted, summed or omitted.
+        var unset = rows.Where(x => string.IsNullOrWhiteSpace(x.BaseCurrency)).ToList();
+        if (unset.Count > 0) return new ConfigResult<AggregationView>(ConfigStatus.Conflict, "base_currency_not_set", default, [.. unset.Select(x => new FieldError("company:" + x.CompanyId.ToString("D"), "base_currency_not_set"))]);
         var currency = rows[0].BaseCurrency;
-        if (rows.Any(x => !string.Equals(x.BaseCurrency, currency, StringComparison.Ordinal))) return ConfigResult<AggregationView>.Fail(ConfigStatus.Conflict, "mixed_base_currency");
+        if (rows.Any(x => !string.Equals(x.BaseCurrency, currency, StringComparison.Ordinal)))
+            return new ConfigResult<AggregationView>(ConfigStatus.Conflict, "mixed_base_currency", default, [.. rows.Select(x => new FieldError("company:" + x.CompanyId.ToString("D"), "base_currency:" + x.BaseCurrency))]);
         return ConfigResult<AggregationView>.Ok(new AggregationView(currency, from, to, rows, rows.Sum(x => x.TotalOpening), rows.Sum(x => x.TotalDebit), rows.Sum(x => x.TotalCredit), rows.Sum(x => x.TotalClosing), rows.Any(x => x.IsPartialScope)));
     }
 }
