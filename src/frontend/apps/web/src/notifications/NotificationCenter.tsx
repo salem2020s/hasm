@@ -152,7 +152,7 @@ function AlertRow({ alert, onOpen }: { alert: InboxAlert; onOpen: (path: string)
         <td>
           <dl className="nc-alert-facts">
             <div><dt>{t("cr.due_date")}</dt><dd>{due}{f.dueDate && <> · <bdi dir="ltr">{formatDateOnly(f.dueDate, format)}</bdi></>}</dd></div>
-            <div><dt>{t("cr.amount")}</dt><dd><bdi dir="ltr">{formatAmountText(f.amount, format, currencyDecimals(f.currency))} {f.currency}</bdi></dd></div>
+            <div><dt>{t("cr.amount")}</dt><dd><bdi dir="ltr" className="money">{formatAmountText(f.amount, format, currencyDecimals(f.currency))} {f.currency}</bdi></dd></div>
           </dl>
         </td>
         <td>{action}</td>
@@ -210,7 +210,7 @@ function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string)
           return <tr key={`${item.source}:${item.id}`} data-testid={`nc-approval-${item.source}-${item.id}`}>
             <th scope="row">{t(`nc.source.${item.source}`)}<br /><bdi>{item.number ?? t("nc.documentUnnumbered")}</bdi>
               {item.documentDate && <><br /><bdi dir="ltr">{formatDateOnly(item.documentDate, format)}</bdi></>}
-              {item.amount !== null && <><br /><bdi dir="ltr">{item.amount} {item.currency}</bdi></>}</th>
+              {item.amount !== null && <><br /><bdi dir="ltr" className="money">{item.amount} {item.currency}</bdi></>}</th>
             <td>{t(`nc.${item.state}`)}{item.stage !== null && <><br />{t("nc.stage", { n: item.stage })}</>}
               {item.note && <p><bdi>{item.note}</bdi></p>}</td>
             <td><InboxTime utc={item.atUtc} />{item.requestedBy && <><br /><InboxActor id={item.requestedBy} name={names.get(item.requestedBy)} /></>}</td>

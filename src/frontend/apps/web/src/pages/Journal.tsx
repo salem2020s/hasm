@@ -319,7 +319,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             const diff = sumDifference(s.debit, s.credit);
             return (
               <span key={cur} className="jrn-metric" data-testid={`jrn-diff-${cur}`}>
-                {(sums.size > 1 || cur !== base) && <bdi dir="ltr">{cur}</bdi>}{t("jrn.difference")}: <b><bdi dir="ltr">{money(diff.text, cur)}</bdi></b>
+                {(sums.size > 1 || cur !== base) && <bdi dir="ltr">{cur}</bdi>}{t("jrn.difference")}: <b><bdi dir="ltr" className="money">{money(diff.text, cur)}</bdi></b>
                 {sums.size === 1 && cur === base && (Number(s.debit) > 0 || Number(s.credit) > 0) && <span className={`chip ${diff.zero ? "chip-ok" : "chip-warn"}`} data-testid="jrn-diff-chip">{diff.zero ? t("jrn.diff_equal") : t("jrn.diff_unequal")}</span>}
               </span>
             );
@@ -328,7 +328,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
       )}
       {entry && (
         <p data-testid="jrn-balance" data-tour="journal.balance" className={entry.balanced ? "hint" : "field-error"}>
-          {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{money(entry.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(entry.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi>
+          {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr" className="money">{money(entry.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr" className="money">{money(entry.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi>
         </p>
       )}
       {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
@@ -500,7 +500,7 @@ export function JournalPage() {
                 <tr key={h.id} data-testid={`jrn-row-${h.id}`}>
                   <td className="nowrap jrn-col-number">{h.number ? <bdi dir="ltr">{h.number}</bdi> : <><span aria-hidden="true" className="jrn-dash">—</span><span className="visually-hidden">{t("jrn.no_number")}</span></>}</td>{cols.isVisible("date") && <td className="nowrap"><bdi dir="ltr">{h.entryDate}</bdi></td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td className="nowrap jrn-col-type">{t(`jrn.type_${h.type}`)}</td>}
                   <td><span className={`chip ${STATUS_CHIP[h.status]}`}>{t(`jrn.status.${h.status}`)}</span></td>
-                  <td className="nowrap"><bdi dir="ltr">{formatMoneyText(h.baseTotal, format, { code: h.baseCurrency, minorUnits: lookups?.minorUnits[h.baseCurrency] })} {h.baseCurrency}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr" className="money">{formatMoneyText(h.baseTotal, format, { code: h.baseCurrency, minorUnits: lookups?.minorUnits[h.baseCurrency] })} {h.baseCurrency}</bdi></td>
                   <td><RowAction onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</RowAction></td>
                 </tr>
               ))}

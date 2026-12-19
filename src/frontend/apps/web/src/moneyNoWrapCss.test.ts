@@ -14,9 +14,13 @@ describe("shared monetary value rule (QA-023)", () => {
     expect(rule).toBeDefined();
     for (const d of ["white-space: nowrap", "overflow-wrap: normal", "word-break: keep-all", "unicode-bidi: isolate"]) expect(rule!.body).toContain(d);
   });
-  it("covers cells, amounts, info/learning panels, tables and dialogs, and has higher specificity than a plain class", () => {
-    for (const c of [".num", ".amount", ".info-panel", ".learning-panel", ".data-table", ".report-table", "dialog"]) expect(rule!.sel).toContain(c);
+  it("is scoped to money, amount, num and data-money only, with higher specificity than a plain class", () => {
+    for (const c of [".money", ".num", ".amount", "[data-money]"]) expect(rule!.sel).toContain(c);
     expect(rule!.sel).toContain(":root");
+  });
+  it("does not apply to every left-to-right isolate (lists of codes, date ranges and quantity text may wrap)", () => {
+    expect(css).not.toMatch(/bdi\[dir=["']?ltr["']?\][^{]*\{[^}]*white-space:\s*nowrap/);
+    for (const c of [".info-panel", ".learning-panel", "dialog"]) expect(rule!.sel).not.toContain(c);
   });
   it("never clips: no overflow hidden or text-overflow in the shared rule", () => {
     expect(rule!.body).not.toMatch(/overflow\s*:\s*hidden|text-overflow/);
