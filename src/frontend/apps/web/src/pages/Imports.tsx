@@ -1,4 +1,5 @@
 import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { LocalizedFileInput } from "../components/LocalizedFileInput";
 import { isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
 import type { ImportRowItem, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
@@ -247,7 +248,7 @@ function UploadCard({ adapters, onClose, onUploaded }: {
     <ImportStage step="read" current={step}>
       <p className="hint">{t("imp.file_hint", { mb: mb(adapters.limits.maxFileBytes), rows: String(adapters.limits.maxRows) })}</p>
       <Field id="imp-file" size="Fluid" label={t("imp.file")} required>
-        {(a) => <input {...a} type="file" accept=".xlsx,.csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); key.current = ""; }} />}
+        {(a) => <LocalizedFileInput fieldProps={a} label={t("imp.file")} file={file} accept=".xlsx,.csv" onFile={(f) => { setFile(f); key.current = ""; }} />}
       </Field>
     </ImportStage>
   </ImportWizard>;

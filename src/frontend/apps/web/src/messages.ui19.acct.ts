@@ -27,6 +27,9 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["col_posting_account", "حساب الترحيل", "Posting account"],
   // QA-008 personal notes
   ["back", "رجوع", "Back"],
+  // QA-012 localized file input
+  ["file_choose", "اختيار ملف", "Choose file"],
+  ["file_none", "لم يُختر أي ملف", "No file chosen"],
 ];
 
 export const ui19AcctAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19acct.${key}`, ar]));
