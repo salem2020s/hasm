@@ -47,6 +47,10 @@ function JournalSections({ info }: { info: JournalInfo }) {
   const h = e?.entry;
   const period = usePeriod(h?.periodId);
   const money = (v: string, currency: string | null | undefined) => formatMoneyText(v, format, { code: currency, minorUnits: currency ? info.minorUnits?.[currency] : null }); // currency decimals (central number policy)
+  // QA-024: the wording follows the document state; only a draft (or a new entry) is called a draft. The sums themselves are untouched.
+  const state = h?.status ?? "draft";
+  const totalsTitle = state === "draft" ? t("info.journal.draft_totals") : t("u19acct.info_totals_title", { status: t(`jrn.status.${state}`) });
+  const totalsHint = state === "draft" ? t("info.journal.draft_hint") : t("u19acct.info_totals_hint");
   const currencies = [...new Set(info.draftTotals.map((x) => x.currency).filter(Boolean))];
   return (
     <>
@@ -64,9 +68,9 @@ function JournalSections({ info }: { info: JournalInfo }) {
           {e.plan.map((s) => <li key={s.stage} data-testid={`info-plan-${s.stage}`}>{t("jrn.plan_stage", { n: String(s.stage) })}: <bdi dir="ltr">{s.approved}/{s.required}</bdi></li>)}
         </ol>
       )}
-      <section className="info-section" data-testid="info-draft-totals" aria-label={t("info.journal.draft_totals")}>
-        <h3>{t("info.journal.draft_totals")}</h3>
-        <p className="hint">{t("info.journal.draft_hint")}</p>
+      <section className="info-section" data-testid="info-draft-totals" aria-label={totalsTitle}>
+        <h3>{totalsTitle}</h3>
+        <p className="hint">{totalsHint}</p>
         <table className="data-table info-totals">
           <thead><tr><th scope="col">{t("jrn.currency")}</th><th scope="col" className="num">{t("jrn.debit")}</th><th scope="col" className="num">{t("jrn.credit")}</th></tr></thead>
           <tbody>
