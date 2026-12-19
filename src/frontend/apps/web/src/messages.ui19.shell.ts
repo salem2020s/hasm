@@ -5,6 +5,9 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["companySelect", "اختر شركة للمتابعة", "Select a company to continue"],
   ["companyUnnamed", "شركة بلا اسم", "Unnamed company"],
   ["notificationsLoading", "جارٍ تحميل الإشعارات…", "Loading notifications…"],
+  ["versionUnavailable", "غير متاح", "Unavailable"],
+  ["build", "البناء", "Build"],
+  ["channel", "القناة", "Channel"],
 ];
 
 export const ui19ShellAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19shell.${key}`, ar]));
