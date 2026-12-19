@@ -179,6 +179,18 @@ describe("ReportTable rows and hide-empty (QA-19)", () => {
     const { lines: v } = visibleStatementLines(l, true);
     expect(v.map((x) => x.key)).toEqual(["cmp", "cmp", "total_cmp", "noted", "noted_note", "total_noted", "tiny", "tiny", "total_tiny", "dangling", "net_result"]); // a bare heading directly above a total is kept (ambiguous, conservative)
   });
+  it("M1: a header without subtotal stays while any nested descendant is visible (exact strings, nothing recomputed)", () => {
+    const keys = (l: ReturnType<typeof L>[]) => visibleStatementLines(l, true).lines.map((x) => `${x.key}:${x.current}`);
+    expect(keys([L("header", "p"), L("header", "c"), L("account", "a1", "0.00"), L("account", "a2", "5.00"), L("header", "q"), L("account", "a3", "1.00")]))
+      .toEqual(["p:0.0000", "c:0.0000", "a2:5.00", "q:0.0000", "a3:1.00"]);
+    // deeper nesting: only the deepest account is non-zero
+    expect(keys([L("header", "p"), L("header", "c"), L("header", "d"), L("account", "z", "0.00"), L("account", "y", "0.01")]))
+      .toEqual(["p:0.0000", "c:0.0000", "d:0.0000", "y:0.01"]);
+    // nothing survives below: every bare header and zero row goes
+    expect(keys([L("header", "p"), L("header", "c"), L("account", "a1", "0.00")])).toEqual([]);
+    // with-subtotal branch unchanged
+    expect(keys([L("header", "p"), L("account", "p", "0.00"), L("subtotal", "total_p", "0.00")])).toEqual([]);
+  });
   it("states how many rows are hidden", async () => {
     function H() { const [on, setOn] = useState(false); return <HideEmptyToggle checked={on} onChange={setOn} hiddenCount={3} />; }
     setup("en", <H />);

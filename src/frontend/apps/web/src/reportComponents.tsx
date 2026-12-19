@@ -145,10 +145,11 @@ export function visibleStatementLines<T extends LineLike>(lines: T[], hideEmpty:
       if (!empty) continue;
       dropped.add(i); dropped.add(sub);
     } else {
+      // No subtotal: levels are not known, so the header is dropped only when NOTHING survives after it (children were judged first, in reverse order); a surviving nested group, row,
+      // total or a following heading keeps it (conservative: nothing visible is ever orphaned, no figure is lost).
       let j = i + 1;
-      while (j < lines.length && lines[j]!.kind === "account" && dropped.has(j)) j++;
-      const next = lines[j];
-      if (next === undefined || next.kind === "header") dropped.add(i);
+      while (j < lines.length && dropped.has(j)) j++;
+      if (j >= lines.length) dropped.add(i);
     }
   }
   return { lines: lines.filter((_, i) => !dropped.has(i)), hidden: dropped.size };
