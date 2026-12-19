@@ -49,6 +49,9 @@ import { quickAccessAr, quickAccessEn } from "./messages.quickaccess";
 import { importMapAr, importMapEn } from "./messages.importmap";
 import { notificationsAr, notificationsEn } from "./messages.notifications";
 import { backendAr, backendEn } from "./messages.backend";
+import { ui19ShellAr, ui19ShellEn } from "./messages.ui19.shell";
+import { ui19AcctAr, ui19AcctEn } from "./messages.ui19.acct";
+import { ui19RepAr, ui19RepEn } from "./messages.ui19.rep";
 import { lwb1Ar, lwb1En } from "./pages/Lw16/kit/catalog";
 
 export const catalog: Catalog = {
@@ -158,3 +161,6 @@ Object.assign(catalog.en, backendEn);
 // LW-M16/M26/M27/V4 report-screen texts (pages/Lw16/kit/catalog.ts): the shell needs them (Q-C2 wiring item 5).
 Object.assign(catalog.ar, lwb1Ar);
 Object.assign(catalog.en, lwb1En);
+// UI-19 sprint: per-track catalogs (shell, accounting, reports); one file per agent so concurrent work never conflicts.
+Object.assign(catalog.ar, ui19ShellAr, ui19AcctAr, ui19RepAr);
+Object.assign(catalog.en, ui19ShellEn, ui19AcctEn, ui19RepEn);

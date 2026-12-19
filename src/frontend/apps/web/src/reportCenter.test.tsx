@@ -30,7 +30,7 @@ describe("report center", () => {
     expect(tb).toHaveTextContent(A("rc.comparison"));
     expect(screen.getByTestId("rc-profit-and-loss")).toHaveTextContent(A("rc.cannot_export"));
     await userEvent.click(within(screen.getByTestId("rc-profit-and-loss")).getByRole("button", { name: A("rc.open") }));
-    expect(window.location.hash).toBe("#/accounting/statements");
+    expect(window.location.hash).toBe("#/accounting/statements?kind=profit-and-loss");
   });
 
   it("states that the visual report designer is not delivered yet and that nothing is listed without permission", async () => {

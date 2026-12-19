@@ -8,7 +8,7 @@ import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from ".
 import { useDateDefault } from "../useCompanyToday";
 import { localName } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
-import { navigate } from "../router";
+import { navigate, useRouteSearch } from "../router";
 
 /**
  * Financial statements (Phase 3.3 S3): Profit and Loss, Balance Sheet and Trading Account / Cost of Sales, computed by the server from POSTED ledger data with the company's versioned classification. A statement whose
@@ -18,6 +18,8 @@ import { navigate } from "../router";
 
 type Mode = "custom" | "year" | "period";
 const KINDS: StatementKind[] = ["profit-and-loss", "balance-sheet", "trading-account"];
+/** QA-036: the statement an explicit route asked for (`?kind=`); anything else keeps the default. */
+const kindOf = (s: URLSearchParams): StatementKind | null => { const k = s.get("kind"); return KINDS.find((x) => x === k) ?? null; };
 /** Presentation-only column model (W1-S3): the item and amount columns are required; the comparative and change columns are optional and never affect totals or exports. */
 const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change", dependsOn: "comparative" }];
 // A7-M1 (D-278): the default range is the company business year to date (useDateDefault), never the browser's or UTC's day.
@@ -46,7 +48,10 @@ function FinancialStatementsScreen() {
   const toDef = useDateDefault((d) => setF((f) => (f.to === d || f.mode !== "custom" ? f : { ...f, to: d })));
   const fromDef = useDateDefault((d) => setF((f) => (f.from === `${d.slice(0, 4)}-01-01` || f.mode !== "custom" ? f : { ...f, from: `${d.slice(0, 4)}-01-01` })));
   const year = toDef.today.slice(0, 4);
-  const [kind, setKind] = useState<StatementKind>("profit-and-loss");
+  const routeSearch = useRouteSearch();
+  const requested = kindOf(routeSearch);
+  const [kind, setKind] = useState<StatementKind>(requested ?? "profit-and-loss");
+  useEffect(() => { if (requested) setKind((k) => { if (k === requested) return k; showSeq.current += 1; tabSeq.current += 1; setData(null); setBusy(false); setError(null); return requested; }); }, [requested]);
   const [f, setF] = useState({ mode: "custom" as Mode, from: `${year}-01-01`, to: toDef.today, fiscalYearId: "", fiscalPeriodId: "", comparison: "none" as ReportComparison, branchId: "", costCenterId: "", mappingVersion: "" });
   const [years, setYears] = useState<FiscalYear[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);

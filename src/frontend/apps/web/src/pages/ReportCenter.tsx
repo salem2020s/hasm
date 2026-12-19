@@ -13,7 +13,8 @@ import { registeredLauncherMap } from "../screenRegistry";
  * never by this screen. The visual Report Designer itself is a later deliverable.
  */
 
-const SCREEN: Record<string, string> = { "trial-balance": "/accounting/reports", "general-ledger": "/accounting/reports", "profit-and-loss": "/accounting/statements", "balance-sheet": "/accounting/statements", "trading-account": "/accounting/statements", "cash-movement": "/accounting/cash-movement", ...registeredLauncherMap() };
+/** QA-036: each card names its exact tab through the route (`?tab=` on the ledger reports, `?kind=` on the financial statements), so a screen's default tab can never replace the report that was asked for. */
+const SCREEN: Record<string, string> = { "trial-balance": "/accounting/reports?tab=tb", "general-ledger": "/accounting/reports?tab=gl", "profit-and-loss": "/accounting/statements?kind=profit-and-loss", "balance-sheet": "/accounting/statements?kind=balance-sheet", "trading-account": "/accounting/statements?kind=trading-account", "cash-movement": "/accounting/cash-movement", ...registeredLauncherMap() };
 
 export function ReportCenterPage() {
   const { t, locale } = useI18n();

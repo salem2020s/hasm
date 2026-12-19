@@ -2,6 +2,7 @@ import { ApiError } from "@hasm/api-client";
 import type { Account, Branch, CostCenter, FiscalYear, GeneralLedgerResponse, ReconciliationResponse, ReportComparison, ReportDefinitionInfo, ReportFormat, ReportQuery, TrialBalanceResponse } from "@hasm/api-client";
 import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useRouteSearch } from "../router";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { formatDateOnly, formatRateText, isoMinorUnits } from "../format";
@@ -17,6 +18,8 @@ import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isola
  */
 
 type Tab = "tb" | "gl";
+/** QA-036: the tab an explicit route asked for (`?tab=`); anything else keeps the default. */
+const tabOf = (s: URLSearchParams): Tab | null => { const k = s.get("tab"); return k === "tb" || k === "gl" ? k : null; };
 type Mode = "custom" | "year" | "period";
 // A7-M1 (D-278): the default range is the company business year to date (useDateDefault), never the browser's or UTC's day.
 
@@ -58,7 +61,10 @@ function LedgerReportsScreen() {
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
-  const [tab, setTab] = useState<Tab>("tb");
+  const routeSearch = useRouteSearch();
+  const requested = tabOf(routeSearch);
+  const [tab, setTab] = useState<Tab>(requested ?? "tb");
+  useEffect(() => { if (requested) setTab(requested); }, [requested]);
   const toDef = useDateDefault((d) => setF((f) => (f.to === d || f.mode !== "custom" ? f : { ...f, to: d })));
   const fromDef = useDateDefault((d) => setF((f) => (f.from === `${d.slice(0, 4)}-01-01` || f.mode !== "custom" ? f : { ...f, from: `${d.slice(0, 4)}-01-01` })));
   const year = toDef.today.slice(0, 4);
