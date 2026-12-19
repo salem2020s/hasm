@@ -115,4 +115,17 @@ public class ReportComparisonUnitTests
         var gl = Check(ReconciliationChecks.Evaluate(tb, null, empty, false), "ledger_matches_trial_balance");
         Assert.Equal((160, 50), (gl.Differences, gl.Samples.Count));                                                       // 80 accounts x (debit and closing)
     }
+
+    /// <summary>QA-033: the trial balance does NOT share the statement filter; it keeps its own includeZero rule, whose zero test looks at opening, debit and credit, so 500k debit and 500k credit closing at 0 is not a zero row.</summary>
+    [Fact]
+    public void A_trial_balance_row_with_500000_debit_and_credit_closing_at_zero_is_kept_when_zero_rows_are_hidden_and_every_row_returns_when_shown()
+    {
+        var offsetting = Guid.NewGuid(); var empty = Guid.NewGuid();
+        var tb = Tb("2026-01-01", "2026-12-31", R(offsetting, "7", null, false, 0, 500000, 500000), R(empty, "8", null, false, 0, 0, 0));
+        Assert.Equal(["7"], ComparativeTrialBalance.Merge(tb, null, false, null, null).Select(r => r.Code));
+        Assert.Equal(0m, ComparativeTrialBalance.Merge(tb, null, false, null, null).Single().Closing);
+        Assert.Equal(["7", "8"], ComparativeTrialBalance.Merge(tb, null, true, null, null).Select(r => r.Code));                       // OFF restores both
+        var cmpOnly = Tb("2025-01-01", "2025-12-31", R(empty, "8", null, false, 0, 500000, 0));
+        Assert.Contains("8", ComparativeTrialBalance.Merge(tb, cmpOnly, false, null, null).Select(r => r.Code));                       // zero now, 500,000 before: kept
+    }
 }

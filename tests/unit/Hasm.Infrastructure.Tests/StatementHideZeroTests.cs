@@ -117,4 +117,35 @@ public class StatementHideZeroTests
             Assert.Equal(s.Lines.Where(l => l.Kind == "account").Select(l => l.Code), rows.Where(r => r.Kind == ReportRowKind.Detail).Select(r => (string?)r.Cells[0]));
         }
     }
+
+    [Fact]
+    public void A_comparison_only_row_zero_now_and_500000_before_is_not_all_zero_and_stays_visible_when_the_option_is_on()
+    {
+        IReadOnlyDictionary<Guid, decimal> current = new Dictionary<Guid, decimal> { [Product.Id] = 0m };
+        IReadOnlyDictionary<Guid, decimal> previous = new Dictionary<Guid, decimal> { [Product.Id] = -500000m };
+        var on = StatementZeroFilter.HideZeroRows(StatementBuilder.ProfitAndLoss(Accounts, Sections, current, previous, false, new StatementZeroOptions(false, new HashSet<Guid>())));
+        var line = on.Lines.Single(l => l.Kind == "account");
+        Assert.Equal("4101", line.Code);
+        Assert.Equal((0m, 500000m), (line.Current, line.Comparative));
+        Assert.Contains("operating_revenue", Keys(on));                                    // its header stays while it is visible
+        Assert.DoesNotContain("operating_expenses", Keys(on));                             // the group with nothing at all still goes
+    }
+
+    [Fact]
+    public void Off_on_off_restores_the_exact_row_identity_not_just_the_count_and_on_is_an_ordered_subset()
+    {
+        var off1 = Keys(Pl(new StatementZeroOptions(true, null))); var on = Keys(Pl(new StatementZeroOptions(false, Activity(true)), true)); var off2 = Keys(Pl(new StatementZeroOptions(true, null)));
+        Assert.Equal(off1, off2);
+        Assert.True(on.Length < off1.Length);
+        var at = 0;
+        foreach (var k in on) { at = Array.IndexOf(off1, k, at); Assert.True(at >= 0, k); }  // every row ON shows is an OFF row, in the same order
+    }
+
+    [Fact]
+    public void A_bare_header_above_an_ordinary_zero_subtotal_is_dropped_and_the_grand_totals_stay()
+    {
+        var s = Pl(new StatementZeroOptions(false, Activity(false)));
+        Assert.DoesNotContain("operating_expenses", Keys(s)); Assert.DoesNotContain("total_operating_expenses", Keys(s));
+        Assert.Contains("net_result", Keys(s)); Assert.Contains("operating_profit", Keys(s));
+    }
 }
