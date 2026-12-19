@@ -1,0 +1,18 @@
+branch	head	change	reason	evidence
+claude/v20-fix2	50660175c4fbc288ee5e6d3689985167c47612ad	RETAIN until recovery merged, then deletion PROPOSAL	content recovered on local/q-h1-recover-rp05; docs/review-v20-fix2 follows it	HYG8-RECOVERY-VERDICTS RP-05
+docs/review-v20-fix2	0f68f816e84b	RETAIN until RP-05 merged, then deletion PROPOSAL	review record cited by RP-05	HYG8 RP-05
+claude/v20-totp-flake	n/a	deletion PROPOSAL (already superseded by v20-fix2 per HYG5)	superseded	HYG5-RECOVERY-PLAN RP-05
+docs/phase-4-1-plan	3771ffa299f6	deletion PROPOSAL (RP-09 verdict SUPERSEDED)	D-120 already on integration in a later form (DECISIONS.md line 117, PHASE-4.1.md)	HYG8 RP-09; Cloud to confirm and owner to authorize
+docs/ui-wave2-plan	5996dbaa91b6	deletion PROPOSAL (RP-16 SUPERSEDED/executed)	plan executed in merged Wave 2/3 work; only a planning doc	HYG8 RP-16; Cloud to confirm and owner to authorize
+measure/a1-record-only	257ae68947d6	deletion PROPOSAL (RP-11 ARCHIVE-ONLY)	throwaway measurement markers, no value	HYG8 RP-11
+feature/tooling-linux-pg-test-harness	8b87ea3147d7	RETAIN until local/q-h1-recover-rp11 merged, then deletion PROPOSAL	script rejected by PG policy; review record recovered	HYG8 RP-11
+claude/protected-diffs-c3-c6	b177437b1749	RETAIN until local/q-h1-recover-rp12 merged	C-3, C-4, C-6 docs recovered; C-5 files stay only here	HYG8 RP-12
+claude/c7-merge-gate-patch	892bd5833d69	RETAIN until local/q-h1-recover-rp12 merged	C-7 docs recovered	HYG8 RP-12
+docs/owner-auth-package	9f972f52596e	RETAIN until local/q-h1-recover-rp12 merged	package recovered	HYG8 RP-12
+claude/c1-generator-check-steps	3a4cc28f1c5f	RETAIN	needs re-derivation, not recovered	HYG8 RP-12
+docs/protected-diffs-batch3	961b8a216289	RETAIN	migration/protected scope, owner package, not recovered	HYG8 RP-12
+docs/review-protected-diffs	5fb6b5752de5	RETAIN	as above	HYG8 RP-12
+feature/pg-template-db	af5826bbf076	RETAIN	OWNER-DECISION RP-06	HYG8 RP-06
+claude/ls-000-package	c5edde3d4570	RETAIN	OWNER-DECISION RP-15	HYG8 RP-15
+local/LW-V3	9ac163e7b935	RETAIN	RP-04a on recovery branch, RP-04b queued as Q-L9	HYG8 RP-04
+feature/session-rotation-review-test-r2931612124	9a8c11825	deletion PROPOSAL (RP-10 recommended ARCHIVE-ONLY; lead/owner decision)	single LOCK.json runtime state	HYG8 not-worked list

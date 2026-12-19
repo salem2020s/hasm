@@ -1,0 +1,35 @@
+# install-layout.sh --dry-run as non-root user <user> (uid 1000); head 72cb3e38c8c5d6bdfa2534b384656c35d3bb0353
+### real package (expect 0)
+  DRY-RUN: useradd --system --home-dir /var/lib/hasm --shell /usr/sbin/nologin --user-group hasm
+  DRY-RUN: install -d -m 0755 /opt/hasm
+  DRY-RUN: rm -rf /opt/hasm/api /opt/hasm/admin
+  DRY-RUN: cp -R <scratch>/q3-pkg/hasm-linux-wsl-check/api /opt/hasm/api
+  DRY-RUN: cp -R <scratch>/q3-pkg/hasm-linux-wsl-check/admin /opt/hasm/admin
+  DRY-RUN: chown -R root:root /opt/hasm
+  DRY-RUN: install -m 0644 <scratch>/q3-pkg/hasm-linux-wsl-check/deploy/linux/hasm-api.service /etc/systemd/system/hasm-api.service
+  DRY-RUN: install -m 0644 <scratch>/q3-pkg/hasm-linux-wsl-check/deploy/linux/hasm-backup.service /etc/systemd/system/hasm-backup.service
+  DRY-RUN: install -m 0644 <scratch>/q3-pkg/hasm-linux-wsl-check/deploy/linux/hasm-backup.timer /etc/systemd/system/hasm-backup.timer
+  DRY-RUN: install -m 0644 <scratch>/q3-pkg/hasm-linux-wsl-check/deploy/linux/hasm-backup-status.service /etc/systemd/system/hasm-backup-status.service
+  DRY-RUN: install -m 0644 <scratch>/q3-pkg/hasm-linux-wsl-  ... (20 lines) EXIT 0
+### modified file V3-health-smoke.sh (expect 4)
+  package integrity check failed: checksum mismatch (tampered or damaged file)
+  ... (1 lines) EXIT 4
+### extra unlisted file (expect 4)
+  package integrity check failed: files missing from or extra to the manifest
+  ... (1 lines) EXIT 4
+### missing listed file (expect 4)
+  package integrity check failed: files missing from or extra to the manifest
+  ... (1 lines) EXIT 4
+### symlink inside package (expect 4)
+  package integrity check failed: symlink or special file in the package
+  ... (1 lines) EXIT 4
+### duplicate manifest entry (expect 4)
+  package integrity check failed: duplicate manifest entry
+  ... (1 lines) EXIT 4
+### dot-dot manifest path (expect 4)
+  package integrity check failed: unsafe path in manifest: ./../x
+  package integrity check failed: invalid manifest
+  ... (2 lines) EXIT 4
+### missing SHA256SUMS (expect 4)
+  package integrity check failed: SHA256SUMS missing or not a regular file
+  ... (1 lines) EXIT 4

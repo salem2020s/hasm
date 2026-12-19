@@ -1,0 +1,13 @@
+// CANDIDATE entries for src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs (protected change; NOT applied). Not compiled: NOT VERIFIED.
+// 1. Append to `Tables` (never DELETE, TRUNCATE, REFERENCES or TRIGGER):
+        // Phase 3.27 M4b (company 0085, provisional number): migration stage persistence. PostgreSQL guards enforce the state machine twin, the append-only log and the apply gate (apply and accept are refused until a later authorized migration); inert: nothing writes these tables in production.
+        (CompanySchema.MigrationStage.Table, ["SELECT", "INSERT"]),   // UPDATE only through ColumnUpdates below (the 0073 to 0075 convention); never DELETE or TRUNCATE
+        (CompanySchema.MigrationStageEvent.Table, ["SELECT", "INSERT"]),   // append-only transition log (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
+        (CompanySchema.MigrationDutyProfileRequest.Table, ["SELECT", "INSERT"]),   // decided once; UPDATE only of the decision columns (ColumnUpdates below)
+        (CompanySchema.MigrationDutyProfileVersion.Table, ["SELECT", "INSERT"]),   // append-only duty profile versions
+// 2. Append to `ColumnUpdates` (the transition columns of the stage; NOT Id, Kind, Profile, PreparedBy, CreatedAtUtc, and NOT the apply/accept columns AppliedBy, AcceptedBy, ApplyEvidenceDigest, BackupVerified, RecoveryRehearsed,
+//    CutoverPeriodOpenAtApply, PostApplyReconciliationPassed: they are granted by the later activation migration; the guard refuses them anyway):
+        (CompanySchema.MigrationStage.Table, [CompanySchema.MigrationStage.State, CompanySchema.MigrationStage.Revision, CompanySchema.MigrationStage.CutoverDate, CompanySchema.MigrationStage.TimezoneId, CompanySchema.MigrationStage.PlanHash,
+            CompanySchema.MigrationStage.EvidenceDigest, CompanySchema.MigrationStage.ApprovedBy, CompanySchema.MigrationStage.UpdatedAtUtc]),
+        (CompanySchema.MigrationDutyProfileRequest.Table, [CompanySchema.MigrationDutyProfileRequest.Status, CompanySchema.MigrationDutyProfileRequest.DecidedBy, CompanySchema.MigrationDutyProfileRequest.DecidedAtUtc,
+            CompanySchema.MigrationDutyProfileRequest.DecisionNote, CompanySchema.MigrationDutyProfileRequest.EligibleUsersAtDecision]),

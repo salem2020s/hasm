@@ -1,0 +1,3 @@
+# Archive of branch-only evidence (Q-H2 / HYG9)
+
+Verbatim copies of documents that existed only on retired-candidate branches (not in main, the integration tree or the PR 826 archive branch `claude/repo-hygiene-01-archive`, which is referenced, not copied again). Layout: `docs/evidence/archive/<source branch>/<original path>`. Provenance and handling per file: `ARCHIVE-INDEX.tsv` (source branch, exact head, original path, original blob sha, archive path, verbatim or modified, sha256 of the archived file). Files over 1 MiB or binary are NOT copied: `ARCHIVE-NOT-COPIED.tsv`. Local account names and home paths were replaced by `<user>` and `<home>` (marked modified in the index). The archived texts are historical records, not requirements.

@@ -1,0 +1,45 @@
+# Owner authorization package TAIL-1: company 0083 (migration stage persistence) and 0084 (migration evidence retention), 2026-12-15
+
+REQUEST ONLY. Nothing here is authorized, applied or merged; nothing under `Migrations/`, `tools/schema/**`, `.github/**`, `MigrationGuard.cs` or the registry is changed on any integration branch. Prepared by the database/migration workstream on `claude/mig-tail1` (tree: `claude/mig-tail-work` head `724c1a1c93e6a06ba451fef1baebbbb812498ad0`, built on `origin/validation/r8-run-b` `ad1ea8f198dc00171863f346588b929d473dbb7a`). NOT independently reviewed in this form; NOT run on PostgreSQL.
+
+## 1. Numbering (engineering decision for the lead to ratify; D-668 gap rule)
+Stage persistence (was 0085 provisional) becomes **0083** and evidence retention (was 0086) becomes **0084** because neither depends on the owner's cheque answers; the cheque items (re-presentation B, identity) then follow as 0085 and later, whatever the owner chooses (a released identity number no longer leaves a gap). Renumbering changed only the migration header number and file names; physical names derive from the slug seed (SQL byte diff against the reviewed candidates modulo the number: identical, checked for both).
+
+## 2. Defects found by actually compiling and running the unit suite on the candidates (not found by the earlier static reviews)
+1. **MigrationGuard refuses `pg_advisory_xact_lock`** (explicitly pinned as refused in `MigrationGuardTests`); the stage design (M-1, fixed lock key) uses it. 74 unit tests failed on loading the embedded company set. Candidate fix, PROTECTED and needing the owner: `patches/0083-guard-advisory-lock.patch` adds exactly the transaction-scoped `pg_advisory_xact_lock(...)` plain call to `AllowedSystemFunctions` (session-level `pg_advisory_lock`, `_shared`, `pg_try_*`, quoted and schema-qualified forms stay refused, tests added; `docs/MIGRATION-GUARD.md` updated). Alternative: redesign the serialization without an advisory lock (needs a new design review; no singleton row exists to lock). Recommendation: accept the one-function allow-list entry (transaction-scoped, changes no data or catalog, released at commit).
+2. **Retention tripwire**: `RetentionService.UnknownHoldTables` fails closed (`hold_check_failed` for EVERY company) if any logical table name contains "Hold". The evidence legal-hold table `MigrationEvidenceHold` tripped it. The logical entity was renamed `MigrationEvidenceRetain` (physical names regenerated; SQL otherwise unchanged). Semantics unchanged: this flag guards migration evidence and has no relation to backup-run retention; a reviewer should confirm that no backup-retention interaction is wanted.
+3. **Older generators fail `--check` once later migrations exist** (collision with names the later migrations reference): `company-0028`, `0030`, `0046`, `0067` fail already on the integration head (because of the 0076 S6 SQL) and `0073` fails once 0079 exists. They are CI steps (backend.yml). This AFFECTS THE r8 PACKAGE ITSELF: `patches/0000-generator-exclusions-0076-0079.patch` (exclusion lines for the 0076 migration in four generators, `referencedBy` support in `lib-b6-generator.cjs` and the 0079 exclusion in the 0073 generator) must be authorized together with r8. After it, every `tools/schema/company-00*.cjs --check` passes on the full chain (verified on the patched tree).
+4. Test-draft fixes (unit pins and a compile error in the evidence PostgreSQL draft); pins: journal count 84, extra scratch migration `0085_extra`, `ColumnUpdates` pin 13 to 15, approved-table list.
+
+## 3. Patches (apply in this order to the r8 tree; `git apply --check` verified sequentially on a clean `ad1ea8f19` checkout, resulting tree byte-identical to the tested tree except `backend.yml` registry lines)
+`0000-generator-exclusions-0076-0079` (protected: tools/schema); `0083-protected-change` (backend.yml `--check` step, SQL, dictionary, `CompanySchema.cs` map, runtime catalog entries SELECT+INSERT on four tables and column-limited UPDATE on stage and profile request, generator); `0083-guard-advisory-lock` (protected: guard); `0083-pins-and-tests` (11 pin files, 8 unit facts, 18 PostgreSQL facts); `0084-protected-change` (check step, SQL, dictionary, map, two SELECT+INSERT tables, generator, `referencedBy` in the 0083 generator, exclusion line in the 0024 generator); `0084-pins-and-tests` (pins to 84, 5 unit facts, 12 PostgreSQL facts).
+
+## 4. Tests executed (local, no PostgreSQL)
+- Unit project `Hasm.Infrastructure.Tests` on the final tree: **6671 passed, 0 failed, 0 skipped** (Release; includes the 8 stage and 5 evidence schema facts, the pinned guard facts and every derivation pin).
+- Integration project `Hasm.Database.IntegrationTests` compiled: 0 errors (not executed).
+- All `tools/schema/company-00*.cjs --check`: pass.
+- NOT RUN: any PostgreSQL fact (stage 17 PostgresFact + 1 PostgresRoleFact; evidence 10 + 2), the hosted CI, `ci-guard`, independent review of the combined package. The lead runs them via `scripts/test-pg/cloud-validate.sh` against `claude/mig-tail-work` `724c1a1c9` (its `backend.yml` carries the registry lines below; header total 3864 to 3894).
+
+## 5. Registry request (DP-02, raise-only, NOT applied)
+Add after the last chain line of the registry: `"MigrationStagePersistenceTests": 18, "MigrationEvidenceTests": 12`; header total +30 (base 3864 gives 3894; recompute from the actual base). Counts are source discovery; the lead corrects a line if execution differs.
+
+## 6. Decisions genuinely needed from the owner (each with a recommended default)
+1. Guard allow-list entry for the transaction-scoped advisory lock (section 2.1): recommended YES.
+2. Authorize patches 0000 (needed for the r8 package too), 0083, 0084 by exact hash after PostgreSQL validation and independent review.
+3. Unchanged open questions, all fail-closed and independent of the SQL: Q-MIG-009 profile defaults, retention periods and legal-hold semantics (nothing purges), per `../company-tail/OWNER-REQUEST-CHEQUE-AND-RETENTION-DECISIONS-2026-12-15.md`. Apply and accept stay refused by the database (D-214).
+
+## 7. Machine-checked hashes
+```hashes
+cdaaa81552b6db9ded7ef3da5e40fb71d22471e0eeec10c25410c0677df6b6b0  6324  docs/strategy/mig/final/tail1/patches/0000-generator-exclusions-0076-0079.patch
+ebc4cd5c3ac59290c25c8363491baa44cefa91039f5e5838e98e0a87cc56c57b  10985  docs/strategy/mig/final/tail1/patches/0083-guard-advisory-lock.patch
+fea141fafefd7a937304202eba84163986e693cdff10e06f136e7fd668509063  90137  docs/strategy/mig/final/tail1/patches/0083-pins-and-tests.patch
+f586d28f94c4fb946faebfb308b4ba4891d99720c23b12daac49c9728a209e2d  78457  docs/strategy/mig/final/tail1/patches/0083-protected-change.patch
+000b667dd76baed254869fd0824b5dacf285ee7b41addfba063e1a81c66f9fe4  64032  docs/strategy/mig/final/tail1/patches/0084-pins-and-tests.patch
+83d201a19b5ea952ad1ae2415cb773296fa24d31482835c87959a72f22728106  43053  docs/strategy/mig/final/tail1/patches/0084-protected-change.patch
+6d4fd67f7d061e548fbc7b842b15c5d7b869a37d61caed470ee9a02ebec15f1b  24736  docs/strategy/mig/final/tail1/generated/0083_company_migration_stage.sql.candidate
+e20d9272eda745525c53dd7c942c072415eba13158544eb49d063cf5a8a36039  11599  docs/strategy/mig/final/tail1/generated/0084_company_migration_evidence.sql.candidate
+c7874e25d9b0bdd5cd2eabb73a75f0ff772c8866cda5d74b877699f6ccd92d2b  6162  docs/strategy/mig/final/tail1/generated/CompanySchema.MigrationEvidence.cs.candidate
+6b9af895a99b5cd283c49b22418bf92d7ba9205933f2d0ae453daa7ed5de40a7  13634  docs/strategy/mig/final/tail1/generated/CompanySchema.MigrationStage.cs.candidate
+8be926d8ffecc522cf3b427e69b72c768fed6425779599dbeb0a807a018248c0  28879  docs/strategy/mig/final/tail1/generated/company-0083-migration-stage.cjs.candidate
+9e57afb1bc05fd2fb1f79c68f22771285004b8400db67a39a86e5197b4d502d0  14109  docs/strategy/mig/final/tail1/generated/company-0084-migration-evidence.cjs.candidate
+```

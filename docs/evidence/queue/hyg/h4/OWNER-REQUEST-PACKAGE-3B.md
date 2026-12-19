@@ -1,0 +1,21 @@
+# Owner request: Package 3b and the remaining owner decisions of the consolidation (D-679)
+
+Prepared by the Local lead (Agent 1); verification by the independent Local verifier (Agent 2) is recorded separately before this request is acted on. Nothing here has been executed.
+
+## 1. Package 3b: 191 non-ancestor branches whose content is entirely in integration (needs owner approval, D-678)
+Every row is NOT an ancestor of `main` or integration, so D-678 requires your separate approval, although none holds unique work: each branch's head, compared file by file with integration 766d9d7e, is either identical, an earlier revision of a document whose final approved revision is in integration (Cloud clearances, the clearance backlog, the publication index, register rows), an identical archive copy under `docs/evidence/archive/<branch>/`, or (N-6 review rounds, `claude/cloud-warn-triage`) code whose approved final state was applied to integration by an earlier recorded merge. Verified by cons-1 (89 rows) and cons-3 (69 + 15 rows); the N-6, warn-triage and V3 rows are covered by this request's verification. Per-row evidence: `PACKAGE3B-CHECK.tsv` and `RESIDUAL-CLASSIFICATION.tsv`.
+
+- Script: `retire-package3b-res.sh` (191 rows, mode `res`). Preflight = the Package 3a preflight plus a `res` mode: the exact head must be in the verified residual bundle `hasm-residual-20261217T2213Z.bundle` (sha256 5948974167256677edf18226d1e2de35b230ed1c41ff32a2077a70155790f98c, recovery-tested) and the head must be quiet for 48 hours at run time, otherwise the row is skipped and can be rerun later; an unknown mode is skipped (fixes L-D2). Live head, open PR and worktree checks per row as before. Run from the shared clone, DRY=1 first.
+- At the check: 52 rows quiet for 48 hours; 139 rows (mostly Cloud design branches of 2026-12-17) become eligible by 2026-12-19 and are skipped until then by the script itself.
+
+## 2. Decisions that stay with you (no execution without them)
+1. **Discontinued Local launcher, SDK, console and multi-agent tooling** (F13 multi-agent launcher, frozen 2026-12-14; F13 Broker, discontinued 2026-12-14; F15 launcher/SDK/console scripts; F4 console tooling): 30 branches outside Package 3b (exact rows: `OWNER-DECISION-ROWS.tsv`, item 2.1; the earlier count of 25 used the family column only and is corrected after cons-4 L1). The recovery analysis keeps them "until the owner rejects the discontinued tooling". Recommendation: reject; they stay recoverable from the residual bundle; then a verified Package 3c retires them.
+2. **TAIL migrations 0083-0085/0049 and the MigrationGuard literal hardening** (`claude/mig-guard-harden` dcc05fa2 and its review and validation branches, `claude/mig-tail1`): owner-blocked and protected; retained until the exact-artifact authorization (D-214 context) is decided.
+3. **PostgreSQL validation run branches (F9)**: kept as run provenance; recommendation: retire after PR 826's archive or with Package 3c.
+4. **`claude/vite-lockfile-bump`** (Q-C13, vite 8.3.6 -> 8.3.8 for GHSA-p4f5-76q4-ffq7): complete and merges cleanly, but the offline npm cache has no vite 8.3.8, so it cannot be validated locally without downloading packages; it needs a package prefetch (or your permission for an online `npm ci`) before integration.
+5. **20 OWNER-CONFIRM rows** (earlier hygiene) and `claude/repo-hygiene-01`/`-archive` (open PR #826) as recorded.
+6. Retained by rule without a decision needed: `main`, `feature/batch-1-2-cloud`, active `local/*` work branches of frozen items (Q-L37, Q-L42, Q-L43), `feature/session-coordination` (Cloud lead lock), `design-artifacts/revision-3-final` (approved design reference archive), protected-file branches (`ci/diag-*`, `docs/batch-naming`).
+
+
+## 3. Exact rows per decision (cons-4 L1)
+`OWNER-DECISION-ROWS.tsv` lists every code or tooling branch outside Package 3b with its decision item: 2.1 discontinued tooling 30, 2.2 TAIL/MigrationGuard 7, 2.2b installer exemption 2, 2.3 PostgreSQL validation provenance 9, 2.4 vite bump 1, 2.5 rejected by the owner (`feature/pg-template-db`, OWNER-2026-12-09-PR672-TEMPLATE-DB-NOT-MERGED; retirement needs your approval because it is not an ancestor) 1, 2.6 retained by rule 7, 2.8 frozen product UI (`feature/mobile-web-slice-4`) 1. Every row is kept until its decision is made.

@@ -1,0 +1,6 @@
+## tarball checksum
+hasm-linux-wsl-check.tar.gz: OK
+exit 0
+## SHA256SUMS lines: 148
+## sha256sum --check --strict on the package dir
+exit 0

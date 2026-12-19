@@ -1,0 +1,12 @@
+# Launch smoke of the Q-L16 debug build (lead; head ae8cda1820a3; script = the Q-L4 smoke.ps1 plus a drafts-directory and profile-tree probe)
+pid=32216
+alive=True title='HASM - ???'   (console cannot encode Arabic; same title as the Q-L4 run, "HASM — حسم")
+window=3232x2088
+printwindow=True
+origin_file_created=False
+drafts_dir=False localdrafts=False   (expected: the store creates its directory lazily on the first put; setup builds the state without touching the disk)
+appdata_tree=                        (empty: see the isolation finding)
+stopped=True
+Result: the app starts with the six draft_store commands registered and the DraftState created in setup (no panic, window shown).
+NOT RUN: a real IPC round trip (put/get/list/delete through the WebView), because the drafts engine is not wired into the shell (Codex-owned, Cloud request Q-L16-2); a running-app DPAPI seal.
+ISOLATION FINDING (corrects Q-L4): redirecting APPDATA/LOCALAPPDATA in the child environment does NOT isolate the app. Tauri resolves its data directories through the Windows known-folder API, which ignores those variables, and WebView2 writes its profile to the real %LOCALAPPDATA%\com.hasm.desktop\EBWebView (present since 2026-12-17T02:42, the Q-L4 runs; used again by this run). No roaming com.hasm.desktop folder exists, so no backend-origin file and no draft were written to the real profile. The folder was left in place (it is the app's own cache; it is not removed without the owner's word). Future smoke runs need real isolation (a separate Windows test user, or a Tauri data-directory override); recorded as Cloud request Q-L16-5.

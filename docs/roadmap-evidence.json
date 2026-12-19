@@ -15,9 +15,9 @@
   "carried": "component of a phase outside the 14 phases re-verified on 2026-12-13; class carried from reconciliation section 16.2 with the grep re-run"
  },
  "stamp": {
-  "mainSha": "152851e2",
-  "mainShaNote": "origin/main when verified (PR 796 Batch D merge); git rev-parse origin/main",
-  "verifiedAt": "2026-12-13",
+  "mainSha": "e1da17897",
+  "mainShaNote": "origin/main at the 2026-12-14 incremental refresh (T-QA-008); the 14-phase source verification of 152851e2 remains the baseline for slices the refresh did not re-check",
+  "verifiedAt": "2026-12-14",
   "verifiedPhases": [
    "3.8C",
    "3.8D",
@@ -35,7 +35,10 @@
    "5.2"
   ],
   "cloneShallow": true,
-  "shaNote": "evidence short SHAs are git log -1 of the last change to the file on a shallow clone; older history may show a merge commit"
+  "shaNote": "evidence short SHAs are git log -1 of the last change to the file on a shallow clone; older history may show a merge commit",
+  "lastRefreshBase": "e1da17897",
+  "lastRefreshRef": "origin/main",
+  "lastRefreshSha": "e1da178973991a8bea7467e3de24829a9cf6ba94"
  },
  "phases": {
   "3.8C": [
@@ -56,7 +59,7 @@
      "symbols": {
       "TrackingFlagRules": {
        "at": "src/backend/Hasm.Infrastructure/Imports/InventoryImportAdapters.cs:482",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {
@@ -102,7 +105,7 @@
      },
      "paths": {
       "tools/schema/company-0054-lot-serial-registers.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -131,7 +134,7 @@
      "symbols": {
       "TrackedItemsAccepted": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CostingModel.cs:32",
-       "sha": "85187871"
+       "sha": "3041eed19"
       }
      },
      "tests": {
@@ -170,7 +173,7 @@
      "symbols": {
       "TrackingGate": {
        "at": "src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs:173",
-       "sha": "f57ea748"
+       "sha": "f57ea748a"
       }
      },
      "tests": {
@@ -181,7 +184,7 @@
      },
      "paths": {
       "tools/schema/company-0056-tracking-ledger.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -217,7 +220,7 @@
      },
      "paths": {
       "tools/schema/company-0057-tracking-reconciliation.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -246,7 +249,7 @@
      "symbols": {
       "StockTrackingRules": {
        "at": "src/backend/Hasm.Infrastructure/Inventory/StockDocumentService.cs:273",
-       "sha": "c1e2e097"
+       "sha": "8c3b71ec3"
       }
      },
      "tests": {
@@ -341,8 +344,8 @@
     "evidence": {
      "symbols": {
       "TrackingExpiryStates": {
-       "at": "src/backend/Hasm.Infrastructure/Inventory/TrackingBalanceRead.cs:24",
-       "sha": "452de585"
+       "at": "src/backend/Hasm.Api/Company/TrackingReportEndpoints.cs:55",
+       "sha": "fd9cd628d"
       }
      },
      "tests": {
@@ -356,7 +359,7 @@
      "wiringHits": []
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Inventory/TrackingBalanceRead.cs",
+     "src/backend/Hasm.Api/Company/TrackingReportEndpoints.cs",
      "tests/integration/Hasm.Database.IntegrationTests/TrackedExpiryTests.cs"
     ]
    },
@@ -380,8 +383,8 @@
     "evidence": {
      "symbols": {
       "TrackingActivationService": {
-       "at": "src/backend/Hasm.Admin/Program.cs:978",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1046",
+       "sha": "b7f55d228"
       }
      },
      "tests": {
@@ -396,7 +399,7 @@
      },
      "paths": {
       "tools/schema/company-0062-tracking-ack.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -414,8 +417,8 @@
    {
     "id": "S3b",
     "title": "Privileged audited expiry correction (company 0059)",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "symbols": [
      "ExpiryCorrectionService",
@@ -433,12 +436,12 @@
     "evidence": {
      "symbols": {
       "ExpiryCorrectionService": {
-       "at": "src/backend/Hasm.Infrastructure/Inventory/ExpiryCorrection.cs:45",
-       "sha": "452de585"
+       "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:20",
+       "sha": "76ed314c1"
       },
       "ExpiryCorrectionManagementService": {
-       "at": "src/backend/Hasm.Infrastructure/Inventory/ExpiryCorrection.cs:147",
-       "sha": "452de585"
+       "at": "src/backend/Hasm.Api/Company/ExpiryCorrectionEndpoints.cs:12",
+       "sha": "d6bd5ff77"
       }
      },
      "tests": {
@@ -449,17 +452,23 @@
      },
      "paths": {
       "tools/schema/company-0059-expiry-correction.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "ExpiryCorrectionService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
+      "ExpiryCorrectionManagementService -> src/backend/Hasm.Api/Company/ExpiryCorrectionEndpoints.cs",
+      "ExpiryCorrectionManagementService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Inventory/ExpiryCorrection.cs",
+     "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
+     "src/backend/Hasm.Api/Company/ExpiryCorrectionEndpoints.cs",
      "tests/integration/Hasm.Database.IntegrationTests/ExpiryCorrectionDrillTests.cs",
      "tools/schema/company-0059-expiry-correction.cjs"
-    ]
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): ExpiryCorrection endpoints mapped (StockTrackingEndpoints via Program.cs) and services registered"
    },
    {
     "id": "S3c",
@@ -509,7 +518,7 @@
      },
      "paths": {
       "tools/schema/company-0063-stocktake-tracking-count.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -523,8 +532,8 @@
    {
     "id": "S4b",
     "title": "Tracking reassignment document (company 0061)",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "symbols": [
      "TrackingReassignmentService"
@@ -541,29 +550,32 @@
     "evidence": {
      "symbols": {
       "TrackingReassignmentService": {
-       "at": "src/backend/Hasm.Infrastructure/Inventory/TrackingReassignment.cs:60",
-       "sha": "452de585"
+       "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:22",
+       "sha": "76ed314c1"
       }
      },
      "tests": {
       "TrackingReassignmentTests": {
-       "files": 1,
-       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackingReassignmentTests.cs"
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/EndpointConstraintMatrixPart2Tests.cs"
       }
      },
      "paths": {
       "tools/schema/company-0061-tracking-reassignment.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "TrackingReassignmentService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Inventory/TrackingReassignment.cs",
-     "tests/integration/Hasm.Database.IntegrationTests/TrackingReassignmentTests.cs",
+     "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/EndpointConstraintMatrixPart2Tests.cs",
      "tools/schema/company-0061-tracking-reassignment.cjs"
-    ]
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): TrackingReassignment service registered and mapped via MapStockTrackingEndpoints (Program.cs)"
    },
    {
     "id": "S5",
@@ -587,16 +599,16 @@
     "evidence": {
      "symbols": {
       "StockTrackingEndpoints": {
-       "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:30",
-       "sha": "452de585"
+       "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:34",
+       "sha": "76ed314c1"
       },
       "TrackingBalanceService": {
        "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:16",
-       "sha": "452de585"
+       "sha": "76ed314c1"
       },
       "TrackingTraceService": {
        "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:18",
-       "sha": "452de585"
+       "sha": "76ed314c1"
       }
      },
      "tests": {
@@ -611,7 +623,7 @@
      },
      "paths": {
       "src/frontend/apps/web/src/pages/StockTrackingBalances.tsx": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -619,7 +631,9 @@
       "StockTrackingEndpoints -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
       "StockTrackingEndpoints -> src/backend/Hasm.Api/Program.cs",
       "TrackingBalanceService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
-      "TrackingTraceService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs"
+      "TrackingBalanceService -> src/backend/Hasm.Api/Company/TrackingReportEndpoints.cs",
+      "TrackingTraceService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
+      "TrackingTraceService -> src/backend/Hasm.Api/Company/TrackingReportEndpoints.cs"
      ]
     },
     "evidenceFiles": [
@@ -700,11 +714,11 @@
      "symbols": {
       "ClassificationEvidence": {
        "at": "src/backend/Hasm.Infrastructure/Costing/ClassificationEvidence.cs:45",
-       "sha": "87ad417a"
+       "sha": "3041eed19"
       },
       "PlanGuardReader": {
        "at": "src/backend/Hasm.Infrastructure/Costing/ClassificationEvidence.cs:227",
-       "sha": "87ad417a"
+       "sha": "3041eed19"
       }
      },
      "tests": {
@@ -740,15 +754,15 @@
      "symbols": {
       "CostFlowSnapshot": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs:18",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CostFlowComparison": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CostFlowComparison.cs:18",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CostImpactPreview": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CostImpactPreview.cs:8",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
@@ -779,11 +793,11 @@
      "symbols": {
       "CompensationCalculator": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationCalculator.cs:25",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CompensationDateGuard": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationDateGuard.cs:11",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
@@ -818,21 +832,21 @@
      "symbols": {
       "CompensationPlanService": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanStorage.cs:116",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CompensationPlanApproval": {
        "at": "src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs:200",
-       "sha": "f57ea748"
+       "sha": "f57ea748a"
       },
       "CompensationPlanBinding": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs:63",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
      "paths": {
       "tools/schema/company-0036-plan-execution.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -862,11 +876,11 @@
      "symbols": {
       "ReplaySchedule": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CostReplayBlocks.cs:58",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "EpochSchedule": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:184",
-       "sha": "08cafdf9"
+       "sha": "e6baea319"
       }
      },
      "tests": {},
@@ -896,11 +910,11 @@
      "symbols": {
       "EpochContent": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:185",
-       "sha": "08cafdf9"
+       "sha": "e6baea319"
       },
       "EpochText": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:186",
-       "sha": "08cafdf9"
+       "sha": "e6baea319"
       }
      },
      "tests": {},
@@ -931,13 +945,13 @@
      "symbols": {
       "EpochWriteScope": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:214",
-       "sha": "08cafdf9"
+       "sha": "e6baea319"
       }
      },
      "tests": {},
      "paths": {
       "tools/schema/company-0043-replay-epoch-commit.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -967,13 +981,13 @@
      "symbols": {
       "EventPostingIdReader": {
        "at": "src/backend/Hasm.Infrastructure/Costing/EventPostingIdReader.cs:12",
-       "sha": "43173d06"
+       "sha": "e6baea319"
       }
      },
      "tests": {},
      "paths": {
       "src/backend/Hasm.Infrastructure/Costing/CostReplayBlocks.cs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -1000,7 +1014,7 @@
      "symbols": {
       "CostFlowSnapshot": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs:18",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
@@ -1032,7 +1046,7 @@
      "symbols": {
       "CompensationPlanExecutor": {
        "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:80",
-       "sha": "08cafdf9"
+       "sha": "e6baea319"
       }
      },
      "tests": {
@@ -1203,47 +1217,47 @@
      "symbols": {
       "CommercialDocumentService": {
        "at": "src/backend/Hasm.Api/Company/CommercialEndpoints.cs:27",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "DocumentLinkService": {
        "at": "src/backend/Hasm.Api/Company/CommercialEndpoints.cs:29",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CommercialAccountingService": {
        "at": "src/backend/Hasm.Api/Company/CommercialAccountingEndpoints.cs:15",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CommercialDirectOutboundEffect": {
        "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs:33",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CommercialInboundEffect": {
        "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialInboundEffect.cs:46",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CommercialDeliveryRevenueEffect": {
        "at": "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialDeliveryRevenueEffect.cs:27",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CommercialCogsReclassEffect": {
        "at": "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs:88",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CommercialReconciliationService": {
-       "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialReconciliationService.cs:47",
-       "sha": "452de585"
+       "at": "src/backend/Hasm.Api/Company/CommercialReconciliationEndpoints.cs:133",
+       "sha": "826b7794f"
       },
       "TaxRecognitionMatrix": {
        "at": "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs:65",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "FxSettlementGate": {
        "at": "src/backend/Hasm.Infrastructure/Commercial/FxSettlementGate.cs:15",
-       "sha": "09e00231"
+       "sha": "6a258001b"
       },
       "PostedBusinessTransactionCounter": {
        "at": "src/backend/Hasm.Api/Company/CommercialEndpoints.cs:24",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {
@@ -1260,8 +1274,11 @@
      "planned": {},
      "wiringHits": [
       "CommercialDocumentService -> src/backend/Hasm.Api/Company/CommercialEndpoints.cs",
+      "CommercialDocumentService -> src/backend/Hasm.Api/Company/DocumentFlowEndpoints.cs",
       "DocumentLinkService -> src/backend/Hasm.Api/Company/CommercialEndpoints.cs",
+      "DocumentLinkService -> src/backend/Hasm.Api/Company/DocumentFlowEndpoints.cs",
       "CommercialAccountingService -> src/backend/Hasm.Api/Company/CommercialAccountingEndpoints.cs",
+      "CommercialReconciliationService -> src/backend/Hasm.Api/Company/CommercialReconciliationEndpoints.cs",
       "PostedBusinessTransactionCounter -> src/backend/Hasm.Api/Company/CommercialEndpoints.cs"
      ]
     },
@@ -1272,7 +1289,7 @@
      "src/backend/Hasm.Infrastructure/Commercial/CommercialInboundEffect.cs",
      "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialDeliveryRevenueEffect.cs",
      "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs",
-     "src/backend/Hasm.Infrastructure/Commercial/CommercialReconciliationService.cs",
+     "src/backend/Hasm.Api/Company/CommercialReconciliationEndpoints.cs",
      "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs",
      "src/backend/Hasm.Infrastructure/Commercial/FxSettlementGate.cs",
      "tests/integration/Hasm.Database.IntegrationTests/NotificationCenterTests.cs",
@@ -1319,27 +1336,29 @@
     "evidence": {
      "symbols": {
       "CashAccountService": {
-       "at": "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs:17",
-       "sha": "452de585"
+       "at": "src/backend/Hasm.Api/Company/BankReconciliationReportEndpoints.cs:16",
+       "sha": "df0612082"
       },
       "CashAccountManagementService": {
        "at": "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs:19",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
      "paths": {
       "src/frontend/apps/web/src/pages/CashAccounts.tsx": {
-       "sha": "33bf9e2c"
+       "sha": "22d0dd51f"
       }
      },
      "planned": {},
      "wiringHits": [
+      "CashAccountService -> src/backend/Hasm.Api/Company/BankReconciliationReportEndpoints.cs",
       "CashAccountService -> src/backend/Hasm.Api/Company/CashAccountEndpoints.cs",
       "CashAccountManagementService -> src/backend/Hasm.Api/Company/CashAccountEndpoints.cs"
      ]
     },
     "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/BankReconciliationReportEndpoints.cs",
      "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs",
      "src/frontend/apps/web/src/pages/CashAccounts.tsx"
     ]
@@ -1362,23 +1381,24 @@
      "symbols": {
       "CashVoucherService": {
        "at": "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs:14",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "CashVoucherManagementService": {
        "at": "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs:16",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
      "paths": {
       "tools/schema/company-0040-cash-vouchers.cjs": {
-       "sha": "4645695e"
+       "sha": "6a258001b"
       }
      },
      "planned": {},
      "wiringHits": [
       "CashVoucherService -> src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs",
       "CashVoucherManagementService -> src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs",
+      "CashVoucherManagementService -> src/backend/Hasm.Api/Company/PrintSetup.cs",
       "CashVoucherManagementService -> src/backend/Hasm.Api/Inbox/InboxEndpoints.cs"
      ]
     },
@@ -1402,7 +1422,7 @@
      "symbols": {
       "CashVoucherPostingService": {
        "at": "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs:16",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
@@ -1435,23 +1455,24 @@
      "symbols": {
       "CashTransferService": {
        "at": "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs:14",
-       "sha": "19bfa117"
+       "sha": "3041eed19"
       },
       "CashTransferManagementService": {
        "at": "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs:15",
-       "sha": "19bfa117"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
      "paths": {
       "tools/schema/company-0041-cash-transfers.cjs": {
-       "sha": "19bfa117"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
      "wiringHits": [
       "CashTransferService -> src/backend/Hasm.Api/Company/CashTransferEndpoints.cs",
       "CashTransferManagementService -> src/backend/Hasm.Api/Company/CashTransferEndpoints.cs",
+      "CashTransferManagementService -> src/backend/Hasm.Api/Company/PrintSourcesSetup.cs",
       "CashTransferManagementService -> src/backend/Hasm.Api/Inbox/InboxEndpoints.cs"
      ]
     },
@@ -1475,7 +1496,7 @@
      "symbols": {
       "CashTransferPostingService": {
        "at": "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs:15",
-       "sha": "19bfa117"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
@@ -1507,16 +1528,16 @@
      "tests": {},
      "paths": {
       "src/frontend/apps/web/src/pages/CashVouchers.tsx": {
-       "sha": "0d147bc9"
+       "sha": "2faefe548"
       },
       "src/frontend/apps/web/src/pages/CashTransfers.tsx": {
-       "sha": "027ba791"
+       "sha": "e10ddaef1"
       },
       "src/frontend/apps/web/src/cashVouchers.test.tsx": {
-       "sha": "04f68599"
+       "sha": "04f68599f"
       },
       "src/frontend/apps/web/src/cashTransfers.test.tsx": {
-       "sha": "452de585"
+       "sha": "a195935c2"
       }
      },
      "planned": {},
@@ -1547,19 +1568,20 @@
      "symbols": {
       "CashMovementReportService": {
        "at": "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs:21",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
      "paths": {
       "src/frontend/apps/web/src/pages/CashMovementReport.tsx": {
-       "sha": "6f0b358f"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
      "wiringHits": [
       "CashMovementReportService -> src/backend/Hasm.Api/Company/CashAccountEndpoints.cs",
-      "CashMovementReportService -> src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs"
+      "CashMovementReportService -> src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs",
+      "CashMovementReportService -> src/backend/Hasm.Api/Company/ReportDesignerEndpoints.cs"
      ]
     },
     "evidenceFiles": [
@@ -1585,7 +1607,7 @@
      "symbols": {
       "VoucherOwnedEntryProtection": {
        "at": "src/backend/Hasm.Infrastructure/Ledger/JournalService.cs:276",
-       "sha": "c1e2e097"
+       "sha": "8c3b71ec3"
       }
      },
      "tests": {},
@@ -1627,7 +1649,7 @@
      "symbols": {
       "CashFundsAtPosting": {
        "at": "src/backend/Hasm.Infrastructure/Cash/CashTransferPostingService.cs:186",
-       "sha": "38263d54"
+       "sha": "38263d548"
       }
      },
      "tests": {},
@@ -1690,16 +1712,16 @@
      "symbols": {
       "CashApprovalPolicy": {
        "at": "src/backend/Hasm.Infrastructure/Cash/CashApprovalPolicy.cs:21",
-       "sha": "c1e2e097"
+       "sha": "8c3b71ec3"
       }
      },
      "tests": {},
      "paths": {
       "tools/schema/company-0064-cash-voucher-approval.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "tools/schema/company-0065-cash-transfer-approval.cjs": {
-       "sha": "19bfa117"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -1725,7 +1747,7 @@
      "tests": {},
      "paths": {
       "tools/schema/system-0046-cash-approver-preset.cjs": {
-       "sha": "8358db2e"
+       "sha": "6a258001b"
       }
      },
      "planned": {},
@@ -1771,7 +1793,7 @@
      "symbols": {
       "FxDifferenceArithmetic": {
        "at": "src/backend/Hasm.Infrastructure/Ledger/FxDifferenceArithmetic.cs:18",
-       "sha": "b2970cdd"
+       "sha": "4a6e55a94"
       }
      },
      "tests": {
@@ -1803,7 +1825,7 @@
      "symbols": {
       "ExchangeRateValidator": {
        "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialDocumentService.cs:547",
-       "sha": "3b113da6"
+       "sha": "3b113da6a"
       }
      },
      "tests": {},
@@ -1951,7 +1973,7 @@
      "symbols": {
       "ChequeStateMachine": {
        "at": "src/backend/Hasm.Infrastructure/Cheques/ChequeRegisterService.cs:20",
-       "sha": "6a258001"
+       "sha": "6a258001b"
       }
      },
      "tests": {
@@ -1988,13 +2010,13 @@
      "symbols": {
       "ChequeRegisterService": {
        "at": "src/backend/Hasm.Infrastructure/Cheques/ChequeRegisterService.cs:25",
-       "sha": "6a258001"
+       "sha": "6a258001b"
       }
      },
      "tests": {},
      "paths": {
       "tools/schema/company-0071-cheque-register.cjs": {
-       "sha": "218b1a55"
+       "sha": "6a258001b"
       }
      },
      "planned": {},
@@ -2021,7 +2043,7 @@
      "symbols": {
       "ChequePolicyService": {
        "at": "src/backend/Hasm.Infrastructure/Cheques/ChequePolicyService.cs:19",
-       "sha": "218b1a55"
+       "sha": "6a258001b"
       }
      },
      "tests": {},
@@ -2048,11 +2070,11 @@
      "symbols": {
       "ChequeReadService": {
        "at": "src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs:15",
-       "sha": "c79dc176"
+       "sha": "c79dc176f"
       },
       "ChequeReadEndpoints": {
        "at": "src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs:25",
-       "sha": "c79dc176"
+       "sha": "c79dc176f"
       }
      },
      "tests": {},
@@ -2060,8 +2082,15 @@
      "planned": {},
      "wiringHits": [
       "ChequeReadService -> src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs",
+      "ChequeReadService -> src/backend/Hasm.Api/Company/ChequeReportEndpoints.cs",
+      "ChequeReadService -> src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs",
+      "ChequeReadService -> src/backend/Hasm.Api/Inbox/InboxEndpoints.cs",
       "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs",
+      "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/ChequeReportEndpoints.cs",
+      "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs",
       "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/ReceivablesReadEndpoints.cs",
+      "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/ReceivablesStatementEndpoints.cs",
+      "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/StockValuationEndpoints.cs",
       "ChequeReadEndpoints -> src/backend/Hasm.Api/Program.cs"
      ]
     },
@@ -2120,26 +2149,32 @@
    {
     "id": "f",
     "title": "Notices and reports",
-    "class": "NOT_IMPLEMENTED",
+    "class": "PARTIAL",
     "activated": false,
     "count": 1,
-    "planned": [
-     "ChequeReport"
-    ],
     "watch": [
      "src/backend/Hasm.Infrastructure/Cheques/"
     ],
     "blocker": "LW-M6 P4; claude/nc-s7-cheques (unmerged alert source)",
     "evidence": {
-     "symbols": {},
+     "symbols": {
+      "ChequeReport": {
+       "at": "src/backend/Hasm.Api/Company/ChequeReportEndpoints.cs:15",
+       "sha": "414de2cfb"
+      }
+     },
      "tests": {},
      "paths": {},
-     "planned": {
-      "ChequeReport": null
-     },
+     "planned": {},
      "wiringHits": []
     },
-    "evidenceFiles": []
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/ChequeReportEndpoints.cs"
+    ],
+    "symbols": [
+     "ChequeReport"
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): ChequeReport endpoint (/api/v1/company/cheques/report, MapChequeReportEndpoints called from MapOperationalReportEndpoints) and Inbox/ChequeDueAlertSource merged; cheque posting and the policy stay closed (phase row), so the slice is PARTIAL and not activated; was NOT_IMPLEMENTED"
    },
    {
     "id": "g",
@@ -2179,13 +2214,13 @@
     "evidence": {
      "symbols": {
       "ClearingBalanceReport": {
-       "at": "src/backend/Hasm.Infrastructure/InterBranch/ClearingBalanceReport.cs:13",
-       "sha": "838d3abb"
+       "at": "src/backend/Hasm.Infrastructure/InterBranch/Api/ClearingBalanceReadService.cs:17",
+       "sha": "f16b930a0"
       }
      },
      "tests": {
       "ClearingBalanceReport": {
-       "files": 1,
+       "files": 2,
        "first": "tests/unit/Hasm.Infrastructure.Tests/B6PureDomainTests.cs"
       }
      },
@@ -2194,7 +2229,7 @@
      "wiringHits": []
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/InterBranch/ClearingBalanceReport.cs",
+     "src/backend/Hasm.Infrastructure/InterBranch/Api/ClearingBalanceReadService.cs",
      "tests/unit/Hasm.Infrastructure.Tests/B6PureDomainTests.cs"
     ]
    },
@@ -2309,15 +2344,15 @@
      "symbols": {
       "CanonicalMigrationReader": {
        "at": "src/backend/Hasm.Infrastructure/DataMigration/CanonicalMigrationReader.cs:14",
-       "sha": "90a6b140"
+       "sha": "90a6b1409"
       },
       "MigrationReconciliation": {
-       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:83",
-       "sha": "fcee7ce4"
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/Analysis/ControlAnalysisService.cs:5",
+       "sha": "90be46c2c"
       },
       "MigrationValidator": {
        "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:147",
-       "sha": "fcee7ce4"
+       "sha": "fcee7ce4f"
       }
      },
      "tests": {
@@ -2336,6 +2371,7 @@
     },
     "evidenceFiles": [
      "src/backend/Hasm.Infrastructure/DataMigration/CanonicalMigrationReader.cs",
+     "src/backend/Hasm.Infrastructure/DataMigration/Analysis/ControlAnalysisService.cs",
      "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs",
      "tests/unit/Hasm.Infrastructure.Tests/DataMigrationReaderTests.cs",
      "tests/unit/Hasm.Infrastructure.Tests/DataMigrationReconciliationTests.cs"
@@ -2360,12 +2396,12 @@
     "evidence": {
      "symbols": {
       "MigrationAnalyzer": {
-       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:90",
-       "sha": "fcee7ce4"
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/Analysis/ControlAnalysisService.cs:18",
+       "sha": "90be46c2c"
       },
       "MigrationReferenceValidator": {
        "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:32",
-       "sha": "fcee7ce4"
+       "sha": "fcee7ce4f"
       }
      },
      "tests": {
@@ -2379,6 +2415,7 @@
      "wiringHits": []
     },
     "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/DataMigration/Analysis/ControlAnalysisService.cs",
      "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs",
      "tests/unit/Hasm.Infrastructure.Tests/DataMigrationAnalysisTests.cs"
     ]
@@ -2411,8 +2448,8 @@
    {
     "id": "M3",
     "title": "Canonical template writer (CSV/XLSX, bilingual help)",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "symbols": [
      "MigrationTemplateWriter"
@@ -2426,24 +2463,27 @@
     "evidence": {
      "symbols": {
       "MigrationTemplateWriter": {
-       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationTemplateWriter.cs:20",
-       "sha": "fcee7ce4"
+       "at": "src/backend/Hasm.Api/Company/MigrationTemplateEndpoints.cs:33",
+       "sha": "82e394c76"
       }
      },
      "tests": {
       "DataMigrationTemplateWriterTests": {
-       "files": 1,
+       "files": 2,
        "first": "tests/unit/Hasm.Infrastructure.Tests/DataMigrationTemplateWriterTests.cs"
       }
      },
      "paths": {},
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "MigrationTemplateWriter -> src/backend/Hasm.Api/Company/MigrationTemplateEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/DataMigration/MigrationTemplateWriter.cs",
+     "src/backend/Hasm.Api/Company/MigrationTemplateEndpoints.cs",
      "tests/unit/Hasm.Infrastructure.Tests/DataMigrationTemplateWriterTests.cs"
-    ]
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): MigrationTemplateEndpoints mapped in Program.cs; the template writer is static (no registration needed)"
    },
    {
     "id": "M4a",
@@ -2467,15 +2507,15 @@
      "symbols": {
       "MigrationStageState": {
        "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationStage.cs:3",
-       "sha": "96d67ae3"
+       "sha": "96d67ae32"
       },
       "MigrationCutoverRules": {
        "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationStage.cs:208",
-       "sha": "96d67ae3"
+       "sha": "96d67ae32"
       },
       "MigrationTrialCounting": {
        "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationStage.cs:237",
-       "sha": "96d67ae3"
+       "sha": "96d67ae32"
       }
      },
      "tests": {
@@ -2666,7 +2706,7 @@
      "tests": {},
      "paths": {
       "tools/verify/check-docs.js": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2690,7 +2730,7 @@
      "tests": {},
      "paths": {
       "src/frontend/e2e/go-menu.spec.ts": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2715,10 +2755,10 @@
      "tests": {},
      "paths": {
       "tools/verify/scan-secrets.js": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "tools/verify/dependency-audit-policy.cjs": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2743,7 +2783,7 @@
      "tests": {},
      "paths": {
       "tools/verify/check-review-record.js": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2767,7 +2807,7 @@
      "tests": {},
      "paths": {
       "tools/verify/ci-guard.js": {
-       "sha": "055f91b5"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2792,10 +2832,10 @@
      "tests": {},
      "paths": {
       "tools/verify/verify-head.js": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       ".github/workflows/merge-gate.yml": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2821,10 +2861,10 @@
      "tests": {},
      "paths": {
       "src/frontend/e2e-fullstack/harness/orchestrate.mjs": {
-       "sha": "586727ec"
+       "sha": "f772ad542"
       },
       ".github/workflows/e2e-fullstack.yml": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2849,7 +2889,7 @@
      "tests": {},
      "paths": {
       ".github/workflows/desktop.yml": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2873,7 +2913,7 @@
      "tests": {},
      "paths": {
       ".github/workflows/ui-geometry.yml": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -2918,7 +2958,7 @@
      "tests": {},
      "paths": {
       "docs/PHASE-4.1.md": {
-       "sha": "b896be5b"
+       "sha": "faaef13af"
       }
      },
      "planned": {},
@@ -2942,12 +2982,12 @@
     "evidence": {
      "symbols": {
       "TotpSecretProtector": {
-       "at": "src/backend/Hasm.Admin/Program.cs:606",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:624",
+       "sha": "b7f55d228"
       },
       "MfaVerifier": {
-       "at": "src/backend/Hasm.Admin/Program.cs:607",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:625",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -2977,11 +3017,11 @@
      "symbols": {
       "MfaChallengeStore": {
        "at": "src/backend/Hasm.Api/Auth/HasmAuthentication.cs:115",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "MfaAttemptLimiter": {
-       "at": "src/backend/Hasm.Admin/Program.cs:607",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:625",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3015,17 +3055,17 @@
      "symbols": {
       "MfaPolicyService": {
        "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:37",
-       "sha": "55f310b7"
+       "sha": "d6a5c8803"
       },
       "MfaRequirement": {
-       "at": "src/backend/Hasm.Api/Auth/AuthEndpoints.cs:173",
-       "sha": "98900fff"
+       "at": "src/backend/Hasm.Api/Auth/AuthEndpoints.cs:174",
+       "sha": "d6a5c8803"
       }
      },
      "tests": {},
      "paths": {
       "src/backend/Hasm.Api/Auth/MfaPolicies.cs": {
-       "sha": "55f310b7"
+       "sha": "e6baea319"
       }
      },
      "planned": {},
@@ -3056,7 +3096,7 @@
      "symbols": {
       "MfaFreshness": {
        "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:86",
-       "sha": "55f310b7"
+       "sha": "d6a5c8803"
       }
      },
      "tests": {},
@@ -3087,16 +3127,16 @@
     "evidence": {
      "symbols": {
       "ApprovalService": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1163",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1264",
+       "sha": "b7f55d228"
       },
       "ApprovalRouting": {
        "at": "src/backend/Hasm.Admin/Program.cs:135",
-       "sha": "541b45cf"
+       "sha": "b7f55d228"
       },
       "FirstGrant": {
-       "at": "src/backend/Hasm.Admin/Program.cs:735",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:782",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3115,8 +3155,8 @@
    {
     "id": "S5a",
     "title": "Security notices (system 0047), service",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "symbols": [
      "SecurityNoticeService"
@@ -3133,29 +3173,33 @@
     "evidence": {
      "symbols": {
       "SecurityNoticeService": {
-       "at": "src/backend/Hasm.Infrastructure/Security/SecurityNoticeService.cs:52",
-       "sha": "5095fbc4"
+       "at": "src/backend/Hasm.Api/Preferences/PreferenceEndpoints.cs:27",
+       "sha": "1a26995e8"
       }
      },
      "tests": {
       "SecurityNotice": {
-       "files": 8,
+       "files": 9,
        "first": "tests/integration/Hasm.Database.IntegrationTests/AuditChainTests.cs"
       }
      },
      "paths": {
       "tools/schema/system-0047-security-notice.cjs": {
-       "sha": "0b1f4394"
+       "sha": "6a258001b"
       }
      },
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "SecurityNoticeService -> src/backend/Hasm.Api/Preferences/PreferenceEndpoints.cs",
+      "SecurityNoticeService -> src/backend/Hasm.Api/Preferences/SecurityNoticeEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Security/SecurityNoticeService.cs",
+     "src/backend/Hasm.Api/Preferences/PreferenceEndpoints.cs",
      "tests/integration/Hasm.Database.IntegrationTests/AuditChainTests.cs",
      "tools/schema/system-0047-security-notice.cjs"
-    ]
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): SecurityNoticeService registered; MapSecurityNoticeEndpoints called from MapPreferenceEndpoints (Program.cs); read side only, mark-read stays S5b"
    },
    {
     "id": "S5b",
@@ -3200,13 +3244,13 @@
      "symbols": {
       "EmergencyFlag": {
        "at": "src/backend/Hasm.Infrastructure/Identity/UserIntegrity.cs:7",
-       "sha": "ec12dd1f"
+       "sha": "ff271b654"
       }
      },
      "tests": {},
      "paths": {
       "tools/schema/system-0048-emergency-flag.cjs": {
-       "sha": "0b1f4394"
+       "sha": "6a258001b"
       }
      },
      "planned": {},
@@ -3261,7 +3305,7 @@
      "symbols": {
       "DrTokenVerifier": {
        "at": "src/backend/Hasm.Infrastructure/Approvals/DrTokenVerifier.cs:10",
-       "sha": "7c2f423d"
+       "sha": "e6baea319"
       }
      },
      "tests": {
@@ -3321,8 +3365,8 @@
     "evidence": {
      "symbols": {
       "EncryptionKeyRetirementService": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1623",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1758",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3376,15 +3420,15 @@
      "symbols": {
       "UserIntegrity": {
        "at": "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs:9",
-       "sha": "98900fff"
+       "sha": "f052b68aa"
       },
       "SessionIntegrity": {
        "at": "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs:8",
-       "sha": "98900fff"
+       "sha": "f052b68aa"
       },
       "IdentityAnchors": {
        "at": "src/backend/Hasm.Infrastructure/Identity/IdentityAnchors.cs:13",
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "tests": {},
@@ -3412,8 +3456,8 @@
     "evidence": {
      "symbols": {
       "CompanyBackupService": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1183",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1303",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3440,8 +3484,8 @@
     "evidence": {
      "symbols": {
       "RecoveryTest": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1248",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1368",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3469,12 +3513,12 @@
     "evidence": {
      "symbols": {
       "RecoveryKit": {
-       "at": "src/backend/Hasm.Admin/Program.cs:448",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:464",
+       "sha": "b7f55d228"
       },
       "RecoveryKeys": {
-       "at": "src/backend/Hasm.Admin/Program.cs:437",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:453",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3503,12 +3547,12 @@
     "evidence": {
      "symbols": {
       "BackupRun": {
-       "at": "src/backend/Hasm.Admin/Program.cs:340",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:356",
+       "sha": "b7f55d228"
       },
       "BackupSet": {
        "at": "src/backend/Hasm.Infrastructure/Backup/BackupDestinations.cs:118",
-       "sha": "452de585"
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3537,12 +3581,12 @@
     "evidence": {
      "symbols": {
       "BackupSigning": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1424",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1544",
+       "sha": "b7f55d228"
       },
       "KeyExport": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1251",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1371",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3571,8 +3615,8 @@
     "evidence": {
      "symbols": {
       "RetentionService": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1663",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1798",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3623,8 +3667,8 @@
     "evidence": {
      "symbols": {
       "BackupDestinations": {
-       "at": "src/backend/Hasm.Admin/Program.cs:357",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:373",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3651,8 +3695,8 @@
     "evidence": {
      "symbols": {
       "ReplicationService": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1309",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1429",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3679,8 +3723,8 @@
     "evidence": {
      "symbols": {
       "ReplicaVerifyService": {
-       "at": "src/backend/Hasm.Admin/Program.cs:1289",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:1409",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3709,11 +3753,11 @@
      "symbols": {
       "ReplicationPending": {
        "at": "src/backend/Hasm.Infrastructure/Backup/DeletionReadiness.cs:49",
-       "sha": "452de585"
+       "sha": "3041eed19"
       },
       "DeletionReadiness": {
-       "at": "src/backend/Hasm.Admin/Program.cs:378",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:394",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3731,26 +3775,32 @@
    {
     "id": "8d2",
     "title": "Closed apply path (destination protection, backup-retention-apply --destination)",
-    "class": "NOT_IMPLEMENTED",
+    "class": "INACTIVE",
     "activated": false,
     "count": 1,
-    "planned": [
-     "DestinationProtection"
-    ],
     "watch": [
      "src/backend/Hasm.Infrastructure/Backup/"
     ],
     "blocker": "gate closed (D-137); owner activation",
     "evidence": {
-     "symbols": {},
+     "symbols": {
+      "DestinationProtection": {
+       "at": "src/backend/Hasm.Infrastructure/Backup/DestinationProtection.cs:140",
+       "sha": "eb44067d4"
+      }
+     },
      "tests": {},
      "paths": {},
-     "planned": {
-      "DestinationProtection": null
-     },
+     "planned": {},
      "wiringHits": []
     },
-    "evidenceFiles": []
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Backup/DestinationProtection.cs"
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): DestinationProtection exists in src/backend/Hasm.Infrastructure/Backup/DestinationProtection.cs; the closed apply gate stays closed (D-137), no activation; was NOT_IMPLEMENTED",
+    "symbols": [
+     "DestinationProtection"
+    ]
    },
    {
     "id": "8d3",
@@ -3793,7 +3843,7 @@
      "tests": {},
      "paths": {
       ".github/workflows/windows-test-package.yml": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -3821,7 +3871,7 @@
      "symbols": {
       "WindowsServiceHost": {
        "at": "src/backend/Hasm.Api/Hosting/WindowsServiceHost.cs:20",
-       "sha": "46998c85"
+       "sha": "46998c85f"
       }
      },
      "tests": {
@@ -3855,8 +3905,8 @@
     "evidence": {
      "symbols": {
       "PostgresPreflight": {
-       "at": "src/backend/Hasm.Admin/Program.cs:319",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:335",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -3889,16 +3939,16 @@
     "evidence": {
      "symbols": {
       "LayoutCheck": {
-       "at": "src/backend/Hasm.Admin/Program.cs:171",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:175",
+       "sha": "b7f55d228"
       },
       "AclPlan": {
        "at": "src/backend/Hasm.Infrastructure/Installer/AclPlan.cs:9",
-       "sha": "d9a89005"
+       "sha": "3041eed19"
       },
       "PreservationRules": {
        "at": "src/backend/Hasm.Infrastructure/Installer/ExistingFolderGate.cs:17",
-       "sha": "1bd0bbe4"
+       "sha": "3041eed19"
       }
      },
      "tests": {
@@ -4077,7 +4127,7 @@
      },
      "paths": {
       "tools/loadtest/lib/seed.js": {
-       "sha": "452de585"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -4104,10 +4154,10 @@
      "tests": {},
      "paths": {
       "tools/loadtest/lib/perf.js": {
-       "sha": "10e9c118"
+       "sha": "10e9c118c"
       },
       "scripts/perf/run-baseline.sh": {
-       "sha": "2d8e0a6c"
+       "sha": "3041eed19"
       }
      },
      "planned": {},
@@ -4142,10 +4192,10 @@
      },
      "paths": {
       "tools/loadtest/soak.js": {
-       "sha": "63b625bc"
+       "sha": "63b625bc5"
       },
       "tools/loadtest/lib/soak.js": {
-       "sha": "73a95abd"
+       "sha": "73a95abd0"
       }
      },
      "planned": {},
@@ -4195,14 +4245,14 @@
     "evidence": {
      "symbols": {
       "PendingRoutes": {
-       "at": "src/backend/Hasm.Infrastructure/Approvals/ApprovalRouting.cs:112",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Infrastructure/Approvals/ApprovalRouting.cs:121",
+       "sha": "f6aa99808"
       }
      },
      "tests": {},
      "paths": {
       "src/backend/Hasm.Infrastructure/Approvals/ApprovalRouting.cs": {
-       "sha": "541b45cf"
+       "sha": "f6aa99808"
       }
      },
      "planned": {},
@@ -4229,13 +4279,13 @@
      "symbols": {
       "MfaFresh": {
        "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:86",
-       "sha": "55f310b7"
+       "sha": "d6a5c8803"
       }
      },
      "tests": {},
      "paths": {
       "src/backend/Hasm.Api/Access/AccessEndpoints.cs": {
-       "sha": "55f310b7"
+       "sha": "d6a5c8803"
       }
      },
      "planned": {},
@@ -4264,7 +4314,7 @@
      "symbols": {
       "MfaPolicyService": {
        "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:37",
-       "sha": "55f310b7"
+       "sha": "d6a5c8803"
       }
      },
      "tests": {},
@@ -4295,26 +4345,29 @@
     "evidence": {
      "symbols": {
       "ExportGate": {
-       "at": "src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs:38",
-       "sha": "3b238dd5"
+       "at": "src/backend/Hasm.Api/Company/AggregationEndpoints.cs:47",
+       "sha": "713769c21"
       }
      },
      "tests": {
       "ExportGate": {
-       "files": 2,
-       "first": "tests/integration/Hasm.Database.IntegrationTests/ExportGateEndpointTests.cs"
+       "files": 7,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/AggregationEndpointTests.cs"
       }
      },
      "paths": {},
      "planned": {},
      "wiringHits": [
+      "ExportGate -> src/backend/Hasm.Api/Company/AggregationEndpoints.cs",
       "ExportGate -> src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs",
-      "ExportGate -> src/backend/Hasm.Api/Company/LedgerSetup.cs"
+      "ExportGate -> src/backend/Hasm.Api/Company/LedgerSetup.cs",
+      "ExportGate -> src/backend/Hasm.Api/Company/PrintEndpoints.cs",
+      "ExportGate -> src/backend/Hasm.Api/Company/ReportDesignerEndpoints.cs"
      ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs",
-     "tests/integration/Hasm.Database.IntegrationTests/ExportGateEndpointTests.cs"
+     "src/backend/Hasm.Api/Company/AggregationEndpoints.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/AggregationEndpointTests.cs"
     ]
    },
    {
@@ -4331,7 +4384,7 @@
      "symbols": {
       "AuthMetrics": {
        "at": "src/backend/Hasm.Infrastructure/Identity/AuthMetrics.cs:10",
-       "sha": "55f310b7"
+       "sha": "e6baea319"
       }
      },
      "tests": {},
@@ -4359,10 +4412,10 @@
      "tests": {},
      "paths": {
       "src/frontend/apps/web/vite.config.ts": {
-       "sha": "ffcf0722"
+       "sha": "ffcf0722e"
       },
       "src/frontend/e2e/web-hosting-csp.spec.ts": {
-       "sha": "ffcf0722"
+       "sha": "ffcf0722e"
       }
      },
      "planned": {},
@@ -4388,7 +4441,7 @@
      "symbols": {
       "ProductionConfigGuard": {
        "at": "src/backend/Hasm.Api/Hosting/ProductionConfigGuard.cs:11",
-       "sha": "aed5856c"
+       "sha": "e6baea319"
       }
      },
      "tests": {},
@@ -4417,8 +4470,8 @@
     "evidence": {
      "symbols": {
       "AllowInsecureFilePermissions": {
-       "at": "src/backend/Hasm.Admin/Program.cs:270",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:286",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -4445,8 +4498,8 @@
     "evidence": {
      "symbols": {
       "attachment_storage_link_refused": {
-       "at": "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.cs:133",
-       "sha": "160708a3"
+       "at": "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.cs:134",
+       "sha": "303eda58a"
       }
      },
      "tests": {},
@@ -4522,8 +4575,8 @@
    {
     "id": "valuation",
     "title": "Stock valuation report",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "carried": true,
     "symbols": [
@@ -4535,18 +4588,22 @@
     "evidence": {
      "symbols": {
       "StockValuationReport": {
-       "at": "src/backend/Hasm.Infrastructure/Inventory/StockValuationReport.cs:68",
-       "sha": "4f57adb5"
+       "at": "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs:23",
+       "sha": "f52a17bf0"
       }
      },
      "tests": {},
      "paths": {},
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "StockValuationReport -> src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs",
+      "StockValuationReport -> src/backend/Hasm.Api/Company/StockValuationEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Inventory/StockValuationReport.cs"
-    ]
+     "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs"
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): StockValuationReportService registered; MapStockValuationEndpoints called from MapOperationalReportEndpoints"
    }
   ],
   "3.12": [
@@ -4566,7 +4623,7 @@
      "symbols": {
       "attachment_quarantined": {
        "at": "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.ScanWorkflow.cs:83",
-       "sha": "160708a3"
+       "sha": "160708a3b"
       }
      },
      "tests": {},
@@ -4601,23 +4658,23 @@
      "symbols": {
       "GrniRegister": {
        "at": "src/backend/Hasm.Infrastructure/Purchasing/GrniRegister.cs:25",
-       "sha": "0f39a40c"
+       "sha": "0f39a40c1"
       },
       "LandedCostAllocation": {
        "at": "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs:27",
-       "sha": "0f39a40c"
+       "sha": "0f39a40c1"
       },
       "SupplierInvoiceClearing": {
        "at": "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearing.cs:54",
-       "sha": "2dbe1559"
+       "sha": "1b8e0d141"
       },
       "DirectSupplierInvoice": {
        "at": "src/backend/Hasm.Infrastructure/Purchasing/DirectSupplierInvoice.cs:57",
-       "sha": "86520c78"
+       "sha": "86520c787"
       },
       "PurchaseReturnPlanner": {
-       "at": "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs:62",
-       "sha": "86520c78"
+       "at": "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnLineage.cs:59",
+       "sha": "1b8e0d141"
       }
      },
      "tests": {},
@@ -4630,7 +4687,7 @@
      "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs",
      "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearing.cs",
      "src/backend/Hasm.Infrastructure/Purchasing/DirectSupplierInvoice.cs",
-     "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs"
+     "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnLineage.cs"
     ]
    }
   ],
@@ -4654,23 +4711,26 @@
     "evidence": {
      "symbols": {
       "SalesDocumentService": {
-       "at": "src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs:12",
-       "sha": "ca4837fa"
+       "at": "src/backend/Hasm.Api/Company/SalesDocumentEndpoints.cs:24",
+       "sha": "826b7794f"
       }
      },
      "tests": {},
      "paths": {
       "src/backend/Hasm.Infrastructure/Sales/SalesModel.cs": {
-       "sha": "ca4837fa"
+       "sha": "6a258001b"
       }
      },
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "SalesDocumentService -> src/backend/Hasm.Api/Company/SalesDocumentEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs",
+     "src/backend/Hasm.Api/Company/SalesDocumentEndpoints.cs",
      "src/backend/Hasm.Infrastructure/Sales/SalesModel.cs"
-    ]
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): tool candidate COMPLETE is a false positive: SalesDocumentService is referenced by SalesDocumentEndpoints.cs, but MapSalesDocumentEndpoints has no caller in Hasm.Api (human check); class unchanged"
    }
   ],
   "3.17": [
@@ -4694,17 +4754,17 @@
      "symbols": {
       "CreditLimitEvaluator": {
        "at": "src/backend/Hasm.Infrastructure/Receivables/CreditLimitEvaluator.cs:28",
-       "sha": "8d87856c"
+       "sha": "8d87856c4"
       },
       "ReceivableNoteTypes": {
        "at": "src/backend/Hasm.Infrastructure/Receivables/CreditNoteSkeleton.cs:10",
-       "sha": "040a9cb2"
+       "sha": "040a9cb21"
       }
      },
      "tests": {},
      "paths": {
       "src/backend/Hasm.Infrastructure/Receivables/CreditNoteSkeleton.cs": {
-       "sha": "040a9cb2"
+       "sha": "040a9cb21"
       }
      },
      "planned": {},
@@ -4720,8 +4780,8 @@
    {
     "id": "engine",
     "title": "Statement parsers, matcher, service, session manager",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "carried": true,
     "symbols": [
@@ -4739,49 +4799,54 @@
      "symbols": {
       "Camt053Parser": {
        "at": "src/backend/Hasm.Infrastructure/BankReconciliation/Camt053Parser.cs:9",
-       "sha": "11588dbf"
+       "sha": "11588dbf6"
       },
       "Mt940Parser": {
        "at": "src/backend/Hasm.Infrastructure/BankReconciliation/Mt940Parser.cs:8",
-       "sha": "11588dbf"
+       "sha": "11588dbf6"
       },
       "CanonicalCsvParser": {
        "at": "src/backend/Hasm.Infrastructure/BankReconciliation/CanonicalCsvParser.cs:6",
-       "sha": "f30ee077"
+       "sha": "f30ee0775"
       },
       "StatementMatcher": {
        "at": "src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs:452",
-       "sha": "f57ea748"
+       "sha": "f57ea748a"
       },
       "BankReconciliationService": {
-       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs:24",
-       "sha": "f57ea748"
+       "at": "src/backend/Hasm.Api/Company/BankReconciliationApiSetup.cs:20",
+       "sha": "f916c0370"
       },
       "ReconciliationSessionManager": {
-       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/ReconciliationSessionManager.cs:80",
-       "sha": "df0bf505"
+       "at": "src/backend/Hasm.Api/Company/BankReconciliationApiSetup.cs:26",
+       "sha": "f916c0370"
       }
      },
      "tests": {},
      "paths": {},
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "BankReconciliationService -> src/backend/Hasm.Api/Company/BankReconciliationApiSetup.cs",
+      "ReconciliationSessionManager -> src/backend/Hasm.Api/Company/BankReconciliationApiSetup.cs",
+      "ReconciliationSessionManager -> src/backend/Hasm.Api/Company/BankReconciliationEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
      "src/backend/Hasm.Infrastructure/BankReconciliation/Camt053Parser.cs",
      "src/backend/Hasm.Infrastructure/BankReconciliation/Mt940Parser.cs",
      "src/backend/Hasm.Infrastructure/BankReconciliation/CanonicalCsvParser.cs",
      "src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs",
-     "src/backend/Hasm.Infrastructure/BankReconciliation/ReconciliationSessionManager.cs"
-    ]
+     "src/backend/Hasm.Api/Company/BankReconciliationApiSetup.cs"
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): AddHasmBankReconciliationApi/MapHasmBankReconciliationApi called in Program.cs; table activation (0074) remains owner-gated, see phase row"
    }
   ],
   "3.21": [
    {
     "id": "engine",
     "title": "Recurring run engine and run ledger",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "carried": true,
     "symbols": [
@@ -4794,31 +4859,35 @@
     "evidence": {
      "symbols": {
       "RecurringRunEngine": {
-       "at": "src/backend/Hasm.Infrastructure/Recurring/RecurringRunEngine.cs:84",
-       "sha": "daf11234"
+       "at": "src/backend/Hasm.Infrastructure/Recurring/Api/RecurringApiModel.cs:37",
+       "sha": "c041151af"
       },
       "RecurringRunLedgerService": {
-       "at": "src/backend/Hasm.Infrastructure/Recurring/RecurringRunLedgerService.cs:31",
-       "sha": "241f237a"
+       "at": "src/backend/Hasm.Api/Company/RecurringApiSetup.cs:18",
+       "sha": "c041151af"
       }
      },
      "tests": {},
      "paths": {},
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "RecurringRunLedgerService -> src/backend/Hasm.Api/Company/RecurringApiSetup.cs",
+      "RecurringRunLedgerService -> src/backend/Hasm.Api/Company/RecurringEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Recurring/RecurringRunEngine.cs",
-     "src/backend/Hasm.Infrastructure/Recurring/RecurringRunLedgerService.cs"
-    ]
+     "src/backend/Hasm.Infrastructure/Recurring/Api/RecurringApiModel.cs",
+     "src/backend/Hasm.Api/Company/RecurringApiSetup.cs"
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): AddHasmRecurringApi/MapHasmRecurringApi called in Program.cs; table activation (0073) remains owner-gated, see phase row"
    }
   ],
   "3.23": [
    {
     "id": "engines",
     "title": "Branch, cost-centre and tax report engines and documents",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "carried": true,
     "symbols": [
@@ -4831,28 +4900,32 @@
     "evidence": {
      "symbols": {
       "TaxReport": {
-       "at": "src/backend/Hasm.Infrastructure/Commercial/TaxReport.cs:18",
-       "sha": "b78a5f5b"
+       "at": "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs:21",
+       "sha": "f52a17bf0"
       },
       "BranchSummaryAsync": {
-       "at": "src/backend/Hasm.Infrastructure/Ledger/LedgerReportService.cs:123",
-       "sha": "b8fac173"
+       "at": "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs:109",
+       "sha": "f52a17bf0"
       },
       "OperationalReportDocuments": {
-       "at": "src/backend/Hasm.Infrastructure/Reporting/OperationalReportDocuments.cs:11",
-       "sha": "7d18be58"
+       "at": "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs:110",
+       "sha": "f52a17bf0"
       }
      },
      "tests": {},
      "paths": {},
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "TaxReport -> src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs",
+      "TaxReport -> src/backend/Hasm.Api/Company/ReportDesignerEndpoints.cs",
+      "BranchSummaryAsync -> src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs",
+      "OperationalReportDocuments -> src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Commercial/TaxReport.cs",
-     "src/backend/Hasm.Infrastructure/Ledger/LedgerReportService.cs",
-     "src/backend/Hasm.Infrastructure/Reporting/OperationalReportDocuments.cs"
-    ]
+     "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs"
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): AddHasmReportEndpoints/MapHasmReportEndpoints called in Program.cs (tax, branch, cost-centre reports)"
    }
   ],
   "3.24": [
@@ -4871,12 +4944,12 @@
     "evidence": {
      "symbols": {
       "AggregationReport": {
-       "at": "src/backend/Hasm.Api/Company/AggregationEndpoints.cs:14",
-       "sha": "18b4517b"
+       "at": "src/backend/Hasm.Api/Company/AggregationEndpoints.cs:15",
+       "sha": "713769c21"
       },
       "MapAggregationEndpoints": {
-       "at": "src/backend/Hasm.Api/Company/AggregationEndpoints.cs:19",
-       "sha": "18b4517b"
+       "at": "src/backend/Hasm.Api/Company/AggregationEndpoints.cs:20",
+       "sha": "713769c21"
       }
      },
      "tests": {},
@@ -4898,35 +4971,45 @@
    {
     "id": "designer",
     "title": "Visual report designer backend",
-    "class": "NOT_IMPLEMENTED",
+    "class": "INACTIVE",
     "activated": false,
     "count": 1,
     "carried": true,
-    "planned": [
-     "ReportDesign"
-    ],
     "watch": [
      "src/backend/Hasm.Infrastructure/Reporting/"
     ],
     "blocker": "depends on 3.23 definitions",
     "evidence": {
-     "symbols": {},
+     "symbols": {
+      "ReportDesign": {
+       "at": "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs:27",
+       "sha": "f52a17bf0"
+      }
+     },
      "tests": {},
      "paths": {},
-     "planned": {
-      "ReportDesign": null
-     },
-     "wiringHits": []
+     "planned": {},
+     "wiringHits": [
+      "ReportDesign -> src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs",
+      "ReportDesign -> src/backend/Hasm.Api/Company/ReportDesignerEndpoints.cs"
+     ]
     },
-    "evidenceFiles": []
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/OperationalReportEndpoints.cs"
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): report designer code merged (Reporting/Designer, ReportDesignerEndpoints mapped from MapOperationalReportEndpoints); no IReportDesignStore/IReportDesignAudit registration exists (company migration pending, docs/evidence/lw-m6/P5/MIGRATION-REQUEST-1.md), so every route answers 501 report_designer_not_enabled; was NOT_IMPLEMENTED",
+    "symbols": [
+     "ReportDesign"
+    ],
+    "wiring": "api"
    }
   ],
   "3.26": [
    {
     "id": "templates",
     "title": "Print template lifecycle, rendering, service (company 0075)",
-    "class": "UNWIRED",
-    "activated": false,
+    "class": "COMPLETE",
+    "activated": true,
     "count": 1,
     "carried": true,
     "symbols": [
@@ -4939,27 +5022,33 @@
     "evidence": {
      "symbols": {
       "PrintTemplateService": {
-       "at": "src/backend/Hasm.Infrastructure/PrintTemplates/PrintTemplateLifecycle.cs:26",
-       "sha": "8e92923d"
+       "at": "src/backend/Hasm.Api/Company/PrintSetup.cs:27",
+       "sha": "2b1ec1915"
       },
       "PrintTemplateLifecycle": {
-       "at": "src/backend/Hasm.Infrastructure/PrintTemplates/PrintTemplateLifecycle.cs:54",
-       "sha": "8e92923d"
+       "at": "src/backend/Hasm.Api/Company/PrintSetup.cs:35",
+       "sha": "2b1ec1915"
       },
       "PrintTemplateRendering": {
-       "at": "src/frontend/apps/web/src/errorCodes.test.ts:94",
-       "sha": "5a69bc5a"
+       "at": "src/frontend/apps/web/src/errorCodes.test.ts:197",
+       "sha": "df47e310a"
       }
      },
      "tests": {},
      "paths": {},
      "planned": {},
-     "wiringHits": []
+     "wiringHits": [
+      "PrintTemplateService -> src/backend/Hasm.Api/Company/PrintSetup.cs",
+      "PrintTemplateService -> src/backend/Hasm.Api/Company/PrintTemplateEndpoints.cs",
+      "PrintTemplateLifecycle -> src/backend/Hasm.Api/Company/PrintSetup.cs",
+      "PrintTemplateLifecycle -> src/backend/Hasm.Api/Company/PrintTemplateEndpoints.cs"
+     ]
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/PrintTemplates/PrintTemplateLifecycle.cs",
+     "src/backend/Hasm.Api/Company/PrintSetup.cs",
      "src/frontend/apps/web/src/errorCodes.test.ts"
-    ]
+    ],
+    "refreshNote": "2026-12-14 (e1da17897): AddHasmPrintApi/MapHasmPrintApi called in Program.cs; table activation (0075) remains owner-gated, see phase row"
    }
   ],
   "4.2": [
@@ -4984,23 +5073,23 @@
      "symbols": {
       "CountedActionGate": {
        "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/CountedActionGate.cs:67",
-       "sha": "4b60818e"
+       "sha": "f370e2e04"
       },
       "OverLimitSelection": {
        "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/CountedActionGate.cs:108",
-       "sha": "4b60818e"
+       "sha": "f370e2e04"
       },
       "TrialFloorReconciler": {
        "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/TrialFloorReconciler.cs:64",
-       "sha": "040a9cb2"
+       "sha": "713769c21"
       },
       "LicenceStateService": {
        "at": "src/backend/Hasm.Infrastructure/Licensing/State/LicenceEnforcement.cs:145",
-       "sha": "ee4ee9cb"
+       "sha": "ee4ee9cbc"
       },
       "LicenceStatusProjection": {
        "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/LicenceStatusProjection.cs:14",
-       "sha": "4b60818e"
+       "sha": "38f7c61bf"
       }
      },
      "tests": {},
@@ -5033,12 +5122,12 @@
     "evidence": {
      "symbols": {
       "UpdateApplyEngine": {
-       "at": "src/backend/Hasm.Infrastructure/Updates/UpdateApplyCommands.cs:105",
-       "sha": "4f57adb5"
+       "at": "src/backend/Hasm.Infrastructure/Updates/UpdateApplyCommands.cs:161",
+       "sha": "026308388"
       },
       "UpdateApplyCommands": {
-       "at": "src/backend/Hasm.Admin/Program.cs:169",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:172",
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -5072,20 +5161,20 @@
     "evidence": {
      "symbols": {
       "LogRedactor": {
-       "at": "src/backend/Hasm.Admin/Program.cs:850",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:902",
+       "sha": "b7f55d228"
       },
       "AuditExportCommands": {
-       "at": "src/backend/Hasm.Admin/Program.cs:238",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:254",
+       "sha": "b7f55d228"
       },
       "SupportBundle": {
-       "at": "src/backend/Hasm.Admin/Program.cs:172",
-       "sha": "541b45cf"
+       "at": "src/backend/Hasm.Admin/Program.cs:176",
+       "sha": "b7f55d228"
       },
       "KeyRotationCheck": {
        "at": "src/backend/Hasm.Admin/Program.cs:115",
-       "sha": "541b45cf"
+       "sha": "b7f55d228"
       }
      },
      "tests": {},
@@ -5120,12 +5209,12 @@
     "evidence": {
      "symbols": {
       "SmtpAlertSender": {
-       "at": "src/backend/Hasm.Infrastructure/Alerts/SmtpAlertSender.cs:215",
-       "sha": "f265b888"
+       "at": "src/backend/Hasm.Infrastructure/Alerts/AlertDispatchRegistration.cs:6",
+       "sha": "450a3ea40"
       },
       "AlertChannel": {
        "at": "src/backend/Hasm.Infrastructure/Alerts/AlertChannel.cs:17",
-       "sha": "998804cd"
+       "sha": "998804cdb"
       }
      },
      "tests": {},
@@ -5134,10 +5223,102 @@
      "wiringHits": []
     },
     "evidenceFiles": [
-     "src/backend/Hasm.Infrastructure/Alerts/SmtpAlertSender.cs",
+     "src/backend/Hasm.Infrastructure/Alerts/AlertDispatchRegistration.cs",
      "src/backend/Hasm.Infrastructure/Alerts/AlertChannel.cs"
     ]
    }
+  ]
+ },
+ "integrationReading": {
+  "_comment": "Reading of 2026-12-16 (reconciliation, read-only). The classes in `phases` above remain the origin/main reading; this block records the source-verified differences on origin/feature/batch-1-2-cloud (integration branch, no hosted CI). Produced by `node scripts/ops/roadmap-evidence-refresh.js --base e1da17897 --ref origin/feature/batch-1-2-cloud --resolve-all` (10 drift rows) plus a hand read of each named file; classes in `phases` were NOT changed.",
+  "ref": "origin/feature/batch-1-2-cloud",
+  "sha": "0c0d7b5ac",
+  "verifiedAt": "2026-12-16",
+  "mainSha": "e1da17897",
+  "entries": [
+   {
+    "phase": "3.8C",
+    "id": "R",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "UNWIRED",
+    "evidence": "src/backend/Hasm.Api/Company/ReservationEndpoints.cs; CompanySchema.StockReservation.cs; migration 0078 (D-647)"
+   },
+   {
+    "phase": "3.8C",
+    "id": "S6",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "IN_PROGRESS",
+    "evidence": "Inventory/TrackedReturns/TrackedReturnRule.cs (rule only; OQ-5 open)"
+   },
+   {
+    "phase": "3.8D",
+    "id": "CI",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "UNWIRED",
+    "evidence": "Costing/CompensationJournalWriter.cs (0 references in Hasm.Api)"
+   },
+   {
+    "phase": "3.8D",
+    "id": "Q3",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "IN_PROGRESS",
+    "evidence": "pure revaluation write-down arithmetic only; contract and posting absent"
+   },
+   {
+    "phase": "3.18",
+    "id": "c",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "UNWIRED",
+    "evidence": "Ledger/FxRates/ClosingRateConfirmation.cs, MasterFxClosingRateReadService.cs; migration 0081"
+   },
+   {
+    "phase": "3.18",
+    "id": "e",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "IN_PROGRESS",
+    "evidence": "Ledger/FxRates/FxRemeasurementRunKey.cs, MasterFxRemeasurementPreparation.cs, Master2FxPeriodEndPreflight.cs; no posting"
+   },
+   {
+    "phase": "4.1",
+    "id": "S6b",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "INACTIVE",
+    "evidence": "Approvals/EmergencyAccount.cs, EmergencySessionPolicy.cs; Hasm.Admin/Program.cs commands emergency-create/-activate (fail-closed dr_verifier_unavailable)"
+   },
+   {
+    "phase": "4.1",
+    "id": "S7b",
+    "mainClass": "NOT_IMPLEMENTED",
+    "integrationClass": "INACTIVE",
+    "evidence": "Hasm.Admin/Program.cs mfa-dr-reset (fail-closed until the owner-gated S7 stores exist)"
+   },
+   {
+    "phase": "3.19",
+    "id": "b",
+    "mainClass": "UNWIRED",
+    "integrationClass": "candidate COMPLETE (not reclassified; needs the human read)",
+    "evidence": "Hasm.Api/Company/ChequeWriteEndpoints.cs (POST register, POST transitions); tool drift"
+   },
+   {
+    "phase": "3.16",
+    "id": "skeletons",
+    "mainClass": "UNWIRED",
+    "integrationClass": "tool false positive on both trees (class unchanged)",
+    "evidence": "SalesDocumentEndpoints.cs references SalesDocumentService on main and on the branch"
+   }
+  ],
+  "newOutsideTheFourteenPhases": [
+   "3.13 S5b-b bonus allocator and receivable/payable due alert source (inert)",
+   "3.20 encrypted statement source store (LB-2)",
+   "4.4 apply readiness (LB-1)",
+   "4.7 offline drafts server half (LB-3)",
+   "M2 delivery adapters for 3.15, 3.16, 3.21 (slice mapping is an ESTIMATE)"
+  ],
+  "notVerified": [
+   "compilation and tests of the branch",
+   "hosted CI",
+   "native Windows/Tauri",
+   "slice mapping of the M2 delivery"
   ]
  }
 }

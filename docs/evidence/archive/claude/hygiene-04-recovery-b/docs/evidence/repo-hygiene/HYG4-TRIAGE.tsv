@@ -1,0 +1,362 @@
+branch	class	unique_commits	files_3dot	substantive	subst_absent_in_batch	subst_differs_in_batch	subst_identical_in_batch	docs_other	top_areas
+audit/weekly-budget-2026-12-05	HISTORICAL-EVIDENCE	71	58	0	0	0	0	58	
+chatgpt/console-v08	ACTIVE	60	90	57	22	35	0	33	scripts/linux:3 scripts/ops:19 docs/local-worker:2 deploy/linux:1 tests/unit:3 src/backend:2 src/frontend:27 
+chatgpt/lb-master-01	ACTIVE	2	2	1	1	0	0	1	docs/local-worker:1 
+chatgpt/lb-master-02-preparation	ACTIVE	1	1	0	0	0	0	1	
+chatgpt/local-backend-next	ACTIVE	9	3	1	1	0	0	2	docs/local-worker:1 
+claude/batch-f	ACTIVE	21	25	19	14	5	0	6	scripts/ops:19 
+claude/broker-windows-compat	ACTIVE	12	15	12	4	8	0	3	scripts/ops:12 
+claude/cloud-ops-1-b	PROTECTED	0	0	0	0	0	0	0	
+claude/cloud-ops-1-c	PROTECTED	12	30	26	8	18	0	4	src/desktop:4 tests/integration:2 tests/unit:9 src/backend:11 
+claude/cloud-ops-1-e	PROTECTED	13	30	26	8	18	0	4	src/desktop:4 tests/integration:2 tests/unit:9 src/backend:11 
+claude/cloud-warn-triage	PROTECTED	1	57	56	0	56	0	1	tests/unit:54 src/backend:2 
+claude/company-chain-review	PROTECTED	0	0	0	0	0	0	0	
+claude/console-interactive-launch	ACTIVE	3	9	7	3	4	0	2	scripts/ops:7 
+claude/console-reliability	PROTECTED	0	0	0	0	0	0	0	
+claude/fd3-review	PROTECTED	1	1	0	0	0	0	1	
+claude/foundation-guards-lw13	ACTIVE	4	4	2	0	2	0	2	tests/unit:2 
+claude/hyg-review-1	ACTIVE	2	403	0	0	0	0	403	
+claude/lb-master-01b-base-candidate	PROTECTED	1	13	9	2	7	0	4	tests/unit:5 src/backend:4 
+claude/lb-master-01b-prep	PROTECTED	4	11	2	2	0	0	9	docs/local-worker:2 
+claude/lb-master-01c-prep	PROTECTED	17	14	2	2	0	0	12	docs/local-worker:2 
+claude/lb-master-02-full-prep	PROTECTED	2	7	1	1	0	0	6	docs/local-worker:1 
+claude/lb-master-02-prep	PROTECTED	3	6	1	1	0	0	5	docs/local-worker:1 
+claude/lb-master-03-base	PROTECTED	2	1	0	0	0	0	1	
+claude/lb-master-03-full-prep	PROTECTED	53	20	5	5	0	0	15	scripts/ops:3 docs/local-worker:2 
+claude/lb-master-03-full-prep-b	PROTECTED	1	2	0	0	0	0	2	
+claude/lb-master-03-recon	PROTECTED	2	1	0	0	0	0	1	
+claude/lb-master-04-analysis	PROTECTED	1	1	0	0	0	0	1	
+claude/lb-master-05-prep-a	PROTECTED	1	3	0	0	0	0	3	
+claude/lb-master-05-prep-b	PROTECTED	1	3	0	0	0	0	3	
+claude/lb-next-2	ACTIVE	1	2	1	1	0	0	1	docs/local-worker:1 
+claude/lbm-03-runtime-review	ACTIVE	34	21	5	5	0	0	16	scripts/ops:3 docs/local-worker:2 
+claude/lbm-03-runtime-v08-review	ACTIVE	61	91	57	22	35	0	34	scripts/linux:3 scripts/ops:19 docs/local-worker:2 deploy/linux:1 tests/unit:3 src/backend:2 src/frontend:27 
+claude/lbm-cloud-response	ACTIVE	6	2	0	0	0	0	2	
+claude/lbm-m1-cloud	ACTIVE	4	9	1	1	0	0	8	tests/integration:1 
+claude/lbm-m1-cloud-2	ACTIVE	6	21	13	9	4	0	8	tests/integration:2 tests/unit:4 src/backend:7 
+claude/lbm-m1-cloud-3	ACTIVE	10	24	15	9	6	0	9	tests/integration:2 tests/unit:5 src/backend:8 
+claude/lbm-n23-delta-review	ACTIVE	5	14	9	2	7	0	5	tests/unit:5 src/backend:4 
+claude/lbm-n23-delta-review-2	ACTIVE	7	14	9	2	7	0	5	tests/unit:5 src/backend:4 
+claude/lbm-n23-delta-review-3	ACTIVE	9	14	9	2	7	0	5	tests/unit:5 src/backend:4 
+claude/lbm-n23-review	ACTIVE	3	11	6	2	4	0	5	tests/unit:2 src/backend:4 
+claude/lbm-n2n3	ACTIVE	8	13	9	2	7	0	4	tests/unit:5 src/backend:4 
+claude/lbm-n6-guards	PROTECTED	22	12	10	5	4	1	2	tests/unit:7 src/backend:3 
+claude/local-broker-b0	PROTECTED	0	0	0	0	0	0	0	
+claude/local-direct-push	ACTIVE	5	13	9	3	6	0	4	scripts/ops:9 
+claude/local-multi-agent	PROTECTED	15	12	9	6	3	0	3	scripts/ops:9 
+claude/local-v2-lows2	PROTECTED	0	0	0	0	0	0	0	
+claude/ls-bundle-transfer	PROTECTED	4	7	6	3	3	0	1	scripts/ops:6 
+claude/ls-launcher-hardening	PROTECTED	5	18	17	4	13	0	1	scripts/ops:17 
+claude/ls-mutex-abandon-fix	PROTECTED	1	9	8	0	8	0	1	scripts/ops:8 
+claude/lw-m12-installer	PROTECTED	4	3	1	0	1	0	2	.github/workflows:1 
+claude/lw-m12-launch	PROTECTED	8	2	2	2	0	0	0	scripts/ops:2 
+claude/lw-m13-continuation	ACTIVE	4	2	0	0	0	0	2	
+claude/lw-m13-launch	PROTECTED	9	2	2	2	0	0	0	scripts/ops:2 
+claude/lw-m13-launch2	ACTIVE	4	6	2	2	0	0	4	scripts/ops:1 docs/local-worker:1 
+claude/lw-m13-launch3	ACTIVE	5	8	3	3	0	0	5	scripts/ops:2 docs/local-worker:1 
+claude/lw-m13-launch4	ACTIVE	8	9	4	4	0	0	5	scripts/ops:3 docs/local-worker:1 
+claude/lw-m14-launch	ACTIVE	15	15	6	6	0	0	9	scripts/ops:4 docs/local-worker:2 
+claude/m1c2-review	ACTIVE	7	22	13	9	4	0	9	tests/integration:2 tests/unit:4 src/backend:7 
+claude/m1c3-review	ACTIVE	11	25	15	9	6	0	10	tests/integration:2 tests/unit:5 src/backend:8 
+claude/m2-authorization-package	PROTECTED	1	1	0	0	0	0	1	
+claude/mgharden-review	ACTIVE	7	64	58	20	38	0	6	tests/integration:21 tools/schema:6 .github/workflows:1 tests/unit:15 src/backend:15 
+claude/mig-0055-resolve	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-0076-0082-final	PROTECTED	6	20	0	0	0	0	20	
+claude/mig-company-final	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-company-pgtests	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-company-review	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-company-review2	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-company-review3	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-defaults-reconcile	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-delta-review	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-design-inputs	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-drafts	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-guard-harden	PROTECTED	8	64	59	21	38	0	5	tests/integration:21 tools/schema:6 .github/workflows:1 tests/unit:16 src/backend:15 
+claude/mig-prep-0049-v58	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-s6-final	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-s6-review	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-s6-review2	PROTECTED	1	1	0	0	0	0	1	
+claude/mig-s6-review3	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-s6-review4	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-s6-review5	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-s6-review6	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-system-final	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-system-review	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-tail-chq	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-tail-work	PROTECTED	0	0	0	0	0	0	0	
+claude/mig-tail1	PROTECTED	10	24	0	0	0	0	24	
+claude/mig-tail2	PROTECTED	14	31	0	0	0	0	31	
+claude/migguard-review-2	ACTIVE	9	65	59	21	38	0	6	tests/integration:21 tools/schema:6 .github/workflows:1 tests/unit:16 src/backend:15 
+claude/multi-agent-followups	PROTECTED	22	31	22	17	5	0	9	scripts/ops:22 
+claude/n6-review	PROTECTED	3	9	6	3	2	1	3	tests/unit:4 src/backend:2 
+claude/n6-review-10	PROTECTED	18	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-11	PROTECTED	19	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-12	PROTECTED	20	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-13	PROTECTED	21	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-14	PROTECTED	22	13	10	5	4	1	3	tests/unit:7 src/backend:3 
+claude/n6-review-15	PROTECTED	23	13	10	5	4	1	3	tests/unit:7 src/backend:3 
+claude/n6-review-2	PROTECTED	4	11	8	4	3	1	3	tests/unit:5 src/backend:3 
+claude/n6-review-3	PROTECTED	6	11	8	4	3	1	3	tests/unit:5 src/backend:3 
+claude/n6-review-4	PROTECTED	8	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-5	PROTECTED	10	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-6	PROTECTED	12	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-7	PROTECTED	14	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-8	PROTECTED	16	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/n6-review-9	PROTECTED	17	12	9	5	3	1	3	tests/unit:6 src/backend:3 
+claude/ops1-rename-review	ACTIVE	14	31	26	8	18	0	5	src/desktop:4 tests/integration:2 tests/unit:9 src/backend:11 
+claude/ops1c-review	ACTIVE	10	30	26	8	18	0	4	src/desktop:4 tests/integration:2 tests/unit:9 src/backend:11 
+claude/owner-decisions-2026-12-16	PROTECTED	0	0	0	0	0	0	0	
+claude/phase-3.13-owner	PROTECTED	0	0	0	0	0	0	0	
+claude/phase-3.8D-owner	PROTECTED	0	0	0	0	0	0	0	
+claude/phase-4.1-owner	PROTECTED	0	0	0	0	0	0	0	
+claude/r8-package-review	PROTECTED	0	0	0	0	0	0	0	
+claude/repo-hygiene-01	ACTIVE	2	3	0	0	0	0	3	
+claude/repo-hygiene-01-archive	PROTECTED	1	402	0	0	0	0	402	
+claude/session-continuity	ACTIVE	2	8	4	4	0	0	4	scripts/ops:4 
+claude/tail-review-3	ACTIVE	5	60	57	19	38	0	3	tests/integration:21 tools/schema:6 .github/workflows:1 tests/unit:14 src/backend:15 
+claude/tail-v2-review	ACTIVE	3	60	57	19	38	0	3	tests/integration:21 tools/schema:6 .github/workflows:1 tests/unit:14 src/backend:15 
+claude/tail1-review	PROTECTED	0	0	0	0	0	0	0	
+claude/ui-datatable-rowfocus-review	PROTECTED	0	0	0	0	0	0	0	
+codex/file-import-visual-fixture	PROTECTED	1	1	1	0	1	0	0	src/frontend:1 
+codex/nc-d1-frontend	PROTECTED	0	0	0	0	0	0	0	
+codex/privileged-approval-read-design	PROTECTED	1	10	9	2	7	0	1	src/frontend:9 
+codex/rm8-frontend	PROTECTED	0	0	0	0	0	0	0	
+codex/ui-f1-f6	PROTECTED	0	0	0	0	0	0	0	
+codex/ui-f1-f6-design-review	PROTECTED	1	72	42	2	40	0	30	docs/QA:2 src/frontend:40 
+codex/ui-mod-wave1	PROTECTED	0	0	0	0	0	0	0	
+design-artifacts/revision-3-final	PROTECTED	1	1	0	0	0	0	1	
+docs/assist-628	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/batch-baseline	ACTIVE	3	3	0	0	0	0	3	
+docs/batch0-execution-readiness-supplement	ACTIVE	1	1	0	0	0	0	1	
+docs/handover-2026-12-05	PROTECTED	4	4	1	0	1	0	3	docs/AUTONOMOUS-STATE.json:1 
+docs/local-v3-final-preparation	ACTIVE	3	16	0	0	0	0	16	
+docs/lw-m13-package	ACTIVE	2	11	4	4	0	0	7	scripts/ops:2 docs/local-worker:2 
+docs/lw-m14-package	ACTIVE	3	4	1	1	0	0	3	docs/local-worker:1 
+docs/lw-m15-package	ACTIVE	19	18	7	7	0	0	11	scripts/ops:5 docs/local-worker:2 
+docs/lw-master-chain	PROTECTED	23	24	12	12	0	0	12	scripts/ops:9 docs/local-worker:3 
+docs/lw-master-launch	ACTIVE	22	20	8	8	0	0	12	scripts/ops:6 docs/local-worker:2 
+docs/p0-1-evidence	ACTIVE	1	1	0	0	0	0	1	
+docs/review-0055	ACTIVE	1	1	0	0	0	0	1	
+docs/review-0055-r2	ACTIVE	1	1	0	0	0	0	1	
+docs/review-0055-r3	ACTIVE	1	1	0	0	0	0	1	
+docs/review-0055-r4	ACTIVE	1	1	0	0	0	0	1	
+docs/review-3.20-0074-rev2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-3.20-0074-rev3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-3.20-0074-rev4	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-3.20-0074-rev5	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-3.27-m2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-312-rev4	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-312-rev5	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-312-rev6	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-312-rev7	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-312-rev8	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-315-owner-dec	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-324	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-327-d578	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-327-m1	HISTORICAL-EVIDENCE	2	2	0	0	0	0	2	
+docs/review-4.2-hsts2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-4.2-hsts2-2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-42-integrated	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-42-l2	HISTORICAL-EVIDENCE	2	2	0	0	0	0	2	
+docs/review-42-l3a	HISTORICAL-EVIDENCE	3	3	0	0	0	0	3	
+docs/review-42-l4a	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-42-s1	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-46-s7	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-46-s7-lows	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-5.2-h1-fix	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-5.2-security	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-52-followups	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-754-local-sdk-policy	HISTORICAL-EVIDENCE	2	2	0	0	0	0	2	
+docs/review-accounting-m2b	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-accounting-m2b-2	ACTIVE	3	1	0	0	0	0	1	
+docs/review-approval-read-lows	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-ar002	ACTIVE	1	1	0	0	0	0	1	
+docs/review-batch-8-9-10	HISTORICAL-EVIDENCE	6	5	0	0	0	0	5	
+docs/review-batch-8-9-integrated	HISTORICAL-EVIDENCE	3	3	0	0	0	0	3	
+docs/review-batch-c5-lows	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-batch-d	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-batch-f	ACTIVE	22	26	19	14	5	0	7	scripts/ops:19 
+docs/review-batch-int-1	ACTIVE	1	1	0	0	0	0	1	
+docs/review-batch-int-1d	ACTIVE	2	2	0	0	0	0	2	
+docs/review-batch-int-2	ACTIVE	1	1	0	0	0	0	1	
+docs/review-batch-int-2d	ACTIVE	2	2	0	0	0	0	2	
+docs/review-batch10	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-batch2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-batch3	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-batch4	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-batch46	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-batch8	HISTORICAL-EVIDENCE	4	1	0	0	0	0	1	
+docs/review-batch9	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-batch9-delta	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-binary-policy	ACTIVE	1	1	0	0	0	0	1	
+docs/review-binary-policy-2	ACTIVE	1	1	0	0	0	0	1	
+docs/review-broker-b2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-broker-b3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-broker-b4	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-c1b	ACTIVE	1	1	0	0	0	0	1	
+docs/review-c1b-r2	ACTIVE	2	1	0	0	0	0	1	
+docs/review-c1b-r3	ACTIVE	3	1	0	0	0	0	1	
+docs/review-c5	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-c7	HISTORICAL-EVIDENCE	4	1	0	0	0	0	1	
+docs/review-cloud-pg-lows	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-cloud-pg-validate	HISTORICAL-EVIDENCE	7	7	0	0	0	0	7	
+docs/review-cloud-pg-validate-merge	HISTORICAL-EVIDENCE	8	8	0	0	0	0	8	
+docs/review-codex-approval-read	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-codex-file-import-fixture	ACTIVE	1	1	0	0	0	0	1	
+docs/review-console-reliability	ACTIVE	1	1	0	0	0	0	1	
+docs/review-ct2-lows	ACTIVE	1	1	0	0	0	0	1	
+docs/review-ct2-lows-merge	ACTIVE	1	1	0	0	0	0	1	
+docs/review-docs-prs	HISTORICAL-EVIDENCE	3	2	0	0	0	0	2	
+docs/review-e3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-handover-final	ACTIVE	1	1	0	0	0	0	1	
+docs/review-hardening2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-idn	ACTIVE	2	1	0	0	0	0	1	
+docs/review-local-direct-push	ACTIVE	2	1	0	0	0	0	1	
+docs/review-local-sdk-broker	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-local-sdk-followups	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-local-sdk-kit	HISTORICAL-EVIDENCE	6	6	0	0	0	0	6	
+docs/review-local-sdk-lows2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-local-sdk-verifier	HISTORICAL-EVIDENCE	5	5	0	0	0	0	5	
+docs/review-lows-cleanup	ACTIVE	1	1	0	0	0	0	1	
+docs/review-lows4647	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lows4647-delta	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-ls-bundle	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-ls-bundle-delta	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lw-m14-package	ACTIVE	2	5	1	1	0	0	4	docs/local-worker:1 
+docs/review-lw13-foundation-guards	ACTIVE	4	1	0	0	0	0	1	
+docs/review-lw46	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-lw47	HISTORICAL-EVIDENCE	4	1	0	0	0	0	1	
+docs/review-lwconsole-noprogress	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-lwm1	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lwm1-integration	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lwm1-integration2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lwm2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lwm2-integration	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lwm3-integration	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-lwm6	ACTIVE	1	1	0	0	0	0	1	
+docs/review-merge-768-772	HISTORICAL-EVIDENCE	1	2	0	0	0	0	2	
+docs/review-merge-773-772	HISTORICAL-EVIDENCE	1	2	0	0	0	0	2	
+docs/review-mig-delta	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-mig-integration	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-mig-option-a	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-migrations-0072-0075	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-multi-agent2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-multi-agent3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-multi-agent4	ACTIVE	1	1	0	0	0	0	1	
+docs/review-nc-d1	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-nc-s1s3	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-nc-s7	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-noprog-merge	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pg-gate-recursive	ACTIVE	3	1	0	0	0	0	1	
+docs/review-pg-runner	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pg-runner2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pg-runner3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr324-e46272c6	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr682	HISTORICAL-EVIDENCE	2	35	0	0	0	0	35	
+docs/review-pr688	HISTORICAL-EVIDENCE	1	25	0	0	0	0	25	
+docs/review-pr690	HISTORICAL-EVIDENCE	1	111	0	0	0	0	111	
+docs/review-pr691	HISTORICAL-EVIDENCE	1	10	0	0	0	0	10	
+docs/review-pr692	HISTORICAL-EVIDENCE	2	25	0	0	0	0	25	
+docs/review-pr751	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr751-2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr762-merge-only	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr763	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr768-merge-only	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-pr769	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-pr770	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr770-delta	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-pr770-merge-only	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr770-merge-only-2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr771	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr772-merge-only	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr773	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr773-merge-only-3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr773-merge-only-4	HISTORICAL-EVIDENCE	2	2	0	0	0	0	2	
+docs/review-pr775-0f3eb656	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr775-confirm	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr777	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-pr778	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr779	HISTORICAL-EVIDENCE	3	1	0	0	0	0	1	
+docs/review-pr781	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-pr783	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr788	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr790-efcee52	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr791-e87bf903	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr792-0d4093a5	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr792-7f0ead53	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr794-56618044	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-pr795-fcc3cbb0	HISTORICAL-EVIDENCE	2	2	0	0	0	0	2	
+docs/review-pr799	ACTIVE	1	1	0	0	0	0	1	
+docs/review-progress-2026-12-13	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-ps-count-fix	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-s6-matcher-parity	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+docs/review-sec005	ACTIVE	1	1	0	0	0	0	1	
+docs/review-sec005-r2	ACTIVE	2	1	0	0	0	0	1	
+docs/review-shutdown-handover	ACTIVE	1	1	0	0	0	0	1	
+docs/review-sp13	ACTIVE	1	1	0	0	0	0	1	
+docs/review-tooling-batch-2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-ui-f1-f6	ACTIVE	3	2	0	0	0	0	2	
+docs/review-ui-f1-f6-2	HISTORICAL-EVIDENCE	2	2	0	0	0	0	2	
+docs/review-ui-mod-wave1	HISTORICAL-EVIDENCE	5	4	0	0	0	0	4	
+docs/review-ui-wave2	HISTORICAL-EVIDENCE	2	2	0	0	0	0	2	
+docs/review-ui-wave2-followups	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-ui001	PROTECTED	1	1	0	0	0	0	1	
+docs/review-v19-v21	HISTORICAL-EVIDENCE	5	5	0	0	0	0	5	
+docs/review-v20-fix3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-wave3	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-wave3-2	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-wave3-design	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+docs/review-win007	PROTECTED	2	1	0	0	0	0	1	
+docs/security-consolidated-proposal	HISTORICAL-EVIDENCE	3	4	0	0	0	0	4	
+docs/validation-ui-f1-f6	HISTORICAL-EVIDENCE	1	1	0	0	0	0	1	
+feature/3.13-nc-local	PROTECTED	0	0	0	0	0	0	0	
+feature/batch-1-2-cloud	PROTECTED	0	0	0	0	0	0	0	
+feature/local-v3-continuous	PROTECTED	10	68	37	2	35	0	31	scripts/linux:3 docs/local-worker:1 deploy/linux:1 tests/unit:3 src/backend:2 src/frontend:27 
+feature/local-v3-launch-candidate	PROTECTED	1	19	0	0	0	0	19	
+feature/phase-3-13-s4d3-5h-effect	PROTECTED	0	0	0	0	0	0	0	
+feature/phase-3-8c-s1b	PROTECTED	0	0	0	0	0	0	0	
+feature/security-picomatch-retirement	HISTORICAL-EVIDENCE	1	3	0	0	0	0	3	
+feature/session-coordination	PROTECTED	393	0	0	0	0	0	0	
+feature/session-coordination-test	PROTECTED	13	0	0	0	0	0	0	
+launch/lb-master-01	PROTECTED	0	0	0	0	0	0	0	
+launch/lb-master-01c	PROTECTED	0	0	0	0	0	0	0	
+launch/lb-master-02-full	PROTECTED	0	0	0	0	0	0	0	
+launch/lb-master-03-full	PROTECTED	0	0	0	0	0	0	0	
+launch/lb-next	PROTECTED	0	0	0	0	0	0	0	
+launch/lb-next-2	PROTECTED	0	0	0	0	0	0	0	
+launch/lw-v4	PROTECTED	1	3	1	0	1	0	2	docs/local-worker:1 
+local/LW-46	PROTECTED	0	0	0	0	0	0	0	
+local/LW-47	PROTECTED	0	0	0	0	0	0	0	
+local/LW-BATCH1-pre-refresh	PROTECTED	41	105	28	28	0	0	77	tests/integration:4 docs/api-contracts:2 tests/unit:12 src/backend:10 
+local/LW-BATCH1-v2-final	PROTECTED	0	0	0	0	0	0	0	
+local/LW-M1	PROTECTED	0	0	0	0	0	0	0	
+local/LW-M12	PROTECTED	0	0	0	0	0	0	0	
+local/LW-M13	PROTECTED	0	0	0	0	0	0	0	
+local/LW-M14	PROTECTED	0	0	0	0	0	0	0	
+local/LW-M2	PROTECTED	0	0	0	0	0	0	0	
+local/LW-M3	PROTECTED	0	0	0	0	0	0	0	
+local/LW-M6	PROTECTED	0	0	0	0	0	0	0	
+local/LW-V3	PROTECTED	54	88	55	14	41	0	33	scripts/linux:5 docs/local-worker:1 deploy/linux:2 tests/unit:18 src/backend:2 src/frontend:27 
+local/cli-master-04	PROTECTED	7	31	22	21	1	0	9	docs/local-worker:1 src/frontend:21 
+local/cli-master-05	PROTECTED	1	1	0	0	0	0	1	
+local/lb-launch	PROTECTED	0	0	0	0	0	0	0	
+local/lb-master-03-full	PROTECTED	0	0	0	0	0	0	0	
+local/lb-next	PROTECTED	0	0	0	0	0	0	0	
+main	PROTECTED	0	0	0	0	0	0	0	
+validation/cand-final	PROTECTED	0	0	0	0	0	0	0	
+validation/cand-m2full	PROTECTED	0	0	0	0	0	0	0	
+validation/cand-n6-local	PROTECTED	3	44	30	16	13	1	14	tests/integration:2 tests/unit:15 src/backend:13 
+validation/merge-gate-green	HISTORICAL-EVIDENCE	2	1	0	0	0	0	1	
+validation/n4-pgfacts	ACTIVE	1	2	2	1	1	0	0	tests/integration:1 .github/workflows:1 
+validation/n4-pgfacts-fix	ACTIVE	2	2	2	1	1	0	0	tests/integration:1 .github/workflows:1 
+validation/r6-run-a	ACTIVE	2	24	24	6	18	0	0	tests/integration:14 tools/schema:1 .github/workflows:1 tests/unit:4 src/backend:4 
+validation/r6-run-b	ACTIVE	3	57	57	36	21	0	0	tests/integration:26 tools/schema:7 .github/workflows:1 tests/unit:7 src/backend:16 
+validation/r7-run-a	ACTIVE	1	1	1	0	1	0	0	.github/workflows:1 
+validation/r8-run-a	ACTIVE	2	2	2	0	2	0	0	tests/integration:1 .github/workflows:1 
+validation/s6-0076-delta4	ACTIVE	1	22	22	6	16	0	0	tests/integration:13 tools/schema:1 .github/workflows:1 tests/unit:3 src/backend:4 
+validation/s6-0076-delta6	ACTIVE	1	22	22	6	16	0	0	tests/integration:13 tools/schema:1 .github/workflows:1 tests/unit:3 src/backend:4 
+validation/s6-0076-delta7	ACTIVE	1	23	23	6	17	0	0	tests/integration:14 tools/schema:1 .github/workflows:1 tests/unit:3 src/backend:4 
+validation/s6d8-emerg-fix	ACTIVE	1	1	1	0	1	0	0	tests/integration:1 
+validation/s6d8-emerg-fix2	ACTIVE	2	2	2	0	2	0	0	tests/integration:1 .github/workflows:1 
+validation/tail-on-lbase	ACTIVE	1	59	57	19	38	0	2	tests/integration:21 tools/schema:6 .github/workflows:1 tests/unit:14 src/backend:15 
+validation/tail-on-lbase-a	ACTIVE	4	59	57	19	38	0	2	tests/integration:21 tools/schema:6 .github/workflows:1 tests/unit:14 src/backend:15 

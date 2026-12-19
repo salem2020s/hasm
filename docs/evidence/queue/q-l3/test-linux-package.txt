@@ -1,0 +1,45 @@
+ok   syntax V3-health-smoke.sh
+ok   syntax build-package.sh
+ok   syntax check-postgres.sh
+ok   syntax install-layout.sh
+ok   syntax V3-health-smoke-test.sh
+ok   syntax test-linux-package.sh
+ok   api unit has NoNewPrivileges=true
+ok   api unit has PrivateTmp=true
+ok   api unit has ProtectSystem=strict
+ok   api unit has ProtectHome=true
+ok   api unit has User=hasm
+ok   api unit has EnvironmentFile=/etc/hasm/api.env
+ok   api unit has ASPNETCORE_URLS=http://127.0.0.1:5000
+ok   api unit has Restart=on-failure
+ok   api unit has UMask=0077
+ok   api unit binds loopback only
+ok   no real secret-looking value in deploy/linux
+ok   env examples use only placeholders for secrets
+ok   nginx template sets (not appends) X-Forwarded-For and redirects http
+ok   backup timer is persistent and status unit is read only
+ok   tmpfiles keeps key directories 0700 and owned by hasm
+ok   build-package refuses a missing --out and a bad version
+ok   build-package refuses a non-empty output directory
+ok   install-layout --dry-run changes nothing and names every step
+ok   install-layout never enables or starts a service
+ok   install-layout refuses a directory that is not a package
+ok   dry-run of a package with whitespace file names passes integrity
+ok   integrity refuses: missing manifest
+ok   integrity refuses: empty manifest
+ok   integrity refuses: invalid manifest line
+ok   integrity refuses: tampered file
+ok   integrity refuses: tampered file with whitespace in the name
+ok   integrity refuses: missing file
+ok   integrity refuses: extra file
+ok   integrity refuses: symlink
+ok   integrity refuses: dot-dot path in manifest
+ok   integrity refuses: duplicate manifest entry
+ok   integrity refuses: duplicate entry for a real file (appended last)
+ok   integrity refuses: bare dot-dot path in manifest
+ok   integrity refuses: embedded dot-dot segment in manifest
+ok   integrity refuses: absolute path in manifest
+ok   check-postgres refuses a non-validating TLS mode before any connection
+ok   check-postgres refuses AllowInsecureTransport
+ok   check-postgres does not execute env values
+passed=44 failed=0

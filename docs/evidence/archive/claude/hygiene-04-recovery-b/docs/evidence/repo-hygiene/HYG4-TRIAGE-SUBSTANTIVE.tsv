@@ -1,0 +1,97 @@
+branch	class	commits	subst_files	not_in_batch	differs_from_batch	identical_in_batch	deleted_by_branch	areas
+chatgpt/console-v08	ACTIVE	60	56	21	35	0	0	src/frontend:27 scripts/ops:19 tests/unit:3 scripts/linux:3 
+chatgpt/lb-master-01	ACTIVE	2	0	0	0	0	0	
+chatgpt/local-backend-next	ACTIVE	9	0	0	0	0	0	
+claude/batch-f	ACTIVE	21	19	6	12	1	0	scripts/ops:19 
+claude/broker-windows-compat	ACTIVE	12	12	4	8	0	0	scripts/ops:12 
+claude/cloud-ops-1-c	PROTECTED	12	26	8	18	0	0	src/backend:11 tests/unit:9 src/desktop:4 tests/integration:2 
+claude/cloud-ops-1-e	PROTECTED	13	26	8	18	0	0	src/backend:11 tests/unit:9 src/desktop:4 tests/integration:2 
+claude/cloud-warn-triage	PROTECTED	1	56	0	56	0	0	tests/unit:54 src/backend:2 
+claude/console-interactive-launch	ACTIVE	3	7	3	4	0	0	scripts/ops:7 
+claude/foundation-guards-lw13	ACTIVE	4	2	0	0	2	0	tests/unit:2 
+claude/lb-master-01b-base-candidate	PROTECTED	1	9	0	1	8	0	tests/unit:5 src/backend:4 
+claude/lb-master-01b-prep	PROTECTED	4	0	0	0	0	0	
+claude/lb-master-01c-prep	PROTECTED	17	0	0	0	0	0	
+claude/lb-master-02-full-prep	PROTECTED	2	0	0	0	0	0	
+claude/lb-master-02-prep	PROTECTED	3	0	0	0	0	0	
+claude/lb-master-03-full-prep	PROTECTED	53	3	3	0	0	0	scripts/ops:3 
+claude/lb-next-2	ACTIVE	1	0	0	0	0	0	
+claude/lbm-03-runtime-review	ACTIVE	34	3	3	0	0	0	scripts/ops:3 
+claude/lbm-03-runtime-v08-review	ACTIVE	61	56	21	35	0	0	src/frontend:27 scripts/ops:19 tests/unit:3 scripts/linux:3 
+claude/lbm-m1-cloud	ACTIVE	4	1	0	0	1	0	tests/integration:1 
+claude/lbm-m1-cloud-2	ACTIVE	6	13	1	6	6	0	src/backend:7 tests/unit:4 tests/integration:2 
+claude/lbm-m1-cloud-3	ACTIVE	10	15	1	2	12	0	src/backend:8 tests/unit:5 tests/integration:2 
+claude/lbm-n23-delta-review	ACTIVE	5	9	0	3	6	0	tests/unit:5 src/backend:4 
+claude/lbm-n23-delta-review-2	ACTIVE	7	9	0	2	7	0	tests/unit:5 src/backend:4 
+claude/lbm-n23-delta-review-3	ACTIVE	9	9	0	1	8	0	tests/unit:5 src/backend:4 
+claude/lbm-n23-review	ACTIVE	3	6	0	5	1	0	src/backend:4 tests/unit:2 
+claude/lbm-n2n3	ACTIVE	8	9	0	1	8	0	tests/unit:5 src/backend:4 
+claude/lbm-n6-guards	PROTECTED	22	9	0	8	1	1	tests/unit:7 src/backend:2 
+claude/local-direct-push	ACTIVE	5	9	3	6	0	0	scripts/ops:9 
+claude/local-multi-agent	PROTECTED	15	9	6	3	0	0	scripts/ops:9 
+claude/ls-bundle-transfer	PROTECTED	4	6	3	3	0	0	scripts/ops:6 
+claude/ls-launcher-hardening	PROTECTED	5	17	4	13	0	0	scripts/ops:17 
+claude/ls-mutex-abandon-fix	PROTECTED	1	8	0	8	0	0	scripts/ops:8 
+claude/lw-m12-installer	PROTECTED	4	1	0	1	0	0	.github/workflows:1 
+claude/lw-m12-launch	PROTECTED	8	2	2	0	0	0	scripts/ops:2 
+claude/lw-m13-launch	PROTECTED	9	2	2	0	0	0	scripts/ops:2 
+claude/lw-m13-launch2	ACTIVE	4	1	1	0	0	0	scripts/ops:1 
+claude/lw-m13-launch3	ACTIVE	5	2	2	0	0	0	scripts/ops:2 
+claude/lw-m13-launch4	ACTIVE	8	3	3	0	0	0	scripts/ops:3 
+claude/lw-m14-launch	ACTIVE	15	4	4	0	0	0	scripts/ops:4 
+claude/m1c2-review	ACTIVE	7	13	1	6	6	0	src/backend:7 tests/unit:4 tests/integration:2 
+claude/m1c3-review	ACTIVE	11	15	1	2	12	0	src/backend:8 tests/unit:5 tests/integration:2 
+claude/mgharden-review	ACTIVE	7	58	20	38	0	0	tests/integration:21 tests/unit:15 src/backend:15 tools/schema:6 
+claude/mig-guard-harden	PROTECTED	8	59	21	38	0	0	tests/integration:21 tests/unit:16 src/backend:15 tools/schema:6 
+claude/migguard-review-2	ACTIVE	9	59	21	38	0	0	tests/integration:21 tests/unit:16 src/backend:15 tools/schema:6 
+claude/multi-agent-followups	PROTECTED	22	22	9	12	1	0	scripts/ops:22 
+claude/n6-review	PROTECTED	3	5	0	5	0	1	tests/unit:4 src/backend:1 
+claude/n6-review-10	PROTECTED	18	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-11	PROTECTED	19	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-12	PROTECTED	20	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-13	PROTECTED	21	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-14	PROTECTED	22	9	0	8	1	1	tests/unit:7 src/backend:2 
+claude/n6-review-15	PROTECTED	23	9	0	8	1	1	tests/unit:7 src/backend:2 
+claude/n6-review-2	PROTECTED	4	7	0	6	1	1	tests/unit:5 src/backend:2 
+claude/n6-review-3	PROTECTED	6	7	0	6	1	1	tests/unit:5 src/backend:2 
+claude/n6-review-4	PROTECTED	8	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-5	PROTECTED	10	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-6	PROTECTED	12	8	0	2	6	1	tests/unit:6 src/backend:2 
+claude/n6-review-7	PROTECTED	14	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-8	PROTECTED	16	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/n6-review-9	PROTECTED	17	8	0	7	1	1	tests/unit:6 src/backend:2 
+claude/ops1-rename-review	ACTIVE	14	26	8	18	0	0	src/backend:11 tests/unit:9 src/desktop:4 tests/integration:2 
+claude/ops1c-review	ACTIVE	10	26	8	18	0	0	src/backend:11 tests/unit:9 src/desktop:4 tests/integration:2 
+claude/session-continuity	ACTIVE	2	4	4	0	0	0	scripts/ops:4 
+claude/tail-review-3	ACTIVE	5	57	19	38	0	0	tests/integration:21 src/backend:15 tests/unit:14 tools/schema:6 
+claude/tail-v2-review	ACTIVE	3	57	19	38	0	0	tests/integration:21 src/backend:15 tests/unit:14 tools/schema:6 
+codex/file-import-visual-fixture	PROTECTED	1	1	0	0	1	0	src/frontend:1 
+codex/privileged-approval-read-design	PROTECTED	1	9	0	7	2	0	src/frontend:9 
+codex/ui-f1-f6-design-review	PROTECTED	1	40	0	12	28	0	src/frontend:40 
+docs/handover-2026-12-05	PROTECTED	4	0	0	0	0	0	
+docs/lw-m13-package	ACTIVE	2	2	0	0	2	0	scripts/ops:2 
+docs/lw-m14-package	ACTIVE	3	0	0	0	0	0	
+docs/lw-m15-package	ACTIVE	19	5	5	0	0	0	scripts/ops:5 
+docs/lw-master-chain	PROTECTED	23	9	9	0	0	0	scripts/ops:9 
+docs/lw-master-launch	ACTIVE	22	6	6	0	0	0	scripts/ops:6 
+docs/review-batch-f	ACTIVE	22	19	6	12	1	0	scripts/ops:19 
+docs/review-lw-m14-package	ACTIVE	2	0	0	0	0	0	
+feature/local-v3-continuous	PROTECTED	10	37	2	35	0	0	src/frontend:27 tests/unit:3 scripts/linux:3 src/backend:2 
+launch/lw-v4	PROTECTED	1	0	0	0	0	0	
+local/LW-BATCH1-pre-refresh	PROTECTED	41	28	1	13	14	0	tests/unit:12 src/backend:10 tests/integration:4 docs/api-contracts:2 
+local/LW-V3	PROTECTED	54	55	2	34	19	0	src/frontend:27 tests/unit:18 scripts/linux:5 src/backend:2 
+local/cli-master-04	PROTECTED	7	21	21	0	0	0	src/frontend:21 
+validation/cand-n6-local	PROTECTED	3	29	0	12	17	1	tests/unit:15 src/backend:12 tests/integration:2 
+validation/n4-pgfacts	ACTIVE	1	2	0	2	0	0	tests/integration:1 .github/workflows:1 
+validation/n4-pgfacts-fix	ACTIVE	2	2	0	1	1	0	tests/integration:1 .github/workflows:1 
+validation/r6-run-a	ACTIVE	2	24	0	17	7	0	tests/integration:14 tests/unit:4 src/backend:4 tools/schema:1 
+validation/r6-run-b	ACTIVE	3	57	0	6	51	0	tests/integration:26 src/backend:16 tools/schema:7 tests/unit:7 
+validation/r7-run-a	ACTIVE	1	1	0	1	0	0	.github/workflows:1 
+validation/r8-run-a	ACTIVE	2	2	0	1	1	0	tests/integration:1 .github/workflows:1 
+validation/s6-0076-delta4	ACTIVE	1	22	0	19	3	0	tests/integration:13 src/backend:4 tests/unit:3 tools/schema:1 
+validation/s6-0076-delta6	ACTIVE	1	22	0	19	3	0	tests/integration:13 src/backend:4 tests/unit:3 tools/schema:1 
+validation/s6-0076-delta7	ACTIVE	1	23	0	19	4	0	tests/integration:14 src/backend:4 tests/unit:3 tools/schema:1 
+validation/s6d8-emerg-fix	ACTIVE	1	1	0	1	0	0	tests/integration:1 
+validation/s6d8-emerg-fix2	ACTIVE	2	2	0	1	1	0	tests/integration:1 .github/workflows:1 
+validation/tail-on-lbase	ACTIVE	1	57	19	38	0	0	tests/integration:21 src/backend:15 tests/unit:14 tools/schema:6 
+validation/tail-on-lbase-a	ACTIVE	4	57	19	38	0	0	tests/integration:21 src/backend:15 tests/unit:14 tools/schema:6 

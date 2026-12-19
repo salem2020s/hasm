@@ -1,0 +1,10 @@
+== deploy/linux/hasm-api.service
+exit 0
+== deploy/linux/hasm-backup-status.service
+exit 0
+== deploy/linux/hasm-backup.service
+exit 0
+== deploy/linux/hasm-backup-status.timer
+exit 0
+== deploy/linux/hasm-backup.timer
+exit 0

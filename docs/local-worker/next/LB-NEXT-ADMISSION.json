@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "task": "lb-next",
+  "status": "APPROVED_FOR_LAUNCH",
+  "assignment_sha256": "1115fa93d0d2226f49a24898ae606b53a3b8bdc5890df3a74e2fddef7ba42b96",
+  "scope": [
+    "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringAlertProjection.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringDraftAdapter.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringDraftSeams.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/Master2RecurringAlertProjectionPgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/Master2RecurringLifecyclePgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/Master2RecurringRestartIsolationPgTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/Master2RecurringAlertProjectionTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/Master2RecurringDraftAdapterTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Recurring/Master2RecurringDraftSeamsTests.cs",
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reporting/Master2ReportDesignerAuthorizationPgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reporting/Master2ReportDesignerPackagePgTests.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationMinimumAdapter.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationWarehouseGuard.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reservations/Master2ReservationAvailabilityPgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Reservations/Master2ReservationWarehouseBoundaryPgTests.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/FxRates/Master2FxRateCompositionPgTests.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/Master2GrniLedgerFactsReader.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/Master2GrniReadAdapter.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnFactsSnapshot.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnLineageLoader.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnOriginalLoader.cs",
+    "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnPeriodReader.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Purchasing/Master2GrniClearingCompositionPgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Purchasing/Master2PurchaseReturnFactsPgTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2GrniLedgerFactsReaderTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2GrniReadAdapterTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnFactsSnapshotTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnLineageLoaderTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnOriginalLoaderTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnPeriodReaderTests.cs",
+    "src/backend/Hasm.Infrastructure/Sales/Master2QuotationReader.cs",
+    "src/backend/Hasm.Infrastructure/Sales/Master2SalesDraftAdapter.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Sales/Master2SalesReturnSealedPgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Sales/Master2SalesWorkflowPgTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/Master2QuotationReaderTests.cs",
+    "tests/unit/Hasm.Infrastructure.Tests/Sales/Master2SalesDraftAdapterTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2ArtifactRedactionInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2CompanyIsolationInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2IdempotentDraftInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2NonPostingInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2PersistedFactConsistencyInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2RollbackCancellationInvariantTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2RuntimeRoleInvariantTests.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs",
+    "docs/evidence/lb-next/**"
+  ],
+  "edit_existing": [
+    "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationMinimumAdapter.cs",
+    "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationWarehouseGuard.cs",
+    "src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs",
+    "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+    "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs"
+  ],
+  "phases": [
+    {
+      "id": "P-REC",
+      "title": "Recurring documents: real draft adapter, derived alert projection and real-store lifecycle proof",
+      "acceptance": [
+        "M2-REC-00: the UPDATE sets only the granted mutable columns; an attempt to change a frozen column is refused in C# with a stable code BEFORE any SQL; the N-3 lock modes and ordering are unchanged (Edit FOR NO KEY UPDATE, Claim FOR SHARE, first statement of one READ COMMITTED transaction); new PostgreSQL facts run the replace, pause, resume and edit paths and the claim race THROUGH THE RUNTIME ROLE (not the admin connection) and a mutation (SET including a frozen column) fails them; the existing facts stay green; also fix L-2 (replace `ThrowsAnyAsync<Exception>` with the exact expected exception/SQLSTATE), L-3 (remove the always-true `Assert.InRange(committedEnds, 0, 5)` or make it meaningful), L-4 (restore the `Header.Revision == 2` assertion of the F6 patch in `MasterReportPortableServiceTests.cs` ONLY if that file is in your write scope; otherwise record one NEEDS row) and L-6 (map every trigger refusal including \"cannot be skipped\" to a stable code, not by English message text where a SQLSTATE or constraint name is available). Class-exact expected counts counted from source (the three existing classes grow); strict TRX gate, zero skipped. Do not state any of M-REC-05, M-QA-01, F1 or A1 as DONE in the evidence until this slice is green under the runtime role. N-6 stays OPEN: passing guard tests are not closure of the independent N-6 review findings; never write \"N-6 cleared\".",
+        "M2-REC-01a: Typed draft-input and actor seams with fail-closed defaults for scheduled drafts. New seam interfaces `IRecurringDraftPayloadSource` (PayloadRef + company + document type to an explicit draft input or a stable refusal) and `IRecurringDraftActorSource` (company to the actor identity of scheduled drafts or a refusal), plus `Unregistered*` defaults that refuse with `recurring_payload_source_not_registered` / `recurring_draft_actor_not_registered`. No payload shape, numbering rule or actor is invented; PayloadRef is never parsed into a price or a tax. Unit tests: defaults refuse, a registered fake is passed through unchanged, null and empty input refuse, safe mutation proof (default returning success is caught).",
+        "M2-REC-01b: IRecurringDraftPort adapter over the existing server draft-creation path. Draft ONLY: no submit, approve, post, price copy or effect. The template document type must equal the created draft type and be registered, else a stable refusal; the draft input comes only from the M2-REC-01a seams, which are consulted in a fixed order, and an unresolved seam refuses fail-closed. The service result is mapped to `RecurringDocumentOutcome` without exception text. Unit tests with the in-memory seams and a fake of the service boundary: unregistered type, payload/type mismatch, seam refusal, service refusal, success; safe mutation proof per refusal.",
+        "M2-REC-02: Carry the cycle identity into the draft idempotency contract; replay and conflict outcomes. The request IdempotencyKey is passed unchanged as the draft idempotency key; replay with the same payload returns the existing draft id as success; replay with a changed payload is a conflict that fails the cycle (never a second draft). The snapshot-hash durability (N-2) is NOT part of this slice and stays fail-closed: no storage is added. Tests in the adapter test class (new methods in the file of M2-REC-01b); safe mutation proof (key rewritten per attempt is caught).",
+        "M2-REC-04R: Derived recurring alert projection from durable run-ledger facts (D-673; replaces the blocked M2-REC-04). A read-only projection that derives `RecurringAlert` values (existing builder, existing DedupKey) from ledger rows: a Failed row gives Failed, or RetryExhausted once `Attempt` reaches the policy `MaxAttempts`; a Claimed row older than the policy stale-claim span (`ClaimedAtUtc`) gives StaleClaimExpired; Produced rows give none. Company-bound, paged with a hard cap, refused (never clamped) above it; alerts that cannot be derived from durable facts (transient, awaiting approval) are NOT claimed and are listed in the result as `not_derivable`. No write, no table, no delivery channel, no Inbox type (the Inbox mapping is Cloud/Codex, N-10a). Unit tests with the in-memory run store; safe mutation proof.",
+        "M2-REC-05: Real scheduler-to-draft lifecycle on PostgreSQL in a controlled non-posting composition. Actual draft rows through the real service; pause, skip, retry, catch-up; failure then retry leaves exactly one draft per cycle; no ledger, stock or counter row changes; class-exact expected count counted from source, strict TRX gate, zero skipped.",
+        "M2-REC-06: Restart and cross-company replay isolation on real stores. A fresh service instance after a simulated restart resolves the same draft through the idempotency key; a replay whose snapshot cannot be proven is refused (never silently rebuilt); company A never observes company B templates, runs or drafts; a failure rolls back with no partial draft.",
+        "M2-REC-07: Derived alert projection on the real run ledger. Failed and stale-claimed rows written through the real ledger produce exactly the expected alerts and DedupKeys; Produced rows produce none; company B rows never appear in company A; projection performs no write (row counts and checksums unchanged)."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Recurring/Template/SqlRecurringTemplateStore.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringTemplateSqlTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/MasterRecurringLifecyclePgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/MasterRecurringPersistenceInvariantTests.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringAlertProjection.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringDraftAdapter.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Master2RecurringDraftSeams.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/Master2RecurringAlertProjectionPgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/Master2RecurringLifecyclePgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Recurring/Master2RecurringRestartIsolationPgTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/Master2RecurringAlertProjectionTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/Master2RecurringDraftAdapterTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Recurring/Master2RecurringDraftSeamsTests.cs"
+      ],
+      "requirements": [
+        "M2-REC-00: source/dependency: independent Cloud review H-1 of the S1 checkpoint; N-3 spec; CompanyRuntimePrivileges.ColumnUpdates (no new grant). Depends on: base only.",
+        "M2-REC-01a: source/dependency: MasterRecurringDraftWorkflow.cs (IRecurringDraftPort, RecurringDraftCommand); RecurringTemplateModel (PayloadRef is an opaque string); CommercialDocumentInput (read only); R-M2-01. Depends on: base only.",
+        "M2-REC-01b: source/dependency: MasterRecurringDraftWorkflow.cs; CommercialDocumentService.CreateAsync (read only); RecurringDocumentEligibility; SRS 12 and 21.7; D-634/D-663. Depends on: M2-REC-01a.",
+        "M2-REC-02: source/dependency: RecurringDocumentRequest.IdempotencyKey; CommercialDocumentService.CreateAsync unique key (doc_type, created_by, idempotency_key) with payload hash; SRS 21.7. Depends on: M2-REC-01b.",
+        "M2-REC-04R: source/dependency: D-673 (derived Inbox projection, no new table, no durable once-per-key claim); RecurringRunView/RecurringRunStatus (Claimed, Produced, Failed); RecurringAlertBuilder (pure, existing); IRecurringRunStore.ListAsync. Depends on: base only.",
+        "M2-REC-05: source/dependency: RecurringScheduler, RecurringRunEngine, RecurringRunLedgerStore (0073), SqlRecurringTemplateStore (delivered A1), the M2-REC-01a/01b/02 adapter, real CommercialDocumentService on the installed 0028 schema, a test-only registration of one commercial type and test-only payload/actor seams declared in the test file. Depends on: M2-REC-01a, M2-REC-01b, M2-REC-02.",
+        "M2-REC-06: source/dependency: M2-REC-05 composition; N-2/N-3 contract of the base (ReplaceAsync under the template lock; fail-closed DurableRecurringSnapshotRegistry). Depends on: M2-REC-05.",
+        "M2-REC-07: source/dependency: M2-REC-04R; RecurringRunLedgerStore on the installed 0073 table; controlled clock. Depends on: M2-REC-04R."
+      ],
+      "admission_evidence": [
+        "Every slice of the phase is recorded in docs/evidence/lb-next/STATE.md (one row per phase), PROGRESS.md and the per-phase directory with exact commands, expected and executed counts, skipped zero and LOCAL EVIDENCE labels; safe mutation proofs for every refusal or guard; PostgreSQL only through scripts/test-pg/local-pg-test.sh with the strict class-exact gate.",
+        "A blocked slice is recorded with an N-row in NEEDS.md and the phase stays BLOCKED-PARTIAL citing it; no migration, grant, permission code, audit event number, posting or wiring is created by Local (Cloud requests only)."
+      ]
+    },
+    {
+      "id": "P-RPT",
+      "title": "Report designer: persisted authorization, export and atomic-import proof on the real store",
+      "acceptance": [
+        "M2-RPT-05: Persisted report authorization and export on the real SqlReportDesignStore. Hidden, foreign-company, disabled and unshared designs refuse BEFORE any producer read (read counter); exported CSV/XLSX/PDF bytes come from the single authorized run output (typed amounts, bilingual labels, formula-injection neutralised in cells); company A never sees company B rows; exact class count recorded.",
+        "M2-RPT-06: Real package tamper, concurrent version and atomic-import workflow on PostgreSQL. A corrupted or tampered package changes no row; two concurrent version additions with the same expected revision: exactly one wins, the loser is a stale-revision conflict with no partial header/version write; importing the same package twice creates two private DISABLED designs with distinct ids in ONE store call; cancellation leaves no partial write. A defect found here is corrected in the defect-contingent file `MasterReportPortableService.cs` or, if it is in a Cloud-owned store, written as a Cloud request."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reporting/Master2ReportDesignerAuthorizationPgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reporting/Master2ReportDesignerPackagePgTests.cs"
+      ],
+      "requirements": [
+        "M2-RPT-05: source/dependency: SqlReportDesignStore (0077, Cloud-owned, read only), ReportDesignService, MasterReportExportService, ReportExportServiceExporter, real ReportProducerRegistry producers where constructible from existing test fixtures (otherwise a labelled test producer and a NEEDS row; a fake producer is never counted as real). Depends on: base only.",
+        "M2-RPT-06: source/dependency: MasterReportPortableService (A8 atomic disabled import, delivered), SqlReportDesignStore (0077 triggers and constraints), ReportDesignPackage. Depends on: base only.",
+        "Defect-contingent existing production file(s) src/backend/Hasm.Infrastructure/Reporting/Designer/MasterReportPortableService.cs: edited only to correct a defect proven by a PostgreSQL class of this phase; otherwise untouched."
+      ],
+      "admission_evidence": [
+        "Every slice of the phase is recorded in docs/evidence/lb-next/STATE.md (one row per phase), PROGRESS.md and the per-phase directory with exact commands, expected and executed counts, skipped zero and LOCAL EVIDENCE labels; safe mutation proofs for every refusal or guard; PostgreSQL only through scripts/test-pg/local-pg-test.sh with the strict class-exact gate.",
+        "A blocked slice is recorded with an N-row in NEEDS.md and the phase stays BLOCKED-PARTIAL citing it; no migration, grant, permission code, audit event number, posting or wiring is created by Local (Cloud requests only)."
+      ]
+    },
+    {
+      "id": "P-RES",
+      "title": "Inventory reservations: real availability composition and warehouse protection boundary proof",
+      "acceptance": [
+        "M2-RES-05: Real minimum, balance and availability composition on PostgreSQL. Two companies and two warehouses; availability = physical minus reserved from one store read; R1 violation and inconsistent totals are reported, never hidden; unauthorized warehouses are dropped before any read; low-stock flag judged on physical on-hand; zero unauthorized reads; a missing minimum reads null, never zero.",
+        "M2-RES-06: Warehouse lifecycle and expiry boundary regression on real stores. A reservation one tick before expiry blocks deactivation and one tick after does not; a refusal performs no release or reversal side effect (row counts unchanged); the guard and the expiry planner agree at the boundary instant; a store failure refuses (fail closed)."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationMinimumAdapter.cs",
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationWarehouseGuard.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reservations/Master2ReservationAvailabilityPgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Reservations/Master2ReservationWarehouseBoundaryPgTests.cs"
+      ],
+      "requirements": [
+        "M2-RES-05: source/dependency: MasterReservationReadModel over the real SqlReservationStore, the Part B Master2ReservationMinimumAdapter over the real MinStockService, real minimum-stock rows and stock balances (0078 plus existing stock tables). Depends on: base only (Part B adapter delivered).",
+        "M2-RES-06: source/dependency: Part B Master2ReservationWarehouseGuard, ReservationService expiry housekeeping, real SqlReservationStore, controlled clock; D-672 (expiry writes no audit event). Depends on: M2-RES-05 (shared fixture pattern).",
+        "Defect-contingent existing production file(s) src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationMinimumAdapter.cs, src/backend/Hasm.Infrastructure/Inventory/Reservations/Master2ReservationWarehouseGuard.cs: edited only to correct a defect proven by a PostgreSQL class of this phase; otherwise untouched."
+      ],
+      "admission_evidence": [
+        "Every slice of the phase is recorded in docs/evidence/lb-next/STATE.md (one row per phase), PROGRESS.md and the per-phase directory with exact commands, expected and executed counts, skipped zero and LOCAL EVIDENCE labels; safe mutation proofs for every refusal or guard; PostgreSQL only through scripts/test-pg/local-pg-test.sh with the strict class-exact gate.",
+        "A blocked slice is recorded with an N-row in NEEDS.md and the phase stays BLOCKED-PARTIAL citing it; no migration, grant, permission code, audit event number, posting or wiring is created by Local (Cloud requests only)."
+      ]
+    },
+    {
+      "id": "P-FXS",
+      "title": "Foreign currency: real confirmed-rate source and period-end preflight composition proof",
+      "acceptance": [
+        "M2-FXS-05: Real confirmed-rate source and period-end preflight composition on the installed 0081 rows. Estimated, missing, unconfirmed, unclassified and wrong-company rates fail BEFORE any calculator runs and no earlier or later date is substituted; exact confirmed rows pass; per-position isolation and typed rounding_residual separation hold with `fx_residual_treatment_not_decided` on the report; no write to any table; exact class count recorded."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/FxRates/Master2FxRateCompositionPgTests.cs"
+      ],
+      "requirements": [
+        "M2-FXS-05: source/dependency: SqlFxRateSourceStore (0081), MasterFxClosingRateReadService, MasterFxClassificationService, Part B Master2FxPeriodEndPreflight, the actor-authority seam as a test double declared in the test file. Depends on: base only (Part B preflight delivered).",
+        "Defect-contingent existing production file(s) src/backend/Hasm.Infrastructure/Ledger/FxRates/Master2FxPeriodEndPreflight.cs: edited only to correct a defect proven by a PostgreSQL class of this phase; otherwise untouched."
+      ],
+      "admission_evidence": [
+        "Every slice of the phase is recorded in docs/evidence/lb-next/STATE.md (one row per phase), PROGRESS.md and the per-phase directory with exact commands, expected and executed counts, skipped zero and LOCAL EVIDENCE labels; safe mutation proofs for every refusal or guard; PostgreSQL only through scripts/test-pg/local-pg-test.sh with the strict class-exact gate.",
+        "A blocked slice is recorded with an N-row in NEEDS.md and the phase stays BLOCKED-PARTIAL citing it; no migration, grant, permission code, audit event number, posting or wiring is created by Local (Cloud requests only)."
+      ]
+    },
+    {
+      "id": "P-PUR",
+      "title": "Purchasing: GRNI read source, purchase-return facts snapshot and real-store proof",
+      "acceptance": [
+        "M2-PUR-01a: GRNI ledger balance and pending purchase-entry reader (read only, no raw SQL). The base-currency GRNI ledger balance (credit positive) of the configured GRNI account read through the existing company-scoped trial-balance read (injected as a delegate; NO Npgsql, INSERT INTO, journal or posting token may appear in any new Purchasing file: the protected scan test would fail). The count of pending purchase accounting entries is read only if an authoritative read exists on the base; otherwise the adapter refuses with `grni_pending_entries_unknown` and ONE NEEDS row (never zero). An absent GRNI account identity or a refused read refuses with a stable code (no grant is added, never a zero). No write, no inference of tax or liability. Unit tests on a fake row source plus the PostgreSQL proof in M2-PUR-07; safe mutation proof (sign inversion, zero substitution).",
+        "M2-PUR-01b: IGrniReadSource adapter composing receipt, clearing-register and ledger facts into one consistent read. One read per company on ONE connection and transaction: receipt lines with retained valuation, cleared and returned quantities and amounts from the register, plus the M2-PUR-01a facts; a fact with no authoritative reader refuses (never zero, never inferred). Company-bound; read only. Unit tests with fakes; safe mutation proof.",
+        "M2-PUR-03: Original receipt or direct-invoice line facts loader (prefetch). Source type, supplier, currency, quantity, retained valuation, expected tax and linkage are read ASYNCHRONOUSLY from recorded rows of the company into a value object, through existing services and the allow-listed `SqlSupplierInvoiceClearingReader` (caller-supplied connection) for receipt lines and `PurchaseDocumentService`/`DirectSupplierInvoice` for direct invoices; no new raw SQL (a need for it is a Cloud allow-list request, R-M2-04); an unknown or other-company document yields null (indistinguishable); a missing source refuses. No sync-over-async blocking anywhere.",
+        "M2-PUR-04: Cumulative returned and invoiced quantities from the approved lineage (prefetch). Cumulative figures come only from authoritative linked rows within the company; no new link kind and no synthetic balance; stale or absent lineage refuses; partial then final return figures are reproducible from stored rows.",
+        "M2-PUR-06: Period-open fact for the return date from the company fiscal calendar (prefetch). The period-open flag for the return date is read once; a date outside any period or in a closed period reads as NOT open; statutory/tax confirmation and posting gates stay closed and unchanged.",
+        "M2-PUR-09: Immutable snapshot implementing the synchronous IPurchaseReturnFactsSource. An immutable snapshot object built from the three loaders implements `ReadOriginal`, `IsPeriodOpen` and answers `ReadEngineIssueCost` with null (no read-only issue-cost capability exists: M2-PUR-05 stays BLOCKED, so the application refuses `cost_unprovable`); any loader refusal makes the whole snapshot refuse; no cache beyond the object. Unit tests incl. the end-to-end refusal through `MasterPurchaseReturnApplication`.",
+        "M2-PUR-07: Actual receipt-to-clearing-to-GRNI regression on PostgreSQL. Open-item identity, partial and failed clearing, company and supplier isolation; the register totals equal the stored facts; the GRNI ledger balance and pending-entry count equal stored rows; no duplicate effect, no stock or ledger mutation, no posting.",
+        "M2-PUR-08: Actual return-fact and lineage regression on PostgreSQL. Direct and separate source facts, partial and final returned amounts, stale or absent lineage, closed period; a refusal or an accepted plan mutates no stock, ledger or counter row; the engine-cost refusal is asserted, not bypassed."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Purchasing/Master2GrniLedgerFactsReader.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/Master2GrniReadAdapter.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnFactsSnapshot.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnLineageLoader.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnOriginalLoader.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/Master2PurchaseReturnPeriodReader.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Purchasing/Master2GrniClearingCompositionPgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Purchasing/Master2PurchaseReturnFactsPgTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2GrniLedgerFactsReaderTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2GrniReadAdapterTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnFactsSnapshotTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnLineageLoaderTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnOriginalLoaderTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Purchasing/Master2PurchaseReturnPeriodReaderTests.cs"
+      ],
+      "requirements": [
+        "M2-PUR-01a: source/dependency: MasterGrniReadService.cs (GrniReadFacts: LedgerBalanceCreditPositive, PendingPurchaseAccountingEntries); PurchasePostingAccounts (GRNI account identity, read only); the company-scoped read `LedgerReportService.TrialBalanceAsync(companyId, ReportScope, includeZero)` (no user argument; verified present on the base); PurchasingNoPostingScanTests ForbiddenTokens. Depends on: base only.",
+        "M2-PUR-01b: source/dependency: MasterGrniReadService.cs (IGrniReadSource, GrniReadFacts, GrniReceiptLine); SqlSupplierInvoiceClearingReader / IClearingFactsReader (0076); ReceiptValuationDerivation; M2-PUR-01a. Depends on: M2-PUR-01a.",
+        "M2-PUR-03: source/dependency: MasterPurchaseReturnApplication.cs: IPurchaseReturnFactsSource is SYNCHRONOUS and is not edited; PurchaseReturnOriginal; PurchaseDocumentService; DirectSupplierInvoice. Depends on: base only.",
+        "M2-PUR-04: source/dependency: PurchaseReturnLineage.cs, document links and purchase lineage rows of the installed schema. Depends on: base only.",
+        "M2-PUR-06: source/dependency: FiscalCalendarService (existing, read only). Depends on: base only.",
+        "M2-PUR-09: source/dependency: M2-PUR-03/04/06 loaders; the port is a Master1 file and is not edited. Depends on: M2-PUR-03, M2-PUR-04, M2-PUR-06.",
+        "M2-PUR-07: source/dependency: M2-PUR-01a/01b adapter, real SqlSupplierInvoiceClearingReader/Writer (0076), MasterGrniReadService. Depends on: M2-PUR-01a, M2-PUR-01b.",
+        "M2-PUR-08: source/dependency: M2-PUR-09 snapshot, MasterPurchaseReturnApplication. Depends on: M2-PUR-09."
+      ],
+      "admission_evidence": [
+        "Every slice of the phase is recorded in docs/evidence/lb-next/STATE.md (one row per phase), PROGRESS.md and the per-phase directory with exact commands, expected and executed counts, skipped zero and LOCAL EVIDENCE labels; safe mutation proofs for every refusal or guard; PostgreSQL only through scripts/test-pg/local-pg-test.sh with the strict class-exact gate.",
+        "A blocked slice is recorded with an N-row in NEEDS.md and the phase stays BLOCKED-PARTIAL citing it; no migration, grant, permission code, audit event number, posting or wiring is created by Local (Cloud requests only)."
+      ]
+    },
+    {
+      "id": "P-SAL",
+      "title": "Sales: real draft and quotation adapters with workflow and sealed-return proof",
+      "acceptance": [
+        "M2-SAL-01: ISalesDraftPort over CommercialDocumentService.CreateAsync. Draft only; unregistered or unsupported types refuse with the service result; no quotation price copied; no approval, posting or effect activation; the result is the service result unchanged. Unit tests with a fake of the service boundary; safe mutation proof.",
+        "M2-SAL-02: IQuotationReader with authoritative company, branch and approval facts. Status, number, customer, branch, currency and lines are read from the stored quotation; unknown, other-company and out-of-branch quotations all answer null (no existence oracle); the caller never supplies an approval fact. Unit tests; safe mutation proof (existence leak caught).",
+        "M2-SAL-07: Real quotation, order and fulfilment workflow regression on PostgreSQL. Actual draft plus source and links; unknown or foreign source refuses; fulfilment progress equals stored links; no stock, ledger or counter side effect.",
+        "M2-SAL-08: Sealed first-return facts regression on PostgreSQL (narrowed). Real approved read facts and sealed snapshot for a FIRST return; null on earlier returns or unsealed snapshots (the application refuses `sales_return_cost_not_provable`); a stale concurrent modification of the original is refused; no stock or ledger mutation. Repeated-return sums and tracked identities stay BLOCKED (no lineage while D-214 is closed; earlier-return amounts stored nowhere): asserted as refusals only."
+      ],
+      "paths": [
+        "src/backend/Hasm.Infrastructure/Sales/Master2QuotationReader.cs",
+        "src/backend/Hasm.Infrastructure/Sales/Master2SalesDraftAdapter.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Sales/Master2SalesReturnSealedPgTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Sales/Master2SalesWorkflowPgTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/Master2QuotationReaderTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/Sales/Master2SalesDraftAdapterTests.cs"
+      ],
+      "requirements": [
+        "M2-SAL-01: source/dependency: MasterSalesDraftWorkflow.cs (ISalesDraftPort); CommercialDocumentService.CreateAsync (server pricing at submit). Depends on: base only.",
+        "M2-SAL-02: source/dependency: IQuotationReader, QuotationFact, CommercialDocumentService.GetAsync (company-scoped); no SealedQuoteReader use in this file (Cloud guard). Depends on: base only.",
+        "M2-SAL-07: source/dependency: M2-SAL-01/02, MasterSalesDraftWorkflow, MasterSalesFulfilmentService with the Cloud SalesFulfilmentReaderAdapter (read only), real services with a controlled test-only type registration. Depends on: M2-SAL-01, M2-SAL-02.",
+        "M2-SAL-08: source/dependency: Cloud SalesReturnFactsSource / SalesReturnFactsLoader / SalesReturnSnapshotMapper (read only), MasterSalesReturnApplication. Depends on: base only."
+      ],
+      "admission_evidence": [
+        "Every slice of the phase is recorded in docs/evidence/lb-next/STATE.md (one row per phase), PROGRESS.md and the per-phase directory with exact commands, expected and executed counts, skipped zero and LOCAL EVIDENCE labels; safe mutation proofs for every refusal or guard; PostgreSQL only through scripts/test-pg/local-pg-test.sh with the strict class-exact gate.",
+        "A blocked slice is recorded with an N-row in NEEDS.md and the phase stays BLOCKED-PARTIAL citing it; no migration, grant, permission code, audit event number, posting or wiring is created by Local (Cloud requests only)."
+      ]
+    },
+    {
+      "id": "P-QA",
+      "title": "Cross-module real PostgreSQL invariants over the new adapter compositions (new invariant classes only)",
+      "acceptance": [
+        "M2-QA-01: Cross-company non-disclosure across the new application adapters. Company A and B with identical and foreign ids: scoped requests reveal neither content nor existence; no unauthorized write.",
+        "M2-QA-02: Read-only and non-posting invariant across recurring, report, reservation, FX, purchase and sales preparation. Row counts and checksums of ledger, stock, counter and posting tables are identical before and after refused and pure operations; real database, no invented effect.",
+        "M2-QA-03: Concurrent retry and idempotent draft creation across the recurring and sales draft adapters. Two service instances with the real unique key: replay returns the existing draft or the approved refusal; exactly one draft per identity; no duplicate effect.",
+        "M2-QA-04: Transaction rollback and cancellation across composed read and write operations. Failure injected through a test wrapper at the real write boundary leaves no partial data and no partial audit; cancellation likewise; no fault code in product files.",
+        "M2-QA-05: Runtime role and privilege isolation for the new adapters. Using the actual runtime role on the disposable database the adapters read what they are entitled to and forbidden reads/writes fail; no grant, dictionary or privilege file is modified; a missing SELECT is a NEEDS row, never a grant.",
+        "M2-QA-06: Financial and quantity consistency across persisted facts. Receipt, clearing and GRNI quantities and amounts, and sales fulfilment and return quantities, equal the authoritative stored facts; no synthetic accounting entry is created.",
+        "M2-QA-07: Artifact, export and audit redaction regression. Real designer output with malicious cells and secret-like metadata: the produced CSV/XLSX/PDF artifacts and the audit rows that exist (not source strings) contain no formula injection and no secret."
+      ],
+      "paths": [
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2ArtifactRedactionInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2CompanyIsolationInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2IdempotentDraftInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2NonPostingInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2PersistedFactConsistencyInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2RollbackCancellationInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/Master2RuntimeRoleInvariantTests.cs"
+      ],
+      "requirements": [
+        "M2-QA-01: source/dependency: SRS 19; RELEASE1-ACCEPTANCE C; all M2 adapters. Depends on: Stage 1 and 2.",
+        "M2-QA-02: source/dependency: SRS 19, 21.1; D-214 gates closed. Depends on: Stage 1 and 2.",
+        "M2-QA-03: source/dependency: SRS 21.7; M2-REC-01b/02, M2-SAL-01. Depends on: M2-REC-02, M2-SAL-01.",
+        "M2-QA-04: source/dependency: SRS 19; actual permitted write boundaries only. Depends on: Stage 2.",
+        "M2-QA-05: source/dependency: Existing runtime privilege tests as pattern (StockReservationRuntimePrivilegesTests); no grant is added. Depends on: Stage 1 and 2.",
+        "M2-QA-06: source/dependency: M2-PUR-01a/01b/09, M2-SAL-07/08. Depends on: M2-PUR-07, M2-PUR-08, M2-SAL-07, M2-SAL-08.",
+        "M2-QA-07: source/dependency: M2-RPT-05, report export contract, audit redaction rules. Depends on: M2-RPT-05."
+      ],
+      "admission_evidence": [
+        "Every slice of the phase is recorded in docs/evidence/lb-next/STATE.md (one row per phase), PROGRESS.md and the per-phase directory with exact commands, expected and executed counts, skipped zero and LOCAL EVIDENCE labels; safe mutation proofs for every refusal or guard; PostgreSQL only through scripts/test-pg/local-pg-test.sh with the strict class-exact gate.",
+        "A blocked slice is recorded with an N-row in NEEDS.md and the phase stays BLOCKED-PARTIAL citing it; no migration, grant, permission code, audit event number, posting or wiring is created by Local (Cloud requests only).",
+        "M2-QA-08 (evidence slice, no file): whole-package strict test evidence, mutation ledger and the R-M2-03 registry request."
+      ]
+    }
+  ],
+  "capabilities": [],
+  "lead_reservation_record": "CONFIRMED by the Claude Cloud lead (2026-12-16): the exact scope of this manifest (45 exact .cs paths plus docs/evidence/lb-next/**) is reserved to Claude Local for LB-MASTER-02-FULL on the pinned launch base; checked against the final base (existing/new classification, overlap scan against open Cloud workstreams) in the launch record; the previous evidence under docs/evidence/lb-next/ was archived by the lead to docs/evidence/lb-next-b3/ in the documents-only inputs commit so that Local creates STATE, NEEDS, PLAN, PROGRESS, FINAL and METRICS itself (N-11 resolution within the existing admission rules); no migration, protected file, permission code, activation or merge is authorized."
+}

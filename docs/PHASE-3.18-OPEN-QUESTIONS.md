@@ -1,5 +1,8 @@
 # Phase 3.18 open questions (slice b arithmetic library)
 
+ANSWERED (canonical): Q-FX-004 ACCEPTED-CONDITIONAL (FX-1), Q-FX-005 ACCEPTED-CONDITIONAL (FX-2), Q-FX-002 ACCEPTED-APPROVED (FX-3 rate sources; Q-FX-006 and Q-FX-003 stay OPEN as external evidence), Q-FX-001 ACCEPTED-APPROVED direction (FX-4), Q-FX-008 ACCEPTED-RECOMMENDED (FX-5), see QUESTION-REGISTER.md; this document's OPEN label is stale.
+
+
 `FxDifferenceArithmetic` (pure, unwired) implements only what AR-29..31 state. Not decided, not implemented; owner/ARQ answers needed before slices (d)-(f):
 
 1. Revaluation by reversal vs delta (AR-30 "reversals or delta next close"): the library only subtracts a caller-supplied carrying from the closing-rate value; it does not choose a basis.

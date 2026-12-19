@@ -1,0 +1,33 @@
+branch	listed_head	live_head	coverage	open_pr	worktree	reservation	verdict
+claude/cloud-ops-1-b	c31e7cb364ec2afcce0380aba1198245491f45a6	c31e7cb364ec2afcce0380aba1198245491f45a6	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/design-clearance-1	26cc208e449b9c073e4bbfdb90f8866fad82ff4d	26cc208e449b9c073e4bbfdb90f8866fad82ff4d	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/design-clearance-2	8cf16dc1ccdac4dfcc7ee865828866d15205c3fc	8cf16dc1ccdac4dfcc7ee865828866d15205c3fc	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/design-clearance-3	fc05fa42d13abceae6295d13bb240027a6a8b112	fc05fa42d13abceae6295d13bb240027a6a8b112	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-0055-resolve	cfedb5c5aa5a1c97da4f64ed468772fbeaf9b65b	cfedb5c5aa5a1c97da4f64ed468772fbeaf9b65b	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-company-final	870de0145b4715cfc8b1201480ed43414a9bf3b2	870de0145b4715cfc8b1201480ed43414a9bf3b2	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-company-review	280bff5c672821d95f0bde5049f7998c22f06d92	280bff5c672821d95f0bde5049f7998c22f06d92	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-company-review2	781dbfc8003c995d1fc787fba1a6ad4f2bd1cd13	781dbfc8003c995d1fc787fba1a6ad4f2bd1cd13	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-company-review3	2f36d76edf1c7e1fb84771b53efb36e638bfb957	2f36d76edf1c7e1fb84771b53efb36e638bfb957	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-defaults-reconcile	8cf1fbf61860429fcf543a86bfc5a7a762578f4b	8cf1fbf61860429fcf543a86bfc5a7a762578f4b	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-delta-review	21979666a44fd1252b2cf5297a80416da7e37f9b	21979666a44fd1252b2cf5297a80416da7e37f9b	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-design-inputs	7279093e44b8838c07d3f75fba02e30f6effa402	7279093e44b8838c07d3f75fba02e30f6effa402	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-drafts	c763c174f82485ef2f3a084e2aa51c2441fe1fbd	c763c174f82485ef2f3a084e2aa51c2441fe1fbd	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-prep-0049-v58	e376c81ecda1db41a09a7eda6f699ea77f6aa92b	e376c81ecda1db41a09a7eda6f699ea77f6aa92b	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-s6-final	431e336ab16f2cd286bf63192cde0735c37c017d	431e336ab16f2cd286bf63192cde0735c37c017d	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-s6-review	aa8db72de9a743093a38d5bd1eca9e99edcb2c7b	aa8db72de9a743093a38d5bd1eca9e99edcb2c7b	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-s6-review3	d1e97b0342583aefb7d3db983e35c588f9ff659d	d1e97b0342583aefb7d3db983e35c588f9ff659d	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-s6-review4	3fb273a14cf6a84302ad2f806d3dccac7d28e520	3fb273a14cf6a84302ad2f806d3dccac7d28e520	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-s6-review5	81056d4905a8b6f511ec347b2fb95bda086cdf4c	81056d4905a8b6f511ec347b2fb95bda086cdf4c	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-system-final	a4ac59ce9a3dbb9b522e34d326e69e011d6998dc	a4ac59ce9a3dbb9b522e34d326e69e011d6998dc	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-system-review	10fd1754d98d211ed1745209de803ca9eef62733	10fd1754d98d211ed1745209de803ca9eef62733	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-tail-chq	2110aa829a1f0b7afdf7c2c054d57042b38b91f3	2110aa829a1f0b7afdf7c2c054d57042b38b91f3	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/mig-tail-work	45470154e95de95cf2f3ada1f5f6b22c6922d407	45470154e95de95cf2f3ada1f5f6b22c6922d407	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/phase-3.8D-owner	cc748cdb071976c5361069014102fe68ebbe1663	cc748cdb071976c5361069014102fe68ebbe1663	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+claude/phase-4.1-owner	896fe8a3997cbf89132bf8dd5bd764990140a448	896fe8a3997cbf89132bf8dd5bd764990140a448	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+launch/lb-master-01	838cf9537bd7a09cd8658548c2929630f56791cd	838cf9537bd7a09cd8658548c2929630f56791cd	ancestor-of-integration(bundled hasm-integration)	-	detached-at-head:<home>/hasm-local/overnight-validation-838cf953/repo-retry	-	SKIP: WORKTREE
+launch/lb-master-01c	32c9d8604c535d8917ec00c3f7331687f6106cd2	32c9d8604c535d8917ec00c3f7331687f6106cd2	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+launch/lb-master-03-full	9b9a8a9baafc049dbc859b21df39fbae7515db65	9b9a8a9baafc049dbc859b21df39fbae7515db65	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+launch/lb-next	94bd6ecc3bb336d27eaea1e65ddfc0c0356f4c6a	94bd6ecc3bb336d27eaea1e65ddfc0c0356f4c6a	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+launch/lb-next-2	a92a0b5c3782eb1bee59f2f4f1e455c271ad3129	a92a0b5c3782eb1bee59f2f4f1e455c271ad3129	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+validation/cand-final	32c9d8604c535d8917ec00c3f7331687f6106cd2	32c9d8604c535d8917ec00c3f7331687f6106cd2	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS
+validation/cand-m2full	128b5c0808f0981f2cc58374626459d83a44e482	128b5c0808f0981f2cc58374626459d83a44e482	ancestor-of-integration(bundled hasm-integration)	-	-	-	PASS

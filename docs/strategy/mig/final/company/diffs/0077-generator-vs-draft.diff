@@ -1,0 +1,10 @@
+3c3
+< // Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0077 is a PLACEHOLDER of the draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645.
+---
+> // Pattern: tools/schema/company-0075-print-templates.cjs on tools/schema/lib-b6-generator.cjs. 0077 is the number allocated by D-668 (docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
+10,11c10,11
+<   template: (MIGRATION) => `-- DRAFT NOT AUTHORIZED. Proposed company migration ${MIGRATION} (PLACEHOLDER number, draft numbering (docs/INTEGRATION-STATUS.md row MIGRATION-NUMBER-ALLOCATION-DRAFTS), D-645; renumbering changes this text and the hash): report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md, Class A candidate).
+< -- ASSUMES recommended defaults; INVALID if the owner answers otherwise. The owner items DP-03 (designer permission codes) and Q-RPT-003/004/005 concern permission codes and report behaviour, not columns; if an answer needs a stored field the draft is void.
+---
+>   template: (MIGRATION) => `-- Migration ${MIGRATION}: report designer persistence (T-RPT-006; docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md; number allocated by D-668 in docs/strategy/mig/FINAL-NUMBERING-2026-12-15.md).
+> -- DEFAULTS RECONCILED (D-663, docs/strategy/mig/DEFAULTS-RECONCILIATION-2026-12-15.md): the permission questions DP-03 and Q-RPT-003/004/005 are answered by D-637 and D-642 (dedicated least-privilege presets, the catalogue codes company.reportdesigner.{design,run,share} privileged and in no preset, running also needs the base report's own permission); they concern permission codes and report behaviour, not columns, so this migration stores no permission, preset or grant data; an answer that needs a stored field is outside this migration.

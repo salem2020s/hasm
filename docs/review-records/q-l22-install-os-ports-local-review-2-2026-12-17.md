@@ -1,0 +1,14 @@
+# Independent review record 2: Q-L22 Windows OS adapters (merge confirmation)
+
+* **Pull request:** none (Local integration candidate `local/q-l22-install-os-ports`, target `feature/batch-1-2-cloud`, stacked on `local/q-l20-install-transaction`)
+* **Head SHA reviewed (full 40 characters):** 45f794f3731c1c6add1c9bda6c452465cedd3217
+* **Reviewer context:** separate Local agent, Claude Opus 5.5, not the author (reviewer D). Prompt summary: SECURITY review by the lead's brief: the head is a merge of the fixed Q-L20 (a257debe1f6f) into Q-L22 9fb07e8bc469 (which adds only a docs line beyond the approved 75d41d54c01b); confirm that the merge introduces nothing beyond Q-L20 plus the approved Q-L22 delta, by diffing the merge against both parents. The full Q-L22 delta was reviewed in record 1 (`q-l22-install-os-ports-local-review-2026-12-17.md`, approve); its approval was conditional on the Q-L20 M1 fix being merged in.
+* **Scope read:** `git log -1 --format=%P 45f794f3731c` = 9fb07e8bc469 (first parent, Q-L22) and a257debe1f6f (second parent, Q-L20). `git diff 9fb07e8bc 45f794f3731c` compared line for line (index lines excluded) with `git diff e15a57b7eb5e a257debe1f6f` (the Q-L20 fix delta): IDENTICAL (3 files). `git diff e15a57b7eb5e 9fb07e8bc` compared with `git diff a257debe1f6f 45f794f3731c` (the Q-L22 own delta seen from each side of the merge): IDENTICAL (16 files). `git diff 75d41d54c01b 9fb07e8bc`: only `Q-L22-STATUS.md`, one line (the Windows 609/609 rerun). Effective diff of the head merged into integration head ad5feaf051d0 (`git merge-tree --write-tree`): clean, 25 files, the union of the two reviewed deltas. So the merge resolution added and dropped nothing.
+* **Checks run (commands and results):** scratch worktree of 45f794f3731c (removed afterwards), heavy lock, offline restore: `dotnet test tests/unit/Hasm.Infrastructure.Tests --filter "FullyQualifiedName~Installer|FullyQualifiedName~InstallTransaction"`: 650 total, 645 passed, 5 skipped (Windows-only), 0 failed (646 at 75d41d54c01b in record 1 plus the 4 Q-L20 fix test cases). The diff comparisons above.
+* **Findings:** no new finding. The record-1 Lows of this delta stand as recorded there: L1 (ancestor pre-check unpinned) and L2 (overwrite through a hard link) are closed by Q-L30 (see that record); L3 (directory create ancestor race, admin-only) stays accepted. The condition of record 1 (Q-L20 M1 merged in) is met: the merged code is the fixed Q-L20.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** Windows execution of this exact head (the author reports 609/609 on 9fb07e8bc's tree content before the merge; not repeated on this head; the Q-L32 head that contains it was run on Windows by me); real SCM service creation; foreign-principal ACL apply; hosted CI.
+* **Verdict:** approve
+
+## Design fidelity
+No UI effect: backend Windows adapters with no screen, string or layout.

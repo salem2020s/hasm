@@ -1,0 +1,32 @@
+# Migration evidence retention M8 (provisional company 0086): candidate artifacts, status and protected-change list
+
+Status 2026-12-15 (revision 2, after the independent Opus review of 9a5974ce: 1 High, 4 Medium, 4 Low, all addressed, DESIGN section 10): CANDIDATE ONLY. Not authorized, not applied, **never run against PostgreSQL**, tests not compiled or run, not independently re-reviewed after the fixes. Numbering provisional (0086; a renumber voids every hash below). Design: `DESIGN.md`. Open OWNER questions: DESIGN section 8 (OQ-1 retention periods per jurisdiction, OQ-2 legal-hold semantics, OQ-3 whether any purge may exist, OQ-4 key custody policy, OQ-5 scan/quota); the schema encodes none of them (no period, no seed, no purge path).
+
+## Artifacts (SHA-256, listed at the commit that carries them; recompute with sha256sum)
+| File | SHA-256 |
+|---|---|
+| `company-0086-migration-evidence.cjs.draft` | 586d55cb86eb14577edbf4f6ec656b893a942e51c58e6fdc4a5353e3560bb654 |
+| `0086_company_migration_evidence.sql.candidate` | 19632b578171a9fc97d2b49215f97d2e9077efe45d6713c0ca40b75beb973275 |
+| `CompanySchema.MigrationEvidence.cs.candidate` | adb5b204048607d36dc75bf22dda8c40e1242bc00ed36920a5c23d242a83d019 |
+| `CompanyRuntimePrivileges.entries.cs.candidate` | 914da910306e809948db883ab1e61401902ed762a662bd3c53c5b71c586cfef1 |
+| `MigrationEvidenceSchemaTests.cs.draft` | 92574b7faa94657de7a5b23cf38f5bbfb5ba1ba800d7a6b0658dd6187b2df1e5 |
+| `MigrationEvidenceTests.cs.draft` | 331918baa2a4ff7acf3eb592c3b3aa689b8bbbbcf3989c9e500f71f6748eb369 |
+| `mutation-mirror.cjs.draft` | bbfa4e586dfedb22f0e47a3a5d54699468d930bbe5c0bf1599dc84d5fca547f6 |
+| `protected-patches/company-0024-attachments.cjs.patch` | bcfe12c5b8470c2d3a5271832132175049ebb22aae902f1fc3cde2d4e82aa825 |
+| `protected-patches/company-0085-migration-stage.cjs.patch` | 16184184dd2292e21e64ebe6f4e4fe86fc4a85b9b241ac98d7ad3aa347a125a8 |
+| `protected-patches/lib-b6-generator.cjs.patch` | b243d1960bc5a8428937abaa38fb298c445cc3048c37e71cf1b675e100801b3c |
+
+Generation evidence: the generator ran from a scratch copy (lib, a copy of `Hasm.Infrastructure/CompanyDatabase` and `SystemDatabase` sources, the 0085 candidate dictionary, SQL and generator placed as installed files; nothing added under `tools/schema` in the repository): `--write` then `--check` printed "migration_evidence schema files match the generator". SQL: 80 opening and 80 closing parentheses, 10 `$$` (re-counted), no `SECURITY DEFINER`, no seed, no period word, no unique index, no collision of its own names. This is NOT a PostgreSQL parse: syntax and behaviour are NOT VERIFIED.
+Collision check of the OTHER generators with 0086 installed (review M-1): without the patches `company-0024-attachments.cjs --check` and `company-0085-migration-stage.cjs --check` abort "collision with an existing name"; with the three patch files of `protected-patches/` applied to the scratch copy, `--check` of 0024, 0085 and 0086 pass and every `tools/schema/company-00*.cjs --check` passes. Hashes of the PATCHED files in the scratch copy (for the owner request): company-0085-migration-stage.cjs 8c4a6b2f21489b25d4a3a80b43d1165dc00ea2692c22a8b4102ac727e334c008; lib-b6-generator.cjs c2d8b5d59a0214c096a29d128baf4531e708be71b51a60059117a0f710e98ee8; company-0024-attachments.cjs 53dff24e27f6a5dd04c020d8cfeddee951bf90c42efabcef3948319ca7babc79; (the 0085 generator draft before the patch was 020c93c848775195a5a2588c41261a9521278dea8dbe9320c103232cae436911, as listed in the 0085 STATUS-INDEX; that index must be reconciled when 0085 is authorized).
+
+## Counts (from source of the candidates)
+2 tables; 5 functions; 7 triggers (3 per table plus the attachment removal trigger); 1 plain index; unit facts 5; PostgreSQL facts 10 `[PostgresFact]` + 2 `[PostgresRoleFact]` = 12 (DP-02 registry raise: +5 unit, +12 PostgreSQL; counts to be re-taken by source discovery at adoption).
+
+## Mutation mirror (node re-implementation of the 5 unit facts, `mutation-mirror.cjs.draft`; baseline passes; NOT the C# facts)
+23 mutations applied to the SQL candidate: stage-state set widened, stage-state check disabled, subject check dropped, kind check inverted, sensitivity check disabled, active-state check disabled, ContentSha256 coalesce, EvidenceDigest coalesce, stage row lock removed, item UPDATE allowed, hold non-INSERT refusal removed, item refuse function returns, TRUNCATE trigger dropped, SECURITY DEFINER added, place-alternation disabled, release-needs-active disabled, release-by-placer allowed, hold isolation check removed, attachment trigger WHEN narrowed, attachment trigger made snapshot-dependent, attachment trigger refusing re-wrap, retention interval column added, unique index added: 23 KILLED by at least one mirrored fact, 0 survive (U1 purge/period/seed, U2 definer and DELETE/TRUNCATE, U3 item guard, U4 hold guard, U5 attachment trigger). Honest limits: the mirror checks TEXT conditions; behavioural mutations that keep the text shape (for example a wrong ORDER BY direction beyond the pinned fragments, a runtime lock-order effect) are only killed by the PostgreSQL facts, which have NOT been run; the C# unit facts are NOT compiled and equal the mirror by hand, not by execution.
+
+## Protected changes needed to adopt this (LIST ONLY; none made; owner authorization of the exact hash required)
+`tools/schema/company-0086-migration-evidence.cjs` (from the `.draft`) + `--check` step in `.github/workflows/backend.yml`; `src/.../Migrations/0086_company_migration_evidence.sql`; `CompanySchema.MigrationEvidence.cs`; `CompanyRuntimePrivileges.cs` entries (`Tables` SELECT+INSERT, no `ColumnUpdates`); backend.yml PostgreSQL expected-count registry lines and header total, company migration count pin and schema-derivation pins; `docs/INTEGRATION-STATUS.md` allocation row; AND the three proposed patches of `protected-patches/` (`tools/schema/company-0024-attachments.cjs` exclusion line, `tools/schema/lib-b6-generator.cjs` optional `referencedBy` option, `tools/schema/company-0085-migration-stage.cjs` use of it; the shared engine hash and the 0085 generator hash change). Prerequisite: 0085 installed first.
+
+## Not verified
+Everything executed by PostgreSQL or .NET: SQL syntax and behaviour, the refusal texts asserted by the tests, the REPEATABLE READ and SERIALIZABLE removal facts, compilation of both test drafts and the privilege entries, registry counts. The review's concurrency reasoning (a row-only rule needs none) is source reasoning. No independent re-review of revision 2.

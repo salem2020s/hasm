@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "task": "lb-next",
+  "status": "PROPOSAL_NOT_ADMITTED",
+  "assessment_base": "70d0b3fc98ec2a7827289588e0e4da7087d1b221",
+  "previous_delivery": "3a9ee7f01521c1ef096f66258133485b8319a067",
+  "evidence": "docs/evidence/lb-next/**",
+  "notes": [
+    "Existing paths checked via GitHub contents on assessment base. Proposed new filenames are candidates, not verified absent individually or granted.",
+    "Final runtime manifest must contain exact files (no production/test glob), only admitted phases, and exact edit_existing names. Owner-approved kit scope must match. Verify all names/overlaps and source contracts on final base.",
+    "No placeholder migrations in real development base; no automatically applied candidate SQL. No QA-only launch. Cloud confirms reservations; ChatGPT prepares final scope."
+  ],
+  "phases": [
+    {
+      "id": "P-REC",
+      "title": "Recurring templates and retry",
+      "gate": "0079 authorized schema + approved scheduler policy",
+      "status": "BLOCKED_UNTIL_ADMISSION",
+      "existing_candidate_paths": [
+        "src/backend/Hasm.Infrastructure/Recurring/RecurringRunEngine.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/RecurringRunLedgerService.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/RecurringRunLedgerStore.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringScheduler.cs"
+      ],
+      "proposed_new_paths": [
+        "src/backend/Hasm.Infrastructure/Recurring/RecurringTemplateStore.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/RecurringTemplateService.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringTemplateSource.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringRetryCoordinator.cs",
+        "src/backend/Hasm.Infrastructure/Recurring/Scheduler/RecurringDurableLeaseStore.cs"
+      ],
+      "proposed_test_paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/RecurringTemplateTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/RecurringRetryTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/RecurringSchedulerDurableTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/RecurringTemplatePersistenceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/RecurringRetryConcurrencyTests.cs"
+      ],
+      "contracts": [
+        "docs/api-contracts/recurring-documents.md"
+      ]
+    },
+    {
+      "id": "P-RPT",
+      "title": "Report designer persistence",
+      "gate": "0077 authorized schema",
+      "status": "BLOCKED_UNTIL_ADMISSION",
+      "existing_candidate_paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignStore.cs",
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/ReportDesignService.cs"
+      ],
+      "proposed_new_paths": [
+        "src/backend/Hasm.Infrastructure/Reporting/Designer/SqlReportDesignStore.cs"
+      ],
+      "proposed_test_paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/ReportDesignerPersistenceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/ReportDesignerPersistenceTests.cs"
+      ],
+      "contracts": [
+        "docs/api-contracts/report-designer.md"
+      ]
+    },
+    {
+      "id": "P-RES",
+      "title": "Reservation store and atomicity",
+      "gate": "0078 authorized schema; D-667; R-CAT-1 if needed",
+      "status": "BLOCKED_UNTIL_ADMISSION",
+      "existing_candidate_paths": [
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationModel.cs",
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/ReservationService.cs"
+      ],
+      "proposed_new_paths": [
+        "src/backend/Hasm.Infrastructure/Inventory/Reservations/SqlReservationStore.cs"
+      ],
+      "proposed_test_paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/Reservations/StockReservationPersistenceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/StockReservationPersistenceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/StockReservationPersistenceConcurrencyTests.cs"
+      ],
+      "contracts": [
+        "docs/api-contracts/reservations.md",
+        "docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md"
+      ]
+    },
+    {
+      "id": "P-FXS",
+      "title": "FX rate source and classification",
+      "gate": "0081 authorized schema + final accounting review and FXQ-6",
+      "status": "BLOCKED_UNTIL_ADMISSION",
+      "existing_candidate_paths": [
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/ClosingRateConfirmation.cs"
+      ],
+      "proposed_new_paths": [
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/SqlSourcedRateStore.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxRateSourceService.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/FxClassificationService.cs",
+        "src/backend/Hasm.Infrastructure/Ledger/FxRates/SqlFxClassificationStore.cs"
+      ],
+      "proposed_test_paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/FxRateSourcePersistenceTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/FxClassificationTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/FxRateSourcePersistenceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/FxClassificationPersistenceTests.cs"
+      ],
+      "contracts": [
+        "docs/PHASE-3.18.md",
+        "docs/strategy/mig/0082-FX-RESOLUTIONS.md"
+      ]
+    },
+    {
+      "id": "P-PUR",
+      "title": "Remaining purchasing S6-S12",
+      "gate": "0076 delta-8 authorized + exact gap and tax gates",
+      "status": "BLOCKED_UNTIL_ADMISSION",
+      "existing_candidate_paths": [
+        "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearingService.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/GrniRegister.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs"
+      ],
+      "proposed_new_paths": [
+        "src/backend/Hasm.Infrastructure/Purchasing/SqlSupplierInvoiceClearingStore.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/PurchaseMatchingWorkflow.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnWorkflow.cs",
+        "src/backend/Hasm.Infrastructure/Purchasing/LandedCostWorkflow.cs"
+      ],
+      "proposed_test_paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/PurchaseClearingPersistenceTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/PurchaseClearingPersistenceTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/PurchaseMatchingWorkflowTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/PurchaseReturnWorkflowTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/LandedCostWorkflowTests.cs"
+      ],
+      "contracts": [
+        "docs/PHASE-3.15.md",
+        "docs/api-contracts/purchase-accounting.md"
+      ]
+    },
+    {
+      "id": "P-SAL",
+      "title": "Remaining sales S5+",
+      "gate": "Purchasing dependencies, registered types and approved CW-5",
+      "status": "BLOCKED_UNTIL_ADMISSION",
+      "existing_candidate_paths": [
+        "src/backend/Hasm.Infrastructure/Sales/SalesDocumentService.cs",
+        "src/backend/Hasm.Infrastructure/Sales/SalesModel.cs",
+        "src/backend/Hasm.Infrastructure/Sales/Returns/SalesReturnEligibility.cs"
+      ],
+      "proposed_new_paths": [
+        "src/backend/Hasm.Infrastructure/Sales/SalesDeliveryWorkflow.cs",
+        "src/backend/Hasm.Infrastructure/Sales/SalesTrackedLineWorkflow.cs",
+        "src/backend/Hasm.Infrastructure/Sales/Returns/SalesReturnWorkflow.cs"
+      ],
+      "proposed_test_paths": [
+        "tests/unit/Hasm.Infrastructure.Tests/SalesDeliveryWorkflowTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/SalesTrackedLineWorkflowTests.cs",
+        "tests/unit/Hasm.Infrastructure.Tests/SalesReturnWorkflowTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/SalesTrackedLineWorkflowTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/SalesReturnWorkflowTests.cs"
+      ],
+      "contracts": [
+        "docs/PHASE-3.16.md",
+        "docs/api-contracts/sales-documents.md"
+      ]
+    },
+    {
+      "id": "P-QA",
+      "title": "Independent invariants",
+      "gate": "Q-QA-004 confirmed; gap audit and final reservation",
+      "status": "ELIGIBLE_RESERVE_NOT_PINNED",
+      "existing_candidate_paths": [],
+      "proposed_new_paths": [],
+      "proposed_test_paths": [
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/FinancialEffectInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/StockEffectInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/PostingImmutabilityInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/CompanyIsolationInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/ApprovalAndPeriodInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/DraftPreservationInvariantTests.cs",
+        "tests/integration/Hasm.Database.IntegrationTests/Invariants/SourceTraceabilityInvariantTests.cs"
+      ],
+      "contracts": [
+        "docs/RELEASE1-ACCEPTANCE.md"
+      ]
+    }
+  ],
+  "numbering_update": "Numbering update (Cloud D-668 proposal, integration evidence acf491e09250b84b47e0a44cca5d2a220d8344b2): 0077 report designer, 0078 reservations, 0079 recurring templates, 0080 PA-3, 0081 FX rates, 0082 audit index. The former numbers in historical source document filenames may remain; identify migrations by semantic identity and final reviewed hashes. Renumbering and header cleanup are not migration authorization. Await final r6, independent equivalence review, required validation and exact owner approvals. No old hashes carry forward.",
+  "full_handoff": "Owner full-handoff directive (2026-12-15): require all six production phases P-REC, P-RPT, P-RES, P-FXS, P-PUR, P-SAL and the P-QA reserve in a single admitted package. No partial launch. Every phase needs verified executable local acceptance scope, actual approved requirements, validated and authorized schema on the exact pinned base, exact non-overlapping paths, and no known external blocker preventing its local acceptance. Reconcile delivered work and avoid duplication. Any phase that cannot meet these conditions must be reported before launch; only a new explicit owner decision may revise the full scope. Cloud-owned DI/registry/wiring/review/activation are separate handoff requests, not missing local work when all local acceptance criteria pass. The r6 package replaces r5; exact-hash owner authorization and required execution evidence still pending."
+}

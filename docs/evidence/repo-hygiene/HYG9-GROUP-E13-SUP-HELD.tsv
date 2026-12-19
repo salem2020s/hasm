@@ -1,0 +1,11 @@
+branch	exact_head	backup_cover
+claude/lb-master-01b-base-candidate	fcb63d5a2b7ba55e44d400d0bee5683bd6dbc018	BUNDLE
+claude/lbm-m1-cloud-2	18a47d9c4f8a51bc8fddbcaac17d16a54ba10485	BUNDLE
+claude/lbm-m1-cloud-3	1ac793bbcd8bc2f8c210d17cbce878008f19ffbd	BUNDLE
+claude/lbm-n23-delta-review	9a9c2a8e6382c56c6e7d463ee0b57b7a0b9412db	BUNDLE
+claude/lbm-n23-delta-review-2	90419820140271dba2a6c47b7d2142ef87bac7bd	BUNDLE
+claude/lbm-n23-delta-review-3	f9a80c9f8990205eaef1c6f1b977560fe0cb76ed	BUNDLE
+claude/lbm-n23-review	4ea20b5c8246a11eb58814010ee4edc77b7dfb6f	BUNDLE
+claude/lbm-n2n3	10959d071e7255a39937c84ce13c8356d31f4241	BUNDLE
+claude/m1c2-review	1005eaa543e50b47268137c7167491c137756842	BUNDLE
+claude/m1c3-review	20ccc37299d15c6f5f27683343769a6244a07f49	BUNDLE
