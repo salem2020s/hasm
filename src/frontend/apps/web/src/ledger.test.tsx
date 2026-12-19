@@ -749,6 +749,10 @@ describe("ledger reports screen", () => {
     expect(row).toHaveTextContent("USD");
     expect(row).toHaveTextContent("0.7100000000");
     expect(row).toHaveTextContent("71.000");
+    // QA-040: the statement header and every movement row name their account (code and name), by default
+    expect(screen.getByTestId("rep-gl-account")).toHaveTextContent("1101");
+    expect(screen.getByTestId("rep-gl-account-0")).toHaveTextContent(/1101 — /);
+    expect(screen.getByRole("columnheader", { name: A("u19acct.col_posting_account") })).toBeInTheDocument();
     expect(client.getGeneralLedger).toHaveBeenCalledWith("a1", expect.objectContaining({ from: expect.any(String) }), 0);
   });
 

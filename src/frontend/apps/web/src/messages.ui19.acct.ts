@@ -23,6 +23,8 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["unbalanced_why", "القيد غير متوازن: الفرق بين المدين والدائن {difference} {currency}. يمكن حفظه مسودة، لكن لا يُقدَّم للاعتماد ولا يُرحَّل قبل أن يتساوى الجانبان.", "The entry is not balanced: debit and credit differ by {difference} {currency}. It can be saved as a draft, but it cannot be submitted or posted until both sides are equal."],
   // QA-020 user names in history displays
   ["user_unavailable", "مستخدم غير متاح", "Unavailable user"],
+  // QA-040 account statement
+  ["col_posting_account", "حساب الترحيل", "Posting account"],
 ];
 
 export const ui19AcctAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19acct.${key}`, ar]));

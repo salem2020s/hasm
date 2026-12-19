@@ -25,7 +25,7 @@ type Mode = "custom" | "year" | "period";
 
 const TB_COLUMNS = ["code", "name", "opening", "debit", "credit", "closing"] as const;
 const TB_CMP_COLUMNS = ["cmpClosing", "change"] as const;
-const GL_COLUMNS = ["date", "number", "description", "currency", "debit", "credit", "rate", "baseDebit", "baseCredit", "running"] as const;
+const GL_COLUMNS = ["date", "number", "account", "description", "currency", "debit", "credit", "rate", "baseDebit", "baseCredit", "running"] as const;
 /**
  * Optional-column model (W1-S3, presentation only). Required columns (identity and the amounts a reader reconciles) cannot be hidden; hiding never changes the request,
  * the totals row or any amount. Exports follow the visible-column choice (REPORTING-REQUIREMENTS item 11); required columns are always exported.
@@ -36,7 +36,7 @@ const defsOf = (keys: readonly string[], optional: Set<string>, extra: (k: strin
 
 /** Screen column keys → the server's column keys (a screen column can map to several export columns). */
 const SERVER_KEYS: Record<string, string[]> = { code: ["code"], name: ["nameAr", "nameEn"], opening: ["opening"], debit: ["debit"], credit: ["credit"], closing: ["closing"], cmpClosing: ["cmpClosing"], change: ["change"],
-  date: ["date"], number: ["number"], description: ["description", "lineDescription"], currency: ["currency"], rate: ["rate"], baseDebit: ["baseDebit"], baseCredit: ["baseCredit"], running: ["runningBalance"] };
+  date: ["date"], number: ["number"], account: [] /* QA-040: screen-only until the server export has an account column (Local dependency) */, description: ["description", "lineDescription"], currency: ["currency"], rate: ["rate"], baseDebit: ["baseDebit"], baseCredit: ["baseCredit"], running: ["runningBalance"] };
 
 /** A translated message: field-level codes of a refused request first (for example an invalid sort), then the screen's own error texts. */
 function reportError(t: (k: string) => string, e: unknown): string {
@@ -119,6 +119,8 @@ function LedgerReportsScreen() {
     return base;
   };
   /** Export columns: the on-screen choice of optional columns is kept in the export (required columns are always present). */
+  /** QA-040: code and name of an account from the already loaded chart; the code alone when the chart is unavailable (never an identifier). */
+  const accountText = (id: string) => { const a = accounts.find((x) => x.id === id); return a ? `${a.code} — ${localName(a, locale)}` : "—"; };
   const exportColumns = (keys: readonly string[], vis: { isSelected(k: string): boolean }) => keys.filter((k) => vis.isSelected(k)).flatMap((k) => SERVER_KEYS[k] ?? []);
 
   const periodValid = f.mode === "custom" ? !!f.from && !!f.to && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
@@ -285,18 +287,20 @@ function LedgerReportsScreen() {
         return (
           <ReportShell testId="rep-gl-report" title={t("rep.general_ledger")} company={auth.companyName} period={range(gl.from, gl.to)} currency={gl.baseCurrency}
             facts={[
+              { label: t("rep.account"), value: <span data-testid="rep-gl-account">{accountText(gl.accountId)}</span> },
               { label: t("rep.opening"), value: <Amount value={gl.opening} minDecimals={mu} /> },
               { label: t("rep.closing"), value: <Amount value={gl.closing} minDecimals={mu} /> },
             ]}>
             <p className="hint">{gl.includesDescendants ? `${t("rep.includes_children")} — ` : ""}{t("rep.total_lines", { n: String(gl.totalLines) })} — {t("rep.posted_only")}</p>
             <div className="table-toolbar">{chooser(glVis)}</div>
             <ReportTable testId="rep-gl-table" scrollLabel={t("rep.general_ledger")}>
-              <thead><tr>{glCols.map((k) => <th key={k} className={NUM_COLUMNS.has(k) ? "num" : undefined}>{t(`rep.col.${k}`)}</th>)}</tr></thead>
+              <thead><tr>{glCols.map((k) => <th key={k} className={NUM_COLUMNS.has(k) ? "num" : undefined}>{t(k === "account" ? "u19acct.col_posting_account" : `rep.col.${k}`)}</th>)}</tr></thead>
               <tbody>
                 {gl.lines.map((l, i) => (
                   <ReportRow key={`${l.entryId}-${i}`} testId={`rep-gl-row-${i}`}>
                     {glCols.map((k) => k === "date" ? <td key={k}><bdi dir="ltr">{formatDateOnly(l.entryDate, fmt)}</bdi></td>
                       : k === "number" ? <td key={k}>{canOpenEntry ? <a href="#/accounting/journal" data-testid={`rep-gl-open-${i}`} onClick={() => openEntry(l.entryId)}><bdi dir="ltr">{l.number}</bdi></a> : <bdi dir="ltr">{l.number}</bdi>}</td>
+                      : k === "account" ? <td key={k} data-testid={`rep-gl-account-${i}`}>{accountText(l.accountId)}</td>
                       : k === "description" ? <td key={k}>{l.lineDescription ?? l.entryDescription ?? ""}</td>
                       : k === "currency" ? <td key={k}><bdi dir="ltr">{l.currency}</bdi></td>
                       : k === "rate" ? <td key={k} className="num"><bdi dir="ltr">{formatRateText(l.rate, fmt)}</bdi></td>
