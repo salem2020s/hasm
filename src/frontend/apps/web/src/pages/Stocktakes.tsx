@@ -6,6 +6,7 @@ import { ApiError, type StockAdjustment, type StockItemRef, type StockWarehouseR
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
 import { ListToolbar, Pagination, TableViewport, Tabs, useI18n, useLatestRequest, usePagination, type TabItem, DateInput } from "@hasm/ui";
+import { FilterDateInput } from "../FilterDateInput";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -141,8 +142,8 @@ export function StocktakesPage() {
             <Field id="stk-warehouse" size="M" label={t("stk.warehouse")}>
               {(aria) => <select {...aria} value={warehouse} onChange={(e) => setWarehouse(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
             </Field>
-            <Field id="stk-from" size="S" label={t("stk.from")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onChange={(v) => setFrom(v)} />}</Field>
-            <Field id="stk-to" size="S" label={t("stk.to")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onChange={(v) => setTo(v)} />}</Field>
+            <Field id="stk-from" size="S" label={t("stk.from")}>{(aria) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onCommit={(v) => setFrom(v)} />}</Field>
+            <Field id="stk-to" size="S" label={t("stk.to")}>{(aria) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onCommit={(v) => setTo(v)} />}</Field>
           </div> }} />
         <TableViewport label={t("stk.list")}>
           <table className="data-table">

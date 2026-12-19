@@ -1,5 +1,6 @@
 import type { StockWarehouseRef, TrackingBalancePage, TrackingBalanceRow, TrackingExpiryState, TrackingKind, TrackingSetting, TrackingTracePage } from "@hasm/api-client";
-import { DataTable, Pagination, useI18n, usePagination, DateInput } from "@hasm/ui";
+import { DataTable, Pagination, useI18n, usePagination } from "@hasm/ui";
+import { FilterDateInput } from "../FilterDateInput";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Field, Loading, errorText, requireTotal } from "../components";
@@ -61,7 +62,7 @@ export function StockTrackingBalances({ warehouses, active }: { warehouses: Stoc
       <Field id="tracking-kind" size="S" label={label("kind")}>{(a) => <select {...a} value={kind} onChange={(e) => setKind(e.target.value as TrackingKind | "")}><option value="">{t("inv.filter_all")}</option>{kinds.map((k) => <option key={k} value={k}>{label(k)}</option>)}</select>}</Field>
       <Field id="tracking-state" size="M" label={label("state")}>{(a) => <select {...a} value={state} onChange={(e) => setState(e.target.value as TrackingExpiryState | "")}><option value="">{t("inv.filter_all")}</option>{states.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select>}</Field>
       <Field id="tracking-warehouse" size="M" label={t("stock.warehouse")}>{(a) => <select {...a} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {invName(w, locale)}</option>)}</select>}</Field>
-      <Field id="tracking-date" size="S" label={label("operative_date")}>{(a) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={asOf} onChange={(v) => setAsOf(v)} />}</Field>
+      <Field id="tracking-date" size="S" label={label("operative_date")}>{(a) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...a} value={asOf} onCommit={(v) => setAsOf(v)} />}</Field>
     </div>
     {result.loading && <Loading />}
     {result.error && <Banner kind="error">{result.error} <button type="button" onClick={() => setRetry((n) => n + 1)}>{label("retry")}</button></Banner>}

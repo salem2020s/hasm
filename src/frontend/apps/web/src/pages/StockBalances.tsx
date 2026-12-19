@@ -1,5 +1,6 @@
 import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
 import { TableViewport, CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem, contentLanguageOf, DateInput } from "@hasm/ui";
+import { FilterDateInput } from "../FilterDateInput";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, saveBlob, useLoadRetry } from "../components";
@@ -206,7 +207,7 @@ export function StockBalancesPage() {
               <Field id="sb-wh" size="L" label={t("stock.warehouse")}>
                 {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setOffset(0); setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
               </Field>
-              <Field id="sb-asof" size="S" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={asOf} onChange={(v) => { setOffset(0); setAsOf(v); }} />}</Field>
+              <Field id="sb-asof" size="S" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={asOf} onCommit={(v) => { setOffset(0); setAsOf(v); }} />}</Field>
             </div>
             <label className="check"><input type="checkbox" checked={zero} onChange={(e) => { setOffset(0); setZero(e.target.checked); }} /> {t("stockbal.include_zero")}</label>
           </CollapsibleFilters>

@@ -8,6 +8,7 @@ import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { TableViewport, ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem, DateInput } from "@hasm/ui";
+import { FilterDateInput } from "../FilterDateInput";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -137,8 +138,8 @@ export function StockDocumentsPage() {
           <Field id="sd-warehouse" size="L" label={t("stock.warehouse")}>
             {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
           </Field>
-          <Field id="sd-from" size="S" label={t("stock.from")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onChange={(v) => { setFrom(v); }} />}</Field>
-          <Field id="sd-to" size="S" label={t("stock.to")}>{(aria) => <DateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onChange={(v) => { setTo(v); }} />}</Field>
+          <Field id="sd-from" size="S" label={t("stock.from")}>{(aria) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={from} onCommit={(v) => { setFrom(v); }} />}</Field>
+          <Field id="sd-to" size="S" label={t("stock.to")}>{(aria) => <FilterDateInput pickerLabel={t("u19adopt.pickDate")} {...aria} value={to} onCommit={(v) => { setTo(v); }} />}</Field>
         </> }} />
         <DataTable label={t("stock.list")} testId="stockdocs-table" density="compact" isEmpty={docs.length === 0} empty={total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")} columns={[
           { key: "number", header: t("stock.number") }, { key: "type", header: t("stock.type") }, { key: "date", header: t("stock.date") },
