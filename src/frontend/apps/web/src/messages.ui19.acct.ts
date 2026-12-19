@@ -7,6 +7,15 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["reverse_debit_after", "مدين في قيد العكس", "Debit in the reversal"],
   ["reverse_credit_after", "دائن في قيد العكس", "Credit in the reversal"],
   ["reverse_note", "عكس القيد ينشئ قيدًا محاسبيًا مستقلًا ويُبقي القيد الأصلي كما هو دون تعديل.", "Reversing creates an independent accounting entry and preserves the original entry unchanged."],
+  // QA-039 adjustment entry
+  ["adjust_new_title", "قيد تسوية جديد", "New adjustment entry"],
+  ["adjust_original", "القيد الأصلي المراد تسويته", "Original entry being adjusted"],
+  ["adjust_original_unavailable", "تعذّر عرض بيانات القيد الأصلي (قد لا تملك صلاحية عرضه).", "The original entry could not be shown (you may not be allowed to view it)."],
+  ["adjust_source", "المصدر", "Source"],
+  ["adjust_source_manual", "يدوي", "Manual"],
+  ["adjust_source_automatic", "تلقائي", "Automatic"],
+  ["adjust_suggested", "تسوية للقيد {number}", "Adjustment of entry {number}"],
+  ["adjust_note", "قيد التسوية قيد مستقل يرجع إلى الأصل؛ لا يُعدَّل القيد الأصلي.", "An adjustment is an independent entry that refers to the original; the original is not changed."],
 ];
 
 export const ui19AcctAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19acct.${key}`, ar]));

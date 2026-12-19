@@ -656,6 +656,24 @@ describe("journal screen", () => {
     expect(await screen.findByText(A("jrn.is_reversal"))).toBeInTheDocument();
   });
 
+  it("QA-039: a new adjustment shows its title, the original entry with a link and an editable suggested description", async () => {
+    const client = render(entry("posted", { number: "JV-2026-000001" }));
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.adjust") }));
+    expect(await screen.findByRole("heading", { name: A("u19acct.adjust_new_title") })).toBeInTheDocument();
+    const orig = await screen.findByTestId("jrn-original");
+    expect(orig).toHaveTextContent("JV-2026-000001");
+    const desc = screen.getByLabelText(lbl("jrn.description"));
+    await waitFor(() => expect((desc as HTMLInputElement).value).toBe(A("u19acct.adjust_suggested").replace("{number}", "JV-2026-000001")));
+    await userEvent.clear(desc);
+    await userEvent.type(desc, "x");
+    expect((desc as HTMLInputElement).value).toBe("x");
+    expect(client.updateJournalEntry).not.toHaveBeenCalled();
+    // the link reopens the original
+    await userEvent.click(within(orig).getByTestId("jrn-original-link"));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: A("u19acct.adjust_new_title") })).toBeNull());
+  });
+
   it("shows approvals and the event history of an entry and flags an unbalanced one", async () => {
     render({ ...entry("draft"), balanced: false, baseDebitTotal: "100.0000", baseCreditTotal: "90.0000", approvals: [{ id: 1, documentRevision: 1, approver: "abcdefgh-0000", approved: true, decidedAtUtc: "2026-03-11T00:00:00Z", comment: "ok" }] });
     await open();

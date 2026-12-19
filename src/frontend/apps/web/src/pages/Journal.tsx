@@ -161,6 +161,21 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   }, [auth.api, auth.handleError, id, apply, linked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   const runner = useRunner("jrn.error.", load);
+  // QA-039: the original entry an adjustment refers to (read-only context; nothing of it is changed or sent). The relationship comes only from `adjustsId` of the header the server returned.
+  const originalId = entry ? entry.entry.adjustsId : adjustsId;
+  const [original, setOriginal] = useState<JournalEntry | "unavailable" | null>(null);
+  const [descTouched, setDescTouched] = useState(false);
+  useEffect(() => {
+    if (!originalId) { setOriginal(null); return; }
+    let live = true;
+    auth.api.getJournalEntry(originalId).then((o) => { if (live) setOriginal(o); }, () => { if (live) setOriginal("unavailable"); });
+    return () => { live = false; };
+  }, [auth.api, originalId]);
+  // The suggested adjustment description is only a starting text for a NEW adjustment: it is editable and never overwrites typed text.
+  const suggestNumber = !entry && adjustsId && original && original !== "unavailable" ? original.entry.number : null;
+  useEffect(() => {
+    if (suggestNumber && !descTouched) setDescription((d) => d || tRef.current("u19acct.adjust_suggested", { number: suggestNumber }));
+  }, [suggestNumber, descTouched]);
   // The sticky action bar's height is added to the document's scroll padding while it is shown (see app.css), so keyboard focus never lands under it.
   const barRef = useRef<HTMLDivElement>(null);
   const barShown = !loadError && !(id && !entry);
@@ -339,10 +354,26 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
 
   return (
     <>
-      <PageHeader title={h ? `${t("jrn.entry")} ${h.number ?? t("jrn.no_number")}` : t("jrn.new")} description={h ? t(`jrn.status.${h.status}`) : t("jrn.new_hint")} actions={<button type="button" onClick={onBack}>{t("jrn.back")}</button>} />
+      <PageHeader title={h ? `${t("jrn.entry")} ${h.number ?? t("jrn.no_number")}` : adjustsId ? t("u19acct.adjust_new_title") : t("jrn.new")} description={h ? t(`jrn.status.${h.status}`) : t("jrn.new_hint")} actions={<button type="button" onClick={onBack}>{t("jrn.back")}</button>} />
       {lookups.accountsDenied && <Banner kind="warning" testId="jrn-no-accounts">{t("jrn.accounts_denied")}</Banner>}
       {h?.type === "reversal" && <Banner kind="info">{t("jrn.is_reversal")}</Banner>}
       {h?.type === "adjusting" && <Banner kind="info">{t("jrn.is_adjusting")}</Banner>}
+      {originalId && (
+        <Card title={t("u19acct.adjust_original")} className="jrn-card-original">
+          <div data-testid="jrn-original" aria-busy={original === null}>
+            {original === null ? <p className="hint">{t("loading")}</p> : original === "unavailable" ? <p className="hint" data-testid="jrn-original-unavailable">{t("u19acct.adjust_original_unavailable")}</p> : (
+              <>
+                <p>
+                  <RowAction onClick={() => onOpen(original.entry.id)} data-testid="jrn-original-link">{t("jrn.entry")} <bdi dir="ltr">{original.entry.number ?? t("jrn.no_number")}</bdi></RowAction>
+                  {" — "}{t(`jrn.status.${original.entry.status}`)}
+                </p>
+                <p className="hint">{t("jrn.date")}: <bdi dir="ltr">{original.entry.entryDate}</bdi> — {t("jrn.description")}: {original.entry.description || "—"} — {t("jrn.base_total")}: <bdi dir="ltr">{money(original.entry.baseTotal, original.entry.baseCurrency)}</bdi> <bdi dir="ltr">{original.entry.baseCurrency}</bdi> — {t("u19acct.adjust_source")}: {t(original.entry.source === "automatic" ? "u19acct.adjust_source_automatic" : "u19acct.adjust_source_manual")}</p>
+              </>
+            )}
+            {!entry && <p className="hint">{t("u19acct.adjust_note")}</p>}
+          </div>
+        </Card>
+      )}
       {h && h.status === "pending_approval" && entry && <Banner kind="info" testId="jrn-pending">{t("jrn.pending_note").replace("{n}", String(entry.requiredApprovals))}</Banner>}
       {h && h.status === "pending_approval" && entry?.plan && entry.plan.length > 1 && (
         <Card title={t("jrn.plan")}>
@@ -362,7 +393,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             <Field id="jrn-branch" size="M" fieldHelp="journal.branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
               {(a) => <select {...a} value={branchId} onChange={(e) => mark(() => setBranchId(e.target.value))}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
             </Field>
-            <Field id="jrn-desc" size="Fluid" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
+            <Field id="jrn-desc" size="Fluid" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => { setDescTouched(true); mark(() => setDescription(e.target.value)); }} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
           </fieldset>
         </RecordHead>
         {h ? <Tabs label={t("jrn.entry")} value={tab} onChange={setTab} testId="jrn-tabs" initialFocus={linked ? "history" : undefined} tabs={[
