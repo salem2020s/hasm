@@ -36,6 +36,9 @@ public sealed record GeneralLedgerLine(
     Guid EntryId, string Number, DateOnly EntryDate, string? EntryDescription, string? LineDescription, Guid AccountId, string Currency, decimal Debit, decimal Credit, decimal Rate,
     long? RateId, decimal BaseDebit, decimal BaseCredit, Guid BranchId, bool IsRounding, string EntryType, decimal RunningBalance);
 
+/// <summary>QA-032/QA-040: human identity of an account for report headers and the per-row posting account (the UUID stays internal).</summary>
+public sealed record AccountLabel(string Code, string? NameAr, string? NameEn);
+
 public sealed record GeneralLedgerView(
     DateOnly From, DateOnly To, string BaseCurrency, Guid AccountId, bool IncludesDescendants, decimal OpeningBalance, decimal TotalDebit, decimal TotalCredit, decimal ClosingBalance,
     int TotalLines, int Offset, IReadOnlyList<GeneralLedgerLine> Lines);
@@ -346,7 +349,14 @@ FROM scoped WHERE account = ANY(@accounts)", conn, tx))
             if (h is null || h.Value.Accounts is null) { await tx.DisposeAsync(); await conn.DisposeAsync(); return null; }
             var (accounts, group, opening, debit, credit, count) = h.Value;
             var header = new GeneralLedgerView(scope.From, scope.To, baseCurrency, accountId, group, opening, debit, credit, opening + debit - credit, count, 0, []);
-            return new GeneralLedgerExport(conn, tx, header, accounts, scope);
+            var labels = new Dictionary<Guid, AccountLabel>();
+            await using (var lc = new NpgsqlCommand($"SELECT {AC.Id}, {AC.Code}, {AC.NameAr}, {AC.NameEn} FROM {AC.Table} WHERE {AC.Id} = ANY(@ids)", conn, tx))
+            {
+                lc.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = accounts.Append(accountId).Distinct().ToArray() });
+                await using var lr = await lc.ExecuteReaderAsync(ct);
+                while (await lr.ReadAsync(ct)) labels[lr.GetGuid(0)] = new AccountLabel(lr.GetString(1), lr.IsDBNull(2) ? null : lr.GetString(2), lr.IsDBNull(3) ? null : lr.GetString(3));
+            }
+            return new GeneralLedgerExport(conn, tx, header, accounts, scope) { Labels = labels };
         }
         catch { await tx.DisposeAsync(); await conn.DisposeAsync(); throw; }
     }
@@ -364,6 +374,9 @@ FROM scoped WHERE account = ANY(@accounts)", conn, tx))
 public sealed class GeneralLedgerExport(NpgsqlConnection conn, NpgsqlTransaction tx, GeneralLedgerView header, Guid[] accounts, ReportScope scope) : IAsyncDisposable
 {
     public GeneralLedgerView Header { get; } = header;
+
+    /// <summary>Code and names of the selected account and of every account that can appear as a posting account of a line (read in the same snapshot).</summary>
+    public IReadOnlyDictionary<Guid, AccountLabel> Labels { get; init; } = new Dictionary<Guid, AccountLabel>();
 
     public async IAsyncEnumerable<GeneralLedgerLine> Lines([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {

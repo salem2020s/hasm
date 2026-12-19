@@ -471,4 +471,35 @@ public class FinancialStatementTests : FiscalClosingTestBase
         req.Headers.Add("Cookie", $"{CookieName}={cookie}");
         return req;
     }
+
+    /// <summary>QA-033 over real posted data: hideZero null = unchanged, false = every classified account (zeros included), true = zero rows and empty groups hidden; offsetting movements keep their row; figures and totals identical; the export equals the API lines.</summary>
+    [PostgresFact]
+    public async Task Hide_zero_option_off_on_off_restores_every_row_keeps_offsetting_accounts_and_the_export_equals_the_api_lines()
+    {
+        await Prepare();
+        await Seed2026();
+        await Posted(Entry("2026-04-01", Cr(Acc["5202"].Id, 200m), Dr(Acc["1101"].Id, 200m)));      // rent fully offset: 5202 nets to 0 but has postings
+        var p = Y26();
+        async Task<StatementResult> Pl(bool? hide) => Ok(await Fin.StatementAsync(Admin.Id, Company.Id, StatementKind.ProfitAndLoss, p, null, null, null, false, default, hide));
+        string[] Accounts(StatementResult r) => [.. r.Statement.Lines.Where(l => l.Kind == "account").Select(l => l.Code!)];
+        var legacy = await Pl(null); var off = await Pl(false); var on = await Pl(true); var off2 = await Pl(false);
+        Assert.DoesNotContain("5202", Accounts(legacy));                                           // unchanged behaviour without the option
+        Assert.Contains("5202", Accounts(off));
+        Assert.True(Accounts(off).Length > Accounts(on).Length);
+        Assert.Contains("5202", Accounts(on));                                                     // offsetting movements are not a zero row
+        Assert.All(on.Statement.Lines.Where(l => l.Kind == "account" && l.Code != "5202"), l => Assert.NotEqual(0m, l.Current));
+        Assert.Equal(off.Statement.Lines.Select(l => (l.Kind, l.Key, l.Code, l.Current)), off2.Statement.Lines.Select(l => (l.Kind, l.Key, l.Code, l.Current)));   // OFF again restores by row identity
+        foreach (var key in new[] { "net_revenue", "net_result", "operating_profit" })
+            Assert.Equal(Total(legacy, key), Total(on, key)); 
+        Assert.Equal(Total(off, "net_result"), Total(on, "net_result"));
+        // every header that survives in ON has at least one account under it or a nonzero subtotal
+        var lines = on.Statement.Lines.ToList();
+        for (var i = 0; i < lines.Count; i++)
+            if (lines[i].Kind == "header") Assert.True(i + 1 < lines.Count && (lines[i + 1].Kind == "account" || lines[i + 1].Current != 0m), lines[i].Key);
+        foreach (var hide in new bool?[] { null, false, true })
+        {
+            await using var doc = Ok(await Fin.StatementDocumentAsync(Admin.Id, Company.Id, StatementKind.ProfitAndLoss, p, null, null, null, default, hide));
+            Assert.Equal((hide switch { null => legacy, false => off, _ => on }).Statement.Lines.Count, (int)doc.RowCount);
+        }
+    }
 }

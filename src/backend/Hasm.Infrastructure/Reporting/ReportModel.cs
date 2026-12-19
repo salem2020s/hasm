@@ -157,6 +157,7 @@ public static class ReportDefinitions
         new("description", "البيان", "Description", ReportColumnType.Text, 34), new("lineDescription", "بيان السطر", "Line description", ReportColumnType.Text, 30), new("currency", "العملة", "Currency", ReportColumnType.Text, 9),
         new("debit", "مدين", "Debit", ReportColumnType.Money), new("credit", "دائن", "Credit", ReportColumnType.Money), new("rate", "السعر", "Rate", ReportColumnType.Rate, 14, false),
         new("baseDebit", "مدين بالأساس", "Base debit", ReportColumnType.Money), new("baseCredit", "دائن بالأساس", "Base credit", ReportColumnType.Money), new("runningBalance", "الرصيد الجاري", "Running balance", ReportColumnType.Money),
+        new("postingAccount", "حساب القيد", "Posting account", ReportColumnType.Text, 30, false),   // QA-040: the actual posting account (code and name) of each line; on by default only for a parent (group) selection, see LedgerReportDocuments
     ];
 
     private static readonly IReadOnlyList<ReportParameter> PeriodParameters =

@@ -78,14 +78,25 @@ public static class LedgerReportDocuments
     }
 
     /// <summary>The general ledger of one account: opening balance row, every line (streamed), closing balance row. The document owns the open snapshot and releases it when disposed.</summary>
+    /// <summary>"1201 — name" in each language; missing metadata never invents a name (the code alone, or "n/a" when the account is unknown) and never shows the UUID.</summary>
+    internal static string LabelText(AccountLabel? a, bool ar) => a is null ? "n/a" : (ar ? a.NameAr : a.NameEn) is { Length: > 0 } n ? $"{a.Code} — {n}" : a.Code;
+
+    internal static LocalizedText? Posting(IReadOnlyDictionary<Guid, AccountLabel> labels, Guid id) => labels.TryGetValue(id, out var a) ? new LocalizedText(LabelText(a, true), LabelText(a, false)) : null;
+
+    internal static ReportHeaderLine AccountHeader(IReadOnlyDictionary<Guid, AccountLabel> labels, Guid id)
+    {
+        labels.TryGetValue(id, out var a);
+        return new ReportHeaderLine("الحساب", "Account", LabelText(a, false), LabelText(a, true));
+    }
+
     public static ReportDocument FromGeneralLedger(GeneralLedgerExport export, ReportScope scope, bool groupByMonth = false)
     {
         var h = export.Header;
         async IAsyncEnumerable<ReportRow> Rows([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
-            yield return new ReportRow(ReportRowKind.Subtotal, 0, [null, null, null, OpeningBalance, null, null, null, null, null, null, null, h.OpeningBalance]);
+            yield return new ReportRow(ReportRowKind.Subtotal, 0, [null, null, null, OpeningBalance, null, null, null, null, null, null, null, h.OpeningBalance, null]);
             (int Year, int Month)? month = null; decimal md = 0, mc = 0, running = h.OpeningBalance;
-            ReportRow Sub() => new(ReportRowKind.Subtotal, 0, [null, null, null, new LocalizedText($"إجمالي فرعي {month!.Value.Year:0000}-{month.Value.Month:00}", $"Subtotal {month.Value.Year:0000}-{month.Value.Month:00}"), null, null, null, null, null, md, mc, running]);
+            ReportRow Sub() => new(ReportRowKind.Subtotal, 0, [null, null, null, new LocalizedText($"إجمالي فرعي {month!.Value.Year:0000}-{month.Value.Month:00}", $"Subtotal {month.Value.Year:0000}-{month.Value.Month:00}"), null, null, null, null, null, md, mc, running, null]);
             await foreach (var l in export.Lines(ct))
             {
                 if (groupByMonth)
@@ -95,16 +106,16 @@ public static class LedgerReportDocuments
                     month = m; md += l.BaseDebit; mc += l.BaseCredit;
                 }
                 running = l.RunningBalance;
-                yield return new ReportRow(ReportRowKind.Detail, 0, [l.EntryDate, l.Number, l.EntryType, l.EntryDescription, l.LineDescription, l.Currency, l.Debit, l.Credit, l.Rate, l.BaseDebit, l.BaseCredit, l.RunningBalance]);
+                yield return new ReportRow(ReportRowKind.Detail, 0, [l.EntryDate, l.Number, l.EntryType, l.EntryDescription, l.LineDescription, l.Currency, l.Debit, l.Credit, l.Rate, l.BaseDebit, l.BaseCredit, l.RunningBalance, Posting(export.Labels, l.AccountId)]);
             }
             if (groupByMonth && month is not null) yield return Sub();
-            yield return new ReportRow(ReportRowKind.Total, 0, [null, null, null, ClosingBalance, null, null, null, null, null, h.TotalDebit, h.TotalCredit, h.ClosingBalance]);
+            yield return new ReportRow(ReportRowKind.Total, 0, [null, null, null, ClosingBalance, null, null, null, null, null, h.TotalDebit, h.TotalCredit, h.ClosingBalance, null]);
         }
         return new ReportDocument
         {
             ReportId = ReportDefinitions.GeneralLedger, TitleAr = "كشف حساب", TitleEn = "Account statement", BaseCurrency = h.BaseCurrency,
-            Header = [.. Header(scope, h.BaseCurrency), new ReportHeaderLine("الحساب", "Account", h.AccountId.ToString())],
-            Columns = ReportDefinitions.GeneralLedgerColumns, RowCount = (long)h.TotalLines + 2 + (groupByMonth ? MonthsIn(scope) : 0), Rows = Rows,
+            Header = [.. Header(scope, h.BaseCurrency), AccountHeader(export.Labels, h.AccountId)],
+            Columns = h.IncludesDescendants ? [.. ReportDefinitions.GeneralLedgerColumns.Select(c => c.Key == "postingAccount" ? c with { Default = true } : c)] : ReportDefinitions.GeneralLedgerColumns, RowCount = (long)h.TotalLines + 2 + (groupByMonth ? MonthsIn(scope) : 0), Rows = Rows,
             FiltersSummary = Filters(scope, $"account={h.AccountId}"), OnDispose = export.DisposeAsync,
         };
     }
@@ -112,9 +123,9 @@ public static class LedgerReportDocuments
     /// <summary>A general-ledger document from an in-memory (paged) view: used where the lines are already loaded (tests, small previews). Exports use <see cref="FromGeneralLedger"/>, which streams.</summary>
     public static ReportDocument FromGeneralLedgerView(GeneralLedgerView v)
     {
-        var rows = new List<ReportRow> { new(ReportRowKind.Subtotal, 0, [null, null, null, OpeningBalance, null, null, null, null, null, null, null, v.OpeningBalance]) };
-        foreach (var l in v.Lines) rows.Add(new ReportRow(ReportRowKind.Detail, 0, [l.EntryDate, l.Number, l.EntryType, l.EntryDescription, l.LineDescription, l.Currency, l.Debit, l.Credit, l.Rate, l.BaseDebit, l.BaseCredit, l.RunningBalance]));
-        rows.Add(new ReportRow(ReportRowKind.Total, 0, [null, null, null, ClosingBalance, null, null, null, null, null, v.TotalDebit, v.TotalCredit, v.ClosingBalance]));
+        var rows = new List<ReportRow> { new(ReportRowKind.Subtotal, 0, [null, null, null, OpeningBalance, null, null, null, null, null, null, null, v.OpeningBalance, null]) };
+        foreach (var l in v.Lines) rows.Add(new ReportRow(ReportRowKind.Detail, 0, [l.EntryDate, l.Number, l.EntryType, l.EntryDescription, l.LineDescription, l.Currency, l.Debit, l.Credit, l.Rate, l.BaseDebit, l.BaseCredit, l.RunningBalance, null]));
+        rows.Add(new ReportRow(ReportRowKind.Total, 0, [null, null, null, ClosingBalance, null, null, null, null, null, v.TotalDebit, v.TotalCredit, v.ClosingBalance, null]));
         return new ReportDocument
         {
             ReportId = ReportDefinitions.GeneralLedger, TitleAr = "كشف حساب", TitleEn = "Account statement", BaseCurrency = v.BaseCurrency, Columns = ReportDefinitions.GeneralLedgerColumns,

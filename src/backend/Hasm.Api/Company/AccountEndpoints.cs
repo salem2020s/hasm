@@ -37,6 +37,7 @@ public static class AccountEndpoints
         var g = app.MapGroup("/api/v1/company/accounts").RequireAuthorization();
         g.MapGet("", List);
         g.MapPost("", Create).WithMetadata(new BodyLimit());
+        g.MapGet("/templates/{key}", TemplateContents);   // QA-S02: read-only account-by-account preview of a starter template
         g.MapPost("/apply-template", ApplyTemplate).WithMetadata(new BodyLimit());
         g.MapPut("/settings", PutSettings).WithMetadata(new BodyLimit());
         g.MapGet("/{id:guid}", Get);
@@ -58,6 +59,23 @@ public static class AccountEndpoints
     };
 
     private static object SettingsBody(ChartSettingsView s) => new { segmentWidth = s.SegmentWidth, autoCodes = s.AutoCodes, revision = s.Revision, configured = s.Exists };
+
+    private static async Task<IResult> TemplateContents(string key, HttpContext http, AccessService access)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return failure;
+        // the same permission as listing the chart (accounts.view, company-wide); the template itself is static product data, nothing of the company is read
+        var eff = await access.GetEffectivePermissionsAsync(actor!.UserId, actor.CompanyId, http.RequestAborted);
+        if (!eff.Has(PermissionCatalog.Codes.AccountsView, ScopeTarget.Company)) return CompanyConfigurationEndpoints.Error(403, "forbidden");
+        var t = ChartTemplates.Find(key);
+        if (t is null) return CompanyConfigurationEndpoints.Error(404, "template_not_found");
+        return Results.Json(new
+        {
+            key = t.Key, nameAr = t.NameAr, nameEn = t.NameEn, count = t.Accounts.Count,
+            accounts = t.Accounts.Select(a => new { code = a.Code, parentCode = a.ParentCode, nameAr = a.NameAr, nameEn = a.NameEn, type = a.Type.ToString().ToLowerInvariant(), nature = a.Nature.ToString().ToLowerInvariant(), isGroup = a.IsGroup }),
+        });
+    }
 
     private static async Task<IResult> List(HttpContext http, AccessService access, ChartOfAccountsManagementService svc)
     {
