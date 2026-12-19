@@ -25,6 +25,8 @@ const rows: readonly (readonly [string, string, string])[] = [
   ["user_unavailable", "مستخدم غير متاح", "Unavailable user"],
   // QA-040 account statement
   ["col_posting_account", "حساب الترحيل", "Posting account"],
+  // QA-008 personal notes
+  ["back", "رجوع", "Back"],
 ];
 
 export const ui19AcctAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19acct.${key}`, ar]));
