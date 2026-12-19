@@ -5,9 +5,9 @@ Destination branch: `local/recovery-2026-12-19` (local worktree; NOT pushed, see
 ## Recovered items
 | # | Item | Original branch | Original commit | Destination commit | Type | Operational | Review status |
 |---|---|---|---|---|---|---|---|
-| 1 | P18-T3 system 0050 operational presets review record | `local/review-d-2026-12-17` | 8c69fa28c | see `git log` trailer `(cherry picked from commit 8c69fa28c...)` | documentation | no (evidence) | none yet (historical record; its own verdict was request changes) |
-| 2 | P18-T4 scoped preset grant delta review record | `local/review-d-2026-12-17` | 865312068 | trailer 865312068... | documentation | no | none yet |
-| 3 | LB-M N2/N3 delta review record | `claude/lbm-n23-delta-review` | 9a9c2a8e6 | trailer 9a9c2a8e6... | documentation | no | none yet |
+| 1 | P18-T3 system 0050 operational presets review record | `local/review-d-2026-12-17` | 8c69fa28c | dd937d1d2 | documentation | no (evidence) | none yet (historical record; its own verdict was request changes) |
+| 2 | P18-T4 scoped preset grant delta review record | `local/review-d-2026-12-17` | 865312068 | 4cb830d35 | documentation | no | none yet |
+| 3 | LB-M N2/N3 delta review record | `claude/lbm-n23-delta-review` | 9a9c2a8e6 | 48ce927bc | documentation | no | none yet |
 
 All three were checked for personal paths and account names (none). No code was recovered: see the survey for why (RP-04a rejected by its Opus review; remaining code is owner-blocked or frozen).
 
