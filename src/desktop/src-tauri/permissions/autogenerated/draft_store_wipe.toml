@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-draft-store-wipe"
+description = "Enables the draft_store_wipe command without any pre-configured scope."
+commands.allow = ["draft_store_wipe"]
+
+[[permission]]
+identifier = "deny-draft-store-wipe"
+description = "Denies the draft_store_wipe command without any pre-configured scope."
+commands.deny = ["draft_store_wipe"]

@@ -8,7 +8,7 @@ namespace Hasm.Infrastructure.Ledger;
 /// <summary>
 /// Phase 3.8D (T2 design 4.8, "Requirement on CI", review M-2): a compensation journal of a replay execution is either posted or BOUND so that its lines cannot change before posting. The application part of the
 /// binding: the public draft-edit paths (<see cref="JournalService.UpdateDraftAsync"/> and the return to draft by <see cref="JournalService.WithdrawAsync"/>) refuse an entry linked in
-/// <c>CompensationPlanExecutionJournal</c>. Cancelling stays possible (the close probe then blocks until repair, TM-D5). A no-op for every other entry (and for every company until a replay was ever executed: the table is empty).
+/// <c>CompanySchema.CompensationPlanExecutionJournal</c>. Cancelling stays possible (the close probe then blocks until repair, TM-D5). A no-op for every other entry (and for every company until a replay was ever executed: the table is empty).
 /// The database binding (slice A4, a migration) and the read-side comparison of workstream P are separate E5 prerequisites (OWNERSHIP-STATE).
 /// </summary>
 internal static class CompensationJournalProtection
