@@ -123,7 +123,7 @@ export function ReportSectionRow({ colSpan, testId, children }: { colSpan: numbe
 /** The figures of a statement line or ledger row that decide whether it is "empty": every amount zero or absent. */
 export const allZero = (...values: (string | null | undefined)[]) => values.every((v) => isZeroAmount(v));
 
-interface LineLike { kind: string; key: string; current: string; comparative: string | null; change: string | null }
+interface LineLike { kind: string; key: string; level?: number; current: string; comparative: string | null; change: string | null }
 /**
  * Hide-empty for a statement: only ACCOUNT lines whose every figure is zero are hidden, together with a section heading and its `total_<section>` subtotal when ALL of the
  * section's accounts were hidden and the subtotal is zero as well. A non-zero balance, a total, an unclassified or note line is never hidden. Display only.
@@ -145,11 +145,17 @@ export function visibleStatementLines<T extends LineLike>(lines: T[], hideEmpty:
       if (!empty) continue;
       dropped.add(i); dropped.add(sub);
     } else {
-      // No subtotal: levels are not known, so the header is dropped only when NOTHING survives after it (children were judged first, in reverse order); a surviving nested group, row,
-      // total or a following heading keeps it (conservative: nothing visible is ever orphaned, no figure is lost).
-      let j = i + 1;
-      while (j < lines.length && dropped.has(j)) j++;
-      if (j >= lines.length) dropped.add(i);
+      // H-4 (owner-decided): no subtotal. The header's scope ends at the next header whose level is not deeper (levels from the server; without levels every later header counts as nested) or at a
+      // report-level total. It stays only while a row or a surviving nested header remains in its scope: a bare heading directly above a total, or above only hidden rows, is hidden.
+      const lv = l.level;
+      let keep = false;
+      for (let j = i + 1; j < lines.length && !keep; j++) {
+        const s = lines[j]!;
+        if (s.kind === "total") break;
+        if (s.kind === "header" && lv !== undefined && s.level !== undefined && s.level <= lv) break;
+        if (!dropped.has(j)) keep = true;
+      }
+      if (!keep) dropped.add(i);
     }
   }
   return { lines: lines.filter((_, i) => !dropped.has(i)), hidden: dropped.size };
