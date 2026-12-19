@@ -1,4 +1,5 @@
 import { ApiError } from "@hasm/api-client";
+import { BackButton } from "../navHistory";
 import type { CashAccount, CashMovementResponse, ReportFormat, ReportQuery } from "@hasm/api-client";
 import { Combobox, useI18n, type ComboboxOption, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -83,7 +84,7 @@ function CashMovementScreen() {
     value: x.id, code: x.code, label: `${localName(x, locale)} (${t(x.kind === "bank" ? "cashmov.kind_bank" : "cashmov.kind_cashbox")})${x.isActive ? "" : ` ${t("cashmov.inactive")}`}`,
     labelAr: x.nameAr, labelEn: x.nameEn, searchText: [x.bankName ?? "", x.bankBranchName ?? ""].filter((v) => v !== ""),
   }));
-  if (!canLedger) return <><PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} /><Banner kind="error" testId="cashmov-needs-ledger">{t("cashmov.needs_ledger")}</Banner></>;
+  if (!canLedger) return <><PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} actions={<BackButton fallback="/accounting/report-center" />} /><Banner kind="error" testId="cashmov-needs-ledger">{t("cashmov.needs_ledger")}</Banner></>;
 
   const range = (from: string, to: string) => `${formatDateOnly(from, fmt)} .. ${formatDateOnly(to, fmt)}`;
   const acct = data?.cashAccount;
@@ -97,7 +98,7 @@ function CashMovementScreen() {
 
   return (
     <>
-      <PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} />
+      <PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} actions={<BackButton fallback="/accounting/report-center" />} />
       {accounts.length === 0 && !error ? <Banner kind="info" testId="cashmov-no-accounts">{t("cashmov.no_accounts")}</Banner> : (
         <Card>
           <form onSubmit={(e) => void show(e)} className="filters" data-testid="cashmov-form">

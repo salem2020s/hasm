@@ -2,6 +2,7 @@
 const rows: readonly (readonly [string, string, string])[] = [
   ["date.invalid", "التاريخ غير صالح. استخدم الصيغة yyyy-mm-dd بتاريخ فعلي.", "The date is not valid. Use the format yyyy-mm-dd with a real date."],
   ["date.range", "يجب ألا يسبق تاريخ النهاية تاريخ البداية.", "The end date must not be before the start date."],
+  ["back", "رجوع", "Back"],
 ];
 
 export const ui19RepAr: Record<string, string> = Object.fromEntries(rows.map(([key, ar]) => [`u19rep.${key}`, ar]));

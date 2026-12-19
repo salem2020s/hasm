@@ -1,6 +1,7 @@
 import { ApiError } from "@hasm/api-client";
 import { DataTable, DateInput, Field, Pagination, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BackButton } from "../../../navHistory";
 import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
 import { buildQuery, classify, emptyValues, invalidDates, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
 
@@ -94,7 +95,7 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
 
   const Head = ({ description }: { description?: string }) => embedded
     ? <div className="report-subhead"><h2 className="card-title">{title}</h2>{description && <p className="page-description">{description}</p>}</div>
-    : <PageHeader title={title} description={description} />;
+    : <PageHeader title={title} description={description} actions={<BackButton fallback="/accounting/report-center" />} />;
   if (forbiddenUpfront || failure?.kind === "forbidden") return <section aria-label={title} data-testid={`${spec.id}-forbidden`}><Head /><Banner kind="error"><p>{t("lwb1.state.forbidden")}</p></Banner></section>;
   if (failure?.kind === "gated") return <section aria-label={title} data-testid={`${spec.id}-gated`}><Head description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     <Banner kind="warning" testId={`${spec.id}-gated-state`}><p><strong>{t("lwb1.state.gated")}</strong></p><p>{gatedText(t, failure.code)}</p></Banner></section>;

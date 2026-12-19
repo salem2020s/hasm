@@ -3,6 +3,7 @@ import type { Account, Branch, CostCenter, FiscalYear, GeneralLedgerResponse, Re
 import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useRouteSearch } from "../router";
+import { BackButton } from "../navHistory";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { formatDateOnly, formatRateText, isoMinorUnits } from "../format";
@@ -317,7 +318,7 @@ function LedgerReportsScreen() {
   );
   return (
     <>
-      <PageHeader title={t("rep.title")} description={t("rep.subtitle")} />
+      <PageHeader title={t("rep.title")} description={t("rep.subtitle")} actions={<BackButton fallback="/accounting/report-center" />} />
       <Tabs label={t("rep.title")} value={tab} onChange={(id) => setTab(id as Tab)} testId="rep-tabs" tabs={[
         { id: "tb", label: t("rep.trial_balance"), content: tab === "tb" ? body : null },
         { id: "gl", label: t("rep.general_ledger"), content: tab === "gl" ? body : null },

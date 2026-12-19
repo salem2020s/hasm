@@ -9,6 +9,7 @@ import { useDateDefault } from "../useCompanyToday";
 import { localName } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
 import { navigate, useRouteSearch } from "../router";
+import { BackButton } from "../navHistory";
 
 /**
  * Financial statements (Phase 3.3 S3): Profit and Loss, Balance Sheet and Trading Account / Cost of Sales, computed by the server from POSTED ledger data with the company's versioned classification. A statement whose
@@ -222,7 +223,7 @@ function FinancialStatementsScreen() {
   );
   return (
     <>
-      <PageHeader title={t("st.title")} description={t("st.subtitle")} />
+      <PageHeader title={t("st.title")} description={t("st.subtitle")} actions={<BackButton fallback="/accounting/report-center" />} />
       <Tabs label={t("st.title")} value={kind} onChange={(id) => { showSeq.current += 1; tabSeq.current += 1; setKind(id as StatementKind); setData(null); setBusy(false); setError(null); }} testId="st-tabs"
         tabs={KINDS.map((k) => ({ id: k, label: t(`st.tab.${k}`), content: kind === k ? body : null }))} />
     </>
