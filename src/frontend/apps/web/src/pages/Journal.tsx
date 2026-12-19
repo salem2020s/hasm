@@ -17,6 +17,7 @@ import { useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { journalEventDetail } from "../journalEventDetail";
 import { balanceCode, failureBody, nextJournalRequestId, problemCode, useJournalAssist } from "../journalAssist";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { UserName, useUserNames } from "../components/UserName";
 import { JournalReverseDialog } from "./JournalReverseDialog";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { JOURNAL_PAGE, type JournalInfo } from "../infoPanel/providers";
@@ -161,6 +162,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   }, [auth.api, auth.handleError, id, apply, linked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   const runner = useRunner("jrn.error.", load);
+  const userNames = useUserNames(tab === "history" && !!entry && (entry.approvals.length > 0 || entry.events.length > 0));
   // QA-039: the original entry an adjustment refers to (read-only context; nothing of it is changed or sent). The relationship comes only from `adjustsId` of the header the server returned.
   const originalId = entry ? entry.entry.adjustsId : adjustsId;
   const [original, setOriginal] = useState<JournalEntry | "unavailable" | null>(null);
@@ -412,13 +414,13 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             {entry && entry.approvals.length > 0 && (
               <Card title={t("jrn.approvals")}>
                 <p className="hint">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-                <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
+                <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <UserName id={a.approver} names={userNames} /> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
               </Card>
             )}
             {entry && (
               <Card title={t("jrn.history")}>
                 <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-                <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
+                <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <UserName id={ev.actor} names={userNames} /> — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
               </Card>
             )}
           </> },

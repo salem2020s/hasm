@@ -372,7 +372,7 @@ describe("journal screen", () => {
       submitJournalEntry: vi.fn().mockResolvedValue(entry("approved")), withdrawJournalEntry: vi.fn().mockResolvedValue(entry("draft", { revision: 2 })), cancelJournalEntry: vi.fn().mockResolvedValue(entry("cancelled")),
       decideJournalEntry: vi.fn().mockResolvedValue(entry("approved")), postJournalEntry: vi.fn().mockResolvedValue(entry("posted", { number: "JV-2026-000001" })), reverseJournalEntry: vi.fn().mockResolvedValue(entry("draft", { id: "j2", type: "reversal" })),
       ...extra,
-    }, [...base, "company.journal.view", "company.currencies.view", "company.costcenters.view"]);
+    }, [...base, "company.journal.view", "company.currencies.view", "company.costcenters.view", ...(extra.listAccessMemberNames ? ["access.members.view"] : [])]);
     renderApp(client);
     return client;
   };
@@ -656,6 +656,17 @@ describe("journal screen", () => {
     expect(await screen.findByText(A("jrn.is_reversal"))).toBeInTheDocument();
   });
 
+  it("QA-020: approvers and event actors show the member display name when the member names are readable", async () => {
+    const e = { ...entry("pending_approval"), approvals: [{ id: 1, documentRevision: 1, approver: "u-77", approved: true, decidedAtUtc: "2026-03-11T00:00:00Z", comment: null }], events: [{ id: 1, kind: "Created", actor: "u-77", atUtc: "2026-03-10T00:00:00Z", revision: 1, detail: null }] };
+    const client = render(e, jcan(), { listAccessMemberNames: vi.fn().mockResolvedValue([{ userId: "u-77", displayName: "Huda Saleh" }]) });
+    await open();
+    await userEvent.click(await screen.findByRole("tab", { name: A("jrn.history") }));
+    await waitFor(() => expect(screen.getByTestId("jrn-approvals")).toHaveTextContent("Huda Saleh"));
+    expect(screen.getByTestId("jrn-events")).toHaveTextContent("Huda Saleh");
+    expect(screen.getByTestId("jrn-approvals")).not.toHaveTextContent("u-77");
+    expect(client.listAccessMemberNames).toHaveBeenCalled();
+  });
+
   it("QA-039: a new adjustment shows its title, the original entry with a link and an editable suggested description", async () => {
     const client = render(entry("posted", { number: "JV-2026-000001" }));
     await open();
@@ -683,6 +694,9 @@ describe("journal screen", () => {
     await userEvent.click(screen.getByRole("tab", { name: A("jrn.history") }));
     expect(screen.getByTestId("jrn-events")).toBeVisible();
     expect(screen.getByTestId("jrn-approvals")).toHaveTextContent("ok");
+    // QA-020: never a raw identifier; the permission-less / unknown user gets the localized neutral label
+    expect(screen.getByTestId("jrn-approvals")).not.toHaveTextContent("abcdefgh");
+    expect(screen.getByTestId("jrn-approvals")).toHaveTextContent(A("u19acct.user_unavailable"));
     expect(screen.getByTestId("jrn-events")).toHaveTextContent(A("jrn.event.Created"));
   });
 
