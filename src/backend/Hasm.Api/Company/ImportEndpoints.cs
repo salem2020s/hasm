@@ -20,6 +20,7 @@ public static class ImportEndpoints
         var limits = ImportOptions.FromConfiguration(app.Configuration);
         var g = app.MapGroup("/api/v1/company/imports").RequireAuthorization();
         g.MapGet("/adapters", Adapters);
+        g.MapGet("/template-workbook/{importType}", TemplateWorkbook);
         g.MapGet("/templates", ListTemplates);
         g.MapGet("/templates/{adapter}/{name}/history", TemplateHistory);
         g.MapPost("/templates/{adapter}/{name}/retire", RetireTemplate).WithMetadata(new BodyLimit(4 * 1024));
@@ -73,6 +74,21 @@ public static class ImportEndpoints
             adapters = v.Select(a => new { code = a.Adapter.Code, version = a.Adapter.Version, nameAr = a.Adapter.NameAr, nameEn = a.Adapter.NameEn, canUpload = a.CanUpload }),
             limits = new { maxFileBytes = options.MaxFileBytes, maxRows = options.MaxRows, maxColumns = options.MaxColumns, formats = new[] { "xlsx", "csv" }, encodings = new[] { "utf-8", "utf-16", "windows-1256" } },
         });
+    }
+
+    /// <summary>QA-029: GET /template-workbook/{importType}?lang=ar|en (default en): the blank XLSX of one import type, derived from the adapter definition. Read-only, no-store, fixed ASCII file name.</summary>
+    private static async Task<IResult> TemplateWorkbook(string importType, string? lang, HttpContext http, AccessService access, ImportManagementService svc)
+    {
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return failure;
+        foreach (var k in http.Request.Query.Keys) if (!string.Equals(k, "lang", StringComparison.Ordinal)) return CompanyConfigurationEndpoints.Error(400, "invalid_request");
+        if (http.Request.Query.TryGetValue("lang", out var lv) && lv.Count != 1) return CompanyConfigurationEndpoints.Error(400, "invalid_request");
+        var r = await svc.TemplateWorkbookAsync(actor!.UserId, actor.CompanyId, importType, string.IsNullOrEmpty(lang) ? "en" : lang, http.RequestAborted);
+        if (r.Status != Hasm.Infrastructure.CompanyConfiguration.ConfigStatus.Ok) return CompanyConfigurationEndpoints.Map(r, v => new { });
+        http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        http.Response.Headers.ContentDisposition = $"attachment; filename=\"{r.Value.FileName}\"";
+        return Results.Bytes(r.Value.Content, ImportTemplateWorkbook.XlsxContentType);
     }
 
     private static async Task<IResult> List(string? status, string? adapter, int? limit, int? offset, HttpContext http, AccessService access, ImportManagementService svc)

@@ -34,6 +34,19 @@ public sealed class ImportManagementService(AccessService access, ImportService 
         return ConfigResult<IReadOnlyList<(IImportAdapter, bool, bool)>>.Ok(list);
     }
 
+    /// <summary>
+    /// QA-029: the blank template workbook of one import type, authorized EXACTLY like starting an import (<c>company.imports.upload</c> AND the adapter's own upload permission); an unknown type is
+    /// <c>unknown_adapter</c> only for a caller who may upload, otherwise forbidden (no oracle). Nothing of the company is read.
+    /// </summary>
+    public async Task<ConfigResult<(string FileName, byte[] Content)>> TemplateWorkbookAsync(Guid userId, Guid companyId, string? adapterCode, string lang, CancellationToken ct = default)
+    {
+        var adapter = adapters.Find(adapterCode);
+        if (adapter is null) return await Allowed(userId, companyId, PermissionCatalog.Codes.ImportsUpload, ct) ? ConfigResult<(string, byte[])>.Fail(ConfigStatus.NotFound, "unknown_adapter") : Denied<(string, byte[])>();
+        if (!await MayAsync(userId, companyId, PermissionCatalog.Codes.ImportsUpload, adapter.UploadPermission, ct)) return Denied<(string, byte[])>();
+        if (!ImportTemplateWorkbook.IsSupportedLanguage(lang)) return ConfigResult<(string, byte[])>.Invalid([new("lang", "invalid")]);
+        return ConfigResult<(string, byte[])>.Ok((ImportTemplateWorkbook.FileName(adapter, lang), ImportTemplateWorkbook.Build(adapter, lang)));
+    }
+
     public async Task<ConfigResult<ImportBatchView>> UploadAsync(Guid userId, Guid companyId, string? adapterCode, string? fileName, byte[] data, string? idempotencyKey, CancellationToken ct = default)
     {
         var adapter = adapters.Find(adapterCode);

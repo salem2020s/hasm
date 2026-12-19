@@ -188,7 +188,11 @@ public class AggregationEndpointTests : JournalTestBase
         var m = await Get(Path + Range, await SignIn(mixed, selectCompany: false));
         Assert.Equal(HttpStatusCode.Conflict, m.Status);
         Assert.Equal("mixed_base_currency", m.Error);
-        Assert.DoesNotContain(usd.Id.ToString(), m.Body);
+        // QA-026 (UI19 H-3): the refusal now NAMES the companies of the caller's OWN authorized selection (fields company:<id> / base_currency:<CUR>) so the screen can say which ones differ;
+        // nothing else leaks: no amount, and an unauthorized company never appears (pinned in AggregationReportNamedErrorTests)
+        Assert.Contains($"company:{usd.Id}", m.Body);
+        Assert.Contains("base_currency:USD", m.Body);
+        Assert.DoesNotContain(b.Id.ToString(), m.Body);
         Assert.DoesNotContain("100.1250", m.Body);
         Assert.Contains("no-store", m.Headers.CacheControl!.ToString());
     }
