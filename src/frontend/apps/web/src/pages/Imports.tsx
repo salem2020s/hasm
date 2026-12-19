@@ -1,9 +1,8 @@
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { LocalizedFileInput } from "../components/LocalizedFileInput";
 import { isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
 import type { ImportRowItem, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
-import { DataTable, Pagination, TableViewport, Tabs, useI18n, usePagination } from "@hasm/ui";
+import { DataTable, FileInput, Pagination, TableViewport, Tabs, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useAuth } from "../auth";
 import { WizardDialog, WizardStage, type WizardConfig } from "../wizardDialog";
@@ -248,7 +247,7 @@ function UploadCard({ adapters, onClose, onUploaded }: {
     <ImportStage step="read" current={step}>
       <p className="hint">{t("imp.file_hint", { mb: mb(adapters.limits.maxFileBytes), rows: String(adapters.limits.maxRows) })}</p>
       <Field id="imp-file" size="Fluid" label={t("imp.file")} required>
-        {(a) => <LocalizedFileInput fieldProps={a} label={t("imp.file")} file={file} accept=".xlsx,.csv" onFile={(f) => { setFile(f); key.current = ""; }} />}
+        {(a) => <FileInput {...a} accept=".xlsx,.csv" chooseLabel={t("u19acct.file_choose")} noFileLabel={t("u19acct.file_none")} onFile={(f) => { setFile(f); key.current = ""; }} />}
       </Field>
     </ImportStage>
   </ImportWizard>;

@@ -1,6 +1,5 @@
 import type { Attachment, AttachmentSubjectKind, AttachmentsResponse } from "@hasm/api-client";
-import { LocalizedFileInput } from "../components/LocalizedFileInput";
-import { TableViewport, useI18n } from "@hasm/ui";
+import { FileInput, TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, ConfirmDialog, errorText, Field, Loading, saveBlob } from "../components";
@@ -82,7 +81,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
           <legend>{t("att.upload")}</legend>
           <p className="hint">{t("att.allowed")}</p>
           <Field id={`att-file-${kind}`} size="Fluid" label={t("att.choose_file")} error={runner.fields.file}>
-            {(a) => <LocalizedFileInput key={fileKey} fieldProps={a} label={t("att.choose_file")} file={file} onFile={setFile} />}
+            {(a) => <FileInput {...a} resetKey={fileKey} chooseLabel={t("u19acct.file_choose")} noFileLabel={t("u19acct.file_none")} onFile={setFile} />}
           </Field>
           {data.can.sensitiveUpload && <div className="field"><label><input type="checkbox" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} /> {t("att.sensitive_option")}</label></div>}
           <button type="button" className="primary" disabled={!file} onClick={() => void upload()}>{t("att.upload")}</button>

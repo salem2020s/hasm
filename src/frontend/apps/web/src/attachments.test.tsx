@@ -77,11 +77,14 @@ describe("attachments tab of the party editor", () => {
     expect(send).toBeDisabled();
     await userEvent.upload(panel.getByLabelText(A("att.choose_file")), file);
     expect(send).toBeEnabled();
+    expect(panel.getByText(A("u19acct.file_choose"))).toBeInTheDocument();   // localized chooser (shared FileInput)
+    expect(panel.getByText("new.pdf")).toBeInTheDocument();
     await userEvent.click(panel.getByLabelText(A("att.sensitive_option")));
     await userEvent.click(send);
     await waitFor(() => expect(client.uploadAttachment).toHaveBeenCalledWith("local_party", "p1", file, "new.pdf", true));
     expect(await screen.findByText(A("att.uploaded"))).toBeInTheDocument();
     expect(send).toBeDisabled();                                                                    // the chosen file was cleared
+    expect(panel.getByText(A("u19acct.file_none"))).toBeInTheDocument();                            // and the visible name reset
   });
 
   it("offers the sensitive option only with the sensitive upload capability and shows a translated refusal", async () => {
