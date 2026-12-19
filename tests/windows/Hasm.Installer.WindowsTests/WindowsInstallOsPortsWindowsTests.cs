@@ -4,14 +4,16 @@ using Hasm.Infrastructure.Installer.Transaction;
 using Hasm.Infrastructure.Installer.Windows;
 using Xunit;
 
-namespace Hasm.Infrastructure.Tests.Installer.Windows;
+namespace Hasm.Installer.WindowsTests;
 
 /// <summary>
-/// Q-L22 evidence on a REAL Windows host (skipped elsewhere): a temporary directory the test creates itself and the unprivileged <c>mklink /J</c>. The ACL test applies a protected DACL for the CURRENT USER only to a directory it just created
+/// Q-L22 evidence on a REAL Windows host (Windows-only project, owner decision 2026-12-19 PR 827 item H; it fails, never skips, elsewhere): a temporary directory the test creates itself and the unprivileged <c>mklink /J</c>. The ACL test applies a protected DACL for the CURRENT USER only to a directory it just created
 /// and reads it back (no system folder, no other principal, no elevation). No service is created or touched (real service creation needs administrator rights and is NOT RUN anywhere).
 /// </summary>
 public sealed class WindowsInstallOsPortsWindowsTests
 {
+    public WindowsInstallOsPortsWindowsTests() => WindowsHostRequired.Check();
+
     private static string NewTemp()
     {
         var d = Path.Combine(Path.GetTempPath(), "hasm-ql22-" + Guid.NewGuid().ToString("N")[..12]);
@@ -43,7 +45,7 @@ public sealed class WindowsInstallOsPortsWindowsTests
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void File_system_port_on_real_ntfs_creates_new_overwrites_in_place_lists_and_removes_links_not_targets()
     {
         var root = NewTemp();
@@ -70,7 +72,7 @@ public sealed class WindowsInstallOsPortsWindowsTests
         finally { Cleanup(root); }
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Overwrite_on_real_ntfs_is_an_atomic_replace_that_leaves_no_temporary_file_and_never_replaces_a_directory()
     {
         var root = NewTemp();
@@ -101,7 +103,7 @@ public sealed class WindowsInstallOsPortsWindowsTests
         finally { Cleanup(root); }
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Hash_checked_removal_on_real_ntfs_deletes_only_the_exact_content_and_never_through_a_junction()
     {
         var root = NewTemp();
@@ -120,7 +122,7 @@ public sealed class WindowsInstallOsPortsWindowsTests
         finally { Cleanup(root); }
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Hash_checked_removal_on_real_ntfs_refuses_while_another_handle_is_open_for_write_and_deletes_after_it_closes()
     {
         var root = NewTemp();
@@ -141,7 +143,7 @@ public sealed class WindowsInstallOsPortsWindowsTests
         finally { Cleanup(root); }
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Acl_port_on_real_ntfs_applies_a_protected_dacl_for_the_current_user_and_reads_it_back()
     {
         var root = NewTemp();
@@ -171,13 +173,13 @@ public sealed class WindowsInstallOsPortsWindowsTests
         using var p = Process.Start(psi)!; p.WaitForExit(); return p.ExitCode;
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Lock_on_real_ntfs_excludes_a_second_instance_and_a_second_process_until_released()
     {
         var root = NewTemp();
         try
         {
-            var layout = InstallLayout.Resolve(InstallerLayoutTests.Default()).Layout!;
+            var layout = InstallLayout.Resolve(WindowsHostRequired.DefaultLayoutRequest()).Layout!;
             var file = Path.Combine(root, "journal.log.lock");
             var first = new WindowsInstallLock(new Win32Fs(), layout, file).TryAcquire();
             Assert.NotNull(first.Held);
@@ -194,13 +196,13 @@ public sealed class WindowsInstallOsPortsWindowsTests
         finally { Cleanup(root); }
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Journal_on_real_ntfs_appends_a_chain_flushes_and_detects_tampering()
     {
         var root = NewTemp();
         try
         {
-            var layout = InstallLayout.Resolve(InstallerLayoutTests.Default()).Layout!;
+            var layout = InstallLayout.Resolve(WindowsHostRequired.DefaultLayoutRequest()).Layout!;
             var file = Path.Combine(root, "journal.log"); var sut = new WindowsInstallJournal(new Win32Fs(), layout, file);
             Assert.Empty(sut.Entries()!);
             var e0 = InstallJournalChain.Next(null, new string('a', 64)); var e1 = InstallJournalChain.Next(e0, new string('b', 64));

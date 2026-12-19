@@ -3,14 +3,16 @@ using Hasm.Infrastructure.Installer;
 using Hasm.Infrastructure.Installer.Windows;
 using Xunit;
 
-namespace Hasm.Infrastructure.Tests.Installer.Windows;
+namespace Hasm.Installer.WindowsTests;
 
 /// <summary>
-/// Q-L8 evidence tests on a REAL Windows host (reported as skipped elsewhere). They use only a temporary directory they create themselves, junctions made with the unprivileged <c>mklink /J</c>, and the service control manager read-only
+/// Q-L8 evidence tests on a REAL Windows host (Windows-only project tests/windows/Hasm.Installer.WindowsTests, owner decision 2026-12-19 PR 827 item H; it fails, never skips, elsewhere). They use only a temporary directory they create themselves, junctions made with the unprivileged <c>mklink /J</c>, and the service control manager read-only
 /// with a service name that does not exist: no real service is touched, nothing needs elevation.
 /// </summary>
 public sealed class WindowsInstallAdaptersWindowsTests
 {
+    public WindowsInstallAdaptersWindowsTests() => WindowsHostRequired.Check();
+
     private static string NewTemp()
     {
         var d = Path.Combine(Path.GetTempPath(), "hasm-ql8-" + Guid.NewGuid().ToString("N")[..12]);
@@ -24,7 +26,7 @@ public sealed class WindowsInstallAdaptersWindowsTests
         using var p = Process.Start(psi)!; p.WaitForExit(); Assert.Equal(0, p.ExitCode);
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Config_files_on_real_ntfs_create_new_exclusive_read_and_delete_links_not_targets()
     {
         var root = NewTemp();
@@ -53,7 +55,7 @@ public sealed class WindowsInstallAdaptersWindowsTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [WindowsOnlyFact]
+    [Fact]
     public void Uninstall_ops_on_real_ntfs_probe_junctions_and_remove_links_without_touching_targets_and_service_control_for_a_missing_service_is_a_noop()
     {
         var root = NewTemp();

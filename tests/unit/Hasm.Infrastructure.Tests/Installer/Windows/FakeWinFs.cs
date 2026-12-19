@@ -176,9 +176,3 @@ internal sealed class FakeWinServices : IWinServices
     public WinServiceConfig QueryConfig(string name) => ConfigResult;
     public WinServiceOutcome RequestStart(string name) { StartCalls++; return StartResult; }
 }
-
-/// <summary>A test that runs only on a real Windows host; elsewhere it is reported as skipped with this reason (never as passed).</summary>
-internal sealed class WindowsOnlyFactAttribute : FactAttribute
-{
-    public WindowsOnlyFactAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Requires a real Windows host (handle semantics, junctions, service control manager); NOT RUN elsewhere."; }
-}
