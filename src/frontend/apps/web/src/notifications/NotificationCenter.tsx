@@ -300,10 +300,11 @@ export function NotificationCenter({ companyId }: { companyId: string }) {
 
   const count = summary ? t("nc.unread", { n: `${summary.unread}${summary.truncated.length || summary.unavailable.length ? "+" : ""}` }) : "";
   const visibleMuted = summary?.muted ?? [];
-  const label = [t("nc.title"), count, failed ? t("nc.unavailable") : ""].filter(Boolean).join(" · ");
+  const loading = !summary && !failed && !scopeChanged;
+  const label = [t("nc.title"), count, failed ? t("nc.unavailable") : "", loading ? t("u19shell.notificationsLoading") : ""].filter(Boolean).join(" · ");
 
   return <>
-    <button ref={opener} type="button" className="ghost nc-trigger" aria-haspopup="dialog" aria-expanded={open && !scopeChanged} disabled={scopeChanged} aria-label={label} data-testid="nc-trigger"
+    <button ref={opener} type="button" className="ghost nc-trigger" aria-haspopup="dialog" aria-expanded={open && !scopeChanged} disabled={scopeChanged} aria-label={label} aria-busy={loading || undefined} title={label} data-testid="nc-trigger"
       onClick={() => { setOpen(true); if (failed) refresh.current(true); }}>
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20h4" /></svg>
       {summary && (summary.unread > 0 || count.includes("+")) && <span aria-hidden="true">{summary.unread}{count.includes("+") ? "+" : ""}</span>}

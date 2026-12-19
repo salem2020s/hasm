@@ -79,6 +79,7 @@ import { TourOffer } from "./tours/TourOffer";
 import { FavoritesControl, type PageLabels } from "./favorites/Favorites";
 import { DocumentRoute } from "./notifications/DocumentRoute";
 import { LinkedDocumentUnavailable } from "./notifications/DocumentActivity";
+import { CompanyIdentityText } from "./CompanyIdentity";
 import { NotificationCenter } from "./notifications/NotificationCenter";
 import { linkedDocument } from "./notifications/routes";
 import { navigate, useRoute } from "./router";
@@ -316,7 +317,8 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       header={
         <div className="header-tools">
           {/* <bdi> isolates the company name so its own text direction is never reordered by the page direction. */}
-          {auth.companyName && <span className="company-name" data-testid="company-name"><bdi>{auth.companyName}</bdi></span>}
+          {/* QA-014 / QA-005: the active company (or its state text) with the bell and unread count of THAT company beside it. */}
+          <div className="company-identity"><CompanyIdentityText testId="company-name" />{auth.companyId && !auth.locked && <NotificationCenter key={auth.companyId} companyId={auth.companyId} />}</div>
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
           {/* Application menu bar (R5-1b): View, Go (five read-only destinations) and Help, the existing menus hosted in one group; no command changes. */}
@@ -333,7 +335,6 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
               <HelpMenu />
             </AppViewMenu>
           </MenuBar>
-          {auth.companyId && !auth.locked && <NotificationCenter key={auth.companyId} companyId={auth.companyId} />}
           <LanguageSwitcher />
           {/* One user group (R5-1a): the name opens personal notes, account security and sign out. Same routes, same guards as the separate buttons it replaced; language stays one step away. */}
           <ActionMenu testId="user-menu" label={<span className="user-name">{auth.user?.displayName}</span>} ariaLabel={t("nav.account_menu", { name: auth.user?.displayName ?? "" })} items={[
