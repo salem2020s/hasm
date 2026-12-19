@@ -164,6 +164,13 @@ function Test-PortInUse([int]$Port, [scriptblock]$Probe = $null) {
   try { $iar = $c.BeginConnect('127.0.0.1', $Port, $null, $null); if ($iar.AsyncWaitHandle.WaitOne(500) -and $c.Connected) { return $true }; return $false } catch { return $false } finally { $c.Close() }
 }
 
+# The Hasm.Api.exe entry of a process list (objects with a Name), or $null. Never indexes the list: under Set-StrictMode an empty array indexed with [0] throws
+# "Index was outside the bounds of the array." (QA-001), which is exactly what an empty child list is while cmd.exe has not started the API yet.
+function Select-HasmApiChild($Processes) {
+  if ($null -eq $Processes) { return $null }
+  return (@($Processes) | Where-Object { $null -ne $_ -and $_.Name -eq 'Hasm.Api.exe' } | Select-Object -First 1)
+}
+
 # Judges the output of: select rolcreatedb, rolcreaterole, rolsuper from pg_roles where rolname = current_user   (psql -At -F '|' => 't|f|f').
 # $Need: 'createdb' or 'createrole'. Returns @{ Ok; Message } naming the account.
 function Test-PgRolePrivilegeOutput([string]$Account, [string]$Output, [string]$Need) {

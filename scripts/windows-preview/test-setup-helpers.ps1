@@ -370,5 +370,15 @@ Expect 'env: serviceAccount with icacls metacharacters refused on read' (Read-Ha
 Expect 'merge: serviceAccount conflict refused' (Merge-HasmEnvWithParameters @{ serviceAccount = 'svc-one' } @{ ServiceAccount = 'svc-two' }).Conflicts.Count 1
 Expect 'merge: serviceAccount taken from file' (Merge-HasmEnvWithParameters @{ serviceAccount = 'svc-one' } @{}).Values['ServiceAccount'] 'svc-one'
 
+# QA-001: finding the API among the children of cmd.exe must never index an empty list (strict mode throws 'Index was outside the bounds of the array.')
+Set-StrictMode -Version Latest
+Expect 'api child: empty list -> null' ($null -eq (Select-HasmApiChild @())) $true
+Expect 'api child: null -> null' ($null -eq (Select-HasmApiChild $null)) $true
+Expect 'api child: no match -> null' ($null -eq (Select-HasmApiChild @([pscustomobject]@{ Name = 'conhost.exe'; ProcessId = 7 }))) $true
+Expect 'api child: single object match' (Select-HasmApiChild ([pscustomobject]@{ Name = 'Hasm.Api.exe'; ProcessId = 11 })).ProcessId 11
+Expect 'api child: first match of several' (Select-HasmApiChild @([pscustomobject]@{ Name = 'conhost.exe'; ProcessId = 7 }, [pscustomobject]@{ Name = 'Hasm.Api.exe'; ProcessId = 12 }, [pscustomobject]@{ Name = 'Hasm.Api.exe'; ProcessId = 13 })).ProcessId 12
+$setupText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'setup-test-environment.ps1') -Raw
+Expect 'setup script does not index a CIM process list with [0]' ($setupText -match 'Get-CimInstance[^\r\n]*\)\[0\]') $false
+
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "setup helpers: $($bad.Count) wrong verdict(s)" }
 Write-Host '[PASS] setup helpers: all verdicts as expected'

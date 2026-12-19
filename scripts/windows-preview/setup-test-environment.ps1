@@ -416,11 +416,20 @@ function Start-HasmApiProcess([string]$RuntimePassword) {
   $apiFinal = $null
   # the API is the child of cmd.exe: record ITS pid (stop it with -Stop)
   $apiPid = 0   # only a VERIFIED Hasm.Api child id is ever recorded; the cmd.exe wrapper id never is
+  try {
   for ($i = 0; $i -lt 40; $i++) {
-    $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($api.Id)" -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Hasm.Api.exe' })[0]
+    $child = Select-HasmApiChild (Get-CimInstance Win32_Process -Filter "ParentProcessId=$($api.Id)" -ErrorAction SilentlyContinue)   # QA-001: no index [0] on a list that may be empty (strict mode throws)
     if ($child) { $apiPid = [int]$child.ProcessId; break }
     if ($api.HasExited) { break }
     Start-Sleep -Milliseconds 250
+  }
+  } catch {
+    # an unexpected failure while identifying the API must not leave a started, unrecorded API behind (a later run would then find the port in use)
+    $why = $_.Exception.Message
+    try { $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($api.Id)" -ErrorAction SilentlyContinue); foreach ($k in $kids) { Stop-Process -Id $k.ProcessId -Force -ErrorAction SilentlyContinue } } catch { }
+    try { Stop-Process -Id $api.Id -Force -ErrorAction SilentlyContinue } catch { }
+    Remove-Item -LiteralPath $runtimeFile, $pidFile -Force -ErrorAction SilentlyContinue
+    Fail "the API process could not be identified after it was started ($why); it was stopped again, nothing was left running. Read $apiErrLog and run the command again."
   }
   if ($apiPid -gt 0) { Save-RuntimeState $apiPid }
   else { Remove-Item -LiteralPath $runtimeFile, $pidFile -Force -ErrorAction SilentlyContinue; Write-Host '[setup] WARNING: the Hasm.Api process could not be identified, so no process id is recorded; -Stop will not find it (end it in Task Manager if needed).' }
