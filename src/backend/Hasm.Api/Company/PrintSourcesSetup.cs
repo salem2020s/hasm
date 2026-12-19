@@ -23,6 +23,7 @@ public static class PrintSourcesSetup
         services.AddSingleton<IExtendedPrintSource>(sp => new StockDocumentPrintSource(sp.GetRequiredService<StockDocumentManagementService>(), sp.GetRequiredService<IPrintLabelResolver>()));
         services.AddSingleton<IExtendedPrintSource>(sp => new StocktakePrintSource(sp.GetRequiredService<StocktakeManagementService>(), sp.GetRequiredService<IPrintLabelResolver>()));
         services.AddSingleton<IExtendedPrintSource>(sp => new CashTransferPrintSource(sp.GetRequiredService<CashTransferManagementService>(), sp.GetRequiredService<IPrintLabelResolver>()));
+        services.AddSingleton<IExtendedPrintSource>(sp => new Hasm.Infrastructure.PrintTemplates.CommercialSources.ChequePrintSource(sp.GetRequiredService<Hasm.Infrastructure.Cheques.ChequeReadService>(), sp.GetRequiredService<IPrintLabelResolver>()));   // M3 wiring: read-only, IsFinal stays false
         Decorate<IPrintDocumentSource>(services, (inner, sp) => new CompositePrintDocumentSource(inner, sp.GetServices<IExtendedPrintSource>()));
         Decorate<IPrintDataDictionaryProvider>(services, (inner, sp) => new CompositePrintDataDictionaryProvider(inner, sp.GetServices<IExtendedPrintSource>()));
         return services;

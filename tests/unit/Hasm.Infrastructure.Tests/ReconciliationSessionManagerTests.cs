@@ -28,6 +28,9 @@ public class ReconciliationSessionManagerTests
 
     private sealed class Port : IReconciliationPort
     {
+        public Task<StatementImportRef?> FindImportByFileAsync(Guid c, Guid a, string h, CancellationToken ct) => Task.FromResult<StatementImportRef?>(null);
+        public Task<Guid?> FindOpenSessionIdAsync(Guid c, Guid a, CancellationToken ct) => Task.FromResult<Guid?>(null);
+        public Task<IReadOnlyList<MatchLineInfo>> ListMatchLinesAsync(Guid c, Guid a, Guid s, CancellationToken ct) => Task.FromResult<IReadOnlyList<MatchLineInfo>>([]);
         public List<string> Calls { get; } = [];
         public ReconciliationSessionView? Session;
         public BankMatchView? Match;
@@ -52,6 +55,7 @@ public class ReconciliationSessionManagerTests
         public Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long rev, CancellationToken ct) { Calls.Add("Close"); LastActor = (actor, companyId); return Task.FromResult(ConfigResult<ReconciliationSessionView>.Ok(Session! with { IsOpen = false, ClosedBy = actor })); }
         public Task<IReadOnlyList<StatementLine>> UnmatchedStatementLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct) { Calls.Add("StmtLines"); return Task.FromResult(StatementLines); }
         public Task<IReadOnlyList<LedgerCandidate>> UnmatchedLedgerLinesAsync(Guid companyId, Guid bankAccountId, CancellationToken ct) { Calls.Add("LedgerLines"); return Task.FromResult(LedgerLines); }
+        public Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct) { Calls.Add("ListMatches"); return Task.FromResult<IReadOnlyList<BankMatchView>>([]); }
     }
 
     private static ReconciliationSessionView OpenSession(Guid? reviewedBy = null, bool open = true) =>
@@ -263,6 +267,17 @@ public class ReconciliationSessionManagerTests
         var (m, port, _, store) = Build(P(Opener, ReconciliationPermissions.Import));
         var bytes = Encoding.UTF8.GetBytes("date,amount,currency,statement_no\n2026-03-01,10,USD,A1\n2026-03-02,10,USD,A2\n");
         Assert.Equal("statement_unparsable", (await m.ImportStatementAsync(Account, bytes)).Code);
+        Assert.Empty(port.Calls); Assert.Empty(store.Kept);
+    }
+
+    [Fact]
+    public async Task C3_NumberThatIsNotVerbatimInEveryRawRecordIsRefusedBeforeRetention()
+    {
+        // the quoted CSV field A"B parses to A"B but the raw record carries A""B: the number is not evidenced verbatim, so nothing is retained or imported
+        var (m, port, _, store) = Build(P(Opener, ReconciliationPermissions.Import));
+        var bytes = Encoding.UTF8.GetBytes("date,amount,currency,statement_no\n2026-03-01,10,USD,\"A\"\"B\"\n");
+        var r = await m.ImportStatementAsync(Account, bytes);
+        Assert.Equal("statement_number_not_evidenced", r.Code);
         Assert.Empty(port.Calls); Assert.Empty(store.Kept);
     }
 

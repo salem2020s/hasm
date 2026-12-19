@@ -30,6 +30,7 @@ public static class InboxSetup
         services.AddSingleton<IApprovalInboxSource>(sp => new RetentionPolicyInboxSource(sp.GetRequiredService<Hasm.Infrastructure.Attachments.AttachmentRetentionManagementService>()));
         services.AddSingleton<IInboxAlertSource>(sp => new LowStockAlertSource(sp.GetRequiredService<Hasm.Infrastructure.Inventory.MinStockManagementService>()));
         services.AddSingleton<IInboxAlertSource>(sp => new ChequeDueAlertSource(sp.GetRequiredService<Hasm.Infrastructure.Cheques.ChequeReadService>()));
+        services.AddSingleton<IInboxAlertSource>(sp => new ReceivablesDueAlertSource(sp.GetRequiredService<Hasm.Infrastructure.Receivables.ReceivablesReadService>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new InboxService(sp.GetRequiredService<AccessService>(), sp.GetServices<IApprovalInboxSource>(), sp.GetServices<IInboxAlertSource>(),
             sp.GetService<UserPreferenceService>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<ILogger<InboxService>>()));
         services.AddSingleton(sp => new DocumentActivityService(sp.GetRequiredService<Hasm.Infrastructure.Ledger.JournalManagementService>(), sp.GetRequiredService<Hasm.Infrastructure.Commercial.CommercialDocumentManagementService>(),
@@ -109,7 +110,7 @@ public static class InboxEndpoints
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
-        if (TryQuery(http, inbox, [InboxSources.LowStock, InboxSources.Cheque], out var source, out var offset, out var limit) is { } bad) return bad;
+        if (TryQuery(http, inbox, [InboxSources.LowStock, InboxSources.Cheque, InboxSources.ReceivableDue], out var source, out var offset, out var limit) is { } bad) return bad;
         return await Guarded(actor!.UserId, async () =>
         {
             var list = await inbox.AlertsAsync(actor.UserId, actor.CompanyId, http.RequestAborted);

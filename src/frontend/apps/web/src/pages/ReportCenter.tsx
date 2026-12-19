@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Loading, PageHeader, useLoadRetry } from "../components";
 import { navigate } from "../router";
+import { registeredLauncherMap } from "../screenRegistry";
 
 /**
  * Report center (Phase 3.3 S6): discovery of the reports the signed-in user may view, from the server's stable report definitions (the same definitions the future visual Report Designer will build on). Each card
@@ -12,7 +13,7 @@ import { navigate } from "../router";
  * never by this screen. The visual Report Designer itself is a later deliverable.
  */
 
-const SCREEN: Record<string, string> = { "trial-balance": "/accounting/reports", "general-ledger": "/accounting/reports", "profit-and-loss": "/accounting/statements", "balance-sheet": "/accounting/statements", "trading-account": "/accounting/statements", "cash-movement": "/accounting/cash-movement" };
+const SCREEN: Record<string, string> = { "trial-balance": "/accounting/reports", "general-ledger": "/accounting/reports", "profit-and-loss": "/accounting/statements", "balance-sheet": "/accounting/statements", "trading-account": "/accounting/statements", "cash-movement": "/accounting/cash-movement", ...registeredLauncherMap() };
 
 export function ReportCenterPage() {
   const { t, locale } = useI18n();

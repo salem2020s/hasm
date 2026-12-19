@@ -223,6 +223,35 @@ describe("CascadingMenu vertical accordion (QA-10)", () => {
     expect(screen.getByRole("menuitem", { name: "Company" })).toHaveAttribute("aria-expanded", "true");   // the user's open group is not collapsed
   });
 
+  it("the active item is scrolled into view on load and on a route change, once its group is open; a visible item does not move (QL34-M4a)", () => {
+    const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+    const original = proto.getBoundingClientRect;
+    // a sidebar box of 100px height whose content is taller; the active item reports a position below the box
+    proto.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.getAttribute("aria-current") === "page") return { top: 180, bottom: 210, left: 0, right: 100, width: 100, height: 30, x: 0, y: 180, toJSON: () => ({}) } as DOMRect;
+      if (this.id === "box") return { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      return original.call(this);
+    };
+    const box = document.createElement("div");
+    box.id = "box";
+    Object.defineProperty(box, "scrollHeight", { value: 400, configurable: true });
+    Object.defineProperty(box, "clientHeight", { value: 100, configurable: true });
+    box.style.overflowY = "auto";
+    document.body.appendChild(box);
+    try {
+      const view = render(<I18nProvider catalog={catalog2}><CascadingMenu orientation="vertical" items={long} label="Main" onSelect={vi.fn()} currentId="/s" /></I18nProvider>, { container: box });
+      expect(box.scrollTop).toBe(110);                                     // direct URL: group opened at mount, then moved by bottom(210) - boxBottom(100)
+      box.scrollTop = 0;
+      view.rerender(<I18nProvider catalog={catalog2}><CascadingMenu orientation="vertical" items={long} label="Main" onSelect={vi.fn()} currentId="/j" /></I18nProvider>);
+      expect(screen.getByRole("menuitem", { name: "Accounting" })).toHaveAttribute("aria-expanded", "true");
+      expect(box.scrollTop).toBe(110);                                     // route change: its group opens first, then the item is revealed
+      proto.getBoundingClientRect = function (this: HTMLElement) { return this.getAttribute("aria-current") === "page" ? { top: 20, bottom: 50, left: 0, right: 100, width: 100, height: 30, x: 0, y: 20, toJSON: () => ({}) } as DOMRect : this.id === "box" ? { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) } as DOMRect : original.call(this); };
+      box.scrollTop = 7;
+      view.rerender(<I18nProvider catalog={catalog2}><CascadingMenu orientation="vertical" items={long} label="Main" onSelect={vi.fn()} currentId="/s" /></I18nProvider>);
+      expect(box.scrollTop).toBe(7);                                       // already visible: untouched
+    } finally { proto.getBoundingClientRect = original; box.remove(); }
+  });
+
   it("every entry stays, in order, and a disabled entry never selects", () => {
     const { onSelect } = mount({ currentId: "/s" });
     fireEvent.click(screen.getByRole("menuitem", { name: "Accounting" }));

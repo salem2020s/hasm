@@ -158,6 +158,30 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         }
     }
 
+    private sealed class NoProofs : IUpdateHealthProofs
+    {
+        public Task<UpdateHealthProof> CatalogPrivilegesAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> AuditHeadsAsync(UpdateRunContext context, IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> KeyIdsAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+        public Task<UpdateHealthProof> NewBinaryHealthAsync(UpdateRunContext context, CancellationToken ct) => Task.FromResult(UpdateHealthProof.Pass);
+    }
+
+    private sealed class NoFacts : IUpdatePreflightFacts
+    {
+        public Task<IReadOnlyList<LiveDatabaseFacts>> ReadLiveFactsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<AdminPrivilegeFacts?> ReadAdminPrivilegesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<RoleFacts>?> ReadRuntimeRolesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DatabaseSize>?> ReadDatabaseSizesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public long? PayloadBytes(UpdateManifest manifest) => throw new NotSupportedException();
+        public long? FreeBytes(string directory) => throw new NotSupportedException();
+    }
+
+    private sealed class NoLocks : IUpdateWindowLocks
+    {
+        private sealed class L(UpdateWindowLockKind k) : IUpdateWindowLock { public UpdateWindowLockKind Kind => k; public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
+        public Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct) => Task.FromResult<IUpdateWindowLock?>(new L(kind));
+    }
+
     private sealed class FakeGate(string? code = null) : IUpdateApprovalGate
     {
         public readonly List<UpdateApprovalContext> Calls = [];
@@ -171,9 +195,9 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     {
         public required FakeOps Ops; public required FakeMigrator Migrator; public required FakeAudit Audit; public required OkBackup Backup;
         public required string State; public required string Install; public required string Id; public required string Package;
-        public bool Healthy = true; public IUpdateApprovalGate? Gate;
+        public bool Healthy = true; public IUpdateApprovalGate? Gate; public UpdateWindowLockHolder? Locks;
         public UpdateApplyPorts Ports() => new(Backup, Healthy ? new UpdateDatabaseHealthCheck(Ops) : new Health(false),
-            UpdateDatabaseSteps.Quiesce(Ops, Audit), UpdateDatabaseSteps.Copies(Ops, FakeOps.All), UpdateDatabaseSteps.Migrate(Ops, Migrator, FakeOps.All), UpdateDatabaseSteps.OnApplied(Audit), UpdateDatabaseSteps.Reopen(Ops, FakeOps.All), Gate, Audit);
+            UpdateDatabaseSteps.Quiesce(Ops, Audit), UpdateDatabaseSteps.Copies(Ops, FakeOps.All), UpdateDatabaseSteps.Migrate(Ops, Migrator, FakeOps.All), UpdateDatabaseSteps.OnApplied(Audit), UpdateDatabaseSteps.Reopen(Ops, FakeOps.All), Gate, Audit, Locks);
     }
 
     private Rig NewRig(string previous = "1.1.0")
@@ -277,7 +301,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         var firstCopy = order.IndexOf("copy");
         Assert.Equal("audit-2030", order[0]);                                // UpdateStarted first
         Assert.True(order.IndexOf("audit-2030") < firstCopy);
-        Assert.Empty(order.Skip(firstCopy).Where(x => x.StartsWith("audit-", StringComparison.Ordinal)));   // nothing audited between the copies and the settled outcome (no audit_stream_truncated after the rename-back)
+        Assert.DoesNotContain(order.Skip(firstCopy), x => x.StartsWith("audit-", StringComparison.Ordinal));   // nothing audited between the copies and the settled outcome (no audit_stream_truncated after the rename-back)
     }
 
     [Fact]
@@ -487,6 +511,323 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         AssertRestored(r);
     }
 
+    // ---------------------------------------------------------------- LB-1 (f) forward resume
+
+    private static string[] ResumeArgs(Rig r) => ["update-resume", "--state-dir", r.State, "--install-dir", r.Install];
+
+    [Fact]
+    public async Task A_failed_reopen_is_resumed_forward_the_roles_log_in_again_and_no_rename_happens()
+    {
+        var r = NewRig();
+        var reopened = false;
+        r.Audit.OnWrite = code => { if (code == UpdateAuditEvents.UpdateApplied) reopened = true; };
+        r.Ops.OnCall = op => { if (reopened && op == "set-role") throw new UpdateApplyException(UpdateDbCodes.ReopenFailed); };
+        Assert.Equal(UpdateRunResult.ForwardFailed, await Engine(r).RunAsync(Ctx(r)));
+        Assert.False(r.Ops.Roles["rt_sys"].Login);
+        r.Ops.OnCall = null;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Ok, UpdateForwardResume.Run(ResumeArgs(r), o, e, r.Ports()));
+        Assert.Equal(UpdateOutcome.Applied, new UpdateApplyJournal(r.State).Observe().Outcome);
+        Assert.True(r.Ops.Roles["rt_sys"].Login && r.Ops.Roles["rt_c1"].Login);
+        Assert.DoesNotContain("rename", r.Ops.Log);
+        Assert.All(FakeOps.All, t => Assert.Equal("migrated", r.Ops.Dbs[t.LiveName].Data));
+        Assert.Equal(1, r.Audit.Events.Count(x => x.Code == UpdateAuditEvents.UpdateApplied));   // the point of no return is never re-run
+    }
+
+    [Fact]
+    public async Task A_forward_resume_that_fails_again_stays_closed_and_can_be_retried()
+    {
+        var r = NewRig();
+        var reopened = false;
+        r.Audit.OnWrite = code => { if (code == UpdateAuditEvents.UpdateApplied) reopened = true; };
+        r.Ops.OnCall = op => { if (reopened && op == "set-role") throw new UpdateApplyException(UpdateDbCodes.ReopenFailed); };
+        Assert.Equal(UpdateRunResult.ForwardFailed, await Engine(r).RunAsync(Ctx(r)));
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(ResumeArgs(r), o, e, r.Ports()));
+        Assert.Contains("failed again", e.ToString());
+        Assert.False(r.Ops.Roles["rt_sys"].Login);
+        r.Ops.OnCall = null;
+        Assert.Equal(UpdateForwardResume.Ok, UpdateForwardResume.Run(ResumeArgs(r), new StringWriter(), new StringWriter(), r.Ports()));
+        Assert.True(r.Ops.Roles["rt_sys"].Login);
+    }
+
+    private sealed class CountingLocks : IUpdateWindowLocks
+    {
+        public int Taken, Freed;
+        public Task<IUpdateWindowLock?> TryAcquireAsync(UpdateWindowLockKind kind, CancellationToken ct) { Taken++; return Task.FromResult<IUpdateWindowLock?>(new L(this, kind)); }
+        private sealed class L(CountingLocks o, UpdateWindowLockKind k) : IUpdateWindowLock { public UpdateWindowLockKind Kind => k; public ValueTask DisposeAsync() { o.Freed++; return ValueTask.CompletedTask; } }
+    }
+
+    private static string[] RollbackArgs(Rig r) => ["update-rollback", "--state-dir", r.State, "--install-dir", r.Install];
+
+    [Fact]
+    public async Task D2_the_forward_resume_command_takes_the_four_window_locks_before_the_engine_and_releases_them()
+    {
+        var r = NewRig(); var first = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(first);
+        var reopened = false;
+        r.Audit.OnWrite = code => { if (code == UpdateAuditEvents.UpdateApplied) reopened = true; };
+        r.Ops.OnCall = op => { if (reopened && op == "set-role") throw new UpdateApplyException(UpdateDbCodes.ReopenFailed); };
+        Assert.Equal(UpdateRunResult.ForwardFailed, await Engine(r).RunAsync(Ctx(r)));
+        Assert.Equal(4, first.Taken);
+        await r.Locks.DisposeAsync();                                                   // the first process died: its lock sessions are gone
+        r.Ops.OnCall = null;
+        var second = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(second);
+        Assert.Equal(UpdateForwardResume.Ok, UpdateForwardResume.Run(ResumeArgs(r), new StringWriter(), new StringWriter(), r.Ports()));
+        Assert.Equal(4, second.Taken);                                                  // re-taken by the NEW process BEFORE the engine ran
+        Assert.Equal(4, second.Freed);                                                  // and released when the command ended
+    }
+
+    [Fact]
+    public async Task D2_the_rollback_command_takes_the_four_window_locks_before_compensating()
+    {
+        var r = NewRig(); var first = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(first);
+        r.Ops.CrashAtCall = 20;
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        r.Ops.CrashAtCall = 0;
+        await r.Locks.DisposeAsync();
+        var second = new CountingLocks(); r.Locks = new UpdateWindowLockHolder(second);
+        UpdateApplyCommands.Run(RollbackArgs(r), new StringWriter(), new StringWriter(), r.Ports());
+        Assert.Equal(UpdateOutcome.RolledBack, new UpdateApplyJournal(r.State).Observe().Outcome);
+        Assert.Equal(4, second.Taken);
+        Assert.Equal(4, second.Freed);
+    }
+
+    [Fact]
+    public async Task D2_rollback_and_resume_refuse_window_locks_unavailable_when_the_journal_shows_a_window_but_no_holder_is_composed()
+    {
+        var r = NewRig(); r.Locks = new UpdateWindowLockHolder(new CountingLocks());
+        r.Ops.CrashAtCall = 20;
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        r.Ops.CrashAtCall = 0; await r.Locks.DisposeAsync(); r.Locks = null;
+        var calls = r.Ops.Log.Count;
+        using var e1 = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(RollbackArgs(r), new StringWriter(), e1, r.Ports()));
+        Assert.Contains("window_locks_unavailable", e1.ToString());
+        Assert.Equal(calls, r.Ops.Log.Count);                                           // nothing compensated
+        Assert.NotEqual(UpdateOutcome.RolledBack, new UpdateApplyJournal(r.State).Observe().Outcome);
+        // the forward resume: a journal past the point of no return with an open window
+        var r2 = NewRig(); r2.Locks = new UpdateWindowLockHolder(new CountingLocks());
+        var reopened = false;
+        r2.Audit.OnWrite = code => { if (code == UpdateAuditEvents.UpdateApplied) reopened = true; };
+        r2.Ops.OnCall = op => { if (reopened && op == "set-role") throw new UpdateApplyException(UpdateDbCodes.ReopenFailed); };
+        Assert.Equal(UpdateRunResult.ForwardFailed, await Engine(r2).RunAsync(Ctx(r2)));
+        r2.Ops.OnCall = null; await r2.Locks.DisposeAsync(); r2.Locks = null;
+        var calls2 = r2.Ops.Log.Count;
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(ResumeArgs(r2), new StringWriter(), e2, r2.Ports()));
+        Assert.Contains("window_locks_unavailable", e2.ToString());
+        Assert.Equal(calls2, r2.Ops.Log.Count);
+        Assert.Equal(UpdateOutcome.ForwardFailed, new UpdateApplyJournal(r2.State).Observe().Outcome);
+    }
+
+    [Fact]
+    public async Task An_ambiguous_stop_inside_the_point_of_no_return_is_refused_by_the_forward_resume_and_changes_nothing()
+    {
+        var r = NewRig();
+        r.Audit.OnWrite = code => { if (code == UpdateAuditEvents.UpdateApplied) throw new PowerLoss(); };
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        r.Audit.OnWrite = null;
+        var calls = r.Ops.Log.Count;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(ResumeArgs(r), o, e, r.Ports()));
+        Assert.Contains("point_of_no_return_ambiguous", e.ToString());
+        Assert.Equal(calls, r.Ops.Log.Count);
+        Assert.False(r.Ops.Roles["rt_sys"].Login);
+    }
+
+    [Fact]
+    public async Task The_forward_resume_is_refused_before_the_point_of_no_return_and_after_a_rollback_and_an_applied_update()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system";
+        Assert.Equal(UpdateRunResult.RolledBack, await Engine(r).RunAsync(Ctx(r)));
+        using var e1 = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(ResumeArgs(r), new StringWriter(), e1, r.Ports()));
+        Assert.Contains("update_rolled_back", e1.ToString());
+        var r2 = NewRig(); r2.Ops.CrashAtCall = 20;
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r2).RunAsync(Ctx(r2)));       // interrupted BEFORE the point of no return
+        r2.Ops.CrashAtCall = 0;
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(ResumeArgs(r2), new StringWriter(), e2, r2.Ports()));
+        Assert.Contains("resume_forward_not_offered", e2.ToString());
+        Assert.False(r2.Ops.Roles["rt_sys"].Login);
+        var r3 = NewRig();
+        Assert.Equal(UpdateRunResult.Applied, await Engine(r3).RunAsync(Ctx(r3)));
+        using var e3 = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(ResumeArgs(r3), new StringWriter(), e3, r3.Ports()));
+        Assert.Contains("update_already_applied", e3.ToString());
+    }
+
+    [Fact]
+    public void The_forward_resume_arguments_are_strict_and_an_unwired_command_refuses()
+    {
+        Assert.NotNull(UpdateForwardResume.Parse(["update-resume", "--state-dir", Path.GetFullPath(root), "--install-dir", Path.GetFullPath(root)]));
+        Assert.Null(UpdateForwardResume.Parse(["update-resume", "--state-dir", Path.GetFullPath(root)]));
+        Assert.Null(UpdateForwardResume.Parse(["update-resume", "--state-dir", "rel", "--install-dir", "rel2"]));
+        Assert.Null(UpdateForwardResume.Parse(["update-resume", "--state-dir", Path.GetFullPath(root), "--state-dir", Path.GetFullPath(root)]));
+        Assert.Null(UpdateForwardResume.Parse(["update-resume", "--state-dir", Path.GetFullPath(root), "--platform", "x"]));
+        Assert.Null(UpdateForwardResume.Parse(["update-rollback", "--state-dir", Path.GetFullPath(root), "--install-dir", Path.GetFullPath(root)]));
+        using var e = new StringWriter();
+        Assert.Equal(UpdateForwardResume.Failed, UpdateForwardResume.Run(["update-resume", "--state-dir", Path.GetFullPath(root), "--install-dir", Path.GetFullPath(root)], new StringWriter(), e, null));
+        Assert.Contains("update_apply_not_wired", e.ToString());
+        Assert.Equal(UpdateForwardResume.Usage, UpdateForwardResume.Run(["update-resume"], new StringWriter(), new StringWriter(), null));
+        Assert.DoesNotContain(UpdateForwardResume.CommandName, UpdateApplyCommands.Commands);      // not one of the three wired commands: Cloud dispatches it
+    }
+
+    // ---------------------------------------------------------------- LB-1 (h) commit and release
+
+    private sealed class FakeInstaller : IUpdateTrustInstaller
+    {
+        public readonly List<int> Installed = []; public bool Fail;
+        public Task InstallAsync(UpdateTrust candidate, CancellationToken ct) { if (Fail) throw new IOException("disk"); Installed.Add(candidate.Version); return Task.CompletedTask; }
+    }
+
+    private UpdateTrust TrustV(int v) => new(v, [new TrustedUpdateKey(publisher.Id, publisher.Pem, UpdateKeyStatus.Active)]);
+    private static string[] CommitArgs(Rig r, string verb = "update-commit", string op = "admin.one") => [verb, "--state-dir", r.State, "--operator", op];
+
+    private async Task<Rig> AppliedRig()
+    {
+        var r = NewRig();
+        Assert.Equal(UpdateRunResult.Applied, await Engine(r).RunAsync(Ctx(r)));
+        return r;
+    }
+
+    [Fact]
+    public async Task Commit_installs_the_successor_trust_list_first_then_writes_the_record_and_the_audit_event()
+    {
+        var r = await AppliedRig(); var inst = new FakeInstaller();
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r), o, e, new UpdateCommitPorts(TrustV(1), TrustV(2), inst, r.Audit)));
+        Assert.Equal([2], inst.Installed);
+        Assert.Equal(UpdateOutcome.Committed, new UpdateApplyJournal(r.State).Observe().Outcome);
+        var ev = r.Audit.Events.Last();
+        Assert.Equal(UpdateAuditEvents.UpdateCommitted, ev.Code);
+        Assert.Contains($"id={new UpdateApplyJournal(r.State).Read().Records[0].Detail.Split(';')[0][3..]};by=admin.one;trust=2", ev.Detail);
+    }
+
+    [Fact]
+    public async Task A_trust_regression_or_a_failing_installer_leaves_the_update_Applied_and_uncommitted()
+    {
+        var r = await AppliedRig(); var inst = new FakeInstaller();
+        using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e, new UpdateCommitPorts(TrustV(3), TrustV(2), inst, r.Audit)));     // lower version
+        Assert.Contains("trust_list_regression", e.ToString());
+        Assert.Empty(inst.Installed);
+        var changed = new UpdateTrust(1, [new TrustedUpdateKey(publisher.Id, publisher.Pem, UpdateKeyStatus.Retired, Created)]);
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e2, new UpdateCommitPorts(TrustV(1), changed, inst, r.Audit)));   // same version, changed key status
+        Assert.Contains("trust_list_regression", e2.ToString());
+        using var e3 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e3, new UpdateCommitPorts(TrustV(1), TrustV(2), new FakeInstaller { Fail = true }, r.Audit)));
+        Assert.Contains("file_unreadable", e3.ToString());
+        Assert.Equal(UpdateOutcome.Applied, new UpdateApplyJournal(r.State).Observe().Outcome);
+        Assert.DoesNotContain(r.Audit.Events, x => x.Code == UpdateAuditEvents.UpdateCommitted);
+    }
+
+    [Fact]
+    public async Task Commit_is_refused_unless_Applied_and_twice_and_an_audit_outage_does_not_undo_it()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system";
+        Assert.Equal(UpdateRunResult.RolledBack, await Engine(r).RunAsync(Ctx(r)));
+        using var e1 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), e1, new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit)));
+        Assert.Contains("update_not_applied", e1.ToString());
+        var r2 = await AppliedRig(); r2.Audit.FailOnCode = UpdateAuditEvents.UpdateCommitted;
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r2), new StringWriter(), e2, new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r2.Audit)));
+        Assert.Contains("audit_write_failed", e2.ToString());
+        Assert.Equal(UpdateOutcome.Committed, new UpdateApplyJournal(r2.State).Observe().Outcome);
+        using var e3 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(CommitArgs(r2), new StringWriter(), e3, new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r2.Audit)));
+        Assert.Contains("update_already_committed", e3.ToString());
+    }
+
+    [Fact]
+    public async Task Release_drops_only_the_owned_copies_removes_the_marker_archives_the_journal_and_audits()
+    {
+        var r = await AppliedRig();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), new StringWriter(), new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit)));
+        foreach (var t in FakeOps.All) Assert.True(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(r.Id, t.LiveName)));      // the copies exist until released
+        var id = r.Id;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), o, e, new UpdateReleasePorts(r.Ops, r.Audit)));
+        foreach (var t in FakeOps.All) { Assert.False(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(id, t.LiveName))); Assert.Equal("migrated", r.Ops.Dbs[t.LiveName].Data); }   // live untouched
+        Assert.False(File.Exists(Path.Combine(r.State, UpdateFileSteps.MarkerName)));
+        Assert.False(File.Exists(Path.Combine(r.State, UpdateApplyJournal.FileName)));
+        Assert.True(File.Exists(Path.Combine(r.State, $"update-journal-{id}.archived.jsonl")));               // archived, never deleted
+        Assert.Equal(UpdateAuditEvents.UpdateReleased, r.Audit.Events.Last().Code);
+        // the next update may begin: the journal is empty again
+        Assert.Equal(0, new UpdateApplyJournal(r.State).Observe().Records);
+    }
+
+    [Fact]
+    public async Task Release_checks_the_archive_name_BEFORE_dropping_anything_and_sweeps_only_owned_trial_copies()
+    {
+        var r = await AppliedRig();
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), new StringWriter(), new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit)));
+        var archive = Path.Combine(r.State, $"update-journal-{r.Id}.archived.jsonl");
+        File.WriteAllText(archive, "old");
+        var events = r.Audit.Events.Count;
+        using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("journal_archive_exists", e.ToString());
+        foreach (var t in FakeOps.All) Assert.True(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(r.Id, t.LiveName)));      // nothing dropped
+        Assert.True(File.Exists(Path.Combine(r.State, UpdateFileSteps.MarkerName)));                                         // marker kept
+        Assert.Equal(events, r.Audit.Events.Count);                                                                          // nothing audited
+        File.Delete(archive);
+        var ownedTrial = UpdateDbNaming.TrialName(r.Id, FakeOps.All[0].LiveName); var foreignTrial = UpdateDbNaming.TrialName(r.Id, FakeOps.All[1].LiveName);
+        r.Ops.Dbs[ownedTrial] = new("x", []) { Owner = r.Id }; r.Ops.Dbs[foreignTrial] = new("y", []) { Owner = "foreign" };
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), new StringWriter(), new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.False(r.Ops.Dbs.ContainsKey(ownedTrial));                                                                      // M-2 sweep
+        Assert.True(r.Ops.Dbs.ContainsKey(foreignTrial));                                                                     // never a foreign database
+        Assert.Equal(UpdateAuditEvents.UpdateReleased, r.Audit.Events.Last().Code);
+    }
+
+    [Fact]
+    public async Task Release_refuses_an_uncommitted_update_a_foreign_marker_and_a_copy_that_is_not_ours_and_is_idempotent()
+    {
+        var r = await AppliedRig();
+        using var e1 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e1, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("update_not_committed", e1.ToString());
+        UpdateCommitRelease.RunCommit(CommitArgs(r), new StringWriter(), new StringWriter(), new UpdateCommitPorts(TrustV(1), null, new FakeInstaller(), r.Audit));
+        r.Ops.Dbs[UpdateDbNaming.CopyName(r.Id, FakeOps.All[0].LiveName)].Owner = null;             // a copy that lost our mark
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e2, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("copy_not_owned", e2.ToString());
+        Assert.True(r.Ops.Dbs.ContainsKey(UpdateDbNaming.CopyName(r.Id, FakeOps.All[0].LiveName)));   // never dropped
+        Assert.True(File.Exists(Path.Combine(r.State, UpdateApplyJournal.FileName)));                  // nothing archived
+        r.Ops.Dbs[UpdateDbNaming.CopyName(r.Id, FakeOps.All[0].LiveName)].Owner = r.Id;
+        File.WriteAllText(Path.Combine(r.State, UpdateFileSteps.MarkerName), Guid.NewGuid().ToString("N") + "\n");
+        using var e3 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), e3, new UpdateReleasePorts(r.Ops, r.Audit)));
+        Assert.Contains("update_in_progress", e3.ToString());
+        File.WriteAllText(Path.Combine(r.State, UpdateFileSteps.MarkerName), r.Id + "\n");
+        // a first release that dropped some copies and then stopped is simply re-run
+        r.Ops.Dbs.Remove(UpdateDbNaming.CopyName(r.Id, FakeOps.All[1].LiveName));
+        Assert.Equal(UpdateCommitRelease.Ok, UpdateCommitRelease.RunRelease(CommitArgs(r, "update-release"), new StringWriter(), new StringWriter(), new UpdateReleasePorts(r.Ops, r.Audit)));
+    }
+
+    [Fact]
+    public void Commit_and_release_arguments_are_strict_and_the_commands_refuse_when_not_wired()
+    {
+        var abs = Path.GetFullPath(root);
+        Assert.NotNull(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", "admin.one"]));
+        Assert.NotNull(UpdateCommitRelease.Parse(["update-release", "--state-dir", abs, "--operator", "a@b"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", "rel", "--operator", "x"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", "bad;login"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", "a b"]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-commit", "--state-dir", abs, "--operator", new string('a', 65)]));
+        Assert.Null(UpdateCommitRelease.Parse(["update-apply", "--state-dir", abs, "--operator", "x"]));
+        using var e = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunCommit(["update-commit", "--state-dir", abs, "--operator", "x"], new StringWriter(), e, null));
+        Assert.Contains("update_apply_not_wired", e.ToString());
+        using var e2 = new StringWriter();
+        Assert.Equal(UpdateCommitRelease.Failed, UpdateCommitRelease.RunRelease(["update-release", "--state-dir", abs, "--operator", "x"], new StringWriter(), e2, null));
+        Assert.Contains("update_apply_not_wired", e2.ToString());
+        Assert.DoesNotContain(UpdateCommitRelease.CommitName, UpdateApplyCommands.Commands);
+    }
+
     // ---------------------------------------------------------------- fail closed
 
     [Fact]
@@ -660,19 +1001,65 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         AssertRestored(r);
     }
 
+    [Fact]
+    public void A_rollback_that_itself_fails_during_update_apply_is_audited_with_step_and_code_and_never_as_rolled_back()
+    {
+        var r = NewRig(); r.Gate = new FakeGate(); r.Migrator.FailTag = "system"; r.Ops.CorruptRestoredFacts = true;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(ApplyArgs(r), o, e, r.Ports()));
+        Assert.Equal([UpdateAuditEvents.UpdateStarted, UpdateAuditEvents.UpdateRollbackFailed], r.Audit.Events.Select(x => x.Code));
+        var detail = r.Audit.Events[1].Detail;
+        var begin = new UpdateApplyJournal(r.State).Read().Records[0].Detail.Split(';')[0];
+        Assert.StartsWith(begin + ";step=", detail);
+        Assert.Contains($"code={UpdateDbCodes.RollbackGrantsFailed}", detail);
+        Assert.DoesNotContain("password", detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(r.State, detail);
+    }
+
+    [Fact]
+    public async Task A_rollback_failure_in_the_update_rollback_command_is_audited_and_an_audit_outage_does_not_change_the_settled_state()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system"; r.Ops.CorruptRestoredFacts = true;
+        Assert.Equal(UpdateRunResult.RollbackFailed, await Engine(r).RunAsync(Ctx(r)));
+        Assert.DoesNotContain(r.Audit.Events, x => x.Code == UpdateAuditEvents.UpdateRollbackFailed);   // the engine itself never audits
+        r.Audit.FailOnCode = UpdateAuditEvents.UpdateRollbackFailed;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(["update-rollback", "--state-dir", r.State, "--install-dir", r.Install], o, e, r.Ports()));
+        Assert.Contains("audit_write_failed", e.ToString());
+        Assert.Equal(UpdateOutcome.RollbackFailed, new UpdateApplyJournal(r.State).Observe().Outcome);
+        Assert.False(r.Ops.Roles["rt_sys"].Login || r.Ops.Roles["rt_c1"].Login);      // roles stay blocked
+        r.Audit.FailOnCode = null;
+        UpdateApplyCommands.Run(["update-rollback", "--state-dir", r.State, "--install-dir", r.Install], new StringWriter(), new StringWriter(), r.Ports());
+        Assert.Contains(r.Audit.Events, x => x.Code == UpdateAuditEvents.UpdateRollbackFailed && x.Detail.Contains($"code={UpdateDbCodes.RollbackGrantsFailed}"));
+    }
+
+    [Fact]
+    public void The_rollback_failed_event_code_is_in_the_free_range_and_distinct()
+    {
+        Assert.Equal(2036, UpdateAuditEvents.UpdateRollbackFailed);
+        Assert.True(UpdateAuditEvents.IsUpdateEvent(UpdateAuditEvents.UpdateRollbackFailed));
+        short[] used = [UpdateAuditEvents.UpdateStarted, UpdateAuditEvents.UpdateApplied, UpdateAuditEvents.UpdateRolledBack, UpdateAuditEvents.UpdateCommitted, UpdateAuditEvents.UpdateReleased, UpdateAuditEvents.UpdateRefused];
+        Assert.DoesNotContain(UpdateAuditEvents.UpdateRollbackFailed, used);
+    }
+
     // ---------------------------------------------------------------- pins
 
     [Fact]
     public async Task The_real_ports_cannot_be_built_without_the_approval_gate_or_the_audit_writer()
     {
         var r = NewRig();
-        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, null!));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, null!, new FakeGate()));
-        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate());
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, null!, new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!), new NoProofs()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, null!, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!), new NoProofs()));
+        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!), new NoProofs());
         Assert.NotNull(ports.Approval); Assert.NotNull(ports.Audit);
         var names = ports.Plan().Select(s => s.Name).ToList();
-        Assert.Equal(["open-marker", "stage", "quiesce", "audit-started", "pre-update-backup", "copy-system", "copy-11111111111111111111111111111111", "copy-22222222222222222222222222222222", "install", "switch",
-            "migrate-system", "migrate-11111111111111111111111111111111", "migrate-22222222222222222222222222222222", "health-check", "applied-marker", "reopen"], names);
+        // C04: the window lock steps are FIRST (before the marker) and LAST (after reopen) because CreateAsync requires the holder
+        Assert.Equal(["window-locks-acquire", "open-marker", "stage", "preflight-rerun", "quiesce", "audit-started", "trial-migration", "pre-update-backup", "copy-system", "copy-11111111111111111111111111111111", "copy-22222222222222222222222222222222", "install", "switch",
+            "migrate-system", "migrate-11111111111111111111111111111111", "migrate-22222222222222222222222222222222", "health-check", "applied-marker", "reopen", "window-locks-release"], names);
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), null!, new NoFacts(), new UpdateTrialPorts(null!, null!, null!), new NoProofs()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), null!, new UpdateTrialPorts(null!, null!, null!), new NoProofs()));   // C06: the preflight facts are REQUIRED (the re-run cannot be left out)
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), null!, new NoProofs()));        // C08: the trial ports are REQUIRED
+        await Assert.ThrowsAsync<ArgumentNullException>(() => UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!), null!));   // C10: the health proofs are REQUIRED
     }
 
     [Fact]
@@ -686,8 +1073,8 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.False(asked.Wire);
         Assert.Equal("update_apply_prerequisites_unbuilt", asked.RefusalCode);               // M-4: refused with the list while anything is unbuilt
         // the list is pinned: an item leaves it only in the change that builds it (and updates this test and docs/PHASE-4.4.md)
-        Assert.Equal(["trial_migration_on_copies", "preflight_rerun_at_apply", "run_retention_restore_provisioning_locks", "update_open_marker_in_other_commands", "full_health_check", "forward_resume_command",
-            "rollback_failure_audit", "runtime_grants_after_migration", "update_commit_and_release"], UpdateApplyReadiness.UnbuiltPrerequisites);
+        Assert.Equal(["run_retention_restore_provisioning_locks",
+            "runtime_grants_after_migration"], UpdateApplyReadiness.UnbuiltPrerequisites);
         // and the tool calls it before wiring anything: the default path passes null ports
         var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
         Assert.Contains("UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName])", source);
@@ -752,7 +1139,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.False(r.Ops.Dbs.ContainsKey("sysdb"));                                         // no database under the system name
         await Assert.ThrowsAsync<UpdateApplyException>(() => r.Ops.ListTargetsAsync(default));  // the live read really fails now (the registry is unreadable)
         // the real composition path: targets come from the journal, not from the live registry
-        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), default, r.State);
+        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!), new NoProofs(), default, r.State);
         using var o = new StringWriter(); using var e = new StringWriter();
         UpdateApplyCommands.Run(["update-rollback", "--state-dir", r.State, "--install-dir", r.Install], o, e, ports);
         Assert.Contains("rolled back", e.ToString());
@@ -760,7 +1147,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         // without the journaled list the factory could not even have been built from the live read
         var r2 = NewRig();
         r2.Ops.Dbs.Remove("sysdb");
-        await Assert.ThrowsAsync<UpdateApplyException>(() => UpdateDatabasePorts.CreateAsync(r2.Ops, r2.Migrator, r2.Backup, r2.Audit, new FakeGate()));
+        await Assert.ThrowsAsync<UpdateApplyException>(() => UpdateDatabasePorts.CreateAsync(r2.Ops, r2.Migrator, r2.Backup, r2.Audit, new FakeGate(), new UpdateWindowLockHolder(new NoLocks()), new NoFacts(), new UpdateTrialPorts(null!, null!, null!), new NoProofs()));
         Assert.Empty(UpdateDatabasePorts.JournaledTargets(r2.State));                         // an update that never reached quiesce has no targets and no database intents
     }
 

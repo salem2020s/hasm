@@ -4,7 +4,7 @@ using Hasm.Infrastructure.Sales;
 
 namespace Hasm.Infrastructure.Receivables;
 
-// Phase 3.17 slice R4: the ENFORCEMENT implementation of the 3.16 credit-limit seam. INERT: it is registered nowhere (production keeps NoOpCreditLimitCheck), no persistent warning store exists (a table is a migration request) and the seam
+// Phase 3.17 slice R4: the ENFORCEMENT implementation of the 3.16 credit-limit seam. Registered in FinanceCompositionSetup (Hasm.Api) with the explicit CreditLimitPolicy.WarnOnly and a null warning sink, so it never refuses (M1-R L1, 2026-12-19), no persistent warning store exists (a table is a migration request) and the seam
 // contract is unchanged: the document service still refuses any outcome other than NotEvaluated, so under the default policy (warn-only, Q-R6) this check records and returns NotEvaluated and the document approves exactly as before.
 // It only READS (open items) and never writes a document, an allocation or a journal entry: concurrency-neutral.
 

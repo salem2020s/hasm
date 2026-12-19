@@ -28,6 +28,11 @@ public sealed record BankMatchFlagView(Guid Id, Guid MatchId, Guid SessionId, Gu
 public sealed record ReconciliationSessionView(Guid Id, Guid BankAccountId, bool IsOpen, Guid OpenedBy, DateTimeOffset OpenedAtUtc, Guid? ClosedBy, DateTimeOffset? ClosedAtUtc, long Revision, Guid? ReviewedBy = null);
 public sealed record BankMatchView(Guid Id, Guid SessionId, Guid StatementLineId, Guid JournalLineId, decimal MatchedAmount, Guid MatchedBy, DateTimeOffset MatchedAtUtc, Guid? VoidedBy, DateTimeOffset? VoidedAtUtc);
 
+/// <summary>C2 R-4: the ORIGINAL import of a file that was imported again (identity of the file, time of the import). Never any line or file content.</summary>
+public sealed record StatementImportRef(Guid ImportId, DateTimeOffset ImportedAtUtc);
+/// <summary>C2 R-2: date and reference of the two lines of an ACTIVE match (statement line: value date and reference; journal line: entry date and entry number), read from the persisted rows.</summary>
+public sealed record MatchLineInfo(Guid MatchId, DateOnly StatementLineDate, string? StatementLineReference, DateOnly JournalLineDate, string? JournalLineReference);
+
 /// <summary>Source formats of an import (recorded with the parser version). 1 canonical CSV and 2 canonical XLSX come first; 3 MT940 and 4 CAMT.053 are later, independently reviewed, versioned adapters.</summary>
 public static class SourceFormats
 {
@@ -73,7 +78,8 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
                 Ses.UqOpen => "session_already_open",                // Release 1: ONE open reconciliation session per bank account
                 Rev.UqLine => "line_already_decided",
                 Flg.UqMatch => "reversal_already_flagged",
-                _ => "statement_file_already_imported",
+                Imp.UqFile => "statement_file_already_imported",   // the ONLY unique constraint that means "this file was already imported"
+                _ => "bank_reconciliation_refused",                // any other unique violation: the generic conflict, never a wrong specific reason
             });
         if (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation) return new Abort(ConfigStatus.NotFound, "reference_not_found");
         var m = ex.MessageText;
@@ -447,6 +453,60 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         c.Parameters.AddWithValue("id", id);
         await using var r = await c.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? new BankMatchView(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetDecimal(4), r.GetGuid(5), r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)) : null;
+    }
+
+    /// <summary>
+    /// FIN-12 (LW-M14 N-E-1): the ACTIVE (not voided) matches of ONE session of ONE bank account, in the deterministic order matched-at then id. Scope is applied in the WHERE clause (session AND bank account of the match row), never after the read; a session id of another bank account yields nothing. Read only.
+    /// </summary>
+    public async Task<IReadOnlyList<BankMatchView>> ListMatchesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var c = new NpgsqlCommand($"SELECT {Mat.Id}, {Mat.SessionId}, {Mat.StatementLineId}, {Mat.JournalLineId}, {Mat.MatchedAmount}, {Mat.MatchedBy}, {Mat.MatchedAtUtc}, {Mat.VoidedBy}, {Mat.VoidedAtUtc} FROM {Mat.Table} WHERE {Mat.SessionId} = @s AND {Mat.BankAccountId} = @a AND {Mat.VoidedAtUtc} IS NULL ORDER BY {Mat.MatchedAtUtc}, {Mat.Id}", conn);
+        c.Parameters.AddWithValue("s", sessionId);
+        c.Parameters.AddWithValue("a", bankAccountId);
+        var list = new List<BankMatchView>();
+        await using var r = await c.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add(new BankMatchView(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetDecimal(4), r.GetGuid(5), r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)));
+        return list;
+    }
+
+    /// <summary>
+    /// C2 R-4: the original import of a file of ONE bank account, found by the file hash the server computed itself (the identity UNIQUE (bank account, file hash)). Company and bank account are applied in the WHERE clause. Null when there is none.
+    /// </summary>
+    public async Task<StatementImportRef?> FindImportByFileAsync(Guid companyId, Guid bankAccountId, string fileSha256, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var c = new NpgsqlCommand($"SELECT {Imp.Id}, {Imp.ImportedAtUtc} FROM {Imp.Table} WHERE {Imp.BankAccountId} = @a AND {Imp.FileSha256} = @h", conn);
+        c.Parameters.AddWithValue("a", bankAccountId);
+        c.Parameters.AddWithValue("h", fileSha256);
+        await using var r = await c.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? new StatementImportRef(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1)) : null;
+    }
+
+    /// <summary>C2 R-1: the id of the OPEN session of the bank account (at most one exists: unique partial index), or null.</summary>
+    public async Task<Guid?> FindOpenSessionIdAsync(Guid companyId, Guid bankAccountId, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var c = new NpgsqlCommand($"SELECT {Ses.Id} FROM {Ses.Table} WHERE {Ses.BankAccountId} = @a AND {Ses.Status} = 1", conn);
+        c.Parameters.AddWithValue("a", bankAccountId);
+        return await c.ExecuteScalarAsync(ct) is Guid id ? id : null;
+    }
+
+    /// <summary>
+    /// C2 R-2: date and reference of both lines of the ACTIVE matches of one session of one bank account (same scope as <see cref="ListMatchesAsync"/>: session AND bank account in the WHERE clause, voided matches excluded). The reference of a journal line is the number of its journal entry.
+    /// </summary>
+    public async Task<IReadOnlyList<MatchLineInfo>> ListMatchLinesAsync(Guid companyId, Guid bankAccountId, Guid sessionId, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var c = new NpgsqlCommand($"SELECT m.{Mat.Id}, l.{Lin.ValueDate}, l.{Lin.Reference}, e.{JE.Date}, e.{JE.Number} FROM {Mat.Table} m " +
+            $"JOIN {Lin.Table} l ON l.{Lin.Id} = m.{Mat.StatementLineId} JOIN {JL.Table} j ON j.{JL.Id} = m.{Mat.JournalLineId} JOIN {JE.Table} e ON e.{JE.Id} = j.{JL.Entry} " +
+            $"WHERE m.{Mat.SessionId} = @s AND m.{Mat.BankAccountId} = @a AND m.{Mat.VoidedAtUtc} IS NULL ORDER BY m.{Mat.MatchedAtUtc}, m.{Mat.Id}", conn);
+        c.Parameters.AddWithValue("s", sessionId);
+        c.Parameters.AddWithValue("a", bankAccountId);
+        var list = new List<MatchLineInfo>();
+        await using var r = await c.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add(new MatchLineInfo(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetFieldValue<DateOnly>(3), r.IsDBNull(4) ? null : r.GetString(4)));
+        return list;
     }
 
     /// <summary>Matchable statement lines of the account (accepted, or held and accepted by a reviewer; never duplicates or undecided held lines) with their UNMATCHED remainder (signed like the statement), for <see cref="StatementMatcher"/>. Fully matched lines are absent.</summary>

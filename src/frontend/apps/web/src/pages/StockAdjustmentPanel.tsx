@@ -3,6 +3,7 @@ import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { useDateDefault } from "../useCompanyToday";
 import { Banner, Field, Loading } from "../components";
 import { invName, stockCost, stockQty } from "./inventoryCommon";
 
@@ -12,7 +13,7 @@ import { invName, stockCost, stockQty } from "./inventoryCommon";
  * or decided here beyond input validation and display.
  */
 const AMOUNT = /^\d+(\.\d{1,6})?$/;
-const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+// A7-M1 (D-278): the reversal date default is the company business date, never the browser's or UTC's day.
 
 export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { id: string; canPost: boolean; canReverse: boolean; onChanged: (message: string) => void }) {
   const { t, locale } = useI18n();
@@ -23,7 +24,8 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [revDate, setRevDate] = useState(todayIso());
+  const revDefault = useDateDefault((d) => setRevDate(d));
+  const [revDate, setRevDate] = useState(revDefault.today);
   const [revReason, setRevReason] = useState("");
 
   const text = useCallback((e: unknown) => {
@@ -132,7 +134,7 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
       {p?.reversal && <Banner kind="info" testId="adj-reversed">{`${t("stock.posting.reversed")}: ${p.reversal.effectiveDate} — ${p.reversal.reason}`}</Banner>}
       {p && !p.reversal && canReverse && (
         <div className="fields" data-testid="adj-reverse">
-          <Field id="adj-rev-date" size="S" label={t("stock.reverse_date")} required error={errors.effectiveDate}>{(aria) => <input {...aria} type="date" dir="ltr" value={revDate} onChange={(e) => setRevDate(e.target.value)} />}</Field>
+          <Field id="adj-rev-date" size="S" label={t("stock.reverse_date")} required error={errors.effectiveDate}>{(aria) => <input {...aria} type="date" dir="ltr" value={revDate} onChange={(e) => { revDefault.touch(); setRevDate(e.target.value); }} />}</Field>
           <Field id="adj-rev-reason" size="Fluid" label={t("stock.reverse_reason")} required error={errors.reason}>{(aria) => <input {...aria} value={revReason} maxLength={500} onChange={(e) => setRevReason(e.target.value)} />}</Field>
           <div className="actions"><button type="button" className="danger" data-testid="adj-reverse-button" disabled={busy} onClick={() => void reverse()}>{t("stock.reverse")}</button></div>
         </div>

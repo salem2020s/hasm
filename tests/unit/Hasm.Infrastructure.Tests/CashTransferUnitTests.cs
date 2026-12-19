@@ -153,9 +153,9 @@ public class CashTransferUnitTests
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
         var others = CompanySchema.Map.Where(kv => !Entities.Contains(kv.Key.Split('.')[0])).Select(kv => kv.Value).ToHashSet();
-        Assert.Empty(names.Where(others.Contains));
+        Assert.DoesNotContain(names, others.Contains);
         var system = Regex.Matches(string.Join("\n", MigrationScript.LoadEmbedded().Select(s => s.Sql)), @"\b[tcfkr]_[0-9a-f]{8}\b").Select(m => m.Value).ToHashSet();
-        Assert.Empty(names.Where(system.Contains));
+        Assert.DoesNotContain(names, system.Contains);
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public class CashTransferUnitTests
         var sql = MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == int.Parse(Number)).Sql;
         var body = Regex.Match(sql, $@"CREATE FUNCTION {CompanySchema.CashTransferAccountGuard.FnGuard}\(\) RETURNS trigger LANGUAGE plpgsql AS \$\$(.*?)\$\$;", RegexOptions.Singleline).Groups[1].Value;
         Assert.Matches(@"^\s*BEGIN\s+IF current_setting\('transaction_isolation'\) <> 'read committed' THEN RAISE EXCEPTION 'cash accounts are changed at READ COMMITTED only'; END IF;", body);
-        Assert.Equal(1, Regex.Matches(sql, @"current_setting\('transaction_isolation'\)").Count);
+        Assert.Single(Regex.Matches(sql, @"current_setting\('transaction_isolation'\)"));
         // both directions of a transfer freeze the account and keep it from deactivation
         Assert.Equal(2, Regex.Matches(body, $"t\\.{CompanySchema.CashTransfer.FromAccountId} = OLD\\.{CompanySchema.CashAccount.Id} OR t\\.{CompanySchema.CashTransfer.ToAccountId} = OLD\\.{CompanySchema.CashAccount.Id}").Count);
         var events = Regex.Match(sql, $@"CREATE FUNCTION {CompanySchema.CashTransferEvent.FnGuard}\(\) RETURNS trigger LANGUAGE plpgsql AS \$\$(.*?)\$\$;", RegexOptions.Singleline).Groups[1].Value;

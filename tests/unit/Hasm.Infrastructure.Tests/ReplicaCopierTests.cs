@@ -315,7 +315,7 @@ public sealed class ReplicaCopierTests : IAsyncLifetime
         Assert.Empty(Directory.GetDirectories(Dest));                                          // nothing was published or staged for any of them
         Assert.DoesNotContain(events.Log, l => l.StartsWith("2040", StringComparison.Ordinal));
         Assert.Equal(6, events.Log.Count(l => l.StartsWith("2041", StringComparison.Ordinal)));
-        Assert.Equal(d2.RunId, "20261125T020000Z-0011aabf");
+        Assert.Equal("20261125T020000Z-0011aabf", d2.RunId);
     }
 
     [Fact]

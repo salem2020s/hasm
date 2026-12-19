@@ -79,8 +79,14 @@ public static class UpdateFileSteps
 
     /// <summary>Verify, then extract into the private staging folder (path-safe; digests re-checked while writing). Compensation deletes the folder.</summary>
     public static IUpdateStep Stage() => new UpdateDelegateStep("stage", c => c.UpdateId,
-        (c, _) => { c.Staging = UpdateStaging.Extract(c.PackagePath, c.InstalledTrust, c.Environment, c.StagingRoot, c.UpdateId); return Task.CompletedTask; },
-        (c, intent, _) => { if (UpdateWorkspace.IsSafeId(intent)) UpdateWorkspace.DeleteTree(Path.Combine(Path.GetFullPath(c.StagingRoot), intent)); return Task.CompletedTask; });
+        (c, _) =>
+        {
+            c.Staging = UpdateStaging.Extract(c.PackagePath, c.InstalledTrust, c.Environment, c.StagingRoot, c.UpdateId);
+            var (mBytes, sBytes) = UpdatePackageVerifier.ReadSignedManifest(c.PackagePath);
+            UpdateCandidateTrustFile.Write(c.StateDirectory, c.UpdateId, mBytes, sBytes);     // C12/M2: the SIGNED manifest is kept; update-commit re-verifies it under the installed trust (the package copy is gone by then)
+            return Task.CompletedTask;
+        },
+        (c, intent, _) => { if (UpdateWorkspace.IsSafeId(intent)) { UpdateWorkspace.DeleteTree(Path.Combine(Path.GetFullPath(c.StagingRoot), intent)); UpdateCandidateTrustFile.Delete(c.StateDirectory, intent); } return Task.CompletedTask; });
 
     /// <summary>Moves <c>payload/&lt;platform&gt;</c> from staging into <c>versions/&lt;version&gt;</c> (side by side; the previous version stays). An existing target folder refuses (never merged or overwritten).</summary>
     public static IUpdateStep InstallSideBySide() => new UpdateDelegateStep("install", c => ExistsText(c),
@@ -99,7 +105,7 @@ public static class UpdateFileSteps
         (c, intent, _) =>
         {
             // delete the version folder only when it did NOT exist before this step (intent "existed=0;version=V", read from the journal so a resumed process needs no memory): a pre-existing folder is never ours to remove
-            var m = System.Text.RegularExpressions.Regex.Match(intent, @"^existed=0;version=(\d{1,9}\.\d{1,9}\.\d{1,9})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            var m = System.Text.RegularExpressions.Regex.Match(intent, @"^existed=0;version=(\d{1,9}\.\d{1,9}\.\d{1,9})(;build=[0-9a-f]{64})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
             if (m.Success)
             {
                 var target = TargetOf(c, m.Groups[1].Value);
@@ -114,7 +120,7 @@ public static class UpdateFileSteps
     private static string ExistsText(UpdateRunContext c)
     {
         var v = (c.Staging ?? throw new UpdateApplyException("staging_missing")).Manifest.Version;
-        return $"existed={(Directory.Exists(TargetOf(c, v)) ? "1" : "0")};version={v}";
+        return $"existed={(Directory.Exists(TargetOf(c, v)) ? "1" : "0")};version={v};{UpdateCommitWiring.BuildKey}={UpdateCommitWiring.BuildDigest(c.Staging!.Manifest.BuildId)}";      // R1 N2: the intent also binds the manifest's build id (as a digest, so no manifest text reaches the journal)
     }
 
     /// <summary>The atomic switch of the active-version pointer. Intent records the previous value; compensation restores it (or clears the pointer when there was none).</summary>
@@ -129,7 +135,7 @@ public static class UpdateFileSteps
 
     /// <summary>The health check hook (D-175 step 8): a false answer or an exception fails the update. Nothing to undo.</summary>
     public static IUpdateStep HealthCheck(IUpdateHealthCheck check) => new UpdateDelegateStep("health-check", _ => "",
-        async (c, ct) => { if (!await check.CheckAsync(c, ct)) throw new UpdateApplyException("health_check_failed"); },
+        async (c, ct) => { if (!await check.CheckAsync(c, ct)) throw new UpdateApplyException((check as IUpdateHealthFailureCode)?.FailureCode ?? "health_check_failed"); },
         (_, _, _) => Task.CompletedTask);
 
     /// <summary>The point of no return (D-176: <c>UpdateApplied</c> is written, then the installation reopens). After this step a failure is forward only.</summary>

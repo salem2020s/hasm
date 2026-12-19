@@ -16,6 +16,7 @@ using R = Hasm.Infrastructure.SystemDatabase.SystemSchema.Role;
 using RP = Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission;
 using S = Hasm.Infrastructure.SystemDatabase.SystemSchema.Session;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
+using EF = Hasm.Infrastructure.SystemDatabase.SystemSchema.EmergencyFlag;
 
 namespace Hasm.Infrastructure.Access;
 
@@ -276,7 +277,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// <summary>The ONE definition of "active member": membership not revoked, the company Ready and the user active. A SQL boolean expression for the given user and company expressions (column references or parameters).</summary>
     internal static string ActiveMemberExistsSql(string userExpr, string companyExpr) =>
         $"EXISTS (SELECT 1 FROM {M.Table} m JOIN {C.Table} c ON c.{C.Id} = m.{M.CompanyId} JOIN {U.Table} u ON u.{U.Id} = m.{M.UserId} " +
-        $"WHERE m.{M.UserId} = {userExpr} AND m.{M.CompanyId} = {companyExpr} AND m.{M.RevokedAtUtc} IS NULL AND c.{C.ProvisioningState} = {(short)ProvisioningState.Ready} AND u.{U.State} = 0)";
+        $"WHERE m.{M.UserId} = {userExpr} AND m.{M.CompanyId} = {companyExpr} AND m.{M.RevokedAtUtc} IS NULL AND c.{C.ProvisioningState} = {(short)ProvisioningState.Ready} AND u.{U.State} = 0 AND NOT u.{EF.IsEmergency})";
 
     internal static async Task<bool> IsActiveMemberAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, Guid companyId, CancellationToken ct)
     {
@@ -609,7 +610,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         Func<Guid, Task<AccessResult<MemberView>?>>? beforeAudit = null)
     {
         Guid userId; string display;
-        await using (var find = new NpgsqlCommand($"SELECT {U.Id}, {U.DisplayName} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id}, {U.DisplayName} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0 AND NOT {EF.IsEmergency}", conn, tx))
         {
             find.Parameters.AddWithValue("l", normalizedLogin);
             await using var r = await find.ExecuteReaderAsync(ct);
@@ -952,7 +953,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         // V-59: the Approved request is consumed BEFORE the first audit event of this transaction (the membership event is written by GrantCoreAsync), so every company-stream event of the grant names it. The same checks
         // GrantCoreAsync makes (an Active user, a Ready company) come first, in the same order, so the refusals are unchanged; the claim happens only when the assignment will really be inserted (an existing administrator consumes nothing).
         Guid userId;
-        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0 AND NOT {EF.IsEmergency}", conn, tx))
         {
             find.Parameters.AddWithValue("l", normalized);
             if (await find.ExecuteScalarAsync(ct) is not Guid found) return BootstrapStatus.UserNotFound;
@@ -1023,7 +1024,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         if (!member.IsOk && member.Code != "already_member")
             return member.Code == "company_unavailable" ? BootstrapStatus.CompanyUnavailable : BootstrapStatus.UserNotFound;
         Guid userId;
-        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0 AND NOT {EF.IsEmergency}", conn, tx))
         {
             find.Parameters.AddWithValue("l", normalized);
             if (await find.ExecuteScalarAsync(ct) is not Guid found) return BootstrapStatus.UserNotFound;
@@ -1175,7 +1176,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             if (await ready.ExecuteScalarAsync(ct) is null) return (null, FiscalApproverStatus.CompanyUnavailable);
         }
         Guid? userId;
-        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0 AND NOT {EF.IsEmergency}", conn, tx))
         {
             find.Parameters.AddWithValue("l", login);
             userId = await find.ExecuteScalarAsync(ct) as Guid?;

@@ -4,6 +4,7 @@ using Hasm.Api.Auth;
 using Hasm.Api.Company;
 using Hasm.Api.Hosting;
 using Hasm.Api.Inbox;
+using Hasm.Api.LocalWork;
 using Hasm.Api.Notes;
 using Hasm.Api.Preferences;
 using Hasm.Infrastructure.Attachments;
@@ -61,11 +62,21 @@ builder.Services.AddHasmWarehouses();
 builder.Services.AddHasmCashAccounts();
 builder.Services.AddHasmChequeRead();
 builder.Services.AddHasmReceivablesRead();
+builder.Services.AddHasmAllocationRead();   // LW-M14 M-F
+builder.Services.AddHasmAllocationWrites();   // FIN-02: CLOSED gate (501 allocation_writes_not_enabled), approval authority denies everyone
+builder.Services.AddHasmChequeWrites();   // FIN-11: CLOSED gate (501 cheque_writes_not_enabled)
+builder.Services.AddHasmReceivableCreditLimit();   // FIN-03: warn-only (3.17 Q-R6), outcome always NotEvaluated
+builder.Services.AddHasmOpenItemsExport();   // FIN-01: LW-M17
+builder.Services.AddHasmStatementSourceStore(builder.Configuration);   // FIN-13: only when Reconciliation:StatementSourceDirectory is configured; else 501
 builder.Services.AddHasmCashVouchers();
 builder.Services.AddHasmCashTransfers();
 builder.Services.AddHasmTaxes(builder.Configuration);
 builder.Services.AddHasmPricing();
 builder.Services.AddHasmCommercial();
+builder.Services.AddHasmDocumentMovementReport();   // LW-M14 M-A
+builder.Services.AddHasmDailyTransactionReport();   // LW-M14 M-B
+builder.Services.AddHasmEntityLookup();   // N-4b
+builder.Services.AddHasmDocumentFlow();   // LW-M14 M-I
 builder.Services.AddHasmPartyRoles();
 builder.Services.AddHasmAttachments(builder.Configuration);
 builder.Services.AddAttachmentRetention();
@@ -75,9 +86,14 @@ builder.Services.AddHasmInventoryAccounting();
 builder.Services.AddHasmStockPosting();
 builder.Services.AddHasmStockBalances();
 builder.Services.AddHasmPrintApi();
+builder.Services.AddHasmPrintSources();   // LW-M14 M-C (decorates the print source registered above)
+builder.Services.AddHasmCommercialPrintSource();   // LW-M14 M-D
 builder.Services.AddHasmBankReconciliationApi();
+builder.Services.AddHasmBankReconciliationReport();   // LW-M14 M-E
 builder.Services.AddHasmRecurringApi();
+builder.Services.AddHasmRecurringScheduler(builder.Configuration);   // Q-L17: Q-L2 tick driver + advisory lease; hosted service OFF by default (Recurring:Scheduler:Enabled)
 builder.Services.AddHasmStockTracking();
+builder.Services.AddHasmTrackingReports();   // LW-M14 M-G
 builder.Services.AddHasmMinStock();
 builder.Services.AddHasmFlowModePolicy();
 builder.Services.AddHasmCommercialAccounting();
@@ -87,12 +103,15 @@ builder.Services.AddHasmNegativeStock();
 builder.Services.AddHasmFiscalCalendar();
 builder.Services.AddHasmChartOfAccounts();
 builder.Services.AddHasmLedger();
+builder.Services.AddHasmNumberingRegister();   // LW-M14 M-H (needs the ledger numbering service)
 builder.Services.AddHasmImports(builder.Configuration);
+builder.Services.AddHasmMigrationAnalysis();   // DATA-09: runner with the calendar reader; gate OFF, route NOT mapped (waits for the 0049 authorization)
 builder.Services.AddHasmFinancialStatements();
 builder.Services.AddHasmParties(builder.Configuration);
 builder.Services.AddHasmPreferences(builder.Configuration);
 builder.Services.AddHasmPersonalNotes(builder.Configuration);
 builder.Services.AddHasmInbox();
+builder.Services.AddHasmOfflineDrafts();   // Q-L17: offline-draft dry run (LB-3 REQUEST-001); no write, no new permission code
 // LW-M13 read-only reports and static templates (reviewed wiring; purchase and sales document endpoints and the purchase mapping drafts stay unwired, guarded by the foundation pins)
 builder.Services.AddHasmCommercialReconciliation();
 builder.Services.AddHasmInterBranch();
@@ -142,6 +161,8 @@ app.MapWarehouseEndpoints();
 app.MapCashAccountEndpoints();
 app.MapChequeReadEndpoints();
 app.MapReceivablesReadEndpoints();
+app.MapOpenItemsExportEndpoints();
+app.MapChequeWriteEndpoints();
 app.MapCashVoucherEndpoints();
 app.MapCashTransferEndpoints();
 app.MapTaxEndpoints();
@@ -175,6 +196,7 @@ app.MapJournalEndpoints();
 app.MapCostCenterPolicyEndpoints();
 app.MapFiscalClosingEndpoints();
 app.MapLedgerReportEndpoints();
+app.MapReportDiscoveryEndpoints();
 app.MapAggregationEndpoints();
 app.MapFinancialStatementEndpoints();
 app.MapImportEndpoints();
@@ -182,10 +204,22 @@ app.MapPartyEndpoints();
 app.MapPreferenceEndpoints();
 app.MapPersonalNoteEndpoints();
 app.MapInboxEndpoints();
+app.MapHasmOfflineDrafts();   // Q-L17: GET drafts/eligible-types, POST drafts/validate (dry run)
 app.MapCommercialReconciliationEndpoints();
 app.MapMigrationTemplateEndpoints();
 app.MapInterBranchEndpoints();
 app.MapHasmReportEndpoints();
+// LW-M14 read-only route groups (T-ADM-003 step 2; permissions per D-638, catalogue-only, in no preset)
+app.MapDocumentMovementEndpoints();
+app.MapDailyTransactionEndpoints();
+app.MapPrintStandardTemplateEndpoints();
+app.MapBankReconciliationReportEndpoints();
+app.MapAllocationReadEndpoints();
+app.MapAllocationEndpoints();   // FIN-02: every route answers 501 while the write gate is closed
+app.MapTrackingReportEndpoints();
+app.MapNumberingRegisterEndpoints();
+app.MapDocumentFlowEndpoints();
+app.MapEntityLookupEndpoints();   // N-4b
 
 app.Run();
 

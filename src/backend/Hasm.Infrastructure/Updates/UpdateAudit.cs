@@ -22,6 +22,9 @@ public static class UpdateAuditEvents
     /// <summary>A step before the copies changed nothing durable and the update was refused (or the approval was refused before any change).</summary>
     public const short UpdateRefused = 2035;
 
+    /// <summary>LB-1 (g): a rollback itself failed (a compensation step failed); the operator must act. Detail: update id, the step whose compensation failed and its stable code.</summary>
+    public const short UpdateRollbackFailed = 2036;
+
     public static bool IsUpdateEvent(short code) => code is >= 2030 and <= 2039;
 }
 

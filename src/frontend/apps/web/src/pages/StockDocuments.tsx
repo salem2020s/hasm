@@ -13,6 +13,7 @@ import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { snapshotWithDate, useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { isolatedRange } from "../reportComponents";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RecordHead, RecordNote, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
@@ -29,7 +30,7 @@ import { StockTrackingEditor, trackingEditorRow, trackingEditorInputs, type Trac
  */
 const TYPES: StockDocType[] = [1, 2, 3];
 /** The user's LOCAL calendar date (not the UTC date: near midnight the UTC date is another day and could pick the wrong fiscal period). */
-const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+// A7-M1 (D-278): date defaults are the company business date (useCompanyToday), never the browser's or UTC's day.
 
 interface LineRow { key: number; item: StockItemRef | null; unitId: string; quantity: string; notes: string; tracking: TrackingEditorRow[] }
 const trackingKind = (item: StockItemRef | null): TrackingEditorKind | null => item?.isSerial ? "serial" : item?.isLot ? "lot" : item?.hasExpiry ? "expiry" : null;
@@ -159,7 +160,7 @@ export function StockDocumentsPage() {
   );
 }
 
-const emptyForm = (docType: StockDocType): Form => ({ docType, source: "", target: "", date: todayIso(), reference: "", notes: "", lines: [{ key: ++rowKey, item: null, unitId: "", quantity: "", notes: "", tracking: [] }] });
+const emptyForm = (docType: StockDocType, today: string): Form => ({ docType, source: "", target: "", date: today, reference: "", notes: "", lines: [{ key: ++rowKey, item: null, unitId: "", quantity: "", notes: "", tracking: [] }] });
 const fromDoc = (d: StockDocument, items: Map<string, StockItemRef>): Form => ({
   docType: d.docType, source: d.sourceWarehouseId ?? "", target: d.targetWarehouseId ?? "", date: d.documentDate, reference: d.reference ?? "", notes: d.notes ?? "",
   lines: d.lines.map((l) => ({ key: ++rowKey, item: { ...(items.get(l.itemId) ?? { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] }), isLot: l.isLot ?? items.get(l.itemId)?.isLot, isSerial: l.isSerial ?? items.get(l.itemId)?.isSerial, hasExpiry: l.hasExpiry ?? items.get(l.itemId)?.hasExpiry }, unitId: l.unitId, quantity: String(l.quantity), notes: l.notes ?? "", tracking: (l.tracking ?? []).map((r, i) => trackingEditorRow(i + 1, r)) })),
@@ -198,8 +199,12 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [refused, setRefused] = useState(false);
   const [doc, setDoc] = useState<StockDocument | null>(null);
   const [loading, setLoading] = useState(!isNew);
-  const [form, setForm] = useState<Form>(() => emptyForm(editor.mode === "new" ? editor.docType : 1));
+  const today = useCompanyToday();
+  const [form, setForm] = useState<Form>(() => emptyForm(editor.mode === "new" ? editor.docType : 1, today));
   const [base, setBase] = useState(() => snapshot(form));
+  // a NEW document's default date follows the company date while untouched (the baseline moves with it); a typed or loaded date is never overwritten
+  const [dateTouched, setDateTouched] = useState(false);
+  useFollowCompanyToday(today, dateTouched || !isNew || doc !== null, (d) => { setForm((f) => (f.date === d ? f : { ...f, date: d })); setBase((b) => snapshotWithDate(b, "date", d)); });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -210,7 +215,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [dialog, setDialog] = useState<null | "reject" | "cancel" | "post" | "reverse">(null);
   const [posting, setPosting] = useState<StockPosting | null>(null);
   const [amounts, setAmounts] = useState<Record<number, string>>({});
-  const [reverseDate, setReverseDate] = useState(todayIso());
+  const [reverseDate, setReverseDate] = useState(today);
   const [reason, setReason] = useState("");
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [openTracking, setOpenTracking] = useState<number | null>(null);
@@ -494,7 +499,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
             {(aria) => <select {...aria} value={form.target} disabled={!canEdit} onChange={(e) => set("target", e.target.value)}><option value="">{t("form.select")}</option>{choices(isNew ? caps.create : caps.update).concat(warehouses.filter((w) => w.id === form.target && !caps.update.includes(w.id) && !caps.create.includes(w.id))).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
           </Field>
         )}
-        <Field id="sd-date" size="S" label={t("stock.date")} error={errors.documentDate} required help={t("stock.date_hint")}>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} onChange={(e) => set("date", e.target.value)} dir="ltr" />}</Field>
+        <Field id="sd-date" size="S" label={t("stock.date")} error={errors.documentDate} required help={t("stock.date_hint")}>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} onChange={(e) => { setDateTouched(true); set("date", e.target.value); }} dir="ltr" />}</Field>
         <Field id="sd-reference" size="S" label={t("stock.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => set("reference", e.target.value)} autoComplete="off" />}</Field>
         {doc && (doc.decisionNote || doc.cancelReason) && <Field id="sd-decision" size="L" label={doc.cancelReason ? t("stock.cancel_reason") : t("stock.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}
       </div>
@@ -527,7 +532,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
           {doc && status === 2 && allDoc(caps.approve) && <button type="button" className="primary" data-testid="approve" disabled={busy || mine} title={mine ? t("stock.self_approval") : undefined} onClick={() => void act(() => auth.api.approveStockDocument(doc.id, rev), t("stock.approved"))}>{t("stock.approve")}</button>}
           {doc && status === 2 && allDoc(caps.approve) && <button type="button" disabled={busy || mine} onClick={() => { setReason(""); setDialog("reject"); }}>{t("stock.reject")}</button>}
           {canPost && <button type="button" className="primary" data-testid="post" disabled={busy || dirty} onClick={openPost}>{t("stock.post")}</button>}
-          {canReverse && <button type="button" className="danger" data-testid="reverse" disabled={busy} onClick={() => { setReason(""); setReverseDate(todayIso()); setDialog("reverse"); }}>{t("stock.reverse")}</button>}
+          {canReverse && <button type="button" className="danger" data-testid="reverse" disabled={busy} onClick={() => { setReason(""); setReverseDate(today); setDialog("reverse"); }}>{t("stock.reverse")}</button>}
           {doc && (status === 1 || status === 2 || status === 3) && !posting && allDoc(caps.cancel) && <button type="button" className="danger" disabled={busy} onClick={() => { setReason(""); setDialog("cancel"); }}>{t("stock.cancel_document")}</button>}
         </div>
         {doc && status === 2 && mine && allDoc(caps.approve) && <p className="hint" data-testid="self-approval-note">{t("stock.self_approval")}</p>}

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Hasm.Infrastructure.BankReconciliation;
 using Hasm.Infrastructure.BankReconciliation.Api;
+using Hasm.Infrastructure.CompanyConfiguration;
 
 namespace Hasm.Api.Company;
 
@@ -46,10 +47,16 @@ public static class BankReconciliationEndpoints
         return null;
     }
 
-    private static async Task<IResult> OpenSession(Guid bankAccountId, HttpContext http, IReconciliationAccess access, HttpReconciliationPrincipalSource principals, ReconciliationSessionManager mgr)
+    private static async Task<IResult> OpenSession(Guid bankAccountId, HttpContext http, IReconciliationAccess access, HttpReconciliationPrincipalSource principals, ReconciliationSessionManager mgr, IReconciliationPort port)
     {
         if (await Prologue(http, access, principals, ReconciliationPermissions.Match, NoQuery, true) is { } stop) return stop;
         var r = await mgr.OpenSessionAsync(bankAccountId, http.RequestAborted);
+        if (!r.IsOk && r.Status == ConfigStatus.Conflict && r.Code == "session_already_open")
+        {
+            // C2 R-1: name the open session of THIS account (company and account scoped read; the caller already holds the Match permission)
+            var existing = await port.FindOpenSessionIdAsync(principals.Current!.CompanyId, bankAccountId, http.RequestAborted);
+            return Results.Json(new { error = "session_already_open", existingSessionId = existing }, statusCode: 409);
+        }
         if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
         http.Response.Headers.Location = $"{Base}/sessions/{r.Value!.Id:D}";
         http.Response.Headers.ETag = $"\"{r.Value.Revision}\"";
@@ -64,7 +71,7 @@ public static class BankReconciliationEndpoints
         return new CompanyConfigurationEndpoints.EtagResult(s.Revision, ReconciliationApiBodies.Session(s));
     }
 
-    private static async Task<IResult> ImportStatement(Guid bankAccountId, HttpContext http, IReconciliationAccess access, HttpReconciliationPrincipalSource principals, ReconciliationSessionManager mgr)
+    private static async Task<IResult> ImportStatement(Guid bankAccountId, HttpContext http, IReconciliationAccess access, HttpReconciliationPrincipalSource principals, ReconciliationSessionManager mgr, IReconciliationPort port)
     {
         var (p, failure) = await ReconGate.Begin(http, access, principals);
         if (failure is not null) return failure;
@@ -76,6 +83,12 @@ public static class BankReconciliationEndpoints
         var bytes = await ReconGate.ReadBounded(http, (int)ReconciliationSessionManager.MaxSourceBytes);
         if (bytes is null) return ReconGate.Error(413, "payload_too_large");
         var r = await mgr.ImportStatementAsync(bankAccountId, bytes, http.RequestAborted);
+        if (!r.IsOk && r.Status == ConfigStatus.Conflict && r.Code == "statement_file_already_imported")
+        {
+            // C2 R-4: name the ORIGINAL import (id and time) found by the hash the server computes from the same bytes; company and account scoped
+            var original = await port.FindImportByFileAsync(p!.CompanyId, bankAccountId, BankReconciliationService.FileHash(bytes), http.RequestAborted);
+            return Results.Json(new { error = "statement_file_already_imported", importId = original?.ImportId, importedAtUtc = original?.ImportedAtUtc }, statusCode: 409);
+        }
         if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
         return Results.Json(ReconciliationApiBodies.Import(r.Value!), statusCode: r.Value!.Created > 0 ? 201 : 200);
     }

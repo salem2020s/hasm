@@ -42,7 +42,7 @@ public static class PrintLayoutEngine
         using var doc = JsonDocument.Parse(body);
         try
         {
-            var b = new Builder(dictionary, data, limits, geo, metrics);
+            var b = new Builder(data, limits, geo, metrics);
             var root = new Ctx(options.Rtl, null, false, 1f, 0f, false, false, null, null, null, null);
             b.Walk(doc.RootElement.GetProperty("nodes"), root);
             b.Flush(root.Rtl, root.Align, root.Indent);
@@ -53,7 +53,7 @@ public static class PrintLayoutEngine
 
     // ---------------------------------------------------------------- building
 
-    private sealed class Builder(PrintDataDictionary dict, PrintRenderData data, PrintTemplateLimits lim, PrintPageGeometry geo, PrintTextMetrics m)
+    private sealed class Builder(PrintRenderData data, PrintTemplateLimits lim, PrintPageGeometry geo, PrintTextMetrics m)
     {
         public readonly List<Block> Blocks = [];
         private readonly List<Seg> inline = [];
@@ -470,7 +470,7 @@ public static class PrintLayoutEngine
         var ops = new List<PrintOp>();
         var top = geo.MarginTop; var bottom = geo.Height - geo.MarginBottom;
         var y = top;
-        var helper = new Builder(PrintDataDictionary.Empty, new PrintRenderData(new Dictionary<string, string?>(), new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>>()), new PrintTemplateLimits(), geo, m);
+        var helper = new Builder(new PrintRenderData(new Dictionary<string, string?>(), new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>>()), new PrintTemplateLimits(), geo, m);
 
         void NewPage()
         {

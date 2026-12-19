@@ -17,6 +17,9 @@ namespace Hasm.Api.Company;
 /// </summary>
 public static class AggregationEndpoints
 {
+    public const string ExportNotEnabledCode = "aggregation_export_not_enabled";
+    private static readonly string[] AllowedParams = ["from", "to", "format", "columns", "lang"];
+
     public static void MapAggregationEndpoints(this WebApplication app)
     {
         var g = app.MapGroup("/api/v1/aggregation").RequireAuthorization();
@@ -30,7 +33,10 @@ public static class AggregationEndpoints
     {
         http.Response.Headers.CacheControl = "no-store";
         if (http.Items[AuthDefaults.SessionItemKey] is not AuthenticatedSession session) return AccessEndpoints.Error(401, "unauthenticated");
-        if (http.Request.Query.Keys.Any(k => !string.Equals(k, "from", StringComparison.OrdinalIgnoreCase) && !string.Equals(k, "to", StringComparison.OrdinalIgnoreCase))) return AccessEndpoints.Error(400, "invalid_request");
+        if (http.Request.Query.Keys.Any(k => !AllowedParams.Contains(k, StringComparer.OrdinalIgnoreCase))) return AccessEndpoints.Error(400, "invalid_request");
+        // DATA-04: the export of the aggregation is NOT enabled: it needs an export permission code that the catalogue does not have (request: docs/evidence/cloud-night-1/PERMISSION-REQUEST-DATA04-AGGREGATION-EXPORT.md) and a decision on the audit company of a multi-company file.
+        // Fail closed, and decided BEFORE any company is read: a file is never produced, nothing is queried.
+        if (http.Request.Query.ContainsKey("format") || http.Request.Query.ContainsKey("columns") || http.Request.Query.ContainsKey("lang")) return AccessEndpoints.Error(501, ExportNotEnabledCode);
         if (from is null || to is null) return AccessEndpoints.Error(400, "invalid_range");
         // the caller's own active memberships, read ONCE; the MFA policy is then judged on exactly that final list (never on a second membership read), and a company whose policy the session does not satisfy
         // is omitted like any company the caller may not see. A session that carries the second-factor proof satisfies every company's policy.

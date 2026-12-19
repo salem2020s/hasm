@@ -82,8 +82,8 @@ public class CashVoucherApprovalSchemaTests
         var source = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Cash", "CashVoucherPostingService.cs"));
         var body = source[source.IndexOf("private static async Task RequireFundsAsync", StringComparison.Ordinal)..];
         body = body[..body.IndexOf("// ====", StringComparison.Ordinal)];
-        Assert.Equal(1, Regex.Matches(body, @"new NpgsqlCommand\(").Count);
-        Assert.Equal(1, Regex.Matches(body, @"ExecuteScalarAsync").Count);
+        Assert.Single(Regex.Matches(body, @"new NpgsqlCommand\("));
+        Assert.Single(Regex.Matches(body, @"ExecuteScalarAsync"));
         Assert.Contains("IN (4, 5) THEN", body);                 // the posted side and ...
         Assert.Contains("IN (1, 2, 3, 4, 5)", body);             // ... the pending side are in the same query
         // the account row is locked FOR UPDATE before the funds check is called

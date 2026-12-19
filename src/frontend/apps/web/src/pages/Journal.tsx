@@ -13,6 +13,7 @@ import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../
 import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { formatDateTime, formatMoneyText } from "../format";
+import { useCompanyToday, useFollowCompanyToday } from "../useCompanyToday";
 import { journalEventDetail } from "../journalEventDetail";
 import { balanceCode, failureBody, nextJournalRequestId, problemCode, useJournalAssist } from "../journalAssist";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -98,14 +99,17 @@ function sumDifference(debit: string, credit: string): { text: string; zero: boo
 
 function Prompt({ title, label, confirm, required, kind, onConfirm, onCancel }: { title: string; label: string; confirm: string; required: boolean; kind: "text" | "date"; onConfirm: (v: string) => void; onCancel: () => void }) {
   const { t } = useI18n();
-  const [v, setV] = useState(kind === "date" ? new Date().toISOString().slice(0, 10) : "");
+  const today = useCompanyToday();
+  const [vTouched, setVTouched] = useState(false);
+  const [v, setV] = useState(kind === "date" ? today : "");
+  useFollowCompanyToday(today, vTouched || kind !== "date", setV);
   const ok = !required || v.trim() !== "";
   return (
     <div className="dialog-backdrop">
       <div role="dialog" aria-modal="true" aria-labelledby="prompt-title" className="dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
         <h2 id="prompt-title">{title}</h2>
         <Field id="prompt-value" size="Fluid" label={label} required={required}>
-          {(a) => kind === "date" ? <input {...a} type="date" value={v} onChange={(e) => setV(e.target.value)} autoFocus /> : <textarea {...a} rows={3} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} autoFocus />}
+          {(a) => kind === "date" ? <input {...a} type="date" value={v} onChange={(e) => { setVTouched(true); setV(e.target.value); }} autoFocus /> : <textarea {...a} rows={3} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} autoFocus />}
         </Field>
         <div className="actions">
           <button type="button" onClick={onCancel}>{t("cancel")}</button>
@@ -132,7 +136,11 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const historyActivity = useHistoryActivity(entry?.entry ?? null, tab === "history");
   const [loadError, setLoadError] = useState<string | null>(null);
   const defaultBranch = lookups.branches.find((b) => b.isMain)?.id ?? lookups.branches[0]?.id ?? "";
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  // A7-M1 (D-278): the default entry date is the company business date; it follows the zone while the user has not edited it and never overrides a loaded entry or a typed date.
+  const today = useCompanyToday();
+  const [dateTouched, setDateTouched] = useState(false);
+  const [date, setDate] = useState(today);
+  useFollowCompanyToday(today, dateTouched || entry !== null, setDate);
   const [description, setDescription] = useState("");
   const [branchId, setBranchId] = useState(defaultBranch);
   const [lines, setLines] = useState<LineDraft[]>([blankLine(base ?? "", defaultBranch), blankLine(base ?? "", defaultBranch)]);
@@ -349,7 +357,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
       <form onSubmit={save} noValidate data-testid="jrn-form">
         <RecordHead label={t("jrn.header")} className="jrn-card-header" actions={<span className={`chip ${STATUS_CHIP[status ?? "draft"]}`} data-testid="jrn-status-chip">{t(`jrn.status.${status ?? "draft"}`)}</span>}>
           <fieldset className="jrn-head-fields field-row" disabled={!editable || runner.busy}>
-            <Field id="jrn-date" size="S" tour="journal.date" fieldHelp="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => { mark(() => setDate(e.target.value)); if (e.target.value) emit(() => ({ type: "fieldCommitted", target: "journal.date" })); }} />}</Field>
+            <Field id="jrn-date" size="S" tour="journal.date" fieldHelp="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => { setDateTouched(true); mark(() => setDate(e.target.value)); if (e.target.value) emit(() => ({ type: "fieldCommitted", target: "journal.date" })); }} />}</Field>
             <Field id="jrn-branch" size="M" fieldHelp="journal.branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
               {(a) => <select {...a} value={branchId} onChange={(e) => mark(() => setBranchId(e.target.value))}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
             </Field>

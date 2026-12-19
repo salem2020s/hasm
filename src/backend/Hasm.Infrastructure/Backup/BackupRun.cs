@@ -222,6 +222,20 @@ public sealed class BackupRunService
         }
     }
 
+    /// <summary>
+    /// CLOUD-OPS-1 C04: one backup run on a run lock that the CALLER already holds on <paramref name="heldLockSession"/> (the update window, D-175 step 2: the window holds the run lock for the whole update, so the pre-update backup must not take a second one
+    /// from another session, which would refuse <c>run_in_progress</c>). Refuses <c>run_lock_not_held</c> before anything is written when that session does not hold the granted run lock; never takes and never releases the lock (the owner of the session does).
+    /// </summary>
+    public async Task<(BackupRunReport Report, string RunDirectory)> RunOnHeldLockAsync(string root, NpgsqlConnection heldLockSession, BackupMaterial? material = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(heldLockSession);
+        var resolved = CheckRoot(root, attachments, encryption, protectedDirectories);
+        if (!await IsRunLockHeldAsync(heldLockSession)) throw new BackupException("run_lock_not_held");
+        var keepAlive = new SessionKeepAlive(heldLockSession, KeepAliveInterval);
+        try { return await RunLockedAsync(resolved, heldLockSession, keepAlive, material, ct); }
+        finally { await keepAlive.DisposeAsync(); }
+    }
+
     /// <summary>Interval of the no-op on the lock connection (review L3); <c>idle_session_timeout</c> of the admin role must be 0 or longer than twice this.</summary>
     internal static readonly TimeSpan KeepAliveInterval = TimeSpan.FromSeconds(30);
 

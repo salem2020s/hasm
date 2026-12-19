@@ -105,7 +105,7 @@ public class CommercialReconciliationEffectUnitTests
         Assert.Equal(at.OrderBy(x => x), at);
         // one journal per event, the key is the reconciliation key and the date is the DOCUMENT date
         Assert.Contains("DocumentSource.Automatic", effect); Assert.Contains("document.DocumentDate", effect);
-        Assert.Equal(1, Regex.Matches(effect, @"catch \(").Count);
+        Assert.Single(Regex.Matches(effect, @"catch \("));
         Assert.DoesNotContain("catch (ArgumentException", effect); Assert.DoesNotContain("catch (Exception", effect);   // malformed input is never swallowed
     }
 

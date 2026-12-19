@@ -43,9 +43,9 @@ public class MfaSchemaDerivationTests
         var names = MfaEntries().Select(kv => kv.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
         var others = SystemSchema.Map.Where(kv => !MfaEntries().Any(m => m.Key == kv.Key)).Select(kv => kv.Value).ToHashSet();
-        Assert.Empty(names.Where(others.Contains));
+        Assert.DoesNotContain(names, others.Contains);
         var company = new HashSet<string>(Hasm.Infrastructure.CompanyDatabase.CompanySchema.Map.Values);
-        Assert.Empty(names.Where(company.Contains));
+        Assert.DoesNotContain(names, company.Contains);
     }
 
     [Fact]

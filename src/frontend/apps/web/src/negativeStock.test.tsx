@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { slowSettings, withLateClock } from "./lateZone.testkit";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -182,5 +183,17 @@ describe("negative-stock exception on an issue document", () => {
     await userEvent.type(within(panel).getByLabelText("سبب الموافقة"), "urgent");
     await userEvent.click(within(panel).getByRole("button", { name: "الموافقة على الاستثناء" }));
     expect(await within(panel).findByTestId("neg-error")).toHaveTextContent("لا يوافق على الاستثناء منشئ المستند ولا من يرحّله");
+  });
+});
+
+describe("Q-L41 (A7-M1, D-278): the default period end is the last day of the company month", () => {
+  const read = () => screen.getByLabelText("نهاية الفترة") as HTMLInputElement;
+  const openReport = async (s: ReturnType<typeof slowSettings>) => { setupPage({ getSettings: s.fn }); await go("#/inventory/negative-stock"); await screen.findByTestId("neg-version"); await userEvent.click(tab("تقرير الإقفال")); await screen.findByLabelText("نهاية الفترة"); };
+  const NOW = "2026-12-31T22:30:00Z";     // 2026-12-31 UTC, already 2027-01-01 in UTC+3
+  it("follows the company zone while untouched (month end moves with the company month)", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openReport(s); expect(read().value).toBe("2026-12-31"); s.arrive(); await waitFor(() => expect(read().value).toBe("2027-01-31")); }, NOW);
+  });
+  it("never overwrites a date the user typed", async () => {
+    await withLateClock(async () => { const s = slowSettings(); await openReport(s); fireEvent.change(read(), { target: { value: "2026-03-31" } }); s.arrive(); await waitFor(() => expect(s.fn).toHaveBeenCalled()); await new Promise((r) => setTimeout(r, 25)); expect(read().value).toBe("2026-03-31"); }, NOW);
   });
 });

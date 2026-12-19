@@ -49,9 +49,15 @@ public sealed class SessionReconciliationAccess(AccessService access, Permission
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return (null, failure);
         var effective = await access.GetEffectivePermissionsAsync(actor!.UserId, actor.CompanyId, http.RequestAborted);
-        var held = ReconciliationApiPermissions.Served.Where(p => effective.Has(p, ScopeTarget.Company)).ToHashSet(StringComparer.Ordinal);
-        return (new ReconciliationPrincipal(actor.UserId, actor.CompanyId, held), null);
+        return (new ReconciliationPrincipal(actor.UserId, actor.CompanyId, HeldFrom(effective)), null);
     }
+
+    /// <summary>The permission code of the bank reconciliation report export (D-638, C1b M-3): outside <see cref="ReconciliationApiPermissions.Served"/> (which the session manager pins), added here so the report export gate can ever succeed.</summary>
+    public const string ReportExport = "company.reconciliation.export";
+
+    /// <summary>The held-permission set of a principal: the served codes held company-wide plus the report export code when held company-wide.</summary>
+    public static HashSet<string> HeldFrom(EffectivePermissions effective) =>
+        ReconciliationApiPermissions.Served.Append(ReportExport).Where(p => effective.Has(p, ScopeTarget.Company)).ToHashSet(StringComparer.Ordinal);
 }
 
 /// <summary>Request-level helpers shared by the reconciliation endpoints.</summary>

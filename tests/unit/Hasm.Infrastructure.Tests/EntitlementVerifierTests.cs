@@ -142,6 +142,27 @@ public class EntitlementVerifierTests
     }
 
     [Fact]
+    public void Same_public_key_under_a_good_alias_id_and_a_compromised_id_fails_closed_for_the_whole_set()
+    {
+        // D-569 B-key-alias: the holder of the compromised key must not escape the flag by signing under a good id that carries the same public key.
+        var f = new F(); var spki = f.Key.ExportSubjectPublicKeyInfo();
+        var set = new EntitlementPublicKey[] { new("lic-alias", spki), new("lic-old", spki, true) };
+        Assert.Equal("license_key_invalid", f.V(f.File(F.Sub(), "lic-alias"), keys: set).Code);
+        Assert.Equal("license_key_invalid", f.V(f.File(F.Sub(), "lic-old"), keys: set).Code);
+        Assert.False(EntitlementCodec.KeySetIsValid(set));
+        Assert.True(EntitlementCodec.KeySetIsValid([new("a", spki), new("b", ECDsa.Create(ECCurve.NamedCurves.nistP256).ExportSubjectPublicKeyInfo())]));
+    }
+
+    [Fact]
+    public void Same_p256_key_under_two_encodings_is_one_key_for_the_key_set_rule()
+    {
+        using var k = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var spki = k.ExportSubjectPublicKeyInfo();
+        var withTrailing = spki.Concat(new byte[] { 0 }).ToArray(); // different bytes, imports as the same key (bytesRead < length)
+        Assert.False(EntitlementCodec.KeySetIsValid([new("a", spki), new("b", withTrailing)]));
+    }
+
+    [Fact]
     public void Domain_separation_raw_payload_signature_and_other_domain_are_refused()
     {
         var f = new F(); var b = EntitlementCodec.Encode(F.Sub());
@@ -508,7 +529,7 @@ public class EntitlementVerifierTests
             .Concat(AllowedStateFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "State", n)))
             .Concat(AllowedGateFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "Gate", n))).ToArray();
 
-    private static readonly string[] AllowedLicensingFiles = ["EntitlementCodec.cs", "EntitlementVerifier.cs", "StatusTokenVerifier.cs"];
+    private static readonly string[] AllowedLicensingFiles = ["EntitlementCodec.cs", "EntitlementVerifier.cs", "SignedAllowList.cs", "StatusTokenVerifier.cs"];
     // slice L2 (installation identity) lives in its own named subfolder of the licensing folder; its own inert/wiring scan is InstallationIdentityTests
     private static readonly string[] AllowedIdentityFiles = ["InstallationIdentity.cs", "InstallationProof.cs", "LinuxFileKeyStore.cs", "ProtectedKeyStore.cs", "WindowsCngKeyStore.cs"];
     // slice L4a (licence state, enforcement policy, Trial counter logic) lives in its own named subfolder; its own inert/wiring scan is LicenceStateTests
@@ -552,7 +573,7 @@ public class EntitlementVerifierTests
         var types = asm.GetTypes().Where(t => t.Namespace == "Hasm.Infrastructure.Licensing").ToList();
         Assert.NotEmpty(types);
         Assert.All(types, t => Assert.Contains(t.Name, new[] { "EntitlementCodec", "EntitlementVerifier", "EntitlementEvaluator", "EntitlementPayload", "EntitlementPublicKey", "EntitlementExpectation", "BuildInfo", "IEntitlementAuditSink", "EntitlementVerdict",
-            "EntitlementBasis", "EntitlementEvaluation", "Capability", "SubscriptionState", "StatusTokenInfo", "SubscriptionStateMachine", "EffectiveTime", "VersionRule", "TrialLimits", "SupportWindow", "StatusTokenVerifier", "StatusTokenPayload", "StatusTokenVerdict" }.Concat(t.Name.StartsWith('<') ? [t.Name] : [])));
+            "EntitlementBasis", "EntitlementEvaluation", "Capability", "SubscriptionState", "StatusTokenInfo", "SubscriptionStateMachine", "EffectiveTime", "VersionRule", "TrialLimits", "SupportWindow", "StatusTokenVerifier", "StatusTokenPayload", "StatusTokenVerdict", "SignedAllowList", "SignedAllowListVerdict" }.Concat(t.Name.StartsWith('<') ? [t.Name] : [])));
         foreach (var t in types)
         {
             foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))

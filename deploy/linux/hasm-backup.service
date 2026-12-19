@@ -1,0 +1,18 @@
+# LW-M20 M-F (T-LNX-004): nightly backup run by Hasm.Admin (docs/DEVELOPMENT.md "Scheduling"). NOT VERIFIED on a real Linux server.
+[Unit]
+Description=HASM backup run
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=hasm
+Group=hasm
+EnvironmentFile=/etc/hasm/admin.env
+ExecStart=/usr/bin/dotnet /opt/hasm/admin/Hasm.Admin.dll backup-run /srv/hasm-backups
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/hasm-backups /var/lib/hasm /var/log/hasm
+UMask=0077

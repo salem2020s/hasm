@@ -587,6 +587,10 @@ export interface PartyRolesResponse {
 /** The optional search and paging of the master-data lists: all absent = the unchanged, unpaged list. */
 export interface ListQuery { search?: string; limit?: number; offset?: number }
 export interface CustomerGroupQuery extends ListQuery { active?: boolean }
+export interface EntityLookupQuery { text?: string; limit?: number; cursor?: string; scope?: string; lang?: "en" | "ar" }
+export interface EntityLookupResponse { items: { id: string; label: string }[]; nextCursor: string | null; scope: string }
+export interface EntityLabelsResponse { labels: { id: string; label: string }[] }
+
 /** `ids` are PARTY ids (at most 100 per request): only those parties' roles come back, up to 500 rows unless `limit` is smaller. */
 export interface PartyRoleQuery extends ListQuery { ids?: string[] }
 /** `ids` (units and item groups): at most 100 per request; only those rows of the caller's company come back, as a page with `total`. NEVER send an empty list: the server reads "no ids" as the unfiltered list, so use the `lookup...` helpers, which skip the call. */
@@ -1057,12 +1061,14 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
   const inboxListeners = new Set<() => void>();
   const inboxDecision = /^\/api\/v1\/company\/(?:journal\/[^/]+\/decision|(?:commercial-documents|stock-documents|stocktakes|cash-vouchers|cash-transfers|imports|flow-mode\/drafts|commercial-accounting\/drafts|attachment-retention\/policies)\/[^/]+\/(?:approve|reject)|fiscal-reopen-requests\/[^/]+\/(?:approve|deny))$/;
 
-  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean; signal?: AbortSignal; etag?: string; conditional?: (response: Response) => T | Promise<T> } = {}): Promise<T> {
+  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean; signal?: AbortSignal; etag?: string; rawCsv?: Blob; rawJson?: string; conditional?: (response: Response) => T | Promise<T> } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
     const scope = options.requestScope?.();                 // read BEFORE the call is sent: the selection may change while it is in flight
     if (opts.etag) headers["If-None-Match"] = opts.etag;
     if (method !== "GET") headers["X-Hasm-Request"] = "1"; // anti-CSRF header required by the API on every state-changing call
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    if (opts.rawJson !== undefined) headers["Content-Type"] = "application/json"; // a body the caller already serialised (exact decimal text stays an unquoted JSON number, never a float)
+    if (opts.rawCsv !== undefined) headers["Content-Type"] = "text/csv"; // statement import: the raw canonical CSV bytes, never JSON or multipart
     if (opts.ifMatch !== undefined) headers["If-Match"] = `"${opts.ifMatch}"`;
     if (kind === "desktop" && bearer) headers["Authorization"] = `Bearer ${bearer}`;
     const response = await fetchImpl(`${root}${path}`, {
@@ -1070,7 +1076,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       headers,
       credentials: kind === "web" ? "include" : "omit",
       cache: "no-store",
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.rawCsv !== undefined ? opts.rawCsv : opts.rawJson !== undefined ? opts.rawJson : opts.body === undefined ? undefined : JSON.stringify(opts.body),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
     if (opts.conditional && (response.ok || response.status === 304)) return opts.conditional(response);
@@ -1136,8 +1142,46 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     q.columns && q.columns.length > 0 ? `columns=${enc(q.columns.join(","))}` : "", q.grouping && q.grouping !== "none" ? `grouping=${q.grouping}` : "", q.lang ? `lang=${q.lang}` : "",
   ].filter(Boolean).join("&");
 
+  /** Generic read transport for report screens (SP-3 transport). Only company and own-profile routes; no scheme/host, no dot segments, no backslash. Same cookie/bearer, 401 and ApiError rules as every call. */
+  const allowedGenericPath = (path: string) => (/^\/api\/v1\/(company|me)\/[^\s\\#]*$/.test(path) || /^\/api\/v1\/aggregation\/trial-balance(\?[^\s\\#]*)?$/.test(path)) && safePathShape(path);
+  /** No dot-segment in ANY encoding mix (a segment that DECODES to "." or "..", e.g. ".%2e", "%2e.", "%2E%2e", is a dot-segment for the URL parser) and no encoded separator (%2f, %5c) in the path part (Q-L34 review M1; same rule as lw/ops/clientTransport.ts). */
+  function safePathShape(path: string): boolean {
+    const bare = path.split("?")[0]!;
+    if (/%2f|%5c/i.test(bare)) return false;
+    return !bare.split("/").some((seg) => { const dec = seg.replace(/%2e/gi, "."); return dec === "." || dec === ".."; });
+  }
+  const guardPath = (path: string) => { if (!allowedGenericPath(path)) throw new ApiError(400, "path_not_allowed"); return path; };
+
   return {
     getHealth: () => get<HealthResponse>("/api/v1/health"),
+    /** Typed GET for an injected report transport (company and /me routes only; anything else is refused with ApiError 400 path_not_allowed before any request). */
+    getJson: async <T>(path: string): Promise<T> => get<T>(guardPath(path)),
+    /** Authenticated file download for an injected report transport (same path restriction as getJson). */
+    download: async (path: string, accept?: string): Promise<Blob> => download(guardPath(path), accept),
+    /** Authenticated operate request for the injected Q-L11 `OpsTransport` (lw/ops): company and /me routes only (same guard as getJson), GET/POST/PUT only, If-Match from `ifMatch`. */
+    ops: async <T>(req: { method: "GET" | "POST" | "PUT"; path: string; body?: unknown; ifMatch?: number; signal?: AbortSignal }): Promise<T> => {
+      if (!["GET", "POST", "PUT"].includes(req.method)) throw new ApiError(400, "path_not_allowed");
+      return request<T>(req.method, guardPath(req.path), { body: req.body, ifMatch: req.ifMatch, signal: req.signal });
+    },
+    /**
+     * POST of a JSON body the caller has ALREADY serialised (CLEARANCE-C2 R-8, bank reconciliation Match): the string is sent as is with `Content-Type: application/json`, so an exact decimal
+     * written by `buildMatchBody` stays the unquoted JSON number it was built as and never passes through a float. Same path guard, credential, anti-CSRF header, If-Match and error mapping
+     * as every other call; company and /me routes only. The body is NOT validated here (the server and the builder's grammar guard decide).
+     */
+    postRawJson: async <T>(path: string, rawBody: string, opts: { ifMatch?: number; signal?: AbortSignal } = {}): Promise<T> =>
+      request<T>("POST", guardPath(path), { rawJson: rawBody, ifMatch: opts.ifMatch, signal: opts.signal }),
+    /**
+     * Statement import upload (docs/api-contracts/bank-reconciliation.md): POSTs the RAW canonical CSV (`Content-Type: text/csv`, never multipart) to the bank account's `statements` route through the shared request path
+     * (cookie on web, in-memory bearer on desktop, `X-Hasm-Request`, 401/403 hooks and ApiError mapping identical to every other call). The 10 MiB limit is checked before anything is sent. Keeps the HTTP status: 201 (lines created) and 200 (all duplicates) differ.
+     */
+    async postStatementCsv<T>(bankAccountId: string, file: Blob): Promise<{ status: number; body: T }> {
+      if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(bankAccountId)) throw new ApiError(400, "path_not_allowed");
+      if (file.size > 10 * 1024 * 1024) throw new ApiError(413, "payload_too_large");
+      return request<{ status: number; body: T }>("POST", `/api/v1/company/bank-reconciliation/accounts/${bankAccountId}/statements`, {
+        rawCsv: file,
+        conditional: async (response) => ({ status: response.status, body: (await response.json()) as T }),
+      });
+    },
     /**
      * Readiness probe (anonymous, coarse; the server caches it for 3 s): "ready", "database_unavailable" (503), "answered" (any other HTTP answer: the server is reachable but not "ready") or "unreachable" (no answer at all).
      * Never throws and never ends the session (the call is anonymous).
@@ -1690,6 +1734,29 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       const qs = p.toString();
       return get<PartyRolesResponse>(`/api/v1/company/party-roles${qs ? "?" + qs : ""}`);
     },
+    /**
+     * N-4 entity lookup (backend: `EntityLookupEndpoints`, inert until mapped). One bounded, authorized page of `{ id, label }` options for an entity kind; every refusal (no permission, unknown kind, forbidden scope) is the same 403.
+     * `scope` is the canonical lookup scope text (`c:<companyN>` or `c:<companyN>/b:<branchN>`); the answer echoes it. `cursor` is opaque (the next page of the same kind, text, scope and language).
+     */
+    lookupEntities: (kind: string, q?: EntityLookupQuery) => {
+      const p = new URLSearchParams();
+      if (q?.text) p.set("q", q.text);
+      if (q?.limit !== undefined) p.set("limit", String(q.limit));
+      if (q?.cursor) p.set("cursor", q.cursor);
+      if (q?.scope) p.set("scope", q.scope);
+      if (q?.lang) p.set("lang", q.lang);
+      const qs = p.toString();
+      return get<EntityLookupResponse>(`/api/v1/company/lookup/${enc(kind)}${qs ? "?" + qs : ""}`);
+    },
+    /** The authorized display labels of up to 100 ids; an id the caller may not see (or that does not exist) is absent. An empty list makes no request. */
+    lookupEntityLabels: (kind: string, ids: readonly string[], q?: { scope?: string; lang?: "en" | "ar" }) => {
+      if (ids.length === 0) return Promise.resolve<EntityLabelsResponse>({ labels: [] });
+      const p = new URLSearchParams();
+      for (const id of ids) p.append("ids", id);
+      if (q?.scope) p.set("scope", q.scope);
+      if (q?.lang) p.set("lang", q.lang);
+      return get<EntityLabelsResponse>(`/api/v1/company/lookup/${enc(kind)}/labels?${p.toString()}`);
+    },
     createPartyRole: (r: PartyRoleInput) => request<PartyRole>("POST", "/api/v1/company/party-roles", { body: r }),
     updatePartyRole: (id: string, r: PartyRoleInput, revision: number) => request<PartyRole>("PUT", `/api/v1/company/party-roles/${enc(id)}`, { body: r, ifMatch: revision }),
     listSalesRepresentatives: () => get<SalesRepresentativesResponse>("/api/v1/company/sales-representatives"),
@@ -1828,3 +1895,4 @@ export function gateClient(client: ApiClient, gate: SessionGate): ApiClient {
 }
 
 export type * from "./chequesReceivables";
+export * from "./lw";

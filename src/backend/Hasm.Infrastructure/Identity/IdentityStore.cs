@@ -3,6 +3,7 @@ using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.SystemDatabase;
 using Npgsql;
+using EF = Hasm.Infrastructure.SystemDatabase.SystemSchema.EmergencyFlag;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
 using S = Hasm.Infrastructure.SystemDatabase.SystemSchema.Session;
 using SI = Hasm.Infrastructure.SystemDatabase.SystemSchema.SessionIntegrity;
@@ -22,7 +23,7 @@ public enum SessionClient : short { Web = 0, Desktop = 1 }
 public enum SessionRevocation : short { Logout = 0, Administrative = 1, PasswordChanged = 2 }
 public enum ThrottleScope : short { Login = 0, Source = 1 }
 
-public enum SetStateOutcome { Changed, NotFound, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused, ReactivationApprovalRequired, ReactivationApprovalRefused }
+public enum SetStateOutcome { Changed, NotFound, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused, ReactivationApprovalRequired, ReactivationApprovalRefused, EmergencyAccountProtected }
 
 public sealed record UserRecord(
     Guid Id, string Login, string DisplayName, string PasswordHash, UserState State, bool IsIdentityAdministrator,
@@ -221,6 +222,15 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
     /// <summary>TEST SUPPORT ONLY (internal; never configuration; the pattern of <c>AccessService.UnapprovedPrivilegedChangesForTests</c>): lets the pre-existing identity and access tests re-activate users without the D-596 M-2 approval so they keep testing what they test. Production code never sets it (pinned by <c>PrivilegeRoutingTests</c>).</summary>
     internal bool UnapprovedReactivationsForTests { get; set; }
 
+    /// <summary>Audits (event 1358, own transaction) a refused state change of the emergency account.</summary>
+    private async Task AuditEmergencyProtectedAsync(Guid userId, Guid? actor, UserState requested, CancellationToken ct)
+    {
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var receipt = await AuditAsync(conn, tx, Hasm.Infrastructure.Approvals.EmergencyAuditEvents.Refused, actor, userId, $"operation: user.state.change; cause: emergency_account_protected; requested: {requested}", ct);
+        await audit.CommitAsync(tx, receipt, ct);
+    }
+
     /// <summary>
     /// Changes the lifecycle state; any non-Active state revokes all of the user's sessions atomically. Moving a user out of
     /// Active is refused when it would leave a Ready company without a usable Company Administrator
@@ -255,6 +265,19 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
             var (current, isIdentityAdmin, _) = await ReadStateAsync(conn, tx, RequireKeys(), userId, ct);
             if (current is null)
                 return SetStateOutcome.NotFound;
+
+            // H-1 (review idn-002-003): the emergency account's lifecycle belongs to the emergency commands ONLY (activate needs the DR quorum, deactivate rotates and revokes). Any state change of a flagged row, authentic or not,
+            // is refused here, in the store, so no API or service path can open it. The refusal is audited in its own transaction.
+            await using (var flag = new NpgsqlCommand($"SELECT {EF.IsEmergency} FROM {U.Table} WHERE {U.Id} = @u", conn, tx))
+            {
+                flag.Parameters.AddWithValue("u", userId);
+                if (await flag.ExecuteScalarAsync(ct) is true)
+                {
+                    await tx.RollbackAsync(ct);
+                    await AuditEmergencyProtectedAsync(userId, actorUserId, state, ct);
+                    return SetStateOutcome.EmergencyAccountProtected;
+                }
+            }
 
             if (state != UserState.Active && current == UserState.Active)
             {

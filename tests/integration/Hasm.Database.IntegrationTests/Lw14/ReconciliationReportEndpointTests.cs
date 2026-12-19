@@ -192,7 +192,8 @@ public class ReconciliationReportEndpointTests : ReconciliationReportTestBase
         }
         Assert.Equal(33m, engine[0].Difference);                           // JOD: statement 40 minus ledger 7 (the 100 pair is matched)
         Assert.Equal("open", r.Json.GetProperty("sessionState").GetString());
-        Assert.False(r.Json.GetProperty("matchesIncluded").GetBoolean());
+        Assert.True(r.Json.GetProperty("matchesIncluded").GetBoolean());   // FIN-12: matches of the named session are listed (N-E-1 closed)
+        Assert.Equal(await Sql<long>($"SELECT count(*) FROM {Bm.Table} WHERE {Bm.SessionId} = '{SessionId}' AND {Bm.VoidedAtUtc} IS NULL"), r.Json.GetProperty("matches").GetArrayLength());
         Assert.Equal(0, r.Json.GetProperty("openFlags").GetArrayLength());
         Assert.Equal(rows0, (await Sql<long>($"SELECT count(*) FROM {Bm.Table}"), await Sql<long>($"SELECT count(*) FROM {Bs.Table}"), await Sql<long>($"SELECT count(*) FROM {Bi.Table}"), await Sql<long>($"SELECT count(*) FROM {Bl.Table}"), await Sql<long>($"SELECT count(*) FROM {Jl.Table}")));
         Assert.Equal(audit0, await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"));      // a JSON read audits nothing
@@ -211,6 +212,10 @@ public class ReconciliationReportEndpointTests : ReconciliationReportTestBase
         var statement40 = (await Bank.UnmatchedStatementLinesAsync(Company.Id, account)).Single(l => l.Amount == 40m).Id;
         var matches0 = await Sql<long>($"SELECT count(*) FROM {Bm.Table}");
         var audit0 = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+        // C1b (D-638): csv/xlsx/pdf need company.reconciliation.export in addition to the view code; json does not.
+        Assert.Equal(HttpStatusCode.OK, (await Get($"{R}/accounts/{account}/report")).Status);
+        foreach (var f in new[] { "csv", "xlsx", "pdf" }) Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{R}/accounts/{account}/report?format={f}")).Status);
+        Access_.Principal = new ReconciliationPrincipal(Actor, Company.Id, new HashSet<string>([.. Served, "company.reconciliation.export"]));
         var csv = await Get($"{R}/accounts/{account}/report?format=csv");
         Assert.Equal(HttpStatusCode.OK, csv.Status);
         var text = Encoding.UTF8.GetString(csv.Bytes);

@@ -1,0 +1,33 @@
+/** Desktop first-run backend address dialog (4.5 E10). */
+export const backendAr: Record<string, string> = {
+  "backend.title": "عنوان الخادم",
+  "backend.intro": "أدخل عنوان خادم حسم الذي سيتصل به هذا التطبيق. يُحفظ العنوان على هذا الجهاز.",
+  "backend.label": "عنوان الخادم",
+  "backend.hint": "مثال: \u2066https://server.example.com\u2069 — يلزم \u2066https\u2069، ويُقبل \u2066http\u2069 للجهاز المحلي فقط.",
+  "backend.connect": "اتصال",
+  "backend.change": "تغيير الخادم",
+  "backend.saving": "جارٍ الحفظ…",
+  "backend.error.empty": "أدخل عنوان الخادم.",
+  "backend.error.invalid": "عنوان الخادم غير صالح.",
+  "backend.error.scheme": "يجب أن يبدأ العنوان بـ \u2066https://\u2069 (يُسمح بـ \u2066http://\u2069 للجهاز المحلي فقط).",
+  "backend.error.credentials": "لا يجوز أن يتضمن العنوان اسم مستخدم أو كلمة مرور.",
+  "backend.error.path": "أدخل عنوان الخادم فقط، بلا مسار أو معاملات.",
+  "backend.error.save_failed": "تعذّر حفظ عنوان الخادم على هذا الجهاز. حاول مرة أخرى.",
+  "backend.error.unavailable": "تعذّرت قراءة إعدادات الاتصال المحفوظة على هذا الجهاز.",
+};
+export const backendEn: Record<string, string> = {
+  "backend.title": "Server address",
+  "backend.intro": "Enter the address of the HASM server this application connects to. It is stored on this device.",
+  "backend.label": "Server address",
+  "backend.hint": "Example: https://server.example.com. https is required; http is accepted for this computer only.",
+  "backend.connect": "Connect",
+  "backend.change": "Change server",
+  "backend.saving": "Saving…",
+  "backend.error.empty": "Enter the server address.",
+  "backend.error.invalid": "The server address is not valid.",
+  "backend.error.scheme": "The address must start with https:// (http:// is allowed for this computer only).",
+  "backend.error.credentials": "The address must not contain a user name or password.",
+  "backend.error.path": "Enter the server address only, without a path or parameters.",
+  "backend.error.save_failed": "The server address could not be saved on this device. Try again.",
+  "backend.error.unavailable": "The saved connection settings of this device could not be read.",
+};

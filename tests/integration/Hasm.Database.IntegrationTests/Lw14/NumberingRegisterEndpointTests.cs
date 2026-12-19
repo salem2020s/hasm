@@ -90,7 +90,16 @@ public class NumberingRegisterEndpointTests : NumberingRegisterTestBase
     {
         await Start();
         await Issue();
-        var cookie = await SignIn(await Holder(View, ScopeKind.Company, null));
+        // C1b (D-638): csv/xlsx/pdf need company.numbering.export in addition to the view permission; json and the default read do not.
+        var viewOnly = await SignIn(await Holder(View, ScopeKind.Company, null));
+        Assert.Equal(HttpStatusCode.OK, (await Get($"{R}", viewOnly)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Get($"{R}?format=json", viewOnly)).Status);
+        foreach (var f in new[] { "csv", "xlsx", "pdf" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{R}?format={f}", viewOnly)).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{R}/summary?format={f}", viewOnly)).Status);
+        }
+        var cookie = await SignIn(await Holder([.. View, "company.numbering.export"], ScopeKind.Company, null));
         var csv = await Get($"{R}?format=csv", cookie);
         Assert.Equal(HttpStatusCode.OK, csv.Status);
         Assert.Contains(SalesDocumentTypes.SalesInvoice, csv.Body);

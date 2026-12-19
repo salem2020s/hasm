@@ -1,0 +1,41 @@
+# HASM backend API (LW-M20 M-E, T-LNX-001). DRAFT: NOT VERIFIED on a real Linux server (T-LNX-006 is the owner's or Cloud's).
+# Install as /etc/systemd/system/hasm-api.service. Secrets live ONLY in /etc/hasm/api.env (mode 0640 root:hasm), never in this file.
+[Unit]
+Description=HASM backend API
+Documentation=file:///opt/hasm/docs/runbooks/linux/INSTALL.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hasm
+Group=hasm
+WorkingDirectory=/opt/hasm/api
+EnvironmentFile=/etc/hasm/api.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=DOTNET_PRINT_TELEMETRY_MESSAGE=false
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+ExecStart=/usr/bin/dotnet /opt/hasm/api/Hasm.Api.dll
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+SyslogIdentifier=hasm-api
+
+# Hardening: the service writes only below /var/lib/hasm and /var/log/hasm.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+UMask=0077
+ReadWritePaths=/var/lib/hasm /var/log/hasm
+
+[Install]
+WantedBy=multi-user.target

@@ -15,7 +15,8 @@ public class ChequeReceivablesReadUnitTests
         {
             var p = Assert.Single(PermissionCatalog.Default.All, x => x.Code == code);
             Assert.Equal(resource, p.Resource.Key); Assert.Equal(ScopeKind.Branch, p.Resource.Scope); Assert.Equal(PermissionAction.View, p.Action);
-            Assert.Single(PermissionCatalog.Default.All, x => x.Resource.Key == resource);          // view only: no write action exists
+            if (resource == "company.receivables") Assert.Single(PermissionCatalog.Default.All, x => x.Resource.Key == resource);          // view only: no write action exists
+            else Assert.Equal([PermissionAction.Register, PermissionAction.Transition, PermissionAction.View], PermissionCatalog.Default.All.Where(x => x.Resource.Key == resource).Select(x => x.Action).OrderBy(x => x.ToString(), StringComparer.Ordinal).ToArray());   // CU-1 (D-642) adds catalogue-only register/transition (D-637 names) to the cheque register
             Assert.False(PrivilegedAccess.IsPrivilegedPermission(code));
             Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code));
         }

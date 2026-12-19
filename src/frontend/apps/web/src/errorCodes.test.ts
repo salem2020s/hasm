@@ -90,9 +90,45 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\//, /^Receivables\/(?!AllocationService\.cs)/, /^DataMigration\//, /^Licensing\//, /^Diagnostics\/SupportBundle\.cs$/, /^Diagnostics\/KeyRotationCheck\.cs$/, /^Audit\/AuditFileSafety\.cs$/, /^Diagnostics\/SupportBundleSections\.cs$/, /^Alerts\/AlertChannel\.cs$/, /^Alerts\/SmtpAlertSender\.cs$/, /^Alerts\/AlertDispatch(Registration|Worker)\.cs$/, /^Diagnostics\/SupportBundleDataSource\.cs$/];
-const INTERNAL_API_TRIPWIRE = /\b(StatusTokenVerifier|StatusTokenPayload|StatusTokenVerdict|ActivationResponseData|CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|ChequeRegisterService|ChequePolicyService|AgeingReport|LicenceStateService|LicenceEnforcement|TrialCounter|EntitlementVerifier|CanonicalMigrationReader|MigrationStageMachine|MigrationDutyProfileRules|MigrationReconciliation|MigrationAnalyzer|MigrationAnalysisResult|ControlConfigurationSnapshot|PartyControlBinding|ControlAccountClassifier|ControlAnalysisResult|ControlAnalysisService|MigrationReferenceValidator|ApprovalDescriber|UpdateLivePreflightReader|UpdateSpaceCheck|UpdateRoleSnapshotCheck|UpdateAdminPrivilegeCheck|SupportBundle\w*|StatementImportModel|KeyRotationCheck\w*|AuditFileSafety|AuditCopier|AuditExportCommands|AuditCliArgs|AlertChannel\w*|SmtpAlert\w*|AlertMailBuilder|ISmtpTransport|SystemNetSmtpTransport|ISecretSource|FileSecretSource|SecretSourceException|LicenceStatusProjection|CountedActionGate|LicenceCountedActionGate|NoOpCountedActionGate|CreditLimitExceededException|ReceivableCreditLimitCheck|OpenItemExposureSource|DestinationProtection|AuditEpochs|CutoverChecks|CutoverEngine|ClosedBackupCommands)\b/;
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\/(?!ChequeRegisterService\.cs$)/, /^Receivables\/(?!AllocationService\.cs|ReceivableCreditLimitCheck\.cs$)/, /^DataMigration\//, /^Licensing\//, /^Diagnostics\/SupportBundle\.cs$/, /^Diagnostics\/KeyRotationCheck\.cs$/, /^Audit\/AuditFileSafety\.cs$/, /^Diagnostics\/SupportBundleSections\.cs$/, /^Alerts\/AlertChannel\.cs$/, /^Alerts\/SmtpAlertSender\.cs$/, /^Alerts\/AlertDispatch(Registration|Worker)\.cs$/, /^Diagnostics\/SupportBundleDataSource\.cs$/, /^BankReconciliation\/ReconciliationReopenWorkflow\.cs$/, /^Security\/EncryptionKeyRetirement\.cs$/, /^Ledger\/FxRates\/ClosingRateConfirmation\.cs$/, /^Ledger\/FxSettlement\/RealizedFxSettlementPlanner\.cs$/, /^Alerts\/(AlertDispatchComposition|OperationalAlert(Evaluator|Poller|Snapshots))\.cs$/, /^Diagnostics\/SupportBundleLiveInputs\.cs$/, /^Ledger\/FxRates\/(FxMonetaryClassificationDeriver|FxRateSourceModel|FxRateSupersede|MasterFxClassificationService|SqlFxRateSourceStore|MasterFxClosingRateReadService)\.cs$/, /^BankReconciliation\/ReconciliationEvidenceAssembler\.cs$/, /^PrintTemplates\/Preview\//, /^Purchasing\/(SqlSupplierInvoiceClearingWriter|SupplierInvoiceClearing|SupplierInvoiceClearingService)\.cs$/, /^Recurring\/(Alerts\/|MasterRecurringReadService\.cs$|RecurringRunRequeue\.cs$|Template\/)/, /^Reporting\/Designer\/(MasterReportPortableService\.cs$|Sql\/)/, /^Identity\/Identity(ReviewedTagging|Rotation)\.cs$/, /^Ledger\/FxRates\/(FxUnsupportedScopeGuard|MasterFxRemeasurementPreparation|MasterFxSettlementPreparation)\.cs$/, /^Purchasing\/(MasterSupplierClearingApplication|SqlSupplierInvoiceClearingReader)\.cs$/, /^Recurring\/(Master2RecurringAlertProjection|MasterRecurringDraftWorkflow|RecurringRunEngine)\.cs$/, /^Recurring\/Scheduler\//]  // 2026-12-18 M1 (PR 827): inert, Hasm.Api-unreferenced areas of the integrated batches; the tripwire below names their entry types;
+const INTERNAL_API_TRIPWIRE = /\b(StatusTokenVerifier|StatusTokenPayload|StatusTokenVerdict|ActivationResponseData|CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|ChequePolicyService|AgeingReport|LicenceStateService|LicenceEnforcement|TrialCounter|EntitlementVerifier|CanonicalMigrationReader|MigrationStageMachine|MigrationDutyProfileRules|MigrationReconciliation|MigrationAnalyzer|MigrationAnalysisResult|ControlConfigurationSnapshot|PartyControlBinding|ControlAccountClassifier|ControlAnalysisResult|ControlAnalysisService|MigrationReferenceValidator|ApprovalDescriber|UpdateLivePreflightReader|UpdateSpaceCheck|UpdateRoleSnapshotCheck|UpdateAdminPrivilegeCheck|SupportBundle\w*|StatementImportModel|KeyRotationCheck\w*|AuditFileSafety|AuditCopier|AuditExportCommands|AuditCliArgs|AlertChannel\w*|SmtpAlert\w*|AlertMailBuilder|ISmtpTransport|SystemNetSmtpTransport|ISecretSource|FileSecretSource|SecretSourceException|LicenceStatusProjection|CountedActionGate|LicenceCountedActionGate|NoOpCountedActionGate|DestinationProtection|AuditEpochs|CutoverChecks|CutoverEngine|ClosedBackupCommands|ReconciliationReopenWorkflow|ClosingRateConfirmationService|RealizedFxSettlementPlanner|KeyRetirementApprovalGate|RestoreExecuteApprovalGate|AllocationPostingCoordinator|AlertDispatchComposition|OperationalAlertEvaluator|OperationalAlertPoller|OperationalAlertSnapshots|FxMonetaryClassificationDeriver|FxRateSupersedeService|MasterFxClassificationService|SqlFxRateSourceStore|MasterFxClosingRateReadService|ReconciliationEvidenceAssembler|PrintPreviewService|SqlSupplierInvoiceClearingWriter|SupplierInvoiceClearingService|SupplierInvoiceMatcher|RecurringAlertBuilder|MasterRecurringReadService|RecurringRunRequeue|RecurringTemplateService|RecurringTemplateValidator|RecurringTemplateChangePlanner|MasterReportPortableService|SqlReportDesignStore|IdentityReviewedTagging|IdentityRotation|FxUnsupportedScopeGuard|MasterSupplierClearingApplication|MasterPurchaseModeApplication|Master2RecurringAlertProjection|EligibleRecurringDocumentFactory|RecurringAlertObserver|EncryptionKeyRetirement)\b/;
+/** A reference to a generated schema-name dictionary (CompanySchema.X / SystemSchema.X: table and column identifiers only, no codes, no engine) is not a use of an internal engine of the same name
+ *  (M1 2026-12-18: the close probes name CompanySchema.CompensationPlanExecutionJournal, the compensation journal table). */
+const SCHEMA_DICTIONARY_REFERENCE = /\b(?:Hasm\.Infrastructure\.)?(?:CompanyDatabase\.)?(?:Company|System)Schema\.\w+/g;
+
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
+  // M1 2026-12-18 (PR 827): codes of the inert areas added to INTERNAL_AREAS by the integrated batches.
+  ...Object.fromEntries([
+    "classification_written_once", "content_never_changes", "decided_evidence_never_changes", "decision_time_not_future_not_before_entry", "link_set_at_confirmation_only", "linked_posting_rate_must_match", "source_starts_at_revision_1", "status_change_not_allowed", "superseded_needs_confirmed_superseding_rate_same_currency_kind_date",
+  ].map((c) => [c, "inert FX rate-source store and supersede rules (Ledger/FxRates/FxRateSupersede, SqlFxRateSourceStore, FxRateSourceModel; company 0081 inert): no Hasm.Api reference, the tripwire and INTERNAL_AREAS pin it; translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "clearing_register_guard_refused",
+  ].map((c) => [c, "inert supplier-invoice clearing writer (Purchasing/SqlSupplierInvoiceClearingWriter, company 0076 inert): no Hasm.Api reference; translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "difference_invalid", "duplicate_match", "match_of_another_session", "voided_match_in_active_set", "session_superseded",
+  ].map((c) => [c, "inert bank-reconciliation evidence assembler and reopen workflow (BankReconciliation/ReconciliationEvidenceAssembler, ReconciliationReopenWorkflow): not wired into Hasm.Api; translate when wired"])),
+  ...Object.fromEntries([
+    "disk_thresholds_invalid", "licence_percent_invalid", "max_raises_invalid", "repeat_after_invalid", "replica_max_age_invalid", "thresholds_missing",
+  ].map((c) => [c, "operational alert evaluator and poller configuration (Alerts/OperationalAlertEvaluator, OperationalAlertPoller): host configuration validation, logged by the host, never an API response; no Hasm.Api reference"])),
+  ...Object.fromEntries([
+    "disposition_not_applicable", "disposition_unknown_user", "operator_required", "report_changed", "report_hash_malformed", "report_refused",
+  ].map((c) => [c, "operator CLI of the identity tools (Identity/IdentityReviewedTagging, IdentityRotation): printed by Hasm.Admin to the operator, never an API response; no Hasm.Api reference"])),
+  ...Object.fromEntries([
+    "recurring_forecast_",
+  ].map((c) => [c, "inert master recurring read service (Recurring/MasterRecurringReadService): a prefix of forecast notice codes; no Hasm.Api reference"])),
+  // Q-L38: codes of areas that are already internal (INTERNAL_AREAS) and unreferenced by Hasm.Api and Hasm.Admin, added by the integrated batches without an entry.
+  ...Object.fromEntries([
+    "bind_host_invalid", "certificate_pfx_needs_key_custody", "certificate_subject_required", "database_host_invalid", "database_name_invalid", "database_port_invalid", "https_port_invalid", "preflight_not_passed", "server_host_invalid", "server_host_required", "ssl_root_certificate_invalid", "tls_validation_required", "uninstall_refused_",
+  ].map((c) => [c, "install settings builder and uninstall planner (Installer/): operator tooling of the installer, no Hasm.Api reference (the area is internal and unreferenced by Hasm.Api); refusal text is printed by the installer, never an API response"])),
+  ...Object.fromEntries([
+    "resume_forward_not_offered", "update_already_applied", "update_journal_empty", "update_rolled_back",
+  ].map((c) => [c, "update forward-resume (Updates/UpdateForwardResume): refusal codes printed by the Hasm.Admin update command line, never an endpoint response; Hasm.Api does not reference it"])),
+  ...Object.fromEntries([
+    "actor_invalid", "apply_unit_failed", "counter_authorization_missing", "duty_profile_unknown", "opening_already_applied", "opening_data_immutable", "plan_changed_since_approval", "stage_not_found",
+  ].map((c) => [c, "migration apply engine (DataMigration/Apply: ApplyOrchestration, MigrationStageService, OpeningPlan, EvidenceRetention, ReferenceHistoryImport): no Hasm.Api or Hasm.Admin reference exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "compensation_bucket_mixed", "compensation_bucket_unbalanced", "compensation_execution_missing", "compensation_journal_mismatch", "compensation_line_count_mismatch", "compensation_line_invalid", "nothing_to_revalue", "revaluation_allocation_inconsistent",
+  ].map((c) => [c, "compensation journal writer/buckets and revaluation write-down (Costing/, not InventoryCostingService or CostingMath): no caller and no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
   already_exists: "the export or copy file (or its sidecar) already exists: refusal code of Audit/AuditFileSafety (Phase 4.6 S3b/S4 audit-export and audit-copy path safety), printed only by the Hasm.Admin command-line tool through AuditExportCommands; AuditFileSafety, AuditCopier and AuditExportCommands are not referenced by Hasm.Api (tripwire), never an API error code",
   parent_writable_by_others: "the destination directory is writable by group or others: refusal code of Audit/AuditFileSafety (Phase 4.6 S3b/S4 audit-export and audit-copy path safety), printed only by the Hasm.Admin command-line tool through AuditExportCommands; AuditFileSafety, AuditCopier and AuditExportCommands are not referenced by Hasm.Api (tripwire), never an API error code",
   path_invalid: "the operator's file or directory argument is not a usable path: refusal code of Audit/AuditFileSafety (Phase 4.6 S3b/S4 audit-export and audit-copy path safety), printed only by the Hasm.Admin command-line tool through AuditExportCommands; AuditFileSafety, AuditCopier and AuditExportCommands are not referenced by Hasm.Api (tripwire), never an API error code",
@@ -107,7 +143,7 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     "status_token_key_invalid", "status_token_key_revoked", "status_token_malformed", "status_token_not_applicable", "status_token_not_yet_valid", "status_token_window_invalid", "status_token_signature_invalid", "status_token_stale", "status_token_unknown_key", "status_token_verification_error", "status_token_wrong_activation", "status_token_wrong_key_binding", "status_token_wrong_licence",
   ].map((c) => [c, "status token verifier and activation response acceptance (Licensing/StatusTokenVerifier, State/LicenceStateService, Phase 4.2 L1 remainder and L6 client part, D-566/D-569): refusal codes of an inert component nothing registers or wires; no Hasm.Api endpoint exists yet (the activation client and status endpoint slices translate); translate when an endpoint exposes them"])),
   ...Object.fromEntries([
-    "accounts_not_distinct", "endorsement_not_supported", "illegal_transition", "policy_activation_not_authorized",
+    "accounts_not_distinct", "policy_activation_not_authorized",
   ].map((c) => [c, "cheque register / policy services (Cheques/, Phase 3.19, company 0071): no Hasm.Api endpoint exists yet (inert, policy disabled); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
@@ -161,6 +197,15 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "destination_protection_missing", "destination_retired", "epoch_chain_broken", "epoch_gap", "epoch_mac_invalid", "epoch_unbound", "keys_unavailable", "protection_unverified", "remaining_copies_insufficient", "restore_prefix_unprovable", "restore_set_not_a_prefix",
   ].map((c) => [c, "backup destination-protection and audit-epoch cutover engines (Backup/DestinationProtection.cs, Backup/Cutover/AuditEpochs.cs, Phase CP-9a, code only): refusal tokens of inert engines with no Hasm.Api endpoint and no caller; translate AR and EN when the backup endpoint slice is added"])),
+  ...Object.fromEntries([
+    "allowlist_downgraded", "allowlist_invalid", "allowlist_key_not_compromised", "allowlist_malformed", "allowlist_signature_invalid", "allowlist_signer_untrusted", "allowlist_unknown_signer", "allowlist_verification_error", "allowlist_wrong_key",
+  ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),
+  ...Object.fromEntries([
+    "evidence_seal_mismatch", "period_final_closed", "reopen_already_requested", "reopen_not_enabled", "request_expired", "request_not_approved", "request_not_cancellable", "request_not_found", "session_not_closed", "reason_invalid",
+  ].map((c) => [c, "refusal codes of the bank-reconciliation reopen workflow (BankReconciliation/ReconciliationReopenWorkflow, LW-M3): inert, default disabled (reopen_not_enabled), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
+  ...Object.fromEntries([
+    "backup_root_invalid", "key_id_invalid", "key_not_retirable", "no_backup_root", "operation_not_wired", "report_incomplete", "report_roots_mismatch", "report_stale",
+  ].map((c) => [c, "refusal codes of the key-retire and restore-execute approval gates (Approvals/KeyRetireAndRestoreApprovals, Security/EncryptionKeyRetirement) and, for operation_not_wired, also of Approvals/ApprovalService and the Hasm.Admin command line: operator-tool paths, the gates have no Hasm.Api endpoint (tripwire) and ApprovalService reaches clients only through the translated claim refusals, never serialised to a client"])),
 };
 
 
@@ -173,11 +218,44 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  // M1 2026-12-18 (PR 827): literals of the integrated batches.
+  ...Object.fromEntries([
+    "advance_for_goods", "audited_attribute", "check_violation", "decision_note_1_500", "decision_shape_check", "duplicate_id", "foreign_cash_bank", "foreign_key", "link_only_for_confirmed_or_superseded", "posting_rate_link_unique", "receivable_payable", "status_in_1_to_4", "stored_approved", "stored_vs_facts",
+  ].map((c) => [c, "literal of the inert FX rate-source and monetary-classification engine (Ledger/FxRates/, INTERNAL_AREAS; company 0081 inert): database check names, classification facts and rule identifiers, no Hasm.Api reference; translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "alert_secret_file_not_configured", "disk_free_critical", "disk_free_low", "disk_free_unreadable", "licence_posting_blocked", "licence_read_only", "licence_status_unavailable", "replica_copy_missing", "replica_copy_stale", "replica_primary_newest_missing", "replica_unreachable", "snapshot_invalid", "snapshot_missing", "snapshot_too_large", "trial_transactions",
+  ].map((c) => [c, "operational alert codes of the host-side alert evaluator and dispatch composition (Alerts/, INTERNAL_AREAS): written to the operator alert channel and logs, never an API response"])),
+  ...Object.fromEntries([
+    "before_start", "conflicts_with_clear", "recurring_awaiting_approval", "recurring_cycle_failed", "recurring_retry_exhausted", "recurring_run_not_failed", "recurring_stale_claim_expired",
+  ].map((c) => [c, "literal of the inert recurring template validator, requeue and alert builder (Recurring/Template/, RecurringRunRequeue, Recurring/Alerts/; scheduler switch OFF): no Hasm.Api reference; translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "preview_dictionary_too_large", "preview_input_invalid", "preview_layout_failed", "preview_mark_no_room", "preview_mark_too_wide", "preview_mark_unsafe", "preview_options_invalid", "preview_page_count_invalid", "preview_roll_too_long", "preview_template_invalid", "preview_write_failed",
+  ].map((c) => [c, "literal of the inert print preview renderer (PrintTemplates/Preview/, INTERNAL_AREAS): no Hasm.Api reference; translate when the preview route is added"])),
+  ...Object.fromEntries([
+    "quantity_exceeds_received", "receipt_line_not_valued", "return_kind_not_enabled", "return_recorded_kind_not_enabled", "value_differs_from_receipt_valuation",
+  ].map((c) => [c, "literal of the inert supplier-invoice clearing engine (Purchasing/SupplierInvoiceClearing*, company 0076 inert): no Hasm.Api reference; translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "design_version_invalid",
+  ].map((c) => [c, "literal of the inert portable report-design service (Reporting/Designer/MasterReportPortableService, INTERNAL_AREAS; the designer store answers 501): no Hasm.Api reference"])),
+  ...Object.fromEntries([
+    "cheque_direction", "cheque_state", "int_list",
+  ].map((c) => [c, "report parameter TYPE identifiers (Reporting/ChequeAndAggregationReportDefinitions, ReceivablesReportDefinitions): the kind of a report parameter (its labels are the bilingual texts next to it), not a refusal code"])),
+  ...Object.fromEntries([
+    "occurred_on",
+  ].map((c) => [c, "print dictionary FIELD name of the cheque print source (PrintTemplates/CommercialSources/ChequePrintSource): a template placeholder key, not a refusal code"])),
+  // Q-L38: literals of already-internal areas (see INTERNAL_SERVICE_CODES).
+  ...Object.fromEntries([
+    "analysis_files_mismatch", "analysis_not_passed", "evidence_file_not_analysed", "evidence_manifest_tampered", "evidence_original_missing", "history_on_or_after_cutover", "original_not_encrypted", "original_not_stored", "original_store_mismatch", "source_identity_conflict", "source_system", "stock_item_facts_missing", "stock_layers", "stock_tracked_item_not_supported_v1", "stock_unit_not_base_unit", "stock_valuation_undecided", "tax_detail",
+  ].map((c) => [c, "literal inside the internal DataMigration/Apply/ area (not a client refusal code: operator or engine internals, no Hasm.Api reference); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "revaluation_input_invalid",
+  ].map((c) => [c, "literal inside the internal Costing/ area (not a client refusal code: operator or engine internals, no Hasm.Api reference); translate when an endpoint is added"])),
   // LW-M14 integration (review H-1): report notice codes and parameter-kind tokens carry their own Arabic and English text inside the report document/definition, and document type identifiers are data values
   ...Object.fromEntries(["facts_only", "item_group_live", "matches_not_listed", "partial_scope"].map((c) => [c, "report notice code of the LW-M14 report documents: the notice carries its own Arabic and English text inside the document (ReportNotice), a data value shown inside the report, not a refusal"])),
   ...Object.fromEntries(["bank_account", "item_group"].map((c) => [c, "parameter-kind token of an LW-M14 report definition (ReportParameter): the parameter's Arabic and English labels are carried by the definition itself, not an error code"])),
   ...Object.fromEntries(["book_quantity", "counted_quantity"].map((c) => [c, "field key of the stocktake print source and of the standard print templates (LW-M14): a data field name whose Arabic and English headings are carried by the template column, not an error code"])),
   ...Object.fromEntries(["purchase_order", "purchase_return", "sales_invoice", "sales_return", "supplier_invoice"].map((c) => [c, "commercial document type identifier (data value): printed through the bilingual labels of CommercialDocumentPrintSource and the document-type catalogues, never an error code"])),
+  ...Object.fromEntries(["c_0eaee2af", "c_2da65358", "c_639a3d1d", "c_9ca283f4", "c_d186c153"].map((c) => [c, "obfuscated SQL column identifier of the inert Inventory/Reservations/SqlReservationResolutionStore (generated-name constants, no client code, never an error code); file-bound by the test 'the SQL column identifiers exist only in SqlReservationResolutionStore'"])),
   alert_dispatch_worker_stopped: "InvalidOperationException message of Alerts/AlertDispatchWorker.StartAsync after StopAsync (review L-3 of LW-M12): host composition only, never an API response",
   alert_dispatch_options_invalid: "construction-time argument check of Alerts/AlertDispatchWorker (LW-M11): an ArgumentException message for the host composition, never an API response; the worker is not wired to any Hasm.Api endpoint",
   company_list_failed: "component-health note text of Diagnostics/SupportBundleDataSource (LW-M11): recorded inside the support bundle by the operator tool Hasm.Admin, never an API response",
@@ -193,7 +271,7 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ].map((c) => [c, "values of the `comparison` filter of the report designer producers (Reporting/Designer/ReportProducers: `previous_period` and `previous_year` select a ComparisonMode); request-parameter literals, never returned as an error code (LW-M6 integration review M-2)"])),
   credit_limit_exceeded: "refusal code of Receivables/ReceivableCreditLimitCheck (Phase 3.17 R4, Refuse mode only; default warn-only): thrown as CreditLimitExceededException by a check that is not wired to any approval path; the type is not referenced by Hasm.Api (tripwire), never an API error code until wired, and wiring it requires translating the code",
   ...Object.fromEntries([
-    "attribute_not_allowed", "attribute_value_invalid", "attrs_not_object", "body_empty", "body_not_json", "body_not_object", "body_too_large", "claim_expired", "depth_exceeded", "duplicate_key", "each_too_deep", "factory_exception", "factory_invalid_outcome", "limits_invalid", "list_not_allowed", "list_value_missing", "match_parameters_invalid", "nested_each_not_supported", "node_not_object", "node_type_missing", "node_type_unknown", "nodes_missing", "nodes_not_array", "output_too_large", "placeholder_malformed", "placeholder_not_allowed", "placeholder_value_missing", "recurring_factory_not_registered", "render_input_invalid", "reversal_scan_failed", "review_refused", "sealed_body_integrity_failed", "source_retention_failed", "source_retention_mismatch", "statement_hash_mismatch", "statement_number_not_evidenced", "statement_unparsable", "tag_not_allowed", "text_missing", "text_unprocessable", "too_many_nodes", "too_many_repeat_items", "transition_not_allowed", "version_unsupported", "void_tag_has_children",
+    "attribute_not_allowed", "attribute_value_invalid", "attrs_not_object", "body_empty", "body_not_json", "body_not_object", "body_too_large", "claim_expired", "depth_exceeded", "duplicate_key", "each_too_deep", "factory_exception", "factory_invalid_outcome", "limits_invalid", "list_not_allowed", "list_value_missing", "nested_each_not_supported", "node_not_object", "node_type_missing", "node_type_unknown", "nodes_missing", "nodes_not_array", "output_too_large", "placeholder_malformed", "placeholder_not_allowed", "placeholder_value_missing", "recurring_factory_not_registered", "render_input_invalid", "reversal_scan_failed", "review_refused", "sealed_body_integrity_failed", "source_retention_failed", "source_retention_mismatch", "statement_hash_mismatch", "statement_number_not_evidenced", "statement_unparsable", "tag_not_allowed", "text_missing", "text_unprocessable", "too_many_nodes", "too_many_repeat_items", "transition_not_allowed", "version_unsupported", "void_tag_has_children",
   ].map((c) => [c, "refusal or outcome code of the LW-M3 service layer (BankReconciliation/ReconciliationSessionManager and Rules, PrintTemplates/PrintTemplateLifecycle and PrintTemplateRendering, Recurring/RecurringRunEngine and RecurringRunLedgerStore): inert, not wired, none of these types is referenced by Hasm.Api (tripwire), so never an API error code until an activation slice wires them, and wiring one requires translating its codes"])),
   ...Object.fromEntries([
     "alert_channel_options_invalid", "alert_subscriber_limit",
@@ -207,6 +285,30 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ...Object.fromEntries([
     "open_item_inconsistent",
   ].map((c) => [c, "INTERNAL code of the SQL open-item reader (Receivables/OpenItemReader.PageOpenAsync, V-19): carried only by OpenItemException, which the receivables read endpoints map to the translated 409 invariant_violation; it is never serialised to a client"])),
+  ...Object.fromEntries([
+    "allocation_not_posted", "allocation_posting_invalid_request", "allocation_posting_mapping_unavailable", "allocation_posting_not_enabled", "allocation_posting_unbalanced",
+  ].map((c) => [c, "refusal codes of the allocation posting coordinator (Receivables/Posting/AllocationPostingCoordinator, returned in AllocationPostingResult): inert, the gate is closed by default, no Hasm.Api endpoint or route references it (tripwire) and nothing registers it; wiring it requires translating AR and EN first"])),
+  ...Object.fromEntries([
+    "as_of_in_future", "as_of_required", "body_required", "closing_rate_already_confirmed", "estimate_note_not_allowed", "estimate_note_required", "estimate_note_too_long", "estimated_rate_not_confirmable", "evidence_too_long", "independent_confirmation_required", "rate_already_confirmed", "rate_kind_invalid", "rate_kind_not_closing", "rate_kind_not_confirmable", "rate_not_confirmed", "rate_not_found", "source_reference_too_long", "source_required", "spot_rate_confirmation_not_supported",
+  ].map((c) => [c, "refusal codes of the closing-rate confirmation service (Ledger/FxRates/ClosingRateConfirmation, PHASE-3.18 slice c): inert, in-memory port only (the production store needs a Class B company migration), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
+  ...Object.fromEntries([
+    "fx_settlement_exceeds_remaining", "fx_settlement_invalid_amount", "fx_settlement_invalid_item", "fx_settlement_invalid_rate",
+  ].map((c) => [c, "refusal codes of the realized-FX settlement planner (Ledger/FxSettlement/RealizedFxSettlementPlanner): a pure inert planner with no caller and no Hasm.Api endpoint (tripwire); translate AR and EN when posting is wired"])),
+  ...Object.fromEntries([
+    "hyperinflationary_currency_not_supported",
+  ].map((c) => [c, "block reason of the FX presentation translation (Ledger/Fx/FxContract, FxPresentationBlockedException): inert contract behind the default-OFF revaluation gate, no Hasm.Api endpoint; translate AR and EN when the FX report/revaluation endpoint is added"])),
+  ...Object.fromEntries([
+    "final_closed_period", "reopen_refused", "reopen_integrity_refused", "seal_mismatch",
+  ].map((c) => [c, "audit-event names and details written by the bank-reconciliation reopen workflow (BankReconciliation/ReconciliationReopenWorkflow only: reopen_integrity_refused and seal_mismatch are audit strings never returned; final_closed_period and reopen_refused are audit strings and, where also a refusal, belong to that inert workflow). The workflow (BankReconciliation/ReconciliationReopenWorkflow, LW-M3): inert, default disabled (reopen_not_enabled), no Hasm.Api endpoint and no caller (tripwire); translate AR and EN when an endpoint is added"])),
+  ...Object.fromEntries([
+    "dr_registry_duplicate_key", "dr_registry_epoch_in_future", "dr_registry_installation_invalid", "dr_registry_key_invalid", "dr_registry_malformed", "dr_registry_ok", "dr_registry_too_few_keys", "dr_store_unavailable",
+  ].map((c) => [c, "registry and store verdict codes of the DR token verifier (Approvals/DrTokenVerifier, Phase 4.1 S7): verdicts of an inert verifier nothing registers or wires, no Hasm.Api endpoint; translate when the restore procedure is wired"])),
+  ...Object.fromEntries([
+    "allowlist_downgraded", "allowlist_invalid", "allowlist_key_not_compromised", "allowlist_malformed", "allowlist_signature_invalid", "allowlist_signer_untrusted", "allowlist_unknown_signer", "allowlist_valid", "allowlist_verification_error", "allowlist_wrong_key",
+  ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),
+  ...Object.fromEntries([
+    "already_active", "authorization_invalid", "dr_reset_done", "dr_token_required", "emergency_changed", "emergency_is_administrator", "emergency_row_not_authentic", "minutes_invalid", "no_emergency_account", "not_active", "not_disabled", "reason_invalid", "rotation_required", "state_transition_refused", "target_is_emergency", "target_mfa_not_resettable",
+  ].map((c) => [c, "internal code of the emergency-account and DR-reset services (Approvals/EmergencyAccount, Approvals/DrReset, T-IDN-002/003): operator CLI only, no Hasm.Api endpoint; dr_verifier_unavailable gating; translate if an endpoint is added"])),
   ...Object.fromEntries([
     "activation_response_mismatch",
   ].map((c) => [c, "REFUSAL code of the inert activation response acceptance (Licensing/State/LicenceStateService.AcceptActivationResponse, Phase 4.2 L6 client part): returned as a result value (new(false, code)), not thrown by a service, so the thrown-code list does not hold it; no Hasm.Api endpoint exists yet and the activation client slice must translate it before exposing it (status_token_* and license_* refusals sit in INTERNAL_SERVICE_CODES)"])),
@@ -407,6 +509,30 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     expect(sources(apiDir).filter((f) => INTERNAL_API_TRIPWIRE.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 
+  it("pins that Hasm.Api reaches the inert recurring engine, scheduler and template store only through the default-off scheduler composition (M1-R M1): their outcomes go to logs, never to a response", () => {
+    const users = sources(apiDir).filter((f) => /\b(SqlRecurringTemplateStore|RecurringRunEngine|RecurringScheduler|RecurringTickDriver|PgAdvisoryRecurringLeaseStore|IRecurringLeaseStore)\b/.test(readFileSync(f, "utf8"))).map((f) => relative(apiDir, f).replaceAll("\\", "/"));
+    expect(users).toEqual(["Company/RecurringSchedulerApiSetup.cs"]);
+  });
+  it("pins that the inert reservation endpoints stay unmapped: mapping them requires AR/EN text for hours, quantity, expiry_invalid and every reservation code first", () => {
+    // ReservationService is referenced by Hasm.Api (ReservationEndpoints), so no tripwire name can guard it; this pin does. hours/quantity/expiry_invalid have shared texts
+    // (messages.errors.ts), but the other reservation codes (ReservationCodes, validation fields reason/purposeRef/idempotencyKey/warehouseId/itemId, required, too_long, invalid_guid, invalid_value) need reviewed AR/EN texts before activation.
+    const mappers = sources(apiDir).filter((f) => /\bMapReservationEndpoints\s*\(/.test(readFileSync(f, "utf8").replace(/\/\/.*$/gm, "")) && !f.endsWith("ReservationEndpoints.cs"));
+    expect(mappers.map((f) => relative(apiDir, f)), "ReservationEndpoints is being mapped: add and review AR and EN text for every reservation code first").toEqual([]);
+  });
+
+  it("file-binds the closing-rate and allocation-posting codes: they may be produced only by their inert services", () => {
+    const sup = supersetLiterals();
+    const bound: Record<string, string> = { "Ledger/FxRates/ClosingRateConfirmation.cs": "body_required rate_not_found source_required as_of_required rate_kind_invalid", "Receivables/Posting/AllocationPostingCoordinator.cs": "allocation_not_posted allocation_posting_not_enabled" };
+    for (const [file, list] of Object.entries(bound)) for (const c of list.split(" ")) expect([...new Set(sup.get(c) ?? [])], c).toEqual([file]);
+  });
+
+  it("the tripwire names added for the inert FX/reopen/allocation/key-retire services are types that exist (a stale name guards nothing)", () => {
+    const declared = sources(infraDir).map((f) => readFileSync(f, "utf8")).join("\n");
+    const names = ["ReconciliationReopenWorkflow", "ClosingRateConfirmationService", "RealizedFxSettlementPlanner", "KeyRetirementApprovalGate", "RestoreExecuteApprovalGate", "AllocationPostingCoordinator"];
+    expect(names.filter((n) => !new RegExp(`\\b(class|record|interface|struct|enum)\\s+${n}\\b`).test(declared)), "stale tripwire name").toEqual([]);
+    expect(names.filter((n) => !INTERNAL_API_TRIPWIRE.test(n))).toEqual([]);
+  });
+
   it("has an anchor for every non-literal code", () => {
     for (const code of Object.keys(NON_LITERAL_CODES)) expect(byCode.get(code), code).toBeDefined();
   });
@@ -436,6 +562,13 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     expect(open.sort()).toEqual([]);
   }, 30000);
 
+  it("the SQL column identifiers exist only in SqlReservationResolutionStore (file-bound NOT_A_CLIENT_CODE entries)", () => {
+    const sup = supersetLiterals();
+    for (const c of ["c_0eaee2af", "c_2da65358", "c_639a3d1d", "c_9ca283f4", "c_d186c153"]) {
+      expect([...new Set(sup.get(c))], c).toEqual(["Inventory/Reservations/SqlReservationResolutionStore.cs"]);
+    }
+  }, 30000);
+
   it("superset: the reviewed reasons are not stale (the literal still exists and still has no error/field text)", () => {
     const sup = supersetLiterals();
     expect(Object.keys(NOT_A_CLIENT_CODE).filter((c) => !sup.has(c) && !byCode.has(c) || covered(c))).toEqual([]);
@@ -445,7 +578,7 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
   it("keeps the internal areas unreferenced from the rest of Hasm.Infrastructure (a service Hasm.Api reaches must not borrow an untranslated engine)", () => {
     const users = sources(infraDir).filter((f) => {
       const rel = relative(infraDir, f).replaceAll("\\", "/");
-      return !SKIP_DIRS.test(rel) && rel !== "Access/PermissionCatalog.cs" && !INTERNAL_AREAS.some((r) => r.test(rel)) && !/^Costing\/(Cost(Flow|History|Replay|Impact)|Compensation|Epoch|Classification|Replay)/.test(rel) && INTERNAL_API_TRIPWIRE.test(readFileSync(f, "utf8"));
+      return !SKIP_DIRS.test(rel) && rel !== "Access/PermissionCatalog.cs" && !INTERNAL_AREAS.some((r) => r.test(rel)) && !/^Costing\/(Cost(Flow|History|Replay|Impact)|Compensation|Epoch|Classification|Replay)/.test(rel) && INTERNAL_API_TRIPWIRE.test(readFileSync(f, "utf8").replace(SCHEMA_DICTIONARY_REFERENCE, ""));
     });
     expect(users.map((f) => relative(infraDir, f))).toEqual([]);
   });

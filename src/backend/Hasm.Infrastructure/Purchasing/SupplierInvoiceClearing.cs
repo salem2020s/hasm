@@ -72,6 +72,18 @@ public static class InvoiceRoundingTolerance
 }
 
 /// <summary>
+/// TEST-COMPOSITION seam for the rounding tolerance (D-650, D-214 test-only composition). A per-call value handed to <see cref="SupplierInvoiceMatcher.Match"/>; the default is <see cref="Closed"/> and production passes none, so
+/// the constant gate <see cref="InvoiceRoundingTolerance.Enabled"/> stays false and nothing configurable reaches it. When opened by a test, a line whose base net differs from the retained valuation by at most ONE base minor unit is
+/// accepted (the limit of the S6 sketch); the journal still clears the retained valuation exactly, so no difference is posted (no rounding-difference account exists). Not an approved accounting rule and not evidence for activation.
+/// </summary>
+public sealed record InvoiceRoundingToleranceOptions(bool Enabled = false)
+{
+    public static InvoiceRoundingToleranceOptions Closed { get; } = new();
+    internal bool Accepts(decimal invoiceAmount, decimal retainedAmount, int minorUnits) =>
+        Enabled && minorUnits >= 0 && minorUnits <= 8 && Math.Abs(invoiceAmount - retainedAmount) <= 1m / (decimal)Math.Pow(10, minorUnits);
+}
+
+/// <summary>
 /// Pure matching of a separate-mode supplier invoice to retained receipt valuations (Phase 3.15 S6, Q-P3 default A, D-204, Q-S5-1). Accounting only: Dr GRNI (matched valuation), Dr input tax (fully recoverable, per mapping),
 /// Cr supplier control account; creates no stock. Exact match: base net per line must equal the deterministic proportional (or, for the final invoice of a receipt line, the residual) valuation; tax must equal the expected tax derived the
 /// same way; any other difference (price, tax, quantity, rate, party, currency) is refused. A short-closed line keeps its recorded valuation (no residue is invented). INERT: no caller, no persistence.
@@ -79,8 +91,9 @@ public static class InvoiceRoundingTolerance
 public static class SupplierInvoiceMatcher
 {
     public static SupplierInvoiceMatchResult Match(SupplierInvoiceInput invoice, IReadOnlyList<ReceiptLineFacts> receipts, IReadOnlyDictionary<Guid, TaxDeclaration> taxes,
-        Guid? grniAccountId, ValidatedSupplierLiabilityAccount? supplierControlAccount, string baseCurrency)
+        Guid? grniAccountId, ValidatedSupplierLiabilityAccount? supplierControlAccount, string baseCurrency, InvoiceRoundingToleranceOptions? rounding = null)
     {
+        rounding ??= InvoiceRoundingToleranceOptions.Closed;
         if (grniAccountId is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.MappingMissing);
         if (supplierControlAccount is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.SupplierControlAccountMissing);
         if (supplierControlAccount.PartyId != invoice.SupplierId) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.SupplierControlAccountPartyMismatch);
@@ -122,7 +135,7 @@ public static class SupplierInvoiceMatcher
             }
             catch (ArgumentOutOfRangeException) { return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ReceiptLineInconsistent, no); }
             if (v.Amount <= 0m) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.NetNotPositive, no);
-            if (line.BaseNet != v.Amount && !InvoiceRoundingTolerance.Accepts(line.BaseNet, v.Amount, invoice.BaseMinorUnits))
+            if (line.BaseNet != v.Amount && !InvoiceRoundingTolerance.Accepts(line.BaseNet, v.Amount, invoice.BaseMinorUnits) && !rounding.Accepts(line.BaseNet, v.Amount, invoice.BaseMinorUnits))
                 return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, no);
             // Review M-K: post-addition cumulative cap against the retained valuation rounded to the base minor units (same rounding as the residual), as the clearing register draft
             if (consumedAmount + v.Amount > Math.Round(r.RetainedValuation, invoice.BaseMinorUnits, MidpointRounding.AwayFromZero))

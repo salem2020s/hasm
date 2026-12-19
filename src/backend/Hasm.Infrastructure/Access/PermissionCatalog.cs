@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.Access;
 
 /// <summary>What a permission allows. Names are persisted as lower-case suffixes of permission codes; never rename.</summary>
-public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate, Correct, Import, Match, Review, Acknowledge, Design, Publish, Retire, Retry }
+public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate, Correct, Import, Match, Review, Acknowledge, Design, Publish, Retire, Retry, Allocate, Request, Analyze, Release, Prepare, Accept, Run, Share, Flow, Register, Transition, Skip }
 
 /// <summary>
 /// Granularity at which a role assignment applies. Numeric values are persisted; never renumber.
@@ -107,7 +107,7 @@ public sealed partial class PermissionCatalog
         // tree are separate, controlled permissions; configuring the automatic code assignment is another.
         new("company.accounts", ScopeKind.Company, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Activate, PermissionAction.Recode, PermissionAction.Restructure, PermissionAction.Configure]),
         // General Ledger foundation (Phase 3.2B, system migration 0011), company-wide only. Numbering: view the rules, configure them.
-        new("company.numbering", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure]),
+        new("company.numbering", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Export]),
         // Exchange rates: manual company-wide master data; entering a rate is the only write (append-only history).
         new("company.exchangerates", ScopeKind.Company, [PermissionAction.View, PermissionAction.Create]),
         // Cost centers: company-wide, like the chart of accounts; re-coding and restructuring are separate, controlled permissions.
@@ -152,7 +152,7 @@ public sealed partial class PermissionCatalog
         new("company.stockexpiry", ScopeKind.Company, [PermissionAction.Correct]),
         // Phase 3.8C slice S3a (D-486): view = the balance-by-lot/serial read with the derived expiry state; configure = the company "expiring soon" window. Company-wide (a lot and a serial keep one identity across warehouses, so the
         // read is not warehouse-restricted); privileged (D-096) and NO preset role holds either code (fail-closed; the Company Administrator is not widened).
-        new("company.stocktracking", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure]),
+        new("company.stocktracking", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Export]),
         // Phase 3.8C slice S4b (D-485, CQ-14 (a)): the tracking reassignment document (quantity-only move between lots of one item and warehouse). Company-wide; privileged (D-096: it changes which lot holds stock, hence what can be dispatched) and NO preset role
         // holds any of the four codes (fail-closed; the Company Administrator is not widened). Approve = approve AND post (one act); the approver must differ from creator, last editor and submitter (service and database).
         new("company.stockreassignment", ScopeKind.Company, [PermissionAction.View, PermissionAction.Create, PermissionAction.Submit, PermissionAction.Approve]),
@@ -171,7 +171,7 @@ public sealed partial class PermissionCatalog
         new("company.salesreps", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure]),
         new("company.pricing", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Override]),
         // Commercial documents (3.13 S1a, system migration 0028): BRANCH-scoped like the journal (SRS 3.5, 4.2). Approve (S1b; it also covers rejection) is NOT in the Company Administrator preset (separation of duties, like the journal approver): it belongs to the Commercial Approver preset role (system migration 0029), which is granted offline (AccessService.GrantCommercialApproverOfflineAsync) or copied into custom roles.
-        new("company.commercialdocs", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel, PermissionAction.Close]),   // Close = the short-close action (D-201). NOT in the Company Administrator preset (X4-PRESET-ROLE, D-254, Option A: existing roles are not widened): it is held by the dedicated preset Commercial Document Closer (system migration 0041), assigned offline only
+        new("company.commercialdocs", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel, PermissionAction.Close, PermissionAction.Flow]),   // Close = the short-close action (D-201). NOT in the Company Administrator preset (X4-PRESET-ROLE, D-254, Option A: existing roles are not widened): it is held by the dedicated preset Commercial Document Closer (system migration 0041), assigned offline only
         new("company.attachments", ScopeKind.Company, [PermissionAction.View, PermissionAction.Upload, PermissionAction.Delete]),
         new("company.attachmentssensitive", ScopeKind.Company, [PermissionAction.View, PermissionAction.Upload]),
         new("company.attachmentquota", ScopeKind.Company, [PermissionAction.Configure]),   // owner decision Q1 (2026-12-11): dedicated permission to request or approve an INCREASE of the attachment storage quota; granted to NO preset role
@@ -200,22 +200,46 @@ public sealed partial class PermissionCatalog
         // Purchase accounting mapping (Phase 3.15 slice S4a, docs/PHASE-3.15-S4A-PLAN.md, D-313 Q-P1 A, plan section 6 name `company.purchasemappings`): COMPANY-scoped (one mapping per company). View, configure (draft, edit, submit, cancel) and
         // approve (approve, reject). CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened, D-254; a test proves it); the whole resource is privileged (PrivilegedAccess). INERT: no route and no consumer exists in S4a.
         new("company.purchasemappings", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve]),
-        // Cheque register read (Phase 3.19 read slice, docs/api-contracts/cheques-receivables-read.md): BRANCH-scoped (a cheque belongs to its branch). View only (list, due-soon, detail); there is no write permission because the register has no
-        // authorized write path yet (Q-CHQ-4). CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A; a test proves it): nobody can obtain this code until a reviewed preset migration.
-        new("company.cheques", ScopeKind.Branch, [PermissionAction.View]),
+        // Cheque register read (Phase 3.19 read slice, docs/api-contracts/cheques-receivables-read.md): BRANCH-scoped (a cheque belongs to its branch). View (list, due-soon, detail) plus the catalogue-only register and transition codes of CU-1 (D-642), named per the D-637 answer to Q-CHQ-4 (no route enforces them; no stop, settle-approve or policy code: those stay owner questions). CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A; a test proves it): nobody can obtain this code until a reviewed preset migration.
+        new("company.cheques", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Register, PermissionAction.Transition]),
         // Receivables read (Phase 3.17 read slice, docs/PHASE-3.17.md section 6 "company.receivables.read family"): BRANCH-scoped (an open item belongs to its branch; totals only count the branches the caller holds). View only: open items and ageing.
         // CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened; a test proves it).
         new("company.receivables", ScopeKind.Branch, [PermissionAction.View]),
+        // LW-M14 wiring (T-ADM-003 step 2, lead decision D-638 under D-048; CATALOG ONLY: no migration, in NO preset role, the Company Administrator is not widened):
+        // company.documentreports.export (BRANCH, ordinary; enforced on the csv/xlsx/pdf export of the document movement and daily transaction reports: the complete csv/xlsx/pdf dataset of the document movement and daily transaction reports) and company.allocations.view (BRANCH scope, PRIVILEGED until the owner reconciles Q-AR-002 Answer vs Reconciled line: the allocation read surface).
+        // The Export action added to company.numbering (ordinary), company.reconciliation (privileged: the resource is) and company.stocktracking (privileged, COMPANY scope: a warehouse restriction is NOT available in this resource) is catalogue-only too.
+        new("company.documentreports", ScopeKind.Branch, [PermissionAction.Export]),
+        // Allocation codes (owner final Q-AR-002 resolution, D-637; lead decision D-638): BRANCH scope, CATALOG ONLY (no migration, in NO preset role, Company Administrator not widened). company.allocations.view and .allocate are ordinary (resource ordinary);
+        // the sub-resource company.allocations.unallocate is ordinary at resource level with .request ordinary and .approve PRIVILEGED BY ACTION (PermissionAction.Approve is privileged on every resource, no per-code list needed). Only .view has a (read) route today.
+        new("company.allocations", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Allocate]),
+        new("company.allocations.unallocate", ScopeKind.Branch, [PermissionAction.Request, PermissionAction.Approve]),
+        // Permission prerequisites of the Local Batch 1 milestones (D-639; lead decision under D-048): CATALOG ONLY (no migration, no SQL, in NO preset role, Company Administrator not widened, no route enforces any of them yet).
+        // company.migration.analyze (COMPANY scope, PRIVILEGED: the resource is in PrivilegedResources because Analyze is not a privileged action; D-096 when in doubt privileged, Q-MIG-002): the read-only migration analysis of Phase 3.27 M2b.
+        new("company.migration", ScopeKind.Company, [PermissionAction.Analyze, PermissionAction.Prepare, PermissionAction.Approve, PermissionAction.Apply, PermissionAction.Accept]),
+        // company.reservations.{view,create,release} (WAREHOUSE scope like company.stockbalance, ordinary; docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md section 7, D-257): there is deliberately NO override code (Q-INV-006 / Q-R7: a reservation is never overridden; a release is the explicit audited path).
+        new("company.reservations", ScopeKind.Warehouse, [PermissionAction.View, PermissionAction.Create, PermissionAction.Release]),
+        // company.exchangerates.closing.approve (COMPANY scope; privileged BY ACTION): the independent confirmation of a closing rate (Phase 3.18 slice (c), F18 maker-checker; entering the rate stays company.exchangerates.create). Q-FX-006 (exchangeability, multiple official rates) is OPEN: no code for it.
+        new("company.exchangerates.closing", ScopeKind.Company, [PermissionAction.Approve]),
+        // company.backdatedposting.override (COMPANY scope, PRIVILEGED by action and by resource): the dedicated back-date permission of Q-ACC-008 option C (D-554 precedent); it never bypasses a closed period (company.journalsoftclosed.post / the fiscal rules stay separate).
+        new("company.backdatedposting", ScopeKind.Company, [PermissionAction.Override]),
+        // CU-1 remaining catalogue-only codes of the Local Batch 1 milestones LW-M21..LW-M27 (D-642; lead decision under D-048): CATALOG ONLY (no migration, no SQL, in NO preset role, Company Administrator not widened, no route enforces any of them).
+        // Migration duties (docs/PHASE-3.27-DATA-MIGRATION-DESIGN.md section 4.1, D-578): company.migration.{prepare,approve,apply,accept} on the privileged resource company.migration, and the duty-profile change on the sub-resource company.migration.profile (request, approve), also privileged.
+        new("company.migration.profile", ScopeKind.Company, [PermissionAction.Request, PermissionAction.Approve]),
+        // FX period-end remeasurement (Phase 3.18 F18, D-554 pattern; maker-checker): run request (ordinary at resource level) and run approval (privileged by action); the account classification (F7) decides which balances are remeasured: privileged resource. Q-FX-006 (exchangeability, several official rates) is OPEN and gets NO code.
+        new("company.fxrevaluation", ScopeKind.Company, [PermissionAction.Request, PermissionAction.Approve]),
+        new("company.fxclassification", ScopeKind.Company, [PermissionAction.Configure]),
+        // Report designer (Phase 3.25, Q-RPT-005; moved from the file-local ReportDesignerPermissions list): COMPANY scope, PRIVILEGED resource (Q-RPT-005 via D-637, PRESET-MATRIX A8); running a design additionally needs the base report's own permission (enforced by the producers).
+        new("company.reportdesigner", ScopeKind.Company, [PermissionAction.Design, PermissionAction.Run, PermissionAction.Share]),
         // Company mode policy per business flow (Phase 3.13 G7, D-313, D-314, D-317): COMPANY-scoped (a policy governs every branch). View, configure (create, edit, submit and cancel a draft) and approve (approve or reject). The design named the
         // draft permission "manage"; the catalog has no such action and "configure" is the existing action for company-level configuration (retention, parties). In NO preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A):
         // nobody can obtain these codes until a reviewed preset migration (D-254); the whole resource is privileged (PrivilegedAccess).
         new("company.flowmode", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve]),
         // Commercial reconciliation report (Phase 3.13 slice S4-R1, D-318): COMPANY-wide (the report spans every branch; a branch-scoped grant is never enough). View only (the report is read-only). In no preset role (the Company
         // Administrator is not widened): nobody can obtain it today; a preset is its own reviewed change (D-254). Listed explicitly as a privileged resource in PrivilegedAccess.
-        new("company.reconciliation", ScopeKind.Company, [PermissionAction.View, PermissionAction.Import, PermissionAction.Match, PermissionAction.Review, PermissionAction.Acknowledge]),
+        new("company.reconciliation", ScopeKind.Company, [PermissionAction.View, PermissionAction.Import, PermissionAction.Match, PermissionAction.Review, PermissionAction.Acknowledge, PermissionAction.Export]),
         // LW-M12 intake (M-B CATALOG-REQUEST): bank reconciliation session codes import, match, review and acknowledge on the same privileged company resource (close and decide are NOT registered: owner-open N-320-2..5). In NO preset role.
         // LW-M12 intake (M-B): recurring documents, view and retry of a failed run. COMPANY-scoped, in NO preset role; the resource is not listed in OrdinaryResources, so it is privileged (fail-closed).
-        new("company.recurring", ScopeKind.Company, [PermissionAction.View, PermissionAction.Retry]),
+        new("company.recurring", ScopeKind.Company, [PermissionAction.View, PermissionAction.Retry, PermissionAction.Create, PermissionAction.Update, PermissionAction.Skip]),
         // LW-M12 intake (M-A CATALOG-REQUEST): print templates design, publish, retire and print. COMPANY-scoped, in NO preset role (the endpoints answer 501 print_not_enabled until all four exist in the catalog; now they do, but nobody holds them).
         // Publish and retire are privileged (PrivilegedAccess); design and print are ordinary.
         new("company.printtemplates", ScopeKind.Company, [PermissionAction.Design, PermissionAction.Publish, PermissionAction.Retire, PermissionAction.Print]),
@@ -500,6 +524,12 @@ public static class PresetRoles
     private static readonly string[] Lwm12Codes = ["company.recurring.view", "company.recurring.retry", "company.printtemplates.design", "company.printtemplates.publish", "company.printtemplates.retire", "company.printtemplates.print"];
     /// <summary>The cheque register and receivables read permissions (Phase 3.19 and 3.17 read slices): in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).</summary>
     private static readonly string[] ReceivablesChequeCodes = [PermissionCatalog.Codes.ChequesView, PermissionCatalog.Codes.ReceivablesView];
+    /// <summary>LW-M14 wiring catalogue-only codes (D-638): in the catalog and in NO preset role (the Company Administrator is not widened; a preset grant needs the owner's exact-hash authorization, D-254).</summary>
+    /// <summary>Permission prerequisites of the Local Batch 1 milestones (D-639, catalogue only): in the catalog and in NO preset role (the Company Administrator is not widened; a grant needs the owner's exact-hash authorization, D-254).</summary>
+    /// <summary>CU-1 remaining catalogue-only codes (D-642): in the catalog and in NO preset role (the Company Administrator is not widened; a grant needs the owner's exact-hash authorization, D-254).</summary>
+    private static readonly string[] Cu1Codes = ["company.migration.prepare", "company.migration.approve", "company.migration.apply", "company.migration.accept", "company.migration.profile.request", "company.migration.profile.approve", "company.fxrevaluation.request", "company.fxrevaluation.approve", "company.fxclassification.configure", "company.reportdesigner.design", "company.reportdesigner.run", "company.reportdesigner.share", "company.commercialdocs.flow", "company.cheques.register", "company.cheques.transition", "company.recurring.create", "company.recurring.update", "company.recurring.skip"];
+    private static readonly string[] PermPrereqCodes = ["company.migration.analyze", "company.reservations.view", "company.reservations.create", "company.reservations.release", "company.exchangerates.closing.approve", "company.backdatedposting.override"];
+    private static readonly string[] Lwm14ExportCodes = ["company.documentreports.export", "company.numbering.export", "company.allocations.view", "company.allocations.allocate", "company.allocations.unallocate.request", "company.allocations.unallocate.approve", "company.reconciliation.export", "company.stocktracking.export"];
     /// <summary>The stock report export permission (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): in the catalog and in NO preset role (assigned explicitly by a company administrator).</summary>
     private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
     /// <summary>The expiry correction permission (Phase 3.8C S3b, D-483): in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).</summary>
@@ -513,7 +543,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.AttachmentQuotaConfigure, PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. SalesCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. Lwm12Codes, .. ReceivablesChequeCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.AttachmentQuotaConfigure, PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. SalesCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. Lwm12Codes, .. ReceivablesChequeCodes, .. StockBalanceExportCodes, .. Lwm14ExportCodes, .. PermPrereqCodes, .. Cu1Codes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

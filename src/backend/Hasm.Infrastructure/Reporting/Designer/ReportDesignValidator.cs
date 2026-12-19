@@ -118,6 +118,9 @@ public static class ReportDesignValidator
 
         var formulas = body.Formulas ?? [];
         if (formulas.Count > MaxFormulas) issues.Add(new("formulas", "design_too_many_formulas"));
+        // M-RPT-06: the B2 dependency analysis names a reference cycle (self reference included) as formula_cycle instead of the per-formula unknown-reference refusal. It only DIAGNOSES: the grammar is unchanged
+        // (a formula may use base columns and EARLIER formulas only, so a forward but acyclic reference is still refused below) and the node/depth budget stays the parser's own.
+        if (formulas.Count <= MaxFormulas && CycleSubject(formulas) is { } cyc) { issues.Add(new($"formulas[{cyc}].expression", FormulaAnalyzer.Cycle)); return issues; }
         for (var i = 0; i < Math.Min(formulas.Count, MaxFormulas); i++)
         {
             var f = formulas[i]; var at = $"formulas[{i}]";
@@ -185,6 +188,21 @@ public static class ReportDesignValidator
         var order = formulas.Select(f => new DesignFormulaStep(f.Name, formulaOutputs[f.Name].Ast, formulaOutputs[f.Name].Type, formulaOutputs[f.Name].Domain)).ToList();
         checkedDesign = new ValidatedDesign(body, def, outputs, order, groupBy, sort);
         return issues;
+    }
+
+    /// <summary>The index of a formula that sits on a reference cycle, or null. Formulas that do not parse, have no usable name or repeat a name are left to the per-formula checks.</summary>
+    private static int? CycleSubject(IReadOnlyList<DesignFormula> formulas)
+    {
+        var decls = new List<FormulaDeclaration>(); var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var f in formulas)
+        {
+            if (f?.Name is null || !FormulaName.IsMatch(f.Name) || !seen.Add(f.Name)) continue;
+            if (FormulaParser.TryParse(f.Expression, out var ast, out _) && ast is not null) decls.Add(new FormulaDeclaration(f.Name, ast));
+        }
+        var a = FormulaAnalyzer.Analyze(decls);
+        if (a.Ok || a.Code != FormulaAnalyzer.Cycle) return null;
+        for (var i = 0; i < formulas.Count; i++) if (formulas[i]?.Name == a.Subject) return i;
+        return null;
     }
 
     private static bool UsedByOtherFormula(string name, Dictionary<string, (ReportColumnType Type, string? Domain, FormulaNode Ast)> all) =>

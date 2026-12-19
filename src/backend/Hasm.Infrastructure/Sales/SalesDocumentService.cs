@@ -84,7 +84,7 @@ public sealed partial class SalesDocumentService(CompanyDatabaseResolver resolve
     }
 
     /// <summary>Locks the document row FOR UPDATE and enforces the gate common to every write: the document exists and is of a registered sales type, it is a draft, and its party is an active customer (active Customer role).</summary>
-    private async Task GateAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
+    private async Task<CommercialStatus> GateAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
     {
         string docType; Guid party; CommercialStatus status;
         await using (var q = new NpgsqlCommand($"SELECT {CD.DocType}, {CD.PartyId}, {CD.Status} FROM {CD.Table} WHERE {CD.Id} = @id FOR UPDATE", work.Connection, work.Transaction))
@@ -101,6 +101,7 @@ public sealed partial class SalesDocumentService(CompanyDatabaseResolver resolve
             $"SELECT 1 FROM {LP.Table} p JOIN {PR.Table} r ON r.{PR.PartyId} = p.{LP.Id} WHERE p.{LP.Id} = @p AND p.{LP.IsActive} AND r.{PR.Role} = 1 AND r.{PR.IsActive} FOR NO KEY UPDATE OF p FOR KEY SHARE OF r", work.Connection, work.Transaction);
         c.Parameters.AddWithValue("p", party);
         if (await c.ExecuteScalarAsync(ct) is null) throw new Abort(ConfigStatus.Conflict, "customer_required");   // an active party holding an active Customer role
+        return status;
     }
 
     /// <summary>A header change is an edit of the commercial document: the actor becomes its last editor (the column the approver-independence check reads); the document revision advances by one with its Updated event (the 0029 guard).</summary>
@@ -132,14 +133,17 @@ public sealed partial class SalesDocumentService(CompanyDatabaseResolver resolve
         if (errors.Count > 0) return ConfigResult<SalesDetailsView>.Invalid(errors);
         var r = await Mutate(companyId, async work =>
         {
-            await GateAsync(work, documentId, ct);
-            long? current;
-            await using (var q = new NpgsqlCommand($"SELECT {SH.Revision} FROM {SH.Table} WHERE {SH.DocumentId} = @id FOR UPDATE", work.Connection, work.Transaction))
+            var docStatus = await GateAsync(work, documentId, ct);
+            long? current; Guid? currentRep = null;
+            await using (var q = new NpgsqlCommand($"SELECT {SH.Revision}, {SH.RepresentativeId} FROM {SH.Table} WHERE {SH.DocumentId} = @id FOR UPDATE", work.Connection, work.Transaction))
             {
                 q.Parameters.AddWithValue("id", documentId);
-                current = await q.ExecuteScalarAsync(ct) is long v ? v : null;
+                await using var cr = await q.ExecuteReaderAsync(ct);
+                if (await cr.ReadAsync(ct)) { current = cr.GetInt64(0); currentRep = cr.IsDBNull(1) ? null : cr.GetGuid(1); } else current = null;
             }
             if ((current ?? 0L) != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, current ?? 0L);
+            // B2-SAL-5 (Q-S6): the representative is sealed once the document leaves Draft. GateAsync already refuses a non-draft; this is the same rule through the shared seal, so the two can never diverge.
+            if (SalesRepresentativeSeal.Check(new SalesRepresentativeChange(docStatus, currentRep, input.RepresentativeId)) is { } sealedCode) throw new Abort(ConfigStatus.Conflict, sealedCode);
             if (input.RepresentativeId is { } rep)
             {
                 await using var rq = new NpgsqlCommand($"SELECT 1 FROM {SR.Table} WHERE {SR.Id} = @r AND {SR.IsActive} FOR SHARE", work.Connection, work.Transaction);

@@ -29,6 +29,12 @@ using Npgsql;
 //   Hasm.Admin approval-show <request-id>  (read-only: prints the request in readable form with its payload hash; changes nothing)
 //   Hasm.Admin approval-approve <request-id> --operator <administrator-login> [--confirm-hash <payload hash or prefix of 16+ hex characters>]  (shows the request first and requires the approver to re-type its payload hash, review H-1; approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
 //   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
+//   Hasm.Admin emergency-approval-request create <login> --operator <administrator-login> | emergency-approval-request rotate --operator <administrator-login>  (Phase 4.1 S6b: files the emergency.create / emergency.rotate request as the NAMED MFA-verified administrator; a DIFFERENT administrator approves it with approval-approve)
+//   Hasm.Admin emergency-create <login> (--approval <request-id> | --token <file>)  (Phase 4.1 S6b: THE one emergency account: Disabled, never an administrator; the generated password goes to STDOUT and the TOTP secret to STDERR so the two custodians receive them on separate channels, shown ONCE, never stored in plaintext)
+//   Hasm.Admin emergency-activate --minutes <1-120> --reason <text> --token <file>  (Phase 4.1 S6b: Q ONLY, a DR custodian-quorum token; REFUSES (dr_verifier_unavailable, exit 1, audited) until the owner-gated persistent S7 stores exist)
+//   Hasm.Admin emergency-deactivate [--expired]  (Phase 4.1 S6b: the operator on the host removes access: disables the account, revokes every session, rotates the credentials (new material printed once as for create); --expired acts only when the window ended)
+//   Hasm.Admin emergency-rotate (--approval <request-id> | --token <file>)  (Phase 4.1 S6b: re-seals the credentials of the Disabled emergency account, required after use and after any system restore)
+//   Hasm.Admin mfa-dr-reset <login> --token <file>  (Phase 4.1 S7b: DR custodian-quorum reset of ONE user's second factor: the target becomes EnrolmentRequired with a one-time enrolment code (printed once); REFUSES (dr_verifier_unavailable) until the owner-gated persistent S7 stores exist; audited)
 //   Hasm.Admin layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>]  (READ-ONLY, Phase 4.5 E4 S1: validates the installer layout paths and, with a plain-data ACL snapshot, the least-privilege ACL allow-list; no OS ACL call, writes nothing; exit 0 compliant, 1 refused or non-compliant)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
 //   Hasm.Admin bootstrap-admin <login> [display name]  (creates the FIRST identity administrator; refuses if one exists)
@@ -91,6 +97,7 @@ const int Ok = 0, Failed = 1, Usage = 2, BadConfig = 3, InProgress = 4, AdminExi
 var command = args.Length > 0 ? args[0] : null;
 Guid companyId = Guid.Empty;
 AuditStream auditStream = default;
+UpdateTrialAuditVerifyCommand.Parsed? trialAuditVerify = null;
 string? checkpointDirOverride = null;
 Guid? onlyCompany = null;
 var rotateCredential = false;
@@ -98,7 +105,9 @@ Guid? approvalRequestId = null;
 string? approvalConfirmHash = null;
 byte[]? confirmedHashBytes = null;
 AccessApprovalRequestSpec? accessRequest = null;
+int emergencyMinutes = 0; string? emergencyReason = null, emergencyTokenFile = null, emergencyKind = null, emergencyOperator = null; var emergencyExpiredOnly = false;
 var keepTrial = false;
+string? tagReportHash = null, tagDispositionsFile = null, identityOperator = null;
 var maxAgeHours = 26;
 string? recoveryKeyFile = null, signingTrustFile = null, signingPublicKeyFile = null, keysExportDir = null;
 string? holdRun = null, holdReason = null, planJson = null;
@@ -138,7 +147,9 @@ var validUsage = command switch
     // audit 5.2 review H-1: the approver sees the request and confirms its payload hash (typed at the prompt or --confirm-hash <hash or prefix of at least 16 hex characters>)
     "approval-approve" => (args.Length == 4 || (args.Length == 6 && args[4] == "--confirm-hash" && !string.IsNullOrWhiteSpace(args[5]) && (approvalConfirmHash = args[5]) is not null)) && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out var approveGuid) && approveGuid != Guid.Empty && (approvalRequestId = approveGuid) is not null,
     "approval-show" => args.Length == 2 && Guid.TryParse(args[1], out var showGuid) && showGuid != Guid.Empty && (approvalRequestId = showGuid) is not null,
-    "identity-tag" => args.Length is 1 or 2,
+    "identity-tag" => args.Length is 1 or 2 || (args.Length == 7 && args[1] == "--report-hash" && args[2].Length == 64 && args[2].All(Uri.IsHexDigit) && args[3] == "--dispositions" && !string.IsNullOrWhiteSpace(args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[6]) && (tagReportHash = args[2]) is not null && (tagDispositionsFile = args[4]) is not null && (identityOperator = args[6]) is not null),
+    "identity-verify" => args.Length == 1,
+    "identity-retag" => args.Length == 3 && args[1] == "--operator" && !string.IsNullOrWhiteSpace(args[2]) && (identityOperator = args[2]) is not null,
     "identity-audit-report" => args.Length == 1 || (args.Length is 3 or 4 && args[1] == "--out" && !string.IsNullOrWhiteSpace(args[2]) && (args.Length == 3 || args[3] == "--overwrite")),
     "provision-company" => args.Length == 2 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
     "migrate-companies" => args.Length == 1
@@ -152,6 +163,14 @@ var validUsage = command switch
     "grant-company-admin" or "grant-fiscal-approver" or "grant-journal-approver" or "grant-import-approver" or "grant-cash-account-manager" or "grant-cash-account-sensitive-viewer"
         => (args.Length == 3 || (args.Length == 5 && args[3] == "--approval" && Guid.TryParse(args[4], out var approvalGuid) && approvalGuid != Guid.Empty && (approvalRequestId = approvalGuid) is not null))
             && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    // Phase 4.1 S6b / S7b: the emergency account and the DR reset. Authorization is exactly one of --approval <id> (N + A) or --token <file> (Q); activate and mfa-dr-reset take the token only.
+    "emergency-approval-request" => (args.Length == 5 && args[1] == "create" && LoginName.TryNormalize(args[2], out _) && args[3] == "--operator" && !string.IsNullOrWhiteSpace(args[4]) && (emergencyKind = "create") is not null && (emergencyOperator = args[4]) is not null)
+        || (args.Length == 4 && args[1] == "rotate" && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && (emergencyKind = "rotate") is not null && (emergencyOperator = args[3]) is not null),
+    "emergency-create" => args.Length == 4 && LoginName.TryNormalize(args[1], out _) && ((args[2] == "--approval" && Guid.TryParse(args[3], out var emergencyCreateGuid) && emergencyCreateGuid != Guid.Empty && (approvalRequestId = emergencyCreateGuid) is not null) || (args[2] == "--token" && !string.IsNullOrWhiteSpace(args[3]) && (emergencyTokenFile = args[3]) is not null)),
+    "emergency-activate" => args.Length == 7 && args[1] == "--minutes" && int.TryParse(args[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out emergencyMinutes) && args[3] == "--reason" && !string.IsNullOrWhiteSpace(args[4]) && (emergencyReason = args[4]) is not null && args[5] == "--token" && !string.IsNullOrWhiteSpace(args[6]) && (emergencyTokenFile = args[6]) is not null,
+    "emergency-deactivate" => args.Length == 1 || (args.Length == 2 && args[1] == "--expired" && (emergencyExpiredOnly = true)),
+    "emergency-rotate" => args.Length == 3 && ((args[1] == "--approval" && Guid.TryParse(args[2], out var emergencyRotateGuid) && emergencyRotateGuid != Guid.Empty && (approvalRequestId = emergencyRotateGuid) is not null) || (args[1] == "--token" && !string.IsNullOrWhiteSpace(args[2]) && (emergencyTokenFile = args[2]) is not null)),
+    "mfa-dr-reset" => args.Length == 4 && LoginName.TryNormalize(args[1], out _) && args[2] == "--token" && !string.IsNullOrWhiteSpace(args[3]) && (emergencyTokenFile = args[3]) is not null,
     "grant-first-approver" => args.Length == 5 && args[3] == "--token" && !string.IsNullOrWhiteSpace(args[4]) && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "revoke-fiscal-approver" or "revoke-journal-approver" or "revoke-import-approver"
         or "revoke-cash-account-manager" or "revoke-cash-account-sensitive-viewer" or "grant-commercial-document-closer" or "revoke-commercial-document-closer"
@@ -159,8 +178,9 @@ var validUsage = command switch
             && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "audit-keygen" => args.Length == 2 && AuditKeyRing.IsValidKeyId(args[1]),
     "encryption-keygen" => args.Length == 2 && KekRing.IsValidKeyId(args[1]),
-    "audit-verify" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
-        && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
+    "audit-verify" => (args.Length == 6 && (trialAuditVerify = UpdateTrialAuditVerifyCommand.Parse(args)) is not null && (auditStream = trialAuditVerify.Stream) == trialAuditVerify.Stream)   // CLOUD-OPS-1 C08: one stream on an owned trial copy
+        || (trialAuditVerify is null && AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
+            && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3])))),
     "audit-readiness" => args.Length == 1,
     "audit-export" => (auditExportArgs = AuditCliArgs.ParseExport(args)) is not null,
     "audit-export-verify" => (auditVerifyArgs = AuditCliArgs.ParseVerify(args)) is not null,
@@ -170,6 +190,11 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
     "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
+    "update-health" => args.Length == 1 || UpdateCatalogProof.ParseTag(args) is not null,                                                    // CLOUD-OPS-1 C10: the new binary's read-only health mode
+    "update-resume" => Hasm.Admin.Commands.UpdateResumeCommand.IsValid(args),               // CLOUD-OPS-1 C11 (REQUEST-006)
+    "update-commit" => Hasm.Admin.Commands.UpdateCommitCommand.IsValid(args),               // CLOUD-OPS-1 C12 (REQUEST-007)
+    "update-release" => Hasm.Admin.Commands.UpdateReleaseCommand.IsValid(args),
+    "migrate-database" => UpdateTrialDatabaseCommand.IsValid(args),   // CLOUD-OPS-1 C07: the NEW tool's database-explicit mode, restricted to owned trial copies
     "update-status" or "update-apply" or "update-rollback" => Hasm.Infrastructure.Updates.UpdateApplyCommands.IsValid(args),   // Phase 4.4 (LW-M1): usage parsing lives with the logic
     "update-preflight" => ParseUpdatePreflightArgs(),
     "layout-check" => ParseLayoutCheckArgs(),
@@ -205,7 +230,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M] | audit-export-verify <export file> [--checkpoint-dir <dir>] | audit-copy <export file> --dest <absolute dir> [--allow-incomplete] | audit-retention-report <stream> | audit-retention-preview <stream> --keep-days N | update-status --state-dir <abs> | update-approval-request <package.hup> --platform <p> --operator <administrator-login> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs> | update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade|mfa-coverage-removal|mfa-coverage-membership-removal|mfa-coverage-offline-removal|user-reactivation> <company-id> --executor <login> [kind options; mfa-coverage-offline-removal takes --user --role and NO --executor] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> [--approval <id>] | revoke-journal-approver <login> <company-id> [--approval <id>] | revoke-fiscal-approver <login> <company-id> [--approval <id>] | revoke-cash-account-manager <login> <company-id> [--approval <id>] | revoke-cash-account-sensitive-viewer <login> <company-id> [--approval <id>] | revoke-commercial-document-closer <login> <company-id> [--approval <id>] | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> [--destination <id>] | restore-cutover-request|restore-cutover-execute|restore-cutover-resume and backup-destination-retire-request|retire-approve|attest|attest-revoke|confirm-independence (closed: they refuse and audit) | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M] | audit-export-verify <export file> [--checkpoint-dir <dir>] | audit-copy <export file> --dest <absolute dir> [--allow-incomplete] | audit-retention-report <stream> | audit-retention-preview <stream> --keep-days N | update-status --state-dir <abs> | update-approval-request <package.hup> --platform <p> --operator <administrator-login> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs> | update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade|mfa-coverage-removal|mfa-coverage-membership-removal|mfa-coverage-offline-removal|user-reactivation> <company-id> --executor <login> [kind options; mfa-coverage-offline-removal takes --user --role and NO --executor] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag --report-hash <hash of the reviewed identity-audit-report> --dispositions <absolute file of: user-id accept reason, one per line> --operator <named security operator> (bare identity-tag is refused) | identity-verify | identity-retag --operator <named security operator> | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> [--approval <id>] | revoke-journal-approver <login> <company-id> [--approval <id>] | revoke-fiscal-approver <login> <company-id> [--approval <id>] | revoke-cash-account-manager <login> <company-id> [--approval <id>] | revoke-cash-account-sensitive-viewer <login> <company-id> [--approval <id>] | revoke-commercial-document-closer <login> <company-id> [--approval <id>] | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> [--destination <id>] | restore-cutover-request|restore-cutover-execute|restore-cutover-resume and backup-destination-retire-request|retire-approve|attest|attest-revoke|confirm-independence (closed: they refuse and audit) | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -221,9 +246,44 @@ var auditOptions = AuditOptions.FromConfiguration(configuration);
 // Phase 4.4 (LW-M1 engine; CT-1 database steps): update-status is read-only. update-apply and update-rollback are INERT by default: without the explicit activation switch Hasm__Update__ApplyEnabled=true (set by the installer phase 4.5, never by default)
 // the ports stay null and both refuse (update_apply_not_wired) before any change. With it, the real ports are built after the database configuration is loaded (UpdateCommandAsync below); the D-232 named MFA-verified administrator and
 // the independent approval are consumed BEFORE any change.
+// CLOUD-OPS-1 C01 (REQUEST-001, D-175 step 2): FIRST gate before any command dispatch: while an update is open every mutating command refuses and changes nothing; the state directory comes from configuration, never from an argument.
+var commandStateDir = command switch
+{
+    "update-apply" or "update-rollback" => UpdateApplyCommands.StateDirOf(args),
+    "update-resume" => UpdateForwardResume.Parse(args)?.StateDir,
+    "update-commit" or "update-release" => UpdateCommitRelease.Parse(args)?.StateDir,
+    _ => null,
+};
+if (UpdateMarkerCommandGate.Evaluate(command, configuration[UpdateMarkerCommandGate.StateDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal), configuration[UpdateMarkerCommandGate.ChildOfKey], commandStateDir) is { } markerRefusal)
+{
+    Console.Error.WriteLine($"Refused: {markerRefusal}. Nothing was changed.");
+    return Failed;
+}
+// CLOUD-OPS-1 C02 (REQUEST-001 F-2): the report and export commands that write an operator-chosen file refuse a path inside the update state or installation tree BEFORE anything is created.
+var outputPathOfCommand = command switch
+{
+    "support-bundle" => bundleOutDir,
+    "identity-audit-report" => args.Length >= 3 ? args[2] : null,
+    "encryption-key-retirement-report" or "backup-retention-plan" => planJson,
+    "audit-export" => auditExportArgs?.OutPath,
+    "audit-copy" => auditCopyArgs?.Destination,
+    _ => null,
+};
+if (UpdateOutputPathCommandGate.Evaluate(command, outputPathOfCommand, configuration[UpdateMarkerCommandGate.StateDirectoryKey], configuration[UpdateOutputPathCommandGate.InstallDirectoryKey], string.Equals(configuration[UpdateApplyReadiness.SwitchName], "true", StringComparison.Ordinal)) is { } outputRefusal)
+{
+    Console.Error.WriteLine($"Refused: {outputRefusal}. Nothing was written.");
+    return Failed;
+}
 var updateGate = UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName]);
-var updateWired = command is "update-apply" or "update-rollback" && updateGate.Wire;
-if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is { } notReady)
+var updateOwnCommand = command is "update-apply" or "update-rollback" or "update-resume" or "update-commit" or "update-release";
+var updateWired = updateOwnCommand && updateGate.Wire;
+if ((command == "migrate-database" || trialAuditVerify is not null) && !updateGate.Wire)
+{
+    // L4: the trial-copy migration belongs to the update and is inert with it: same switch, same readiness refusal, nothing is read or connected
+    Console.Error.WriteLine($"Refused: {updateGate.RefusalCode ?? "update_apply_not_wired"}. Nothing was changed.");
+    return 1;
+}
+if (updateOwnCommand && updateGate.RefusalCode is { } notReady)
 {
     // fail closed (review M-4 of CT-1): the switch is refused, with the list, while a prerequisite of the apply is unbuilt; nothing is read or changed
     Console.Error.WriteLine($"Refused: {notReady}. Hasm__Update__ApplyEnabled cannot be used until these are built: {string.Join(", ", UpdateApplyReadiness.UnbuiltPrerequisites)}. Nothing was changed.");
@@ -231,6 +291,13 @@ if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is 
 }
 if (Hasm.Infrastructure.Updates.UpdateApplyCommands.Commands.Contains(command) && !updateWired)
     return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);
+if (!updateWired)
+{
+    // C11/C12: not reachable while the switch is off: each refuses update_apply_not_wired before anything is read
+    if (command == "update-resume") return Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports: null);
+    if (command == "update-commit") return Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, ports: null);
+    if (command == "update-release") return Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, ports: null);
+}
 
 if (command == "audit-keygen")
 {
@@ -242,7 +309,7 @@ if (command == "audit-keygen")
         Console.WriteLine($"Audit key '{args[1]}' created. Back it up now (see docs/DEVELOPMENT.md), then set Hasm__Audit__ActiveKeyId to activate it.");
         return Ok;
     }
-    catch (AuditConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
+    catch (AuditConfigurationException ex) { Console.Error.WriteLine(LogRedactor.RedactText(ex.Message)); return BadConfig; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("The key could not be created (it may already exist; existing keys are never overwritten)."); return Failed; }
 }
 
@@ -471,12 +538,12 @@ if (command == "backup-recovery-keygen")
     catch (BackupException ex) { Console.Error.WriteLine($"backup-recovery-keygen stopped ({ex.Code}); nothing usable was written."); return Failed; }
 }
 
-if (command == "identity-tag")
+if (command == "identity-tag" && tagReportHash is null)
 {
     // Owner decision OD-3 (identity integrity plan section 7): tagging the existing users blesses whatever the rows say NOW, including a row a runtime-credential holder wrote. It is therefore NOT available until the
     // reviewed reconciliation report of slice S-2c exists and the command is bound to that report. Until then an upgraded installation keeps its untagged users locked out (OD-2: no compatibility mode); a fresh
     // installation creates its first administrator tagged through bootstrap-admin. Nothing is read or written here.
-    Console.Error.WriteLine("identity-tag is not available yet. Owner decision OD-3 requires a reviewed reconciliation report before any existing user is tagged, and that report is slice S-2c of docs/IDENTITY-INTEGRITY-PLAN.md. Nothing was changed.");
+    Console.Error.WriteLine("identity-tag without a reviewed report is refused. Owner decision OD-3 requires a reviewed reconciliation report (slice S-2c of docs/IDENTITY-INTEGRITY-PLAN.md) before any existing user is tagged: run identity-audit-report, review it, then identity-tag --report-hash <its hash> --dispositions <absolute file> --operator <named security operator>. Nothing was changed.");
     return Failed;
 }
 
@@ -500,11 +567,11 @@ try
     options = HasmDatabaseOptions.FromConfiguration(configuration);
     if (allowSuperuserForDevelopment) options.AllowSuperuserMigrationAccountForDevelopment();
     // Verification and anchoring are read-only with respect to the database and use the least-privilege runtime account.
-    options.EnsureValid(requireAdmin: command is not ("audit-verify" or "audit-anchor" or "identity-audit-report" or "audit-readiness" or "audit-export" or "audit-retention-report" or "audit-retention-preview"));
+    options.EnsureValid(requireAdmin: trialAuditVerify is not null || command is not ("audit-verify" or "audit-anchor" or "identity-audit-report" or "identity-verify" or "audit-readiness" or "audit-export" or "audit-retention-report" or "audit-retention-preview"));
 }
 catch (DatabaseConfigurationException ex)
 {
-    Console.Error.WriteLine(ex.Message);
+    Console.Error.WriteLine(LogRedactor.RedactText(ex.Message));
     return BadConfig;
 }
 
@@ -551,7 +618,7 @@ try
 
             AuthOptions authOptions;
             try { authOptions = AuthOptions.FromConfiguration(new ConfigurationBuilder().AddEnvironmentVariables().Build()); }
-            catch (AuthConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
+            catch (AuthConfigurationException ex) { Console.Error.WriteLine(LogRedactor.RedactText(ex.Message)); return BadConfig; }
 
             // Administrative tool: the privileged account is acceptable here (never in the API runtime).
             var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
@@ -784,6 +851,102 @@ try
             Console.Error.WriteLine($"The first grant was refused ({outcome.Code}); nothing was changed. The DR token verifier is not available before Phase 4.1 slice S7.");
             return Failed;
         }
+        case "emergency-approval-request":
+        {
+            var opCode = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(opCode))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted."); return Usage; }
+                opCode = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var proof = new OperatorMfaProof(options.BuildSystemConnectionString(admin: true), identityKeys, new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System), TimeProvider.System);
+                var (actor, cause) = await proof.ProveAsync(emergencyOperator!, opCode);
+                if (actor is null) { Console.Error.WriteLine($"Refused ({cause}); nothing was changed."); return Failed; }
+                await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                ApprovalPayload payload;
+                ApprovalOperation operation;
+                if (emergencyKind == "create") { payload = EmergencyApprovals.CreatePayload(LoginName.TryNormalize(args[2], out var createLogin) ? createLogin : ""); operation = ApprovalOperation.EmergencyCreate; }
+                else
+                {
+                    var emergencyId = await EmergencyUserIdAsync(options);
+                    if (emergencyId == Guid.Empty) { Console.Error.WriteLine("There is no emergency account to rotate; nothing was changed."); return Failed; }
+                    payload = EmergencyApprovals.RotatePayload(emergencyId); operation = ApprovalOperation.EmergencyRotate;
+                }
+                var filed = await approvals.RequestAsync(actor, operation, payload);
+                if (!filed.IsOk) { Console.Error.WriteLine($"Refused ({filed.Code}); nothing was changed."); return ApprovalRequired; }
+                Console.WriteLine($"Approval request {filed.Value!.Id} filed (emergency {emergencyKind}); a DIFFERENT enrolled identity administrator must approve it (approval-approve), then run emergency-{emergencyKind} with --approval {filed.Value.Id}.");
+                return Ok;
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
+        case "emergency-create":
+        case "emergency-activate":
+        case "emergency-deactivate":
+        case "emergency-rotate":
+        case "mfa-dr-reset":
+        {
+            // Phase 4.1 S6b / S7b. The token file is read bounded and never printed; credentials go to separate channels and are never logged; every refusal is audited by the service and nothing else is written.
+            string? token = null;
+            if (emergencyTokenFile is not null)
+            {
+                token = ReadTokenFile(emergencyTokenFile);
+                if (token is null) { Console.Error.WriteLine("The token file is missing, unreadable or has an invalid size; refused."); return Failed; }
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            var executor = ApprovalClaim.AdminToolExecutor();
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                var systemConnection = options.BuildSystemConnectionString(admin: true);
+                if (command == "mfa-dr-reset")
+                {
+                    await using var dr = new DrResetService(systemConnection, TimeProvider.System, trail, identityKeys);
+                    var reset = await dr.ResetAsync(args[1], token!, executor);
+                    if (!reset.IsOk) { Console.Error.WriteLine($"Refused ({reset.Code}); nothing was changed. The refusal was audited. The DR token verifier is not available until the owner-gated S7 stores exist."); return Failed; }
+                    Console.WriteLine("The user's second factor was reset: the user must sign in with the password and enrol a new authenticator; every session was revoked. This tool grants no login.");
+                    Console.WriteLine($"One-time enrolment code (valid {DrResetService.CodeLifetime.TotalHours:0} hours, shown ONLY now; hand it to the verified subject out of band): {reset.EnrolmentCode}");
+                    if (!reset.AlertDelivered) Console.Error.WriteLine("WARNING: the in-app alert could not be written (the audit event is committed). Raise the alert manually.");
+                    return Ok;
+                }
+                await using var approvals = approvalRequestId is not null ? BuildApprovals(options, configuration, auditOptions, trail) : null;
+                await using var emergency = new EmergencyAccountService(systemConnection, TimeProvider.System, trail, identityKeys, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), new PasswordService(), approvals);
+                EmergencyAuthorization Auth() => approvalRequestId is { } id ? EmergencyAuthorization.Approval(new ApprovalClaim(approvals!, id, executor)) : EmergencyAuthorization.Token(token ?? "");
+                EmergencyResult result;
+                switch (command)
+                {
+                    case "emergency-create": result = await emergency.CreateAsync(args[1], Auth(), executor); break;
+                    case "emergency-activate": result = await emergency.ActivateAsync(emergencyMinutes, emergencyReason!, Auth(), executor); break;
+                    case "emergency-rotate": result = await emergency.RotateAsync(Auth(), executor); break;
+                    default:
+                        var expired = emergencyExpiredOnly ? await emergency.ExpireDueAsync(executor) : await emergency.DeactivateAsync(executor);
+                        if (expired is null) { Console.WriteLine("No emergency window is due; nothing was changed."); return Ok; }
+                        result = expired;
+                        break;
+                }
+                if (!result.IsOk)
+                {
+                    Console.Error.WriteLine($"Refused ({result.Cause}); nothing was changed. The refusal was audited.");
+                    return result.Cause is "approval_not_found" or "not_approved" or "operation_not_wired" or "payload_mismatch" or "expired" or "cooling_off" or "epoch_mismatch" or "already_executed" ? ApprovalRequired : Failed;
+                }
+                if (result.Until is { } until) Console.WriteLine($"The emergency account is ACTIVE until {until:u} (no extension; another activation is another audited action).");
+                if (result.Password is not null)
+                {
+                    Console.WriteLine("CUSTODIAN A: the emergency account password (seal it offline; it is shown only now):");
+                    Console.WriteLine(result.Password);
+                    Console.Error.WriteLine("CUSTODIAN B: the emergency account authenticator secret, base32 (seal it offline on a SEPARATE medium; it is shown only now):");
+                    Console.Error.WriteLine(result.TotpSecret);
+                }
+                if (!result.AlertDelivered) Console.Error.WriteLine("WARNING: the in-app alert could not be written (the audit event is committed). Raise the alert manually.");
+                return Ok;
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
         case "grant-fiscal-approver":
         case "revoke-fiscal-approver":
         case "grant-journal-approver":
@@ -861,6 +1024,16 @@ try
                     return Failed;
             }
         }
+        case "audit-verify" when trialAuditVerify is not null:
+        {
+            // CLOUD-OPS-1 C08: READ-ONLY verification of one stream on an owned trial copy; refusals happen before the copy is connected, the live databases are never addressed
+            var (keys, store) = BuildAuditEvidence(auditOptions, null, requireActiveKey: false);
+            await using var trialOps = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), new PgBackupTool(options));
+            var (trialRefusal, trialVerdict) = await UpdateTrialAuditVerifyCommand.RunAsync(trialAuditVerify, n => trialOps.DatabaseExistsAsync(n, CancellationToken.None), (n, id) => trialOps.IsOwnedByUpdateAsync(n, id, CancellationToken.None),
+                async (n, stream) => { var r = await new AuditVerifier(options.BuildCompanyAdminConnectionString(n), keys, store).VerifyAsync(stream); PrintReport(r); return r.Verdict; });
+            if (trialRefusal is not null) { Console.Error.WriteLine($"Refused: {trialRefusal}. The live databases were not touched."); return Failed; }
+            return trialVerdict switch { AuditVerdict.Verified => Ok, AuditVerdict.Failed => AuditFailed, _ => AuditIncomplete };
+        }
         case "audit-verify":
         {
             var (keys, store) = BuildAuditEvidence(auditOptions, checkpointDirOverride, requireActiveKey: false);
@@ -883,6 +1056,43 @@ try
                 "audit-retention-report" => await AuditExportCommands.RunRetentionReportAsync(readStream, recordSource, TimeProvider.System, Console.Out, Console.Error),
                 _ => await AuditExportCommands.RunRetentionPreviewAsync(auditPreviewArgs!, recordSource, TimeProvider.System, Console.Out, Console.Error),
             };
+        }
+        case "identity-tag":
+        case "identity-verify":
+        case "identity-retag":
+        {
+            // Identity integrity S-2c part 2 and S-4 (owner decisions OD-3, OD-6). identity-verify is read-only; identity-tag (reviewed form only) tags exactly the users the operator reviewed and accepted by name, bound to the report hash;
+            // identity-retag re-signs user rows from a previous accepted key to the active key. Key material is never printed; every write is audited by the service.
+            var encryptionIdentity = EncryptionOptions.FromConfiguration(configuration);
+            if (encryptionIdentity.KeyDirectory is null) { Console.Error.WriteLine($"{EncryptionOptions.SectionName}:KeyDirectory is required."); return BadConfig; }
+            var identityKeysOffline = new IdentityKeys(new FileKekRing(encryptionIdentity), encryptionIdentity.IdentityPreviousKeyIds);
+            try
+            {
+                if (command == "identity-verify")
+                {
+                    var (usage, sessionsByKey, challengesByKey) = await IdentityRotation.ReadUsageAsync(await VerifierConnectionAsync(options, AuditStream.System), identityKeysOffline, TimeProvider.System);
+                    Console.Write(IdentityRotation.Render(usage, sessionsByKey, challengesByKey));
+                    return Ok;
+                }
+                var identityTrail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+                var identityAdmin = options.BuildSystemConnectionString(admin: true);
+                if (command == "identity-retag")
+                {
+                    var retag = await IdentityRotation.RetagUsersAsync(identityAdmin, identityKeysOffline, TimeProvider.System, identityTrail, identityOperator);
+                    if (!retag.Ok) { Console.Error.WriteLine($"Refused or aborted ({retag.Refusal}); {retag.Retagged} user(s) were re-tagged before this (each has its own audit event). Set {EncryptionOptions.SectionName}:IdentityPreviousKeyIds to the previous key id first if none is configured."); return Failed; }
+                    Console.WriteLine($"identity-retag: {retag.Retagged} re-tagged, {retag.AlreadyActive} already under the active key, {retag.Untagged} untagged and {retag.InvalidNotRetagged} invalid left untouched, {retag.Failed} failed, {retag.BelowAnchor} left below their anchor bound (investigate: a stale row was written back), {retag.Remaining} still under another key.");
+                    Console.WriteLine(retag.Completed ? "COMPLETED: no user row is left under another key. Run identity-verify for the sessions and challenges still live." : "NOT COMPLETED: run identity-retag again after resolving the rows above (nothing is retired by this command).");
+                    return retag.Completed ? Ok : Failed;
+                }
+                var dispositions = IdentityDispositions.ParseFile(tagDispositionsFile);
+                var readConnection = await VerifierConnectionAsync(options, AuditStream.System);
+                var (auditKeys, auditCheckpoints) = BuildAuditEvidence(auditOptions, null, requireActiveKey: false);
+                var tagged = await IdentityReviewedTagging.TagReviewedAsync(identityAdmin, readConnection, new AuditVerifier(readConnection, auditKeys, auditCheckpoints), identityKeysOffline, TimeProvider.System, identityTrail, tagReportHash!, dispositions, identityOperator);
+                if (!tagged.Ok) { Console.Error.WriteLine($"Refused ({tagged.Refusal}); nothing was tagged. Review a fresh identity-audit-report and pass its hash and a disposition file that names only taggable users."); return Failed; }
+                Console.WriteLine($"identity-tag: {tagged.Tagged} user(s) tagged under report {tagged.ReportHash}; {tagged.NoDisposition} without a disposition, {tagged.RefusedAdministrator} administrator(s) (mandatory password reset and second-factor re-enrolment, owner decision OD-3), {tagged.RefusedEmergency} emergency row(s) and {tagged.RefusedFlagged} flagged row(s) not tagged; {tagged.AlreadyTagged} already tagged; {tagged.InvalidTag} with an invalid tag untouched.");
+                return Ok;
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The identity key is unavailable; nothing was changed."); return Failed; }
         }
         case "identity-audit-report":
         {
@@ -951,38 +1161,54 @@ try
             {
                 var preTrust = UpdateTrust.Parse(File.ReadAllBytes(updateTrustFile!));
                 var verified = UpdatePackageVerifier.VerifyFile(args[1], preTrust, updateEnv);
-                var live = await UpdateLiveFactsReader.ReadAsync(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
-                var report = UpdateJournalPreflight.Evaluate(verified.Manifest, live);
-                var findings = report.Findings.ToList();
-                var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
-                // Check 5 (database part): the database admin may create databases, the role admin may create roles. An unreadable fact is a refusal.
-                var privs = await UpdateLivePreflightReader.ReadAdminPrivilegesAsync(options.BuildSystemConnectionString(admin: true), options.BuildRoleAdminConnectionString(), CancellationToken.None);
-                findings.AddRange(UpdateAdminPrivilegeCheck.Evaluate(privs).Findings);
-                // Check 6 (snapshot only: the trial migration that would be compared against is not built). The roles must at least be readable.
-                var roleNames = await UpdateLivePreflightReader.RuntimeRoleNamesAsync(options, registry, CancellationToken.None);
-                var roles = await UpdateLivePreflightReader.ReadRolesAsync(options.BuildRoleAdminConnectionString(), roleNames, CancellationToken.None);
-                if (roles is null) findings.Add(new("role_snapshot_unreadable", "roles"));
-                // Check 7 runs only when the install directory is stated (the updater cannot guess where the new version goes); otherwise it is reported as NOT run.
-                var spaceRun = updateInstallDir is not null;
-                if (spaceRun)
-                {
-                    var sizes = await UpdateLivePreflightReader.ReadDatabaseSizesAsync(options, registry, CancellationToken.None);
-                    var payload = UpdateLivePreflightReader.PayloadBytes(verified.Manifest);
-                    var free = UpdateLivePreflightReader.FreeBytes(updateInstallDir!);
-                    // The free space of the database host is never visible through SQL: it always needs the typed acknowledgement (D-173 check 7, split model).
-                    var space = sizes is null || payload is null || free is null ? null : new SpaceFacts(sizes, payload.Value, free.Value, null, updateDbSpaceAck);
-                    findings.AddRange(UpdateSpaceCheck.Evaluate(space).Findings);
-                }
+                // CLOUD-OPS-1 C05 (REQUEST-003): the SAME runner the apply re-runs (D-175 step 1); the findings are exactly its findings, in check order
+                var preResult = await UpdatePreflightRunner.RunAsync(new LiveUpdatePreflightFacts(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true))), verified.Manifest, updateInstallDir, updateDbSpaceAck, CancellationToken.None);
+                var findings = preResult.Findings.ToList();
+                var spaceRun = preResult.SpaceChecked;
                 foreach (var f in findings) Console.Error.WriteLine($"Refused: {f.Code} ({f.Tag}).");
                 var ok = findings.Count == 0;
                 Console.WriteLine(ok
-                    ? $"Preflight ok for package version {verified.Manifest.Version}: {live.Count} database(s); checks 3, 5 (database part) and 6 (snapshot readable only)" + (spaceRun ? " and 7" : "; check 7 NOT run (no --install-dir)") + ". Trial migration was NOT run. Nothing was changed."
+                    ? $"Preflight ok for package version {verified.Manifest.Version}: {preResult.LiveDatabases} database(s); checks 3, 5 (database part) and 6 (snapshot readable only)" + (spaceRun ? " and 7" : "; check 7 NOT run (no --install-dir)") + ". Trial migration was NOT run. Nothing was changed."
                     : "Preflight refused. Nothing was changed.");
                 return ok ? Ok : Failed;
             }
             catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is NpgsqlException) { Console.Error.WriteLine("Refused: database_unreachable. Nothing was changed."); return Failed; }
+        }
+        case "update-health" when args.Length == 3:
+        {
+            // CLOUD-OPS-1 C09: READ-ONLY catalog privilege proof of one target (system or a company) against THIS build's catalog; exit 0 holds, 1 differs, 2 unreadable. Codes only.
+            var catalogRc = await UpdateCatalogProof.RunAsync(UpdateCatalogProof.ParseTag(args)!, options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
+            if (catalogRc != UpdateCatalogProof.Passed) Console.Error.WriteLine(catalogRc == UpdateCatalogProof.Differs ? "Refused: health_catalog_failed." : "Refused: health_catalog_unavailable.");
+            else Console.WriteLine("catalog ok");
+            return catalogRc;
+        }
+        case "update-health":
+        {
+            // CLOUD-OPS-1 C10 (REQUEST-005): READ-ONLY health mode of THIS binary (the NEW tool during the health step): the configuration validated above, the audit options valid, the system database reachable. Prints a stable word only.
+            try
+            {
+                auditOptions.EnsureValid(requireActiveKey: false, requireCheckpoints: false);
+                await using var healthConn = new NpgsqlConnection(options.BuildSystemConnectionString(admin: true));
+                await healthConn.OpenAsync();
+                await using var one = new NpgsqlCommand("SELECT 1", healthConn);
+                if (await one.ExecuteScalarAsync() is not 1) { Console.Error.WriteLine("Refused: health_database_unreachable."); return Failed; }
+                Console.WriteLine("healthy");
+                return Ok;
+            }
+            catch (Exception) { Console.Error.WriteLine("Refused: health_check_failed. Nothing was changed."); return Failed; }
+        }
+        case "migrate-database":
+        {
+            // CLOUD-OPS-1 C07 (REQUEST-004): migrates ONE owned trial copy through the approved migration path; every refusal happens before the target is connected
+            var trialArgs = UpdateTrialDatabaseCommand.Parse(args)!;
+            await using var trialOps = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), new PgBackupTool(options));
+            var refusal = await UpdateTrialDatabaseCommand.RunAsync(trialArgs, n => trialOps.DatabaseExistsAsync(n, CancellationToken.None), (n, id) => trialOps.IsOwnedByUpdateAsync(n, id, CancellationToken.None),
+                async (n, kind) => await new MigrationRunner(options.BuildCompanyAdminConnectionString(n)) { AllowSuperuser = options.AllowSuperuserMigrationAccount }.ApplyAsync(kind == UpdateTargetKind.System ? MigrationScript.LoadEmbedded() : MigrationScript.LoadEmbeddedCompany()));
+            if (refusal is not null) { Console.Error.WriteLine($"Refused: {refusal}. The live databases were not touched."); return Failed; }
+            Console.WriteLine("Trial copy migrated.");
+            return Ok;
         }
         case "migrate-companies":
         {
@@ -1016,7 +1242,7 @@ try
             try { granted = await SystemRuntimeAdministration.GrantAsync(options, (grantTrail, f => new AuditEventData(OfflineRuntimeGrantAuditEvents.SystemRuntimeGranted, Detail: OfflineRuntimeGrantAudit.GrantedDetail("system", f.Violations.Count, grantOperator)))); }
             catch (SystemRuntimeGrantException ex)
             {
-                Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {ex.Message}");
+                Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {LogRedactor.RedactText(ex.Message)}");
                 await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.SystemRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("system", ex.Code, grantOperator));
                 return Failed;
             }
@@ -1097,7 +1323,7 @@ try
             try { result = await new CompanyRuntimeProvisioner(options, registry).GrantAsync(companyId, rotateCredential); }
             catch (CompanyRuntimeProvisioningException ex)
             {
-                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {ex.Message}");
+                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {LogRedactor.RedactText(ex.Message)}");
                 var outcome = ex.Code == CompanyRuntimeProvisioningException.CredentialInstallFailed ? "failed_partial" : "refused";
                 await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex.Code, grantOperator, outcome), companyId);
                 return Failed;
@@ -1154,7 +1380,7 @@ try
 }
 catch (AuditConfigurationException ex)
 {
-    Console.Error.WriteLine(ex.Message);
+    Console.Error.WriteLine(LogRedactor.RedactText(ex.Message));
     return BadConfig;
 }
 catch (AuditUnavailableException ex)
@@ -1240,6 +1466,33 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
         var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
         var systemConnection = options.BuildSystemConnectionString(admin: true);
         await using var ops = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(systemConnection), new PgBackupTool(options));
+        if (args[0] is "update-commit" or "update-release")
+        {
+            // C12 (REQUEST-007): the named administrator proves the second factor BEFORE anything is read or changed (D-232 pattern, like update-apply)
+            var named = UpdateCommitRelease.Parse(args)!;
+            var mfaCode = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(mfaCode))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted. Nothing was changed."); return Failed; }
+                mfaCode = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var keyRing = new FileKekRing(EncryptionOptions.FromConfiguration(configuration));
+            var idKeys = new IdentityKeys(keyRing);
+            await using var idStore = new IdentityStore(systemConnection, TimeProvider.System, trail, idKeys);
+            await using var mfa = new MfaStore(systemConnection, TimeProvider.System, trail, new TotpSecretProtector(keyRing), keys: idKeys);
+            var (who, why) = await new OperatorMfaProof(systemConnection, idKeys, new MfaVerifier(mfa, new MfaAttemptLimiter(idStore, TimeProvider.System), TimeProvider.System), TimeProvider.System).ProveAsync(named.Operator, mfaCode);
+            if (who is null) { Console.Error.WriteLine($"Refused: {why ?? "operator_proof_required"}. Nothing was changed."); return Failed; }
+            var writer = new SystemStreamUpdateAuditWriter(systemConnection, trail);
+            if (args[0] == "update-commit")
+            {
+                var (commitPorts, refusal) = await UpdateCommitWiring.TryBuildAsync(named.StateDir, configuration[UpdateCommitWiring.TrustFileKey], writer, named.Operator);   // N3: a tampered candidate is its own audited refusal
+                if (commitPorts is null) { Console.Error.WriteLine($"Refused: {refusal}. Nothing was changed."); return Failed; }
+                return Hasm.Admin.Commands.UpdateCommitCommand.Run(args, Console.Out, Console.Error, commitPorts);
+            }
+            return Hasm.Admin.Commands.UpdateReleaseCommand.Run(args, Console.Out, Console.Error, new UpdateReleasePorts(ops, writer));
+        }
+        // CLOUD-OPS-1 C03/C04: ONE holder per apply or rollback; disposed in the finally below (after a ForwardFailed the locks stay held until then, by design)
+        await using var windowLocks = new UpdateWindowLockHolder(new NpgsqlUpdateWindowLocks(options));
         IUpdateApprovalGate gate = new RefusingUpdateApprovalGate("approval_required");
         IUpdatePreUpdateBackup backup = new DelegateUpdatePreUpdateBackup(_ => Task.FromResult<string?>(null));
         if (args[0] == "update-apply")
@@ -1268,12 +1521,15 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
             backup = new DelegateUpdatePreUpdateBackup(async ct =>
             {
                 var material = BackupGuard.Resolve(backupOptions) == BackupProtection.Encrypted ? BackupMaterialLoader.Load(backupOptions) : null;
-                var (report, _) = await new BackupRunService(options, AttachmentOptions.FromConfiguration(configuration), EncryptionOptions.FromConfiguration(configuration), protectedDirectories: protectedDirs).RunAsync(backupRoot, material, ct);
+                // C04: the window already holds the backup run lock on its own session; the backup runs ON that session (a second lock from another session would be refused run_in_progress)
+                var heldRun = windowLocks.Held(UpdateWindowLockKind.BackupRun) as UpdateWindowSessionLock ?? throw new UpdateApplyException("window_locks_unavailable");
+                var service = new BackupRunService(options, AttachmentOptions.FromConfiguration(configuration), EncryptionOptions.FromConfiguration(configuration), protectedDirectories: protectedDirs);
+                var (report, _) = await heldRun.WithConnectionAsync(conn => service.RunOnHeldLockAsync(backupRoot, conn, material, ct));
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null);
-        return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, windowLocks, new LiveUpdatePreflightFacts(options, new CompanyRegistry(systemConnection)), new UpdateTrialPorts(new StreamedUpdateTrialCopier(new PgBackupTool(options), ops), new UpdateTrialToolMigrator(), new UpdateTrialProofsAdapter(ops, new UpdateToolRunner())), new UpdateHealthProofsAdapter(new UpdateToolRunner(), new StoredAuditKeyIdsReader(options, new CompanyRegistry(systemConnection)), keyId => new FileAuditKeyRing(auditOptions).Find(keyId) is not null), default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : args[0] == "update-resume" ? UpdateForwardResume.Parse(args)?.StateDir : null, UpdateApplyCommands.DbSpaceAckOf(args));
+        return args[0] == "update-resume" ? Hasm.Admin.Commands.UpdateResumeCommand.Run(args, Console.Out, Console.Error, ports) : UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
     catch (Exception ex) when (ex is UpdateApplyException or UpdateJournalException) { Console.Error.WriteLine($"Refused: {(ex as UpdateApplyException)?.Code ?? (ex as UpdateJournalException)!.Code}. Nothing was changed."); return Failed; }
@@ -1282,6 +1538,24 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
 
 static ApprovalService BuildApprovals(HasmDatabaseOptions options, IConfiguration configuration, AuditOptions auditOptions, AuditTrail trail) =>
     new(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new FileAuditKeyRing(auditOptions), new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))));
+
+static string? ReadTokenFile(string path)
+{
+    try
+    {
+        var info = new FileInfo(path);
+        return !info.Exists || info.Length is 0 or > 65536 ? null : File.ReadAllText(path);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+}
+
+static async Task<Guid> EmergencyUserIdAsync(HasmDatabaseOptions options)
+{
+    await using var conn = new Npgsql.NpgsqlConnection(options.BuildSystemConnectionString(admin: true));
+    await conn.OpenAsync();
+    await using var cmd = new Npgsql.NpgsqlCommand($"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.User.Id} FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.User.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.EmergencyFlag.IsEmergency}", conn);
+    return await cmd.ExecuteScalarAsync() is Guid g ? g : Guid.Empty;
+}
 
 static async Task<Guid> UserIdOfAsync(HasmDatabaseOptions options, string normalizedLogin)
 {

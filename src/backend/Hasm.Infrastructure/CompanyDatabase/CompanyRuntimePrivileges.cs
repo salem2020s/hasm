@@ -247,6 +247,23 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PrintTemplate.Table, ["SELECT", "INSERT"]),
         (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
         (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.SupplierInvoiceClearing.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S6 (company 0076, exact SQL to be authorized by the owner): the append-only supplier invoice clearing register; PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert until the wiring slice writes rows
+        // Company 0077 (report designer persistence (T-RPT-006); versions insert-only; never DELETE or TRUNCATE).
+        (CompanySchema.ReportDesign.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.ReportDesignVersion.Table, ["SELECT", "INSERT"]),
+        // Company 0078 (stock reservations and the Q-R7 resolution record (D-662): SELECT is required BEFORE any code that reads the reservation table is deployed (the costing posting guard reads it in every outflow: without it every outflow raises 42501); request, approval and selected-set tables are insert-only; never DELETE or TRUNCATE).
+        (CompanySchema.StockReservation.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.ReservationResolutionRequest.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.ReservationResolution.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.ReservationResolutionItem.Table, ["SELECT", "INSERT"]),
+        // Company 0079 (recurring templates and the skip record (T-PRT-002); never DELETE or TRUNCATE).
+        (CompanySchema.RecurringTemplate.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.RecurringRunSkip.Table, ["SELECT", "INSERT"]),
+        // Company 0081 (FX rate sources, sourced rates and monetary classification (T-FX-001); the rate kind table is SELECT ONLY (reference vocabulary, a later kind arrives by migration); classification is insert-only; never DELETE or TRUNCATE).
+        (CompanySchema.FxRateSource.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.FxRateKind.Table, ["SELECT"]),
+        (CompanySchema.FxSourcedRate.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.FxAccountClassification.Table, ["SELECT", "INSERT"]),
     ];
 
     /// <summary>
@@ -268,6 +285,16 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.BankMatch.Table, [CompanySchema.BankMatch.VoidedBy, CompanySchema.BankMatch.VoidedAtUtc]),
         (CompanySchema.BankMatchFlag.Table, [CompanySchema.BankMatchFlag.Status, CompanySchema.BankMatchFlag.ReviewedBy, CompanySchema.BankMatchFlag.ReviewedAtUtc, CompanySchema.BankMatchFlag.ReviewNote]),
         (CompanySchema.PrintTemplate.Table, [CompanySchema.PrintTemplate.NameAr, CompanySchema.PrintTemplate.NameEn, CompanySchema.PrintTemplate.IsActive, CompanySchema.PrintTemplate.Revision, CompanySchema.PrintTemplate.UpdatedAtUtc]),
+        // Company 0077: the mutable columns of a report design header (not its owner, base definition or creation time)
+        (CompanySchema.ReportDesign.Table, [CompanySchema.ReportDesign.NameAr, CompanySchema.ReportDesign.NameEn, CompanySchema.ReportDesign.Visibility, CompanySchema.ReportDesign.IsDisabled, CompanySchema.ReportDesign.CurrentVersion, CompanySchema.ReportDesign.Revision, CompanySchema.ReportDesign.UpdatedAtUtc]),
+        // Company 0078: the release columns of a reservation (not its identity, quantity, expiry or idempotency columns; PostgreSQL guards the transitions)
+        (CompanySchema.StockReservation.Table, [CompanySchema.StockReservation.Status, CompanySchema.StockReservation.ReleasedBy, CompanySchema.StockReservation.ReleasedAtUtc, CompanySchema.StockReservation.ReleaseKind, CompanySchema.StockReservation.ReleaseReason, CompanySchema.StockReservation.ResolutionRef, CompanySchema.StockReservation.Revision]),
+        // Company 0079: the mutable columns of a recurring template (the rule, time zone and document type are immutable; PostgreSQL guards pause consistency and revision); the skip record is insert-only
+        (CompanySchema.RecurringTemplate.Table, [CompanySchema.RecurringTemplate.EndDate, CompanySchema.RecurringTemplate.PayloadReference, CompanySchema.RecurringTemplate.IsPaused, CompanySchema.RecurringTemplate.PausedAtUtc, CompanySchema.RecurringTemplate.PausedBy, CompanySchema.RecurringTemplate.Revision, CompanySchema.RecurringTemplate.UpdatedBy, CompanySchema.RecurringTemplate.UpdatedAtUtc]),
+        // Company 0081: the mutable columns of a rate source (not its code or creation stamps)
+        (CompanySchema.FxRateSource.Table, [CompanySchema.FxRateSource.NameAr, CompanySchema.FxRateSource.NameEn, CompanySchema.FxRateSource.Description, CompanySchema.FxRateSource.IsActive, CompanySchema.FxRateSource.Revision, CompanySchema.FxRateSource.UpdatedAtUtc]),
+        // Company 0081: the decision columns of a sourced rate: needed for the proposed-to-confirmed/rejected and confirmed-to-superseded transitions only; PostgreSQL refuses any later change of decided_by, decided_at and the decision note (review M-3) and any change of the content columns
+        (CompanySchema.FxSourcedRate.Table, [CompanySchema.FxSourcedRate.Status, CompanySchema.FxSourcedRate.DecidedBy, CompanySchema.FxSourcedRate.DecidedAtUtc, CompanySchema.FxSourcedRate.DecisionNote, CompanySchema.FxSourcedRate.SupersededBy, CompanySchema.FxSourcedRate.ExchangeRateId, CompanySchema.FxSourcedRate.Revision]),
     ];
 
     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>

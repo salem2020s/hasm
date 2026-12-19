@@ -176,7 +176,7 @@ class Unattended(SupBase):
     def test_pipe_mode_keeps_autocontinue_until_completion_then_exits(self):
         w = Path(self.wd); n = []
         def mk(): n.append(1); (w / f'f{len(n)}.txt').write_text('x')
-        SCRIPT['turns'] = [turn('step', True, mk), turn('step', True, mk), turn('done ALL_TASKS_COMPLETE', True, mk)]
+        SCRIPT['turns'] = [turn('step', True, mk), turn('step', True, mk), turn('done\nALL_TASKS_COMPLETE', True, mk)]
         r, wr = os.pipe(); self.m._stdin_is_tty = lambda: False; self.m.STDIN_FD = r
         def writer():
             os.write(wr, b'start\n' + CPR.encode() * 500 + b'\n'); os.close(wr)   # first message, replies, then EOF while busy

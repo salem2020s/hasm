@@ -73,7 +73,7 @@ public class ImportTemplateContentTests
         var shared = (JsonObject)JsonNode.Parse("{\"fields\":{\"code\":{\"header\":\"x\"},\"name\":{\"header\":\"X\"}}}")!;
         var (m4, un4) = ImportTemplateContent.Apply(shared, ["x"]);
         Assert.Single(un4);
-        Assert.Equal(1, ((JsonObject)m4["fields"]!).Count);
+        Assert.Single(((JsonObject)m4["fields"]!));
         // the produced mapping is accepted by the ordinary parser only when it is itself valid
         var (parsed, errors) = ImportMapping.Parse(m, Fields, 3);
         Assert.NotNull(parsed); Assert.Empty(errors);

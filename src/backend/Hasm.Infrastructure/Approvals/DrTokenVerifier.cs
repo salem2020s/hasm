@@ -233,7 +233,7 @@ public sealed class DrTokenVerifier : IDrTokenVerifier
             if (p.IssuedAt < set.LatestRestoreEpoch) return Refuse("dr_token_before_restore_epoch");
 
             if (!await nonces.TryConsumeAsync(p.Nonce, p.ExpiresAt, ct)) return Refuse("dr_token_replayed");
-            return Done(new DrTokenVerdict(true, "dr_token_accepted", signers));
+            return Done(new DrTokenVerdict(true, "dr_token_accepted", signers, p.Nonce));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return Refuse("dr_token_verification_error"); } // fail closed; the exception text is never surfaced (could echo key material)
@@ -261,4 +261,123 @@ public sealed class InMemoryDrNonceStore : IDrNonceStore
 {
     private readonly HashSet<string> used = new(StringComparer.Ordinal);
     public Task<bool> TryConsumeAsync(string nonce, DateTimeOffset expiresAt, CancellationToken ct) { lock (used) return Task.FromResult(used.Add(nonce)); }
+}
+
+/// <summary>Installation id handling (T-IDN-003): a lower-case canonical GUID that is not empty. The persistent copy needs the owner-gated system migration (docs/evidence/idn-002/REQUESTS.md R-1); this only validates the shape.</summary>
+public static class DrInstallationId
+{
+    public static bool TryParse(string? s, out string canonical)
+    {
+        canonical = "";
+        if (s is null || s.Length != 36 || !Guid.TryParseExact(s, "D", out var g) || g == Guid.Empty) return false;
+        canonical = g.ToString("D");
+        return canonical == s; // lower-case canonical form only
+    }
+}
+
+/// <summary>
+/// Reads and validates a DR key registry document (UTF-8 JSON {"installationId","latestRestoreEpoch","keys":[{"keyId","publicKey"(base64url SPKI)}]}). PURE parsing: no file, database or network access, no persistence.
+/// Fail closed: any defect (bad installation id, duplicate key id or duplicate public key, non-P-256 or malformed key, fewer than <see cref="DrTokenVerifier.Threshold"/> or more than <see cref="MaxKeys"/> keys, unknown property) returns false with a code and no partial result.
+/// </summary>
+public static class DrKeyRegistryDocument
+{
+    public const int MaxBytes = 65536;
+    public const int MaxKeys = 16;
+
+    /// <remarks>Keys have NO per-key validity window or status here (a key is registered or not; revocation = removal through the approved <c>dr.keys.change</c>). When <paramref name="now"/> is given, a latestRestoreEpoch in the future (beyond the verifier clock skew) is refused, because it would invalidate every token.</remarks>
+    public static bool TryParse(byte[] utf8, out DrKeySet set, out string code, DateTimeOffset? now = null)
+    {
+        set = null!;
+        code = "dr_registry_malformed";
+        if (utf8 is null || utf8.Length == 0 || utf8.Length > MaxBytes) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = 4 });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            string? install = null, epoch = null; JsonElement keys = default; var haveKeys = false;
+            foreach (var p in root.EnumerateObject())
+            {
+                switch (p.Name)
+                {
+                    case "installationId" when install is null && p.Value.ValueKind == JsonValueKind.String: install = p.Value.GetString(); break;
+                    case "latestRestoreEpoch" when epoch is null && p.Value.ValueKind == JsonValueKind.String: epoch = p.Value.GetString(); break;
+                    case "keys" when !haveKeys && p.Value.ValueKind == JsonValueKind.Array: keys = p.Value; haveKeys = true; break;
+                    default: return false;
+                }
+            }
+            if (install is null || epoch is null || !haveKeys) return false;
+            if (!DrInstallationId.TryParse(install, out var inst)) { code = "dr_registry_installation_invalid"; return false; }
+            if (epoch.Length != 20 || !DateTimeOffset.TryParseExact(epoch, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var ep) || DrTokenCodec.FormatTime(ep) != epoch) return false;
+            if (now is { } n && ep > n + DrTokenVerifier.ClockSkew) { code = "dr_registry_epoch_in_future"; return false; }
+            var list = new List<DrPublicKey>();
+            var ids = new HashSet<string>(StringComparer.Ordinal); var pubs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var k in keys.EnumerateArray())
+            {
+                if (k.ValueKind != JsonValueKind.Object) return false;
+                string? id = null, pk = null;
+                foreach (var p in k.EnumerateObject())
+                {
+                    if (p.Value.ValueKind != JsonValueKind.String) return false;
+                    if (p.Name == "keyId" && id is null) id = p.Value.GetString();
+                    else if (p.Name == "publicKey" && pk is null) pk = p.Value.GetString();
+                    else return false;
+                }
+                if (id is null || pk is null || !DrTokenCodec.IsKeyId(id) || !DrTokenCodec.TryBase64UrlDecode(pk, out var spki)) return false;
+                string canonical;
+                using (var probe = ImportP256Strict(spki)) { if (probe is null) { code = "dr_registry_key_invalid"; return false; } canonical = Convert.ToHexString(SHA256.HashData(probe.ExportSubjectPublicKeyInfo())); }
+                if (!ids.Add(id) || !pubs.Add(canonical)) { code = "dr_registry_duplicate_key"; return false; }
+                if (list.Count >= MaxKeys) return false;
+                list.Add(new DrPublicKey(id, spki));
+            }
+            if (list.Count < DrTokenVerifier.Threshold) { code = "dr_registry_too_few_keys"; return false; }
+            set = new DrKeySet(inst, ep, list);
+            code = "dr_registry_ok";
+            return true;
+        }
+        catch (JsonException) { return false; }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    private static ECDsa? ImportP256Strict(byte[] spki)
+    {
+        ECDsa? e = null;
+        try
+        {
+            e = ECDsa.Create();
+            e.ImportSubjectPublicKeyInfo(spki, out var read);
+            if (read == spki.Length && e.ExportParameters(false).Curve.Oid?.Value == "1.2.840.10045.3.1.7") return e;
+            e.Dispose(); return null;
+        }
+        catch (CryptographicException) { e?.Dispose(); return null; }
+        catch (ArgumentException) { e?.Dispose(); return null; }
+    }
+}
+
+/// <summary>Registry and nonce store used while the persistent S7 stores do not exist: every call fails (the verifier turns it into dr_token_verification_error, fail closed).</summary>
+public sealed class UnavailableDrKeyRegistry : IDrKeyRegistry
+{
+    public Task<DrKeySet> GetAsync(CancellationToken ct) => throw new InvalidOperationException("dr_store_unavailable");
+}
+
+public sealed class UnavailableDrNonceStore : IDrNonceStore
+{
+    public Task<bool> TryConsumeAsync(string nonce, DateTimeOffset expiresAt, CancellationToken ct) => throw new InvalidOperationException("dr_store_unavailable");
+}
+
+/// <summary>
+/// The single (inert) composition point for the real verifier. <see cref="GateEnabled"/> is a compile-time false: <see cref="Create(IDrKeyRegistry?, IDrNonceStore?, TimeProvider)"/> returns <see cref="UnavailableDrTokenVerifier"/> always. Even with the gate on, the real verifier is returned
+/// only when BOTH persistent stores are supplied and neither is an Unavailable placeholder. Nothing in production calls this; turning the gate on is a reviewed source change after the owner-gated stores exist (trust-on-first-use is NOT activated).
+/// </summary>
+public static class DrVerifierComposition
+{
+    public const bool GateEnabled = false;
+
+    public static IDrTokenVerifier Create(IDrKeyRegistry? registry, IDrNonceStore? nonces, TimeProvider clock) => Create(GateEnabled, registry, nonces, clock);
+
+    internal static IDrTokenVerifier Create(bool gate, IDrKeyRegistry? registry, IDrNonceStore? nonces, TimeProvider clock)
+    {
+        if (!gate || registry is null || nonces is null || registry is UnavailableDrKeyRegistry || nonces is UnavailableDrNonceStore || nonces is InMemoryDrNonceStore) return new UnavailableDrTokenVerifier();
+        return new DrTokenVerifier(registry, nonces, clock);
+    }
 }

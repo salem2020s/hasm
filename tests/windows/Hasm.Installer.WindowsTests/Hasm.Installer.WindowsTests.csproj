@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Owner decision 2026-12-19 (PR 827 item H, option 2): the nine installer tests that need a REAL Windows host (handle semantics, junctions, the service
+    control manager) live in this Windows-only project instead of carrying a conditional Skip in the cross-platform unit project. This project is NOT part of
+    src/backend/Hasm.slnx, so Linux CI never builds it and nothing is reported as skipped; it runs in the Windows target validation
+    (docs/PRE-MERGE-TARGET-VALIDATION.md): `dotnet test tests/windows/Hasm.Installer.WindowsTests -c Release` on Windows. Every test here fails (never skips)
+    when run elsewhere. The cross-platform pin WindowsOnlyTestProjectPinTests keeps the nine tests present and discoverable.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\backend\Hasm.Infrastructure\Hasm.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

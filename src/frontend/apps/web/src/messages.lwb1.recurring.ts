@@ -1,0 +1,38 @@
+// LW-M26 recurring run ledger texts. No human Arabic sign-off is claimed (Q-UI-001/Q-UI-002 stay OPEN).
+export const recurringAr: Record<string, string> = {
+  "lwb1.rec.title": "سجل تشغيلات المستندات المتكررة",
+  "lwb1.nav.rec": "تشغيلات المستندات المتكررة",
+  "lwb1.rec.description": "قراءة فقط: دورات القالب المحدد وحالة كل دورة. إعادة المحاولة غير متاحة بعد، وهذه الشاشة لا تنتج مستندات.",
+  "lwb1.rec.templateId": "معرّف القالب",
+  "lwb1.rec.status": "الحالة",
+  "lwb1.rec.status.claimed": "قيد المعالجة",
+  "lwb1.rec.status.produced": "تم الإنتاج",
+  "lwb1.rec.status.failed": "فشلت",
+  "lwb1.rec.cycleIndex": "رقم الدورة",
+  "lwb1.rec.cycleDate": "تاريخ الدورة",
+  "lwb1.rec.documentType": "نوع المستند",
+  "lwb1.rec.documentId": "المستند الناتج",
+  "lwb1.rec.failureReason": "سبب الفشل",
+  "lwb1.rec.attempt": "المحاولة",
+  "lwb1.rec.completedAtUtc": "اكتملت في (UTC)",
+  "lwb1.rec.total": "إجمالي التشغيلات",
+};
+
+export const recurringEn: Record<string, string> = {
+  "lwb1.rec.title": "Recurring document run ledger",
+  "lwb1.nav.rec": "Recurring runs",
+  "lwb1.rec.description": "Read only: the cycles of the chosen template and the state of each. Retry is not available yet, and this screen produces no documents.",
+  "lwb1.rec.templateId": "Template id",
+  "lwb1.rec.status": "Status",
+  "lwb1.rec.status.claimed": "In progress",
+  "lwb1.rec.status.produced": "Produced",
+  "lwb1.rec.status.failed": "Failed",
+  "lwb1.rec.cycleIndex": "Cycle",
+  "lwb1.rec.cycleDate": "Cycle date",
+  "lwb1.rec.documentType": "Document type",
+  "lwb1.rec.documentId": "Produced document",
+  "lwb1.rec.failureReason": "Failure reason",
+  "lwb1.rec.attempt": "Attempt",
+  "lwb1.rec.completedAtUtc": "Completed (UTC)",
+  "lwb1.rec.total": "Total runs",
+};

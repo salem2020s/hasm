@@ -3,6 +3,7 @@ import { TableViewport, Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { monthEndOf, useDateDefault } from "../useCompanyToday";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { useReportUnsaved } from "../unsaved";
 import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
@@ -12,7 +13,7 @@ import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
  * average, untracked), the OBLIGATIONS (open or all, with their settlements) and the CLOSE REPORT of a period end (what blocks the Final Close and the reconciliation of the obligation and variance accounts). Every
  * rule is enforced by the server; this screen only shows and submits. The exception itself is approved on the issue document (stock documents screen).
  */
-const monthEnd = () => { const d = new Date(); const e = new Date(d.getFullYear(), d.getMonth() + 1, 0); const p = (n: number) => String(n).padStart(2, "0"); return `${e.getFullYear()}-${p(e.getMonth() + 1)}-${p(e.getDate())}`; };
+// A7-M1 (D-278): the default period end is the last day of the month of the company business date, never the browser's or UTC's.
 
 export function NegativeStockPage() {
   const { t } = useI18n();
@@ -213,7 +214,8 @@ function CloseTab() {
   const { t } = useI18n();
   const { format } = useDisplayFormat();
   const auth = useAuth();
-  const [end, setEnd] = useState(monthEnd());
+  const endDef = useDateDefault((d) => setEnd(monthEndOf(d)));
+  const [end, setEnd] = useState(monthEndOf(endDef.today));
   const [report, setReport] = useState<NegativeCloseReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -229,7 +231,7 @@ function CloseTab() {
     <div data-testid="neg-close">
       <p className="hint">{t("neg.close_hint")}</p>
       <form onSubmit={show} noValidate className="fields">
-        <Field id="neg-end" size="S" label={t("neg.period_end")}>{(aria) => <input {...aria} type="date" dir="ltr" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
+        <Field id="neg-end" size="S" label={t("neg.period_end")}>{(aria) => <input {...aria} type="date" dir="ltr" value={end} onChange={(e) => { endDef.touch(); setEnd(e.target.value); }} />}</Field>
         <div className="actions"><button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("neg.show_report")}</button></div>
       </form>
       {error && <Banner kind="error" testId="neg-close-error">{error}</Banner>}

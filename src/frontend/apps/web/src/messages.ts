@@ -29,6 +29,7 @@ import { attachmentsAr, attachmentsEn } from "./messages.attachments";
 import { impTplAr, impTplEn } from "./messages.imptpl";
 import { partyAr, partyEn } from "./messages.party";
 import { mfaAr, mfaEn } from "./messages.mfa";
+import { m1Ar, m1En } from "./messages.m1";
 import { cashAr, cashEn } from "./messages.cash";
 import { cashdocsAr, cashdocsEn } from "./messages.cashdocs";
 import { learningAr, learningEn } from "./messages.learning";
@@ -48,10 +49,12 @@ import { commandsAr, commandsEn } from "./messages.commands";
 import { quickAccessAr, quickAccessEn } from "./messages.quickaccess";
 import { importMapAr, importMapEn } from "./messages.importmap";
 import { notificationsAr, notificationsEn } from "./messages.notifications";
+import { backendAr, backendEn } from "./messages.backend";
+import { lwb1Ar, lwb1En } from "./pages/Lw16/kit/catalog";
 
 export const catalog: Catalog = {
-  ar: { ...baseAr, ...mfaAr },
-  en: { ...baseEn, ...mfaEn },
+  ar: { ...baseAr, ...m1Ar, ...mfaAr },
+  en: { ...baseEn, ...m1En, ...mfaEn },
 };
 
 // General Ledger screens (Phase 3.2B) live in their own module; merged here so the whole catalog stays one object.
@@ -151,3 +154,8 @@ Object.assign(catalog.ar, cashMovementAr);
 Object.assign(catalog.en, cashMovementEn);
 Object.assign(catalog.ar, notificationsAr);
 Object.assign(catalog.en, notificationsEn);
+Object.assign(catalog.ar, backendAr);
+Object.assign(catalog.en, backendEn);
+// LW-M16/M26/M27/V4 report-screen texts (pages/Lw16/kit/catalog.ts): the shell needs them (Q-C2 wiring item 5).
+Object.assign(catalog.ar, lwb1Ar);
+Object.assign(catalog.en, lwb1En);

@@ -43,6 +43,7 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
         ["GET /api/v1/company/stock-documents/capabilities"] = Cap,
         ["GET /api/v1/company/stocktakes/capabilities"] = Cap,
         ["GET /api/v1/company/reports/definitions"] = "the catalogue of reports the caller may open: empty without a grant (filtered per permission), no company data",
+        ["GET /api/v1/company/reports/discovery"] = "report discovery (M3 wiring): the reports the caller may open, filtered per permission and exercisable scope; empty without a grant, no company data",
         ["GET /api/v1/company/inbox/"] = Nc,
         ["GET /api/v1/company/inbox/alerts"] = Nc,
         ["GET /api/v1/company/inbox/my-requests"] = Nc,
@@ -56,6 +57,8 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
     private static readonly IReadOnlyDictionary<string, string> Query = new Dictionary<string, string>
     {
         ["/api/v1/company/attachments/"] = "?subjectKind=local_party&subjectId=00000000-0000-4000-8000-000000000001",
+        ["/api/v1/company/document-reports/daily-transactions"] = "?from=2026-03-01&to=2026-03-31",   // LW-M14 wiring (D-638): the query is validated first; authorization runs inside the service (403 for a member without view)
+        ["/api/v1/company/document-reports/movement"] = "?family=sales&from=2026-03-01&to=2026-03-31",   // LW-M14 wiring (D-638): same
         ["/api/v1/company/exchange-rates/resolve"] = "?date=2026-03-10&currency=USD",
         ["/api/v1/company/negative-stock/close-report"] = "?periodEnd=2026-03-31",
         ["/api/v1/company/reports/cash-movement"] = "?cashAccountId=00000000-0000-4000-8000-000000000001&from=2026-03-01&to=2026-03-31",
@@ -112,6 +115,11 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
         var gets = DiscoveredGets();
         Assert.True(gets.Count > 100, $"the route table looks incomplete: {gets.Count} GET company routes");
         Assert.True(gets.Count(g => g.Contains("/company/stock-tracking/", StringComparison.Ordinal)) >= 3, "the stock-tracking read routes are not discovered:\n" + string.Join("\n", gets.Where(g => g.Contains("stock-tracking", StringComparison.Ordinal))));
+        string[] lwm14 = ["/company/document-reports/movement", "/company/document-reports/daily-transactions", "/company/print/standard-templates/", "/company/print/standard-templates/{documentType}/{paper}/{language}", "/company/bank-reconciliation/accounts/{bankAccountId:guid}/report",
+            "/company/receivables/allocation-suggestion", "/company/receivables/allocations/{id}", "/company/receivables/documents/{documentId}/allocations", "/company/stock-tracking/reports/balances", "/company/stock-tracking/reports/expiry-register",
+            "/company/stock-tracking/reports/trace", "/company/numbering-register/", "/company/numbering-register/summary", "/company/commercial-documents/{id}/flow"];
+        foreach (var route in lwm14) Assert.Contains(gets, g => g.StartsWith("GET /api/v1", StringComparison.Ordinal) && g.EndsWith(route, StringComparison.Ordinal));   // LW-M14 wiring (D-638): the 14 GET routes are mapped, hence covered by the 401, 403 and non-member checks below
+        foreach (var route in new[] { "/company/lookup/{kind}", "/company/lookup/{kind}/labels" }) Assert.Contains(gets, g => g.StartsWith("GET /api/v1", StringComparison.Ordinal) && g.EndsWith(route, StringComparison.Ordinal));   // N-4b: the entity lookup routes are mapped, hence covered by the 401, 403 and non-member checks (kind=balance-sheet is an unknown kind: the uniform 403 forbidden for a member without permission)
         Assert.Empty(OpenToAnyMember.Keys.Except(gets));                                                                   // an exemption never outlives its route
     }
 
@@ -146,7 +154,7 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
         }
         Assert.True(failures.Count == 0, $"{failures.Count} GET route(s) did not answer 403 forbidden to a member without permissions:\n" + string.Join("\n", failures));
         // 403 before 400: with an invalid or unknown query the cheque and receivables routes still answer 403 (permission precedes parameter validation)
-        var badQueries = new[] { "/api/v1/company/cheques?limit=-1&bogus=1", "/api/v1/company/cheques/due-soon?days=x&bogus=1", $"/api/v1/company/cheques/{Guid.NewGuid()}?bogus=1", "/api/v1/company/receivables/open-items?kind=nonsense&limit=-1&bogus=1", "/api/v1/company/receivables/ageing?asOf=nope&buckets=x&bogus=1" };
+        var badQueries = new[] { "/api/v1/company/lookup/item?q=a", "/api/v1/company/lookup/party?q=a", "/api/v1/company/lookup/branch/labels?ids=6f1d3c0a-0000-4000-8000-000000000001", "/api/v1/company/lookup/account/labels?ids=6f1d3c0a-0000-4000-8000-000000000001", $"/api/v1/company/lookup/item?scope=c:{Guid.NewGuid():N}", /* N-4b (review M-1): REAL kinds, a foreign company scope: the uniform 403 forbidden for a member without permission */ "/api/v1/company/receivables/allocation-suggestion?bogus=1", "/api/v1/company/receivables/allocations/not-a-guid", "/api/v1/company/receivables/documents/not-a-guid/allocations", "/api/v1/company/numbering-register?limit=-1&bogus=1", "/api/v1/company/numbering-register/summary?bogus=1", "/api/v1/company/stock-tracking/reports/balances?bogus=1", "/api/v1/company/stock-tracking/reports/trace?bogus=1", $"/api/v1/company/commercial-documents/{Guid.NewGuid()}/flow?bogus=1", /* L-2 (C1b review): LW-M14 routes that authorize before validating (a malformed id answers 403 without permission); the two allocation record routes check unknown query keys BEFORE authorization, so no bogus key is used there; movement and daily-transactions validate FIRST (400 before 403, L-1) and are therefore not listed */ "/api/v1/company/cheques?limit=-1&bogus=1", "/api/v1/company/cheques/due-soon?days=x&bogus=1", $"/api/v1/company/cheques/{Guid.NewGuid()}?bogus=1", "/api/v1/company/receivables/open-items?kind=nonsense&limit=-1&bogus=1", "/api/v1/company/receivables/ageing?asOf=nope&buckets=x&bogus=1" };
         var order = new List<string>();
         foreach (var path in badQueries)
         {

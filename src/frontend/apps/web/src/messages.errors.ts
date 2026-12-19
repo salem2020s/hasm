@@ -7,6 +7,10 @@
 const dual = (texts: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(texts).flatMap(([c, t]) => [[`error.${c}`, t], [`field.${c}`, t]]));
 
 const ar2 = dual({
+  // stock reservation validation (inert service, texts ready before the endpoints are mapped)
+  expiry_invalid: "مدة الحجز غير صالحة؛ أدخل عدد ساعات ضمن الحد المسموح.",
+  hours: "مدة الحجز غير صالحة؛ أدخل عدد ساعات ضمن الحد المسموح.",
+  quantity: "الكمية غير صالحة؛ أدخل كمية موجبة.",
   // company mode policy per business flow (Phase 3.13 G7, D-317)
   acknowledgement_required: "إقرار المخاطرة مطلوب عند السماح بالطريقتين معاً.",
   both_modes_requires_reconciliation_evidence: "لا يمكن اعتماد السماح بالطريقتين معاً حالياً: دليل المطابقة المطلوب غير متوفر بعد، أو أن تقارير المطابقة غير مكتملة أو غير فارغة؛ اختر طريقة واحدة.",
@@ -89,6 +93,7 @@ const ar2 = dual({
   unit_missing: "وحدة القياس غير موجودة.",
   user_not_member: "المستخدم ليس عضواً في الشركة.",
   warehouse_has_open_documents: "للمستودع مستندات مخزون مفتوحة فلا يمكن إيقافه.",
+  warehouse_has_active_reservations: "للمستودع حجوزات مخزون فعّالة فلا يمكن إيقافه.",
   // import file rejections
   binary_content: "الملف يحتوي على بيانات ثنائية وليس ملفاً نصياً.",
   content_does_not_match_extension: "محتوى الملف لا يطابق امتداده.",
@@ -201,6 +206,10 @@ const ar2 = dual({
 });
 
 const en2 = dual({
+  // stock reservation validation (inert service, texts ready before the endpoints are mapped)
+  expiry_invalid: "The reservation duration is not valid; enter a number of hours within the allowed limit.",
+  hours: "The reservation duration is not valid; enter a number of hours within the allowed limit.",
+  quantity: "The quantity is not valid; enter a positive quantity.",
   // company mode policy per business flow (Phase 3.13 G7, D-317)
   acknowledgement_required: "The risk acknowledgement is required when both modes are allowed.",
   both_modes_requires_reconciliation_evidence: "Allowing both modes cannot be approved at present: the required reconciliation evidence is not yet available, or the reconciliation reports are incomplete or not empty; choose one mode.",
@@ -279,6 +288,7 @@ const en2 = dual({
   unit_missing: "The unit of measure does not exist.",
   user_not_member: "The user is not a member of the company.",
   warehouse_has_open_documents: "The warehouse has open stock documents, so it cannot be deactivated.",
+  warehouse_has_active_reservations: "The warehouse has active stock reservations, so it cannot be deactivated.",
   binary_content: "The file contains binary data, not a text file.",
   content_does_not_match_extension: "The file content does not match its extension.",
   corrupt_zip_entry: "An entry of the compressed file is corrupt.",

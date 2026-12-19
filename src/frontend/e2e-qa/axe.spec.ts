@@ -16,6 +16,8 @@ const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 const VIEWPORTS = [{ name: "1366x768", width: 1366, height: 768 }, { name: "960x600", width: 960, height: 600 }] as const;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const BLOCKING = new Set(["serious", "critical"]);
+/** T-UI-001 scroll adoption (A11): a scrolling region must be keyboard reachable (WCAG 2.1.1); axe rates this rule moderate, so it is blocking by rule id regardless of impact. */
+const ALWAYS_BLOCKING = new Set(["scrollable-region-focusable"]);
 interface BaselineEntry { rule: string; screen: string; locale: Locale | "*"; reason: string; finding: string }
 const baseline: { version: number; entries: BaselineEntry[] } = JSON.parse(readFileSync(join(__dirname, "axe-baseline.json"), "utf8"));
 
@@ -60,7 +62,7 @@ async function scan(page: Page, locale: Locale, screen: string, testInfo: { anno
   const blocking: string[] = [];
   const matches = (e: BaselineEntry) => e.screen === screen && (e.locale === "*" || e.locale === locale);
   for (const v of result.violations) {
-    if (BLOCKING.has(v.impact ?? "")) {
+    if (BLOCKING.has(v.impact ?? "") || ALWAYS_BLOCKING.has(v.id)) {
       if (!baseline.entries.some((e) => matches(e) && e.rule === v.id)) blocking.push(`${v.id} (${v.impact}): ${v.help} [${v.nodes.length} node(s)] e.g. ${v.nodes[0]?.target.join(" ")} :: ${v.nodes[0]?.any[0]?.message ?? v.nodes[0]?.failureSummary ?? ""}`);
     } else testInfo.annotations.push({ type: "axe-non-blocking", description: `${screen}/${locale}: ${v.id} (${v.impact}) x${v.nodes.length}` });
   }

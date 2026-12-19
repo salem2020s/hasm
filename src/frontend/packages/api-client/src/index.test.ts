@@ -23,6 +23,19 @@ describe("api client", () => {
     expect(onUnauthenticated).not.toHaveBeenCalled();
   });
 
+  it("entity lookup builds the bounded query, encodes the kind and makes no request for an empty label list", async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json({ items: [], nextCursor: null, scope: "c:1" })));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch);
+    await client.lookupEntities("party");
+    await client.lookupEntities("bank Account", { text: "a&b c", limit: 25, cursor: "cur+/=", scope: "c:1/b:2", lang: "ar" });
+    expect(call(fetchMock, 0).url).toBe("https://x/api/v1/company/lookup/party");
+    expect(call(fetchMock, 1).url).toBe("https://x/api/v1/company/lookup/bank%20Account?q=a%26b+c&limit=25&cursor=cur%2B%2F%3D&scope=c%3A1%2Fb%3A2&lang=ar");
+    expect(await client.lookupEntityLabels("branch", [])).toEqual({ labels: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await client.lookupEntityLabels("branch", ["i1", "i 2"], { lang: "en" });
+    expect(call(fetchMock, 2).url).toBe("https://x/api/v1/company/lookup/branch/labels?ids=i1&ids=i+2&lang=en");
+  });
+
   it("lists party roles unchanged without a query and builds the optional search and paging parameters", async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(json({ items: [], can: { configure: false } })));
     const client = createApiClient("https://x", fetchMock as unknown as typeof fetch);
@@ -999,5 +1012,89 @@ describe("flow mode policy (G7, D-321)", () => {
     expect(JSON.parse(calls[5]![1].body as string)).toEqual(input);
     expect(JSON.parse(calls[8]![1].body as string)).toEqual({ reason: "no" });
     for (const c of calls) expect(c[1].credentials).toBe(credentials);
+  });
+});
+
+describe("generic report transport (getJson / download)", () => {
+  it("getJson sends cookie credentials on web, maps errors to ApiError and returns typed JSON", async () => {
+    const web = vi.fn().mockImplementation(() => Promise.resolve(json({ rows: [1] })));
+    const client = createApiClient("https://x", web as unknown as typeof fetch);
+    expect(await client.getJson<{ rows: number[] }>("/api/v1/company/reports/x?a=1")).toEqual({ rows: [1] });
+    expect(call(web).url).toBe("https://x/api/v1/company/reports/x?a=1");
+    expect(call(web).init.credentials).toBe("include");
+    const failing = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "forbidden" }, { status: 403 })));
+    await expect(createApiClient("https://x", failing as unknown as typeof fetch).getJson("/api/v1/me/x")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("download returns the blob with the same rules and ApiError on failure", async () => {
+    const ok = vi.fn().mockImplementation(() => Promise.resolve(new Response("a,b", { headers: { "Content-Type": "text/csv" } })));
+    const client = createApiClient("https://x", ok as unknown as typeof fetch);
+    expect(await (await client.download("/api/v1/company/receivables/ageing?format=csv")).text()).toBe("a,b");
+    expect((call(ok).init.headers as Record<string, string>).Accept).toBe("text/csv");
+    const bad = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "statement_source_not_registered" }, { status: 409 })));
+    await expect(createApiClient("https://x", bad as unknown as typeof fetch).download("/api/v1/company/x")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("refuses paths outside company and me routes, dot segments and absolute URLs before any request", async () => {
+    const f = vi.fn();
+    const client = createApiClient("https://x", f as unknown as typeof fetch);
+    for (const p of ["/api/v1/auth/login", "https://evil/api/v1/company/x", "//evil/api/v1/company/x", "/api/v1/company/../auth/x", "/api/v1/company/%2e%2e/x", "api/v1/company/x", "/api/v1/company/a\\b"]) {
+      await expect(client.getJson(p)).rejects.toMatchObject({ status: 400 });
+      await expect(client.download(p)).rejects.toMatchObject({ status: 400 });
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("aggregation read guard and statement CSV upload (Q-C2)", () => {
+  it("allows exactly the aggregation trial-balance route (with query) and nothing else under /api/v1/aggregation", async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(json({ rows: [] })));
+    const client = createApiClient("https://x", f as unknown as typeof fetch);
+    await client.getJson("/api/v1/aggregation/trial-balance?from=2026-01-01&to=2026-12-31");
+    expect(call(f).url).toBe("https://x/api/v1/aggregation/trial-balance?from=2026-01-01&to=2026-12-31");
+    for (const p of ["/api/v1/aggregation/other", "/api/v1/aggregation/trial-balance/x", "/api/v1/aggregation/trial-balance#x", "/api/v1/aggregation/trial-balance?a=b c", "/api/v1/aggregation/../auth/x"]) {
+      await expect(client.getJson(p)).rejects.toMatchObject({ status: 400, code: "path_not_allowed" });
+    }
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  const ID = "0b8f5a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+  it("postStatementCsv sends raw text/csv with X-Hasm-Request, cookie on web, bearer on desktop, and keeps the status", async () => {
+    const web = vi.fn().mockImplementation(() => Promise.resolve(json({ created: 2 }, { status: 201 })));
+    const file = new Blob(["a,b\n1,2"], { type: "text/csv" });
+    const r = await createApiClient("https://x", web as unknown as typeof fetch).postStatementCsv<{ created: number }>(ID, file);
+    expect(r).toEqual({ status: 201, body: { created: 2 } });
+    const c = call(web);
+    expect(c.url).toBe(`https://x/api/v1/company/bank-reconciliation/accounts/${ID}/statements`);
+    expect(c.init.method).toBe("POST");
+    expect(c.init.body).toBe(file);
+    expect(c.init.credentials).toBe("include");
+    expect(c.init.headers as Record<string, string>).toMatchObject({ "Content-Type": "text/csv", "X-Hasm-Request": "1" });
+    expect((c.init.headers as Record<string, string>).Authorization).toBeUndefined();
+
+    const desk = vi.fn()
+      .mockImplementationOnce(() => Promise.resolve(json({ user: { id: "u" }, token: "tok" })))
+      .mockImplementation(() => Promise.resolve(json({ created: 0 }, { status: 200 })));
+    const dc = createApiClient("https://x", desk as unknown as typeof fetch, { client: "desktop" });
+    await dc.login("a", "b");
+    expect((await dc.postStatementCsv(ID, file)).status).toBe(200);
+    const d = call(desk, 1);
+    expect(d.init.credentials).toBe("omit");
+    expect((d.init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+  });
+
+  it("postStatementCsv refuses a bad id or an oversize file before any request, and maps errors like other calls (403 enrolment hook, 401 hook)", async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "mfa_enrolment_required" }, { status: 403 })));
+    const onEnrolmentRequired = vi.fn();
+    const client = createApiClient("https://x", f as unknown as typeof fetch, { onEnrolmentRequired });
+    await expect(client.postStatementCsv("../x", new Blob(["a"]))).rejects.toMatchObject({ status: 400, code: "path_not_allowed" });
+    await expect(client.postStatementCsv(ID, { size: 10 * 1024 * 1024 + 1 } as Blob)).rejects.toMatchObject({ status: 413 });
+    expect(f).not.toHaveBeenCalled();
+    await expect(client.postStatementCsv(ID, new Blob(["a"]))).rejects.toMatchObject({ status: 403, code: "mfa_enrolment_required" });
+    expect(onEnrolmentRequired).toHaveBeenCalledTimes(1);
+    const unauth = vi.fn().mockImplementation(() => Promise.resolve(json({ error: "unauthorized" }, { status: 401 })));
+    const onUnauthenticated = vi.fn();
+    await expect(createApiClient("https://x", unauth as unknown as typeof fetch, { onUnauthenticated }).postStatementCsv(ID, new Blob(["a"]))).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthenticated).toHaveBeenCalledTimes(1);
   });
 });

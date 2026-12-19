@@ -14,7 +14,8 @@ public sealed record ReportDesignVersion(Guid DesignId, int Number, int SchemaVe
 /// </summary>
 public interface IReportDesignStore
 {
-    Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Creates a new PRIVATE design with its version 1. <paramref name="createDisabled"/> (N-9/F6, default false) makes the design exist ONLY in its disabled state: there is no instant, in any transaction, at which a committed design created this way is enabled (an enabled imported design can never remain after a failed import). A design created disabled starts at revision 2 (creation, then the disable of the same atomic step), exactly the revision the former two-call import produced.</summary>
+    Task<(ReportDesignHeader Header, ReportDesignVersion Version)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct, bool createDisabled = false);
     Task<ConfigResult<(ReportDesignHeader Header, ReportDesignVersion Version)>> AddVersionAsync(Guid companyId, Guid designId, int expectedRevision, ReportDesignBody body, string canonicalJson, string sha256, Guid author, DateTimeOffset now, CancellationToken ct);
     Task<ConfigResult<ReportDesignHeader>> SetVisibilityAsync(Guid companyId, Guid designId, int expectedRevision, ReportDesignVisibility visibility, CancellationToken ct);
     Task<ConfigResult<ReportDesignHeader>> SetDisabledAsync(Guid companyId, Guid designId, int expectedRevision, bool disabled, CancellationToken ct);
@@ -38,19 +39,59 @@ public interface IDesignerAccess
     Task<bool> HoldsAsync(Guid userId, Guid companyId, string code, CancellationToken ct);
 }
 
-/// <summary>FOR TESTS ONLY. Never registered in production (the registration code asserts a real store).</summary>
+/// <summary>A write the 0077 candidate's CHECK constraint or trigger would refuse (the database raises an exception; the in-memory store throws this one). <see cref="Rule"/> is a stable rule name, never data.</summary>
+public sealed class ReportDesignStoreRuleViolationException(string rule) : InvalidOperationException(rule)
+{
+    public string Rule { get; } = rule;
+}
+
+/// <summary>Rule names of the 0077 report-designer guard (docs/strategy/mig/final/company/0077_company_report_designer.sql.candidate).</summary>
+public static class ReportDesignStoreRules
+{
+    public const string NamesBounds = "names_trimmed_1_120_base_1_200";
+    public const string BodyObject = "body_json_object";
+    public const string BodySize = "body_2_to_65536_octets";
+    public const string SchemaVersionOne = "schema_version_1";
+    public const string HashDerived = "body_hash_is_sha256_of_body";
+    public const string NeverDeleted = "never_deleted";
+    public const string StartsAtOne = "starts_at_revision_1_version_1";
+}
+
+/// <summary>
+/// In-memory store for tests and local composition; mirrors the 0077 candidate (N2-T2 parity): versions are immutable and numbered contiguously from 1, the current version is always the highest, a version is added to an ENABLED design only (A1),
+/// names change only together with a new version (A2), the body is a JSON object of 2..65536 octets with schema version 1 and a database-derivable SHA-256 (A3), names are trimmed 1..120 and the base definition 1..200, the owner, base definition
+/// and creation never change, headers are never deleted. NEVER registered in production (the registration code asserts a real store).
+/// </summary>
 public sealed class InMemoryReportDesignStore : IReportDesignStore
 {
     private readonly object gate = new();
     private readonly Dictionary<Guid, ReportDesignHeader> headers = [];
     private readonly Dictionary<Guid, List<ReportDesignVersion>> versions = [];
 
-    public Task<(ReportDesignHeader, ReportDesignVersion)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct)
+    private static bool Trimmed(string? s, int max) => s is not null && s == s.Trim() && s.Length >= 1 && s.Length <= max;
+
+    /// <summary>The CHECK/trigger set of the two 0077 tables that concerns one version row and its header names.</summary>
+    private static void GuardVersion(ReportDesignBody body, string canonicalJson, string sha256)
+    {
+        if (!Trimmed(body.NameAr, 120) || !Trimmed(body.NameEn, 120) || !Trimmed(body.BaseDefinitionId, 200)) throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.NamesBounds);
+        if (body.SchemaVersion != 1) throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.SchemaVersionOne);
+        var octets = System.Text.Encoding.UTF8.GetByteCount(canonicalJson ?? "");
+        if (octets < 2 || octets > 65536) throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.BodySize);
+        try { using var doc = System.Text.Json.JsonDocument.Parse(canonicalJson!); if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.BodyObject); }
+        catch (System.Text.Json.JsonException) { throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.BodyObject); }
+        if (sha256 != ReportDesignCodec.Sha256(canonicalJson!)) throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.HashDerived);
+    }
+
+    /// <summary>Mirrors the 0077 delete trigger: report designs are never deleted (disable instead).</summary>
+    public void Delete(Guid designId) => throw new ReportDesignStoreRuleViolationException(ReportDesignStoreRules.NeverDeleted);
+
+    public Task<(ReportDesignHeader, ReportDesignVersion)> CreateAsync(Guid companyId, Guid owner, ReportDesignBody body, string canonicalJson, string sha256, DateTimeOffset now, CancellationToken ct, bool createDisabled = false)
     {
         lock (gate)
         {
+            GuardVersion(body, canonicalJson, sha256);
             var id = Guid.NewGuid();
-            var h = new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, false, 1, 1);
+            var h = new ReportDesignHeader(id, companyId, owner, body.NameAr, body.NameEn, body.BaseDefinitionId, ReportDesignVisibility.Private, createDisabled, 1, createDisabled ? 2 : 1);
             var v = new ReportDesignVersion(id, 1, body.SchemaVersion, canonicalJson, sha256, owner, now);
             headers[id] = h; versions[id] = [v];
             return Task.FromResult((h, v));
@@ -63,6 +104,10 @@ public sealed class InMemoryReportDesignStore : IReportDesignStore
         {
             if (!headers.TryGetValue(designId, out var h) || h.CompanyId != companyId) return Task.FromResult(ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Fail(ConfigStatus.NotFound, "design_not_found"));
             if (h.Revision != expectedRevision) return Task.FromResult(ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Fail(ConfigStatus.PreconditionFailed, "stale_revision", h.Revision));
+            // A1: a version is added to an ENABLED design only (the database refuses it; the port answers a stable code like the run path)
+            if (h.Disabled) return Task.FromResult(ConfigResult<(ReportDesignHeader, ReportDesignVersion)>.Fail(ConfigStatus.Conflict, "design_disabled"));
+            GuardVersion(body, canonicalJson, sha256);
+            if (!string.Equals(body.BaseDefinitionId, h.BaseDefinitionId, StringComparison.Ordinal)) throw new ReportDesignStoreRuleViolationException("owner_base_definition_never_change");
             var n = h.CurrentVersion + 1;
             var v = new ReportDesignVersion(designId, n, body.SchemaVersion, canonicalJson, sha256, author, now);
             versions[designId].Add(v);

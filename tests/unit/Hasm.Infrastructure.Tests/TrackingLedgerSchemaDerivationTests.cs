@@ -58,10 +58,10 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.Equal(8, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
         Assert.Equal(8, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
         Assert.Equal(4, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"ALTER TABLE ").Count);   // no existing table is altered
+        Assert.Empty(Regex.Matches(sql, @"ALTER TABLE "));   // no existing table is altered
         Assert.Equal(4, Regex.Matches(sql, @"REVOKE ALL ON TABLE ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"REVOKE ALL ON FUNCTION ").Count);   // a function ACL is not dumped by the backup tool and would differ in the restored catalog (PlanExecutionCatalogTests N18)
-        Assert.Equal(1, Regex.Matches(sql, @"INSERT INTO ").Count);   // the single row written is the OFF state of the new gate table
+        Assert.Empty(Regex.Matches(sql, @"REVOKE ALL ON FUNCTION "));   // a function ACL is not dumped by the backup tool and would differ in the restored catalog (PlanExecutionCatalogTests N18)
+        Assert.Single(Regex.Matches(sql, @"INSERT INTO "));   // the single row written is the OFF state of the new gate table
         Assert.Contains($"INSERT INTO {TG.Table} ({TG.Id}, {TG.Active}) VALUES (1, false)", sql);
         Assert.Contains($"{TG.Active} boolean NOT NULL DEFAULT false", sql);
         Assert.Contains($"ON {IS.Table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW", sql);   // the ONLY trigger on an existing table (the serial register of 0054)
@@ -73,7 +73,7 @@ public class TrackingLedgerSchemaDerivationTests
         var bare = Regex.Replace(sql, @"BEFORE INSERT OR UPDATE OR DELETE ON|BEFORE TRUNCATE ON|AFTER INSERT OR UPDATE ON|AFTER INSERT ON|AFTER UPDATE ON", "");
         foreach (var forbidden in new[] { "DROP ", "DELETE ", "TRUNCATE", "GRANT ", "CREATE OR REPLACE", "SECURITY DEFINER", "EXECUTE format", "EXECUTE '", "SEARCH_PATH", "set_config", "DISABLE TRIGGER", "ENABLE TRIGGER", "ALTER ", "LOCK TABLE", "session_replication_role" })
             Assert.DoesNotContain(forbidden, bare, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(1, Regex.Matches(Sql(), @"UPDATE " + TG.Table + @"\b").Count);   // the one UPDATE statement of the migration is the gate writer's, on the new gate table
+        Assert.Single(Regex.Matches(Sql(), @"UPDATE " + TG.Table + @"\b"));   // the one UPDATE statement of the migration is the gate writer's, on the new gate table
         Assert.DoesNotMatch($@"ON {CompanySchema.StockPosting.Table}\b", sql);   // no trigger on any ledger or stock table
         Assert.DoesNotMatch($@"ON {CompanySchema.CostPosition.Table}\b", sql);
         Assert.DoesNotMatch($@"ON {CompanySchema.JournalEntry.Table}\b", sql);
@@ -121,7 +121,7 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedBy, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedAtUtc, header);
         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignment.Table).Privileges);
         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignmentLine.Table).Privileges);
-        Assert.Equal(8, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
+        Assert.Equal(13, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
         var statements = CompanyRuntimePrivileges.SchemaStatements("r");
         Assert.Contains(statements, s => s.StartsWith("GRANT UPDATE (") && s.Contains(IS.State) && s.Contains(IS.WarehouseId) && s.Contains(IS.Table));
         Assert.DoesNotContain(statements, s => s.Contains("FUNCTION"));   // no statement grants or revokes a function: the barrier is the table privilege (SELECT only), and a function ACL would not survive a restore

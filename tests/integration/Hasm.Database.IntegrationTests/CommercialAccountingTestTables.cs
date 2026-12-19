@@ -43,5 +43,18 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplate.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateSeal.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.SupplierInvoiceClearing.Table,   // Phase 3.15 S6 (migration 0076)
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesign.Table,   // company 0077
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReportDesignVersion.Table,   // company 0077
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockReservation.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionRequest.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolution.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReservationResolutionItem.Table,   // company 0078
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringTemplate.Table,   // company 0079
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRunSkip.Table,   // company 0079
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateSource.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxRateKind.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxSourcedRate.Table,   // company 0081
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.FxAccountClassification.Table,   // company 0081
     ];
 }

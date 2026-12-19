@@ -137,6 +137,7 @@ public class StatusTokenTests
         var fp = EntitlementCodec.PublicKeyFingerprint(r.Key);
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), reserved: [fp]).Code);
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [.. r.Keys, .. r.Keys]).Code); // duplicate id
+        Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("lic-2026-1", r.Key.ExportSubjectPublicKeyInfo()), new("lic-alias", r.Key.ExportSubjectPublicKeyInfo(), true)]).Code); // same key under two ids (alias of a compromised key)
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("bad.id", r.Key.ExportSubjectPublicKeyInfo())]).Code);
         Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("lic-2026-1", [1, 2, 3])]).Code);
         using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
@@ -355,7 +356,7 @@ public class StatusTokenTests
         EntitlementPublicKey[] compromised = [both[0], new("lic-2026-2", keyB.ExportSubjectPublicKeyInfo(), true)];
         var comp = new LicenceStateService(Build1, AppEditionCatalogue.Release1, compromised, new Binding(), r.St, r.C);
         var after = comp.Current(u);
-        Assert.Equal(Basis(after), EntitlementBasis.Subscription);                    // the entitlement (key A) still verifies
+        Assert.Equal(EntitlementBasis.Subscription, Basis(after));                    // the entitlement (key A) still verifies
         Assert.Equal(SubscriptionState.RenewalNotice, after.SubscriptionState);       // the compromised key's token is absent: the entitlement's own state, not Suspended
         Assert.False((r.St.Value! with { EntitlementFile = null, ActivationId = null, HighestSerial = 0 }).IsWellFormed); // a token without an entitlement
         Assert.False((r.St.Value! with { SignedStatusToken = "not-a-token" }).IsWellFormed);

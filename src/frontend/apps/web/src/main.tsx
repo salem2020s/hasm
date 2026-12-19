@@ -2,6 +2,7 @@ import { I18nProvider, WorkspaceLayoutProvider, PreferenceStoreProvider, createL
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { BackendAddressGate } from "./BackendAddressGate";
 import { catalog } from "./messages";
 
 /** Test-build only (VITE_E2E_WORKSPACE=1 in the Playwright web server; compiled out of production builds): lets e2e show regions, since no production control exists before W1-S2. */
@@ -22,7 +23,7 @@ createRoot(document.getElementById("root")!).render(
       <PreferenceStoreProvider store={preferences}>
         <WorkspaceLayoutProvider preferences={preferences}>
           {import.meta.env.VITE_E2E_WORKSPACE === "1" && <E2EWorkspaceHook />}
-          <App />
+          <BackendAddressGate><App /></BackendAddressGate>
         </WorkspaceLayoutProvider>
       </PreferenceStoreProvider>
     </I18nProvider>

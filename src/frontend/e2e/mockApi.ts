@@ -58,6 +58,8 @@ export class MockApi {
    */
   extraPermissions: string[] = [];
   trialBalanceRows: Record<string, unknown>[] | null = null;
+  /** Optional GET fixtures by exact path (synthetic, valid but empty bodies for report screens that load on open); empty by default, so no existing test changes. */
+  fixtures: Record<string, unknown> = {};
   replaceAccounts(list: Record<string, unknown>[]): void { this.accounts = list; }
   /** Synthetic accounts "7000".."7000+n-1" with long bilingual names on every 5th row. */
   seedManyAccounts(n: number): void {
@@ -135,7 +137,9 @@ export class MockApi {
   }
 
   async install(page: Page): Promise<void> {
-    if (this.mode === "desktop") await page.addInitScript(() => { (window as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } }, invoke: async () => undefined, transformCallback: () => 0 }; });
+    // The desktop client asks the native layer for its stored backend origin (`get_backend_origin`, BackendAddressGate). The fake native layer answers with the mock API's origin, exactly as a configured desktop installation
+    // does; every other command stays unanswered. Without this answer the gate (correctly) shows the first-run address dialog and every desktop-transport flow stops there. The gate itself is untouched.
+    if (this.mode === "desktop") await page.addInitScript((origin) => { (window as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } }, invoke: async (cmd: string) => (cmd === "get_backend_origin" ? origin : undefined), transformCallback: () => 0 }; }, API);
     await page.route(`${API}/**`, async (route) => { this.pending++; try { await this.handle(route); } finally { this.pending--; } });
   }
 
@@ -298,6 +302,7 @@ export class MockApi {
     const company = COMPANIES.find((c) => c.id === this.companyId);
     if (path === "/api/v1/access/me") return company ? this.json(route, 200, { companyId: company.id, grants: [{ roleId: "r", scope: "company", scopeId: null, permissions: [...company.permissions, ...this.extraPermissions] }] }) : this.json(route, 409, { error: "company_not_selected" });
     if (!company) return this.json(route, 409, { error: "company_not_selected" });
+    if (method === "GET" && Object.hasOwn(this.fixtures, path)) return this.json(route, 200, this.fixtures[path]);
 
     if (path === "/api/v1/company/inbox/summary" && method === "GET") {
       const empty = { total: 0, unread: 0 };

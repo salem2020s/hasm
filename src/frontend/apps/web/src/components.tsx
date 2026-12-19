@@ -50,11 +50,11 @@ export function Card({ title, hint, children, className = "", actions }: { title
 
 /** Page-load failure (F-004): the page header stays, a plain-language cause, the server message and a Retry action.
  *  While a retry runs (`busy`) the button is aria-disabled + aria-busy (it keeps focus; extra clicks are ignored). `attempt` changes after each finished retry: the message paragraph is re-created so a repeated failure is announced again by the alert. */
-export function ErrorState({ title, message, onRetry, busy = false, attempt = 0, testId }: { title: string; message: string; onRetry: () => void; busy?: boolean; attempt?: number; testId?: string }) {
+export function ErrorState({ title, message, onRetry, busy = false, attempt = 0, testId, embedded = false }: { title: string; message: string; onRetry: () => void; busy?: boolean; attempt?: number; testId?: string; /** Inside a page that already owns the H1 (Q-L39): the title is an H2 of the panel. */ embedded?: boolean }) {
   const { t } = useI18n();
   return (
-    <section aria-labelledby="page-title" data-testid={testId}>
-      <PageHeader title={title} />
+    <section aria-labelledby={embedded ? undefined : "page-title"} aria-label={embedded ? title : undefined} data-testid={testId}>
+      {embedded ? <h2 className="card-title">{title}</h2> : <PageHeader title={title} />}
       <Banner kind="error">
         <p className="error-state-text" key={attempt}><strong>{t("error.load_failed")}</strong><br />{message}</p>
         <button type="button" className="primary" data-testid="error-retry" aria-busy={busy} aria-disabled={busy} onClick={() => { if (!busy) onRetry(); }}>{t("retry")}</button>

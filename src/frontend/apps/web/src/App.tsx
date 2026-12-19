@@ -1,10 +1,11 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
 import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem, contentLanguageOf, widthPolicyAttrs, type WidthPolicy } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
 import markUrl from "../../../../../assets/branding/hasm-mark.png";
 import { AuthProvider, createSessionBridge, useAuth, type SessionBridge } from "./auth";
+import { BackendChangeContext } from "./backendContext";
 import { Banner, Loading } from "./components";
 import { apiBaseUrl } from "./config";
 import { isTauri } from "./platform";
@@ -64,6 +65,7 @@ import { GoMenu } from "./GoMenu";
 import { FileMenu } from "./FileMenu";
 import { CommandPalette } from "./CommandPalette";
 import { SCREEN_COMMANDS, screenViewPorts } from "./commands";
+import { REGISTERED_SCREENS, registeredCommands, registeredMenuItems, registeredRoutes, validateScreens } from "./screenRegistry";
 import { PinnedCommandsDialog } from "./PinnedCommandsDialog";
 import { TOOLBAR_DEFAULTS, TOOLBAR_GLYPHS } from "./quickAccess/model";
 import { usePins } from "./quickAccess/usePins";
@@ -151,6 +153,7 @@ export const ROUTES: RouteDef[] = [
   { path: "/company/history", permission: "company.config.view", width: "operational", element: <HistoryPage /> },
   { path: "/company/parties", permission: "company.parties.view", width: "operational", element: <PartiesPage /> },
   { path: "/admin/party-proposals", centralAdmin: true, width: "operational", element: <PartyApprovalsPage /> },
+  ...registeredRoutes(),                                                                          // SP-3: screens registered in screenRegistry.tsx (Cloud-owned)
   ...(DevPreviews ? [
     { path: "/dev/preview", element: <Suspense fallback={<Loading />}><DevPreviews.gallery /></Suspense> },
     { path: "/dev/preview/warehouses", element: <Suspense fallback={<Loading />}><DevPreviews.warehouses /></Suspense> },
@@ -170,7 +173,8 @@ function Brand() {
 }
 
 /** The shared command registry of the shell: the read-only pilot commands (R5-2a) and the File menu (R5-B2). Built once; validation of ids, labels and catalogs happens here at load. */
-const APP_COMMANDS = createCommandRegistry([...PILOT_COMMANDS, ...FILE_COMMANDS, ...SCREEN_COMMANDS], catalog);
+const APP_COMMANDS = createCommandRegistry([...PILOT_COMMANDS, ...FILE_COMMANDS, ...SCREEN_COMMANDS, ...registeredCommands()], catalog);
+validateScreens(REGISTERED_SCREENS, new Set(ROUTES.filter((r) => !REGISTERED_SCREENS.some((x) => x.path === r.path)).map((r) => r.path)), catalog);
 
 function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   const { t, locale } = useI18n();
@@ -220,6 +224,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       { id: "/company/history", label: t("nav.history"), permission: "company.config.view" },
     ].filter((i) => i.permission.split("|").some((p) => auth.can(p) || (i.anyScope === true && auth.canAny(p)))).map(({ id, label }) => ({ id, label }));
     if (auth.user?.isIdentityAdministrator) company.push({ id: "/admin/party-proposals", label: t("nav.party_approvals") });
+    company.push(...registeredMenuItems("company", auth, t));
     const accounting: MenuItem[] = [
       { id: "/accounting/journal", label: t("nav.journal"), permission: "company.journal.view" },
       { id: "/accounting/reports", label: t("nav.gl_reports"), permission: "company.ledgerreports.view" },
@@ -232,6 +237,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       { id: "/accounting/statements", label: t("nav.statements"), permission: "company.financialstatements.view", anyScope: true },
       { id: "/accounting/statement-mapping", label: t("nav.statement_mapping"), permission: "company.statementmapping.view" },
     ].filter((i) => auth.can(i.permission) || auth.canAny(i.permission)).map(({ id, label }) => ({ id, label }));
+    accounting.push(...registeredMenuItems("accounting", auth, t));
     const inventory: MenuItem[] = [
       { id: "/inventory/items", label: t("nav.inventory_items"), permission: "company.items.view" },
       { id: "/inventory/groups", label: t("nav.inventory_groups"), permission: "company.itemgroups.view|company.items.view" },
@@ -242,8 +248,10 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
     if (auth.canAny("company.stockbalance.view")) inventory.push({ id: "/inventory/stock-balances", label: t("nav.stock_balances") });
     if (auth.canAny("company.stocktake.view")) inventory.push({ id: "/inventory/stocktakes", label: t("nav.stocktakes") });
     if (auth.canAny("company.stockdocs.view")) inventory.push({ id: "/inventory/negative-stock", label: t("nav.negative_stock") });
+    inventory.push(...registeredMenuItems("inventory", auth, t));
     // Commercial documents (3.13 S6, D-079): shown to anyone who may view them in any scope; the screen itself reports "no document types activated" until the concrete types are activated (3.15/3.16).
     const commercial: MenuItem[] = auth.canAny("company.commercialdocs.view") || auth.can("company.commercialdocs.view") ? [{ id: "/commercial/documents", label: t("nav.commercial_documents") }] : [];
+    commercial.push(...registeredMenuItems("commercial", auth, t));
     // Modules without an implemented business feature are shown disabled with a "Coming soon" badge: no route, no page, never navigable.
     const soon = (id: string, label: string, icon: MenuItem["icon"]): MenuItem => ({ id: `soon:${id}`, label, icon, disabled: true, badge: t("nav.coming_soon") });
     return [
@@ -382,7 +390,9 @@ function AuthDecor() {
 }
 
 /** Pre-sign-in layout (login, company selection): centred card on the brand backdrop, language switch always reachable. */
-function AuthLayout({ children, language = true }: { children: ReactNode; language?: boolean }) {
+export function AuthLayout({ children, language = true }: { children: ReactNode; language?: boolean }) {
+  const { t } = useI18n();
+  const server = useContext(BackendChangeContext);
   return (
     <div className="auth-page">
       <AuthDecor />
@@ -390,6 +400,7 @@ function AuthLayout({ children, language = true }: { children: ReactNode; langua
       <main className="auth-card">
         <div className="auth-brand"><Brand /></div>
         {children}
+        {server && <p className="hint"><bdi dir="ltr">{server.current}</bdi> <button type="button" className="link" data-testid="change-server" onClick={server.change}>{t("backend.change")}</button></p>}
       </main>
     </div>
   );

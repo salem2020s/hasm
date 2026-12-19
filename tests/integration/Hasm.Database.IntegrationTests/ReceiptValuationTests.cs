@@ -302,7 +302,9 @@ END $$;");
         Assert.Contains("approver and time", await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, Guid.NewGuid(), at)]));
         Assert.Contains("minor unit is that of the base currency", await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at, 2)]));
         Assert.Null(await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at)]));
-        Assert.Contains("append-only", await Tx([$"UPDATE {RV.Table} SET {RV.Basis} = 1"])); Assert.Contains("append-only", await Tx([$"DELETE FROM {RV.Table}"])); Assert.Contains("append-only", await Tx([$"TRUNCATE {RV.Table}"]));
+        Assert.Contains("append-only", await Tx([$"UPDATE {RV.Table} SET {RV.Basis} = 1"])); Assert.Contains("append-only", await Tx([$"DELETE FROM {RV.Table}"])); // the supplier invoice clearing register (0076) references this table, so a plain TRUNCATE is refused by PostgreSQL itself before any trigger ("cannot truncate a table referenced in a foreign key constraint"); CASCADE lets the statement triggers fire, and this table's own trigger (listed first, so it fires first) must refuse with ITS text, not the register's
+        Assert.Contains("receipt valuation rows are append-only", await Tx([$"TRUNCATE {RV.Table} CASCADE"]));
+        Assert.Contains("cannot truncate a table referenced in a foreign key constraint", await Tx([$"TRUNCATE {RV.Table}"]));   // the plain statement stays refused (by the foreign key, a second line of defence)
         var gr2 = await ReceiptApproved(2, po.Id, (2m, null));
         var (apr2, at2) = await ApprovedFacts(gr2.Id);
         var a2 = R(net * 2m / 7m);

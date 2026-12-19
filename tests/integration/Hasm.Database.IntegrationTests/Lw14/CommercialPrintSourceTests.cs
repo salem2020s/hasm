@@ -9,6 +9,7 @@ using Hasm.Infrastructure.PrintTemplates.CommercialSources;
 using Hasm.Infrastructure.PrintTemplates.Sources;
 using Hasm.Infrastructure.Purchasing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pv = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion;
 
 namespace Hasm.Database.IntegrationTests;
@@ -22,7 +23,25 @@ public abstract class CommercialPrintTestBase : Lw14TestBase
     protected CommercialDocumentView Approved = null!, Draft = null!;
     private int roles;
 
-    protected new Task Start() => StartLw14Async(s => { s.AddHasmPrintSources(); s.AddHasmCommercialPrintSource(); }, e => e.MapPrintStandardTemplateEndpoints());
+    /// <summary>Collects the host's error-level log entries (with exceptions) so a failing request explains itself; test-only, nothing in production code changes.</summary>
+    private sealed class ErrorSink : ILoggerProvider
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Entries = new();
+        public ILogger CreateLogger(string category) => new L(this, category);
+        public void Dispose() { }
+        private sealed class L(ErrorSink o, string c) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel level) => level >= LogLevel.Error;
+            public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> f) { if (IsEnabled(level)) o.Entries.Enqueue($"[{level}] {c}: {f(state, ex)} {ex}"); }
+        }
+    }
+    private readonly ErrorSink errors = new();
+
+    protected new Task Start() => StartLw14Async(s => { s.AddHasmPrintSources(); s.AddHasmCommercialPrintSource(); s.AddLogging(l => l.AddProvider(errors)); }, e => e.MapPrintStandardTemplateEndpoints());
+
+    /// <summary>A failure message that carries the response body, the error code and the host's logged exceptions.</summary>
+    protected string Why(string what, dynamic r) { var body = (string?)r.Body ?? ""; string? error; try { error = (string?)r.Error; } catch (Exception) { error = "(body is not JSON)"; } return $"{what}: status {r.Status}, error {error}, body {body[..Math.Min(2000, body.Length)]}, host errors: {string.Join(" || ", errors.Entries)}"; }
 
     protected async Task SeedAsync()
     {
@@ -151,7 +170,7 @@ public class CommercialPrintSourceTests : CommercialPrintTestBase
         var draft = await Send(HttpMethod.Post, Url(Draft.Id), cookie: cookie);
         Assert.Equal((HttpStatusCode.Conflict, "print_document_not_final"), (draft.Status, draft.Error));
         var ok = await Send(HttpMethod.Post, Url(Approved.Id), cookie: cookie);
-        Assert.Equal(HttpStatusCode.OK, ok.Status);
+        Assert.True(ok.Status == HttpStatusCode.OK, Why("hand-written template print", ok));
         Assert.StartsWith("%PDF", ok.Body);
         var missing = await Send(HttpMethod.Post, Url(Guid.NewGuid()), cookie: cookie);
         Assert.Equal((HttpStatusCode.NotFound, "print_document_not_found"), (missing.Status, missing.Error));
@@ -207,7 +226,7 @@ public class StandardTemplateEndpointTests : CommercialPrintTestBase
         Assert.Equal(HttpStatusCode.OK, std.Status);
         await NewPublishedTemplate(cookie, "commercial_document", "STD-CD", std.Json.GetProperty("body").GetRawText());
         var pdf = await Send(HttpMethod.Post, Url(Approved.Id), cookie: cookie);
-        Assert.Equal(HttpStatusCode.OK, pdf.Status);
+        Assert.True(pdf.Status == HttpStatusCode.OK, Why("standard template print", pdf));
         Assert.StartsWith("%PDF", pdf.Body);
         // the Arabic one too (a second template, language chosen at print time)
         var ar = await Send(HttpMethod.Get, $"{S}/commercial_document/a4/ar", cookie: cookie);

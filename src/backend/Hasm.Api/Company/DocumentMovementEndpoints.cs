@@ -10,6 +10,13 @@ namespace Hasm.Api.Company;
 /// <summary>Strict query helpers shared by the LW-M14 read endpoints (an unknown or malformed parameter is <c>400 validation_failed</c> naming the field; nothing is silently dropped).</summary>
 internal static class Lw14Http
 {
+    /// <summary>D-638 (C1b review M-2): csv/xlsx/pdf output of the wired LW-M14 reports needs the dedicated export code IN ADDITION to the view permissions of the read. The code is in no preset, so nobody holds it today (fail closed). <paramref name="anyScope"/>: the code is held at any scope (the data is still restricted by the view permissions per branch); otherwise it must be held company-wide.</summary>
+    internal static async Task<bool> HoldsExportAsync(Hasm.Infrastructure.Access.AccessService access, Guid userId, Guid companyId, string code, bool anyScope, CancellationToken ct)
+    {
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        return anyScope ? eff.Grants.Any(g => g.Permissions.Contains(code)) : eff.Has(code, Hasm.Infrastructure.Access.ScopeTarget.Company);
+    }
+
     internal static IResult Bad(string field, string code = "invalid") => Results.Json(new { error = "validation_failed", fields = new[] { new { field, code } } }, statusCode: 400);
     internal static string? Unknown(HttpRequest r, string[] allowed) => r.Query.Keys.FirstOrDefault(k => !allowed.Contains(k, StringComparer.Ordinal));
     /// <summary>A single-valued parameter: null when absent; sets <paramref name="bad"/> when repeated.</summary>
@@ -105,6 +112,7 @@ public static class DocumentMovementEndpoints
         if (ListParameters.TryParsePage(single[10], single[11], 200, MaxLimit, out var offset, out var limit) is { } badPage) return Lw14Http.Bad(badPage);
         if (Lw14Http.ExportOptionsInvalid(req, format) is { } badOption) return Lw14Http.Bad(badOption);
         var query = new DocumentMovementQuery(family, docType, party, item, group, warehouses, branch, from.Value, to.Value);
+        if (LedgerReportEndpoints.IsExport(format) && !await Lw14Http.HoldsExportAsync(access, actor!.UserId, actor.CompanyId, "company.documentreports.export", true, http.RequestAborted)) return Results.Json(new { error = "forbidden" }, statusCode: 403);
         if (LedgerReportEndpoints.IsExport(format))
             return await LedgerReportEndpoints.ExportAsync(http, exporter, actor!.CompanyId, actor.UserId, format!, req.Query["columns"], $"document-movement-{family}-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}",
                 async () => { var r = await svc.ReadAsync(actor.UserId, actor.CompanyId, query, http.RequestAborted); return r.IsOk ? Hasm.Infrastructure.CompanyConfiguration.ConfigResult<ReportDocument>.Ok(DocumentMovementDocuments.Create(r.Value!, by, detail)) : Hasm.Infrastructure.CompanyConfiguration.ConfigResult<ReportDocument>.Fail(r.Status, r.Code!); }, req.Query["lang"]);
