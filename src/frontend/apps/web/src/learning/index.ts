@@ -14,6 +14,8 @@ import { chartOfAccountsAssistance } from "./pages/chartOfAccounts";
 import { financialStatementsAssistance } from "./pages/financialStatements";
 import { fiscalCalendarAssistance } from "./pages/fiscalCalendar";
 import { journalAssistance } from "./pages/journal";
+import { reportCenterAssistance } from "./pages/reportCenter";
+import { cashMovementAssistance } from "./pages/cashMovement";
 import { trialBalanceAssistance } from "./pages/trialBalance";
 import { GLOSSARY } from "./glossary";
 import { FEATURES, PAGES } from "./registry";
@@ -21,7 +23,7 @@ import type { ContentLang, FeatureDef, GlossaryTerm, L, PageAssistance, PageDef,
 
 /** All assistance entries bundled with the application (offline: static imports, no fetch). A new page is added here and nowhere else. */
 export const ASSISTANCE: readonly PageAssistance[] = [journalAssistance, chartOfAccountsAssistance, trialBalanceAssistance, financialStatementsAssistance, fiscalCalendarAssistance,
-  cashAccountsAssistance, cashTransfersAssistance, cashVouchersAssistance, costCentersAssistance, currenciesAssistance, exchangeRatesAssistance, inventoryGroupsAssistance, inventoryItemsAssistance, inventoryUnitsAssistance, partiesAssistance, statementMappingAssistance, stockDocumentsAssistance];
+  cashAccountsAssistance, cashTransfersAssistance, cashVouchersAssistance, costCentersAssistance, currenciesAssistance, exchangeRatesAssistance, inventoryGroupsAssistance, inventoryItemsAssistance, inventoryUnitsAssistance, partiesAssistance, statementMappingAssistance, stockDocumentsAssistance, reportCenterAssistance, cashMovementAssistance];
 
 export { CONTENT_LANGS, LIMITS } from "./types";
 export type { ContentLang, PageAssistance, PageId } from "./types";

@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { Branch, CostCenter, FiscalYear, ReportComparison, ReportDefinitionInfo, ReportFormat, StatementKind, StatementMappingVersionInfo, StatementQuery, StatementResponse } from "@hasm/api-client";
-import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
+import { ColumnChooser, Combobox, DateInput, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
@@ -8,7 +8,10 @@ import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from ".
 import { useDateDefault } from "../useCompanyToday";
 import { localName } from "../ledgerCommon";
 import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
+import { dateRangeErrors, isIsoDate } from "./Lw16/kit/reportSpec";
 import { navigate, useRouteSearch } from "../router";
+import { branchPickerOptions, costCenterPickerOptions } from "../reportPickers";
+import { BackButton } from "../navHistory";
 
 /**
  * Financial statements (Phase 3.3 S3): Profit and Loss, Balance Sheet and Trading Account / Cost of Sales, computed by the server from POSTED ledger data with the company's versioned classification. A statement whose
@@ -23,6 +26,9 @@ const kindOf = (s: URLSearchParams): StatementKind | null => { const k = s.get("
 /** Presentation-only column model (W1-S3): the item and amount columns are required; the comparative and change columns are optional and never affect totals or exports. */
 const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change", dependsOn: "comparative" }];
 // A7-M1 (D-278): the default range is the company business year to date (useDateDefault), never the browser's or UTC's day.
+
+/** QA-032: a statement line key without a catalogue title is never shown as a raw snake_case id; words are split and capitalised (the server owns the real title: recorded dependency). */
+const humanKey = (key: string) => { const w = key.replace(/^total_/, "").replace(/[_-]+/g, " ").trim(); return (key.startsWith("total_") ? "Total " : "") + w.charAt(0).toUpperCase() + w.slice(1); };
 
 function statementError(t: (k: string) => string, e: unknown): string {
   if (e instanceof ApiError) {
@@ -80,10 +86,13 @@ function FinancialStatementsScreen() {
     })();
   }, [auth.api, canMap]);
 
+  const branchOptions = useMemo(() => branchPickerOptions(branches, locale), [branches, locale]);
+  const centerOptions = useMemo(() => costCenterPickerOptions(centers, locale), [centers, locale]);
   const formats = (defs.find((d) => d.id === kind)?.formats ?? ["csv"]) as ReportFormat[];
   const selectedYear = years.find((y) => y.id === f.fiscalYearId);
-  const periodValid = f.mode === "custom" ? !!f.from && !!f.to && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
+  const periodValid = f.mode === "custom" ? (kind === "balance-sheet" || isIsoDate(f.from)) && isIsoDate(f.to) && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
   const asOf = kind === "balance-sheet";
+  const dateErr = f.mode === "custom" ? dateRangeErrors(asOf ? "" : f.from, f.to) : {};
 
   const query = (): StatementQuery => {
     const q: StatementQuery = { branchId: f.branchId || undefined, costCenterId: f.costCenterId || undefined };
@@ -104,8 +113,8 @@ function FinancialStatementsScreen() {
   const lineTitle = (key: string) => {
     const k = `st.line.${key}`;
     if (t(k) !== k) return t(k);
-    if (key.startsWith("total_")) { const base = `st.line.${key.slice(6)}`; return t(base) !== base ? `${t("st.total")} ${t(base)}` : key; }
-    return key;
+    if (key.startsWith("total_")) { const base = `st.line.${key.slice(6)}`; return t(base) !== base ? `${t("st.total")} ${t(base)}` : humanKey(key); }
+    return humanKey(key);
   };
   const statusText = (s: string) => t(`st.status.${s}`);
   const mappingLabel = data?.mapping ? t("st.mapping_version_n", { n: String(data.mapping.versionNo) }) : t("st.mapping_none");
@@ -143,15 +152,15 @@ function FinancialStatementsScreen() {
             )}
             {f.mode === "custom" && (
               <>
-                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => { fromDef.touch(); setF({ ...f, from: x.target.value }); }} />}</Field>}
-                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => { toDef.touch(); setF({ ...f, to: x.target.value }); }} />}</Field>
+                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required error={dateErr.from ? t(dateErr.from) : undefined}>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>}
+                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={dateErr.to ? t(dateErr.to) : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
               </>
             )}
             <Field id="st-comparison" size="M" label={t("rep.comparison")}>
               {(a) => <select {...a} value={f.comparison} onChange={(x) => setF({ ...f, comparison: x.target.value as ReportComparison })}><option value="none">{t("rep.cmp_none")}</option><option value="previous_period">{t("rep.cmp_previous_period")}</option><option value="previous_year">{t("rep.cmp_previous_year")}</option></select>}
             </Field>
-            <Field id="st-branch" size="M" label={t("rep.branch")}>{(a) => <select {...a} value={f.branchId} onChange={(x) => setF({ ...f, branchId: x.target.value })}><option value="">{t("common.all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {localName(b, locale)}</option>)}</select>}</Field>
-            {centers.length > 0 && <Field id="st-cc" size="M" label={t("rep.cost_center")}>{(a) => <select {...a} value={f.costCenterId} onChange={(x) => setF({ ...f, costCenterId: x.target.value })}><option value="">{t("common.all")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}</select>}</Field>}
+            <Field id="st-branch" size="M" label={t("rep.branch")}>{(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} clearable value={f.branchId} options={branchOptions} placeholder={t("common.all")} onChange={(v) => setF({ ...f, branchId: v })} />}</Field>
+            {centers.length > 0 && <Field id="st-cc" size="M" label={t("rep.cost_center")}>{(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} clearable value={f.costCenterId} options={centerOptions} placeholder={t("common.all")} onChange={(v) => setF({ ...f, costCenterId: v })} />}</Field>}
             {versions.length > 0 && (
               <Field id="st-version" size="M" label={t("st.mapping_version")}>
                 {(a) => <select {...a} value={f.mappingVersion} onChange={(x) => setF({ ...f, mappingVersion: x.target.value })}><option value="">{t("st.mapping_current")}</option>{versions.map((v) => <option key={v.id} value={v.versionNo}>{t("st.mapping_version_n", { n: String(v.versionNo) })} — {v.createdAtUtc.slice(0, 10)}</option>)}</select>}
@@ -222,7 +231,7 @@ function FinancialStatementsScreen() {
   );
   return (
     <>
-      <PageHeader title={t("st.title")} description={t("st.subtitle")} />
+      <PageHeader title={t("st.title")} description={t("st.subtitle")} actions={<BackButton fallback="/accounting/report-center" />} />
       <Tabs label={t("st.title")} value={kind} onChange={(id) => { showSeq.current += 1; tabSeq.current += 1; setKind(id as StatementKind); setData(null); setBusy(false); setError(null); }} testId="st-tabs"
         tabs={KINDS.map((k) => ({ id: k, label: t(`st.tab.${k}`), content: kind === k ? body : null }))} />
     </>

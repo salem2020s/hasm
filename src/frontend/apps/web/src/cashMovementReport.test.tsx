@@ -55,6 +55,20 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
     return client;
   };
 
+  it("M2: a malformed or partial date shows the invalid message and disables Show; a reversed pair shows the range message only for complete dates", async () => {
+    await enter();
+    await pick("c1");
+    const from = document.getElementById("cashmov-from") as HTMLInputElement, to = document.getElementById("cashmov-to") as HTMLInputElement;
+    fireEvent.change(from, { target: { value: "2026-02-1" } });
+    fireEvent.change(to, { target: { value: "2026-02-" } });
+    expect((await screen.findAllByText(T("u19rep.date.invalid"))).length).toBeGreaterThan(0);
+    expect(screen.queryByText(T("u19rep.date.range"))).toBeNull();
+    expect(screen.getByRole("button", { name: T("rep.show") })).toBeDisabled();
+    fireEvent.change(from, { target: { value: "2026-05-01" } });
+    fireEvent.change(to, { target: { value: "2026-04-01" } });
+    expect(await screen.findByText(T("u19rep.date.range"))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: T("rep.show") })).toBeDisabled();
+  });
   it("lists the accounts the API returned, runs the report for the chosen one and shows balances, the non-voucher label and the closing balance", async () => {
     const client = await enter();
     await pick("c1");

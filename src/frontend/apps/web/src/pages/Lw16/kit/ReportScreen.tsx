@@ -1,8 +1,10 @@
 import { ApiError } from "@hasm/api-client";
 import { DataTable, DateInput, Field, Pagination, useI18n, usePagination, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Banner, ErrorState, PageHeader, saveBlob } from "../../../components";
-import { buildQuery, classify, emptyValues, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
+import { BackButton } from "../../../navHistory";
+import { Banner, PageHeader, saveBlob } from "../../../components";
+import { EntityPicker, hasLookup, useEntityLookups } from "./EntityPicker";
+import { buildQuery, classify, emptyValues, invalidDates, missingRequired, type FilterDef, type FilterValues, type ReportSpec, type ReportTransport, type SummaryItem } from "./reportSpec";
 
 /**
  * LW-M16 declarative read-only report screen (one vertical slice per contract, all states of DS-00 section 3). The server decides everything: the screen sends the filters it was given,
@@ -29,6 +31,7 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
   const [draft, setDraft] = useState<FilterValues>(() => ({ ...emptyValues(spec.filters), ...initial }));
   const [applied, setApplied] = useState<FilterValues | null>(() => (spec.autoRun === false || missingRequired(spec.filters, { ...emptyValues(spec.filters), ...initial }).length > 0 ? null : { ...emptyValues(spec.filters), ...initial }));
   const [clientErrors, setClientErrors] = useState<string[]>([]);
+  const [dateErrors, setDateErrors] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<Phase<Resp>>({ state: "idle" });
   const [attempt, setAttempt] = useState(0);
   const [exportState, setExportState] = useState<{ kind: "busy" | "done" | "error"; key?: string } | null>(null);
@@ -55,12 +58,14 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
   const apply = () => {
     const missing = missingRequired(spec.filters, draft);
     setClientErrors(missing);
-    if (missing.length > 0) return;
+    const bad = invalidDates(spec.filters, draft);
+    setDateErrors(bad);
+    if (missing.length > 0 || Object.keys(bad).length > 0) return;
     pager.reset();
     setApplied({ ...draft });
     setAttempt((n) => n + 1);
   };
-  const clear = () => { const blank = emptyValues(spec.filters); setDraft(blank); setClientErrors([]); setApplied(spec.autoRun === false || missingRequired(spec.filters, blank).length > 0 ? null : blank); pager.reset(); };
+  const clear = () => { const blank = emptyValues(spec.filters); setDraft(blank); setClientErrors([]); setDateErrors({}); setApplied(spec.autoRun === false || missingRequired(spec.filters, blank).length > 0 ? null : blank); pager.reset(); };
 
   const failure = phase.state === "failed" ? classify(phase.error) : null;
   const fieldErr: Record<string, string> = failure?.kind === "validation"
@@ -74,7 +79,9 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     if (!source) return;
     const missing = missingRequired(spec.filters, source);
     setClientErrors(missing);
-    if (missing.length > 0) return;
+    const bad = invalidDates(spec.filters, source);
+    setDateErrors(bad);
+    if (missing.length > 0 || Object.keys(bad).length > 0) return;
     const exportPath = buildQuery(spec, source, undefined, { path: spec.exports.path ?? spec.path, format, lang: locale });
     setExportState({ kind: "busy", key: format });
     try {
@@ -89,11 +96,10 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
 
   const Head = ({ description }: { description?: string }) => embedded
     ? <div className="report-subhead"><h2 className="card-title">{title}</h2>{description && <p className="page-description">{description}</p>}</div>
-    : <PageHeader title={title} description={description} />;
+    : <PageHeader title={title} description={description} actions={<BackButton fallback="/accounting/report-center" />} />;
   if (forbiddenUpfront || failure?.kind === "forbidden") return <section aria-label={title} data-testid={`${spec.id}-forbidden`}><Head /><Banner kind="error"><p>{t("lwb1.state.forbidden")}</p></Banner></section>;
   if (failure?.kind === "gated") return <section aria-label={title} data-testid={`${spec.id}-gated`}><Head description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     <Banner kind="warning" testId={`${spec.id}-gated-state`}><p><strong>{t("lwb1.state.gated")}</strong></p><p>{gatedText(t, failure.code)}</p></Banner></section>;
-  if (phase.state === "failed" && failure && (failure.kind === "other")) return <ErrorState title={title} message={otherText(t, phase.error)} onRetry={retry} testId={`${spec.id}-error`} embedded={embedded} />;
 
   const data = phase.state === "ready" ? phase.data : undefined;
   const rows = data ? spec.rowsOf(data) : [];
@@ -107,7 +113,7 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     <Head description={spec.descriptionKey ? t(spec.descriptionKey) : undefined} />
     {spec.preludeKey && <p className="hint" role="note" data-testid={`${spec.id}-prelude`}>{t(spec.preludeKey)}</p>}
     <form className="report-filters" aria-label={`${title} · ${t("lwb1.filters")}`} onSubmit={(event) => { event.preventDefault(); apply(); }} noValidate>
-      <div className="field-row">{spec.filters.map((f) => <FilterField key={f.key} spec={spec} def={f} value={draft[f.key] ?? ""} error={clientErrors.includes(f.key) ? t("lwb1.field.required") : fieldErr[f.key]} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />)}</div>
+      <div className="field-row">{spec.filters.map((f) => <FilterField key={f.key} spec={spec} def={f} value={draft[f.key] ?? ""} error={clientErrors.includes(f.key) ? t("lwb1.field.required") : dateErrors[f.key] ? t(dateErrors[f.key]!) : fieldErr[f.key]} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} />)}</div>
       <div className="actions">
         <button type="submit" className="primary">{t("lwb1.run")}</button>
         <button type="button" className="ghost" onClick={clear}>{t("lwb1.clear")}</button>
@@ -117,11 +123,14 @@ export function ReportScreen<Resp, Row>({ spec, transport, can, save = saveBlob,
     {exportState?.kind === "error" && <Banner kind="error" testId={`${spec.id}-export-error`}><p>{exportText(t, exportState.key)}</p></Banner>}
     {exportState?.kind === "done" && <Banner kind="success"><p>{t("lwb1.export.done")}</p></Banner>}
     {failure?.kind === "validation" && <Banner kind="error"><p>{t("lwb1.state.validation")}</p></Banner>}
+    {/* QA-026: a load failure is shown in the report area and the filter form above stays editable (the user's filters are never discarded). */}
+    {failure?.kind === "other" && <section data-testid={`${spec.id}-error`}><Banner kind="error"><p className="error-state-text"><strong>{t("error.load_failed")}</strong><br />{otherText(t, phase.state === "failed" ? phase.error : undefined)}</p>
+      <button type="button" className="primary" data-testid="error-retry" onClick={retry}>{t("retry")}</button></Banner></section>}
     {failure?.kind === "export" && <Banner kind="error"><p>{exportText(t, failure.code)}</p></Banner>}
     {phase.state === "idle" && !forbiddenUpfront && !spec.exportOnly && <p className="hint" role="status" data-testid={`${spec.id}-idle`}>{t("lwb1.state.idle")}</p>}
     {notices.map((n) => <p key={n} className="hint" role="status">{t(n)}</p>)}
     {summary.length > 0 && <dl className="details" data-testid={`${spec.id}-summary`}>{summary.map((s) => <div key={s.labelKey}><dt>{t(s.labelKey)}</dt><dd><bdi dir="ltr">{s.value}</bdi></dd></div>)}</dl>}
-    {phase.state !== "idle" && !spec.exportOnly && <DataTable label={title} testId={`${spec.id}-table`} className="read-report-table" wrapClassName="read-report-table-scroll" density="compact"
+    {phase.state !== "idle" && failure?.kind !== "other" && !spec.exportOnly && <DataTable label={title} testId={`${spec.id}-table`} className="read-report-table" wrapClassName="read-report-table-scroll" density="compact"
       columns={columns} loading={phase.state === "loading"} loadingText={t("loading")} isEmpty={phase.state === "ready" && rows.length === 0} empty={t("lwb1.state.empty")}>
       {rows.map((row, i) => <tr key={spec.rowKey(row, i)}>{spec.columns.map((c) => <td key={c.key} className={c.numeric ? "num" : undefined}>{c.cell(row, { t, locale })}</td>)}</tr>)}
     </DataTable>}
@@ -138,11 +147,13 @@ function FilterField<Resp, Row>({ spec, def, value, error, onChange }: { spec: R
   const { t } = useI18n();
   const id = `${spec.id}-${def.key}`;
   const label = t(def.labelKey);
+  const lookups = useEntityLookups();
   return <Field id={id} size={def.kind === "date" ? "S" : "M"} label={def.required ? `${label} *` : label} error={error} hint={def.kind === "date" ? t("lwb1.date.hint") : undefined}>
     {(aria) => {
       if (def.kind === "select") return <select {...aria} value={value} onChange={(e) => onChange(e.target.value)}>{!def.required && <option value="">{t("lwb1.all")}</option>}{def.options?.map((o) => <option key={o} value={o}>{t(`${def.optionKeyPrefix ?? `lwb1.opt.${def.key}.`}${o}`)}</option>)}</select>;
       if (def.kind === "checkbox") return <input {...aria} type="checkbox" checked={value === "true"} onChange={(e) => onChange(e.target.checked ? "true" : "")} />;
       if (def.kind === "date") return <DateInput {...aria} value={value} onChange={onChange} />   /* the placeholder is the locale-neutral pattern "yyyy-mm-dd" of DateInput (identical in both languages, so it is not a catalogue text; languageQa forbids an untranslated duplicate) */;
+      if (def.entity && hasLookup(lookups, def.entity)) return <EntityPicker kind={def.entity} id={aria.id} label={label} value={value} onChange={onChange} describedBy={aria["aria-describedby"]} invalid={aria["aria-invalid"]} />;
       return <input {...aria} type="text" dir="ltr" maxLength={def.maxLength} inputMode={def.kind === "number" ? "numeric" : undefined} value={value} onChange={(e) => onChange(e.target.value)} />;
     }}
   </Field>;

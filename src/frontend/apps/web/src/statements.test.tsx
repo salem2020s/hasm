@@ -318,3 +318,15 @@ describe("financial statement field sizing (RM-7c-3)", () => {
     await userEvent.selectOptions(screen.getByLabelText(lbl("rep.fiscal_period")), "y26-p1");
   });
 });
+
+describe("M2: statement date validation", () => {
+  it("shows the invalid-date message for a partial date and disables Show", async () => {
+    render();
+    await go("#/accounting/statements");
+    await screen.findByTestId("st-form");
+    fireEvent.change(document.getElementById("st-to") as HTMLInputElement, { target: { value: "2026-1" } });
+    expect((await screen.findAllByText(A("u19rep.date.invalid"))).length).toBeGreaterThan(0);
+    expect(screen.queryByText(A("rep.range_invalid"))).toBeNull();
+    expect(screen.getByRole("button", { name: A("rep.show") })).toBeDisabled();
+  });
+});

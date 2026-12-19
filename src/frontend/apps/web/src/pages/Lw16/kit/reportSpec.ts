@@ -7,6 +7,7 @@ export interface ReportTransport {
   download?(path: string): Promise<Blob>;
 }
 
+export type EntityKind = "party" | "branch" | "warehouse" | "item" | "costCenter";
 export type FilterKind = "text" | "date" | "select" | "checkbox" | "number";
 
 export interface FilterDef {
@@ -24,6 +25,8 @@ export interface FilterDef {
   /** Comma-separated input becomes one repeated query key per value (for example several warehouses). */
   repeatable?: boolean;
   defaultValue?: string;
+  /** QA-L34-M5: a text filter that holds a record id is offered as a searchable picker when the host supplies lookups (`EntityLookupProvider`); without lookups it stays a plain id field. */
+  entity?: EntityKind;
 }
 
 export type FilterValues = Record<string, string>;
@@ -66,6 +69,45 @@ export interface ReportSpec<Resp, Row> {
 export const emptyValues = (filters: readonly FilterDef[]): FilterValues => Object.fromEntries(filters.map((f) => [f.key, f.defaultValue ?? ""]));
 
 export const missingRequired = (filters: readonly FilterDef[], values: FilterValues): string[] => filters.filter((f) => f.required && !(values[f.key] ?? "").trim()).map((f) => f.key);
+
+/** True for a real calendar date in the ISO form `yyyy-MM-dd` (no time zone maths; leap years honoured). */
+export function isIsoDate(text: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return false;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (y < 1 || mo < 1 || mo > 12 || d < 1) return false;
+  const days = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1]!;
+  return d <= days;
+}
+
+/** QA-025 for screens with one from/to pair: catalogue keys of the field errors. A malformed or partial non-empty date is "invalid"; the range error needs BOTH to be complete valid dates. */
+export function dateRangeErrors(from: string, to: string): { from?: string; to?: string } {
+  const out: { from?: string; to?: string } = {};
+  const f = from.trim(), t = to.trim();
+  if (f && !isIsoDate(f)) out.from = "u19rep.date.invalid";
+  if (t && !isIsoDate(t)) out.to = "u19rep.date.invalid";
+  if (!out.from && !out.to && f && t && f > t) out.to = "u19rep.date.range";
+  return out;
+}
+
+const RANGE_PAIRS: readonly (readonly [string, string])[] = [["from", "to"], ["dueFrom", "dueTo"], ["fromDate", "toDate"]];
+
+/** QA-025: client-side date checks (format, then start <= end for the known range pairs). Returns filter key -> catalogue key. The server stays the validator; this only stops an obviously wrong request and keeps the user's input. */
+export function invalidDates(filters: readonly FilterDef[], values: FilterValues): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of filters) {
+    if (f.kind !== "date") continue;
+    const v = (values[f.key] ?? "").trim();
+    if (v && !isIsoDate(v)) out[f.key] = "u19rep.date.invalid";
+  }
+  for (const [a, b] of RANGE_PAIRS) {
+    const fa = filters.find((f) => f.key === a && f.kind === "date"), fb = filters.find((f) => f.key === b && f.kind === "date");
+    if (!fa || !fb || out[a] || out[b]) continue;
+    const va = (values[a] ?? "").trim(), vb = (values[b] ?? "").trim();
+    if (va && vb && va > vb) out[b] = "u19rep.date.range";
+  }
+  return out;
+}
 
 /** Builds the request path: placeholders, filters (empty ones omitted, repeatable ones repeated), paging, and for an export the format and language. */
 export function buildQuery<Resp, Row>(spec: ReportSpec<Resp, Row>, values: FilterValues, paging?: { offset: number; limit: number }, exp?: { path: string; format: string; lang: string }): string {

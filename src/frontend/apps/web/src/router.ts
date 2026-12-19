@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { recordRoute } from "./navHistory";
 
 /**
  * Minimal hash router: `#/company/details`. Hash routing needs no server rewrite rules, so the SAME build works as the shared web
@@ -40,6 +41,7 @@ let approved = current(); // the last route the user was allowed to be on
 export function useRoute(): string {
   const [route, setRoute] = useState(current);
   useEffect(() => {
+    recordRoute(rawHash());
     const on = () => {
       const raw = rawHash();
       const to = pathOf(raw);
@@ -50,6 +52,7 @@ export function useRoute(): string {
         return;
       }
       approved = to;
+      recordRoute(raw);
       setRoute(to);
     };
     window.addEventListener("hashchange", on);

@@ -20,7 +20,7 @@ export interface ContinuityResponse { missingCap: number; groups: ContinuityGrou
 
 const scopeFilters: FilterDef[] = [
   { key: "docType", labelKey: "lwb1.numreg.docType", kind: "text", maxLength: 40 },
-  { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", maxLength: 36 },
+  { key: "branchId", labelKey: "lwb1.numreg.branchId", kind: "text", entity: "branch", maxLength: 36 },
   { key: "fiscalYearId", labelKey: "lwb1.numreg.fiscalYearId", kind: "text", maxLength: 36 },
 ];
 

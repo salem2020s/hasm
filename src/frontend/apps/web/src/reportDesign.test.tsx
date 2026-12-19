@@ -1,3 +1,4 @@
+import { pickOption } from "./comboTestKit";
 import type { StatementLineInfo, StatementResponse, TrialBalanceResponse } from "@hasm/api-client";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -185,7 +186,7 @@ describe("trial balance and general ledger: report design (QA-19)", () => {
     render("ar", { getGeneralLedger: vi.fn().mockResolvedValue(gl), listAccounts: vi.fn().mockResolvedValue({ accounts: [{ id: "a1", code: "1101", nameAr: "الصندوق", nameEn: "Cash", isGroup: false }], settings: null, templates: [], usageChecksImplemented: true, can: {} }) });
     await go("#/accounting/reports");
     await userEvent.click(await screen.findByRole("tab", { name: A("rep.general_ledger") }));
-    await userEvent.selectOptions(screen.getByLabelText(new RegExp(A("rep.account"))), "a1");
+    await pickOption(screen.getByLabelText(new RegExp(A("rep.account"))), /1101/);
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     const row = await screen.findByTestId("rep-gl-row-0");
     expect(row).toHaveTextContent("2026-03-10");

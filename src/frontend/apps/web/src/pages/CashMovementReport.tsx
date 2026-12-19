@@ -1,6 +1,8 @@
 import { ApiError } from "@hasm/api-client";
+import { dateRangeErrors, isIsoDate } from "./Lw16/kit/reportSpec";
+import { BackButton } from "../navHistory";
 import type { CashAccount, CashMovementResponse, ReportFormat, ReportQuery } from "@hasm/api-client";
-import { Combobox, useI18n, type ComboboxOption, contentLanguageOf } from "@hasm/ui";
+import { Combobox, DateInput, useI18n, type ComboboxOption, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
@@ -58,7 +60,8 @@ function CashMovementScreen() {
   }, [auth.api]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const query = (): ReportQuery => ({ from: f.from, to: f.to, excludeClosing: f.excludeClosing || undefined });
-  const valid = !!f.cashAccountId && !!f.from && !!f.to && f.from <= f.to;
+  const dateErr = dateRangeErrors(f.from, f.to);
+  const valid = !!f.cashAccountId && isIsoDate(f.from) && isIsoDate(f.to) && f.from <= f.to;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true); setError(null);
@@ -83,7 +86,7 @@ function CashMovementScreen() {
     value: x.id, code: x.code, label: `${localName(x, locale)} (${t(x.kind === "bank" ? "cashmov.kind_bank" : "cashmov.kind_cashbox")})${x.isActive ? "" : ` ${t("cashmov.inactive")}`}`,
     labelAr: x.nameAr, labelEn: x.nameEn, searchText: [x.bankName ?? "", x.bankBranchName ?? ""].filter((v) => v !== ""),
   }));
-  if (!canLedger) return <><PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} /><Banner kind="error" testId="cashmov-needs-ledger">{t("cashmov.needs_ledger")}</Banner></>;
+  if (!canLedger) return <><PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} actions={<BackButton fallback="/accounting/report-center" />} /><Banner kind="error" testId="cashmov-needs-ledger">{t("cashmov.needs_ledger")}</Banner></>;
 
   const range = (from: string, to: string) => `${formatDateOnly(from, fmt)} .. ${formatDateOnly(to, fmt)}`;
   const acct = data?.cashAccount;
@@ -97,7 +100,7 @@ function CashMovementScreen() {
 
   return (
     <>
-      <PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} />
+      <PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} actions={<BackButton fallback="/accounting/report-center" />} />
       {accounts.length === 0 && !error ? <Banner kind="info" testId="cashmov-no-accounts">{t("cashmov.no_accounts")}</Banner> : (
         <Card>
           <form onSubmit={(e) => void show(e)} className="filters" data-testid="cashmov-form">
@@ -106,8 +109,8 @@ function CashMovementScreen() {
                 <Field id="cashmov-account" size="L" label={t("cashmov.account")} required>
                   {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.cashAccountId} options={options} placeholder={t("cashmov.choose")} onChange={(v) => { setF({ ...f, cashAccountId: v }); setData(null); }} />}
                 </Field>
-                <Field id="cashmov-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => { fromDef.touch(); setF({ ...f, from: x.target.value }); }} />}</Field>
-                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => { toDef.touch(); setF({ ...f, to: x.target.value }); }} />}</Field>
+                <Field id="cashmov-from" size="S" label={t("rep.from")} required error={dateErr.from ? t(dateErr.from) : undefined}>{(a) => <DateInput {...a} value={f.from} onChange={(v) => { fromDef.touch(); setF({ ...f, from: v }); }} />}</Field>
+                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={dateErr.to ? t(dateErr.to) : undefined}>{(a) => <DateInput {...a} value={f.to} onChange={(v) => { toDef.touch(); setF({ ...f, to: v }); }} />}</Field>
                 <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
               </CollapsibleFilters>
             </fieldset>
