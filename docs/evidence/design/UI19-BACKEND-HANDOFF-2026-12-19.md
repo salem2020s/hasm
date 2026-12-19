@@ -30,3 +30,12 @@ Categories
 | H-17 | QA-035 | C | None for Local. Learning guidance for the Lw16/Lw26 kit report screens needs a registry hook (frontend). | `learning/` | Report Center and cash movement done | OPEN: partial |
 
 Items with no backend dependency and fully closed in source (still subject to the visual checklist): QA-036, QA-041, QA-016 (already correct in source), QA-014, QA-023, QA-019 splitter, QA-013/006 (Arabic token scale, pending e2e/geometry), QA-037, QA-024, QA-S03, QA-008, QA-012, QA-025, QA-035 (partial as above).
+
+## Additions after the clarified Preview 17 documents (revision 2) and owner decision H-4
+
+| ID | QA | Cat | What is needed | Notes |
+|---|---|---|---|---|
+| H-18 | QA-033 (H-4, OWNER-DECIDED) | A | Statement and trial-balance exports accept the hide-zero choice and apply the same rule (hide all-zero rows and empty groups with their zero subtotals and bare headers; keep nonzero/offsetting rows and grand totals; never recompute). Today the screen applies the rule, exports return the complete result. | Frontend rule: `visibleStatementLines` in `reportComponents.tsx`; the server needs the per-line `level` it already sends. Print uses the screen table. |
+| H-19 | QA-S04 | D/E | Not a frontend defect. Verify the control-account policy for manual entries to 2101 against a purchase/payment fixture (GL vs AP sub-ledger). Record the existing decision; do not block current manual entries. | Local/owner verification only. |
+| H-20 | QA-021 | B | Pricing, Taxes, stock-document receipts and stock-adjustment surplus convert text to JS numbers before sending. Exact decimal strings in these request types are needed before the shared `AmountInput` can be adopted there. | API-client/wire contract. |
+| H-21 | QA-018 | C | None for Local. Native date inputs remain in Journal, CashVouchers, CashTransfers (frontend task, queued). | |

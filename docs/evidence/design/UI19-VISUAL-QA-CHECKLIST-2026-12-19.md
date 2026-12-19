@@ -30,3 +30,8 @@ All items below have unit/component (jsdom) evidence only. Nothing was verified 
 | QA-008 / QA-010 | Note editor Back with/without unsaved text; internal navigation with a dirty form in the desktop app | in-app Stay/Discard, never a browser-style prompt (owner to give a repro if it still appears) |
 | QA-S02 | Chart template dialog preview and explicit Apply | nothing applied before Apply |
 | QA-019 tables | Column resizing on ledger, statements, report tables (drag, keyboard, RTL, reset) | (appended after the table-resizing review) |
+| QA-033 / H-4 | P&L, Balance sheet, Trading account, Trial balance: Hide zero rows OFF, ON, OFF on the same result | ON hides all-zero rows, empty groups with zero subtotals and bare headers above them; keeps rows with nonzero current/comparative/debit/credit and the grand totals; OFF restores the same rows; net profit and total assets unchanged; print preview matches the screen |
+| QA-005 | Header bell beside the company name: 0, 1, many unread, mark read, switch company | count appears without any preference, no numeral at 0, bell stays, no previous company count after switching, AR RTL and EN LTR |
+| QA-018 | Journal, cash vouchers, cash transfers date fields (still native until adopted) and every adopted screen | company format shown, ISO stored, Dec 4 never read as April 12 |
+| QA-021 | Same amount in editor, after save and in totals | one consistent display; FX rate keeps its precision |
+| QA-006 | Arabic sample at Windows 100/125/150 percent scaling | font comparison with a licensed alternative is NOT done yet; dots legible at actual size |
